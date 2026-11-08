@@ -1,0 +1,99 @@
+# Android Auto and the car screen
+
+> **TL;DR:**
+> - **Android Auto will work** for people who opt in to sandboxed Google Play. We port GrapheneOS's Android Auto support in **Phase 4**, which was moved earlier because the owner uses Android Auto all the time.
+> - **We can't reskin Google's Android Auto screen,** but we *can* make it much more useful with our own apps.
+> - **A full redesign of the car screen** is only possible through **AARE**, an early open-source replacement for the phone side of Android Auto. We watch it and test it.
+>
+> Research date: 2026-11-08.
+
+## Making Android Auto work
+
+- **Android Auto is a proprietary Google app** that depends on Google Play services. On a de-Googled phone it only works for users who **opt in to sandboxed Google Play** ([sandboxed-google-play.md](sandboxed-google-play.md)).
+- **GrapheneOS has supported it since January 2024.** Android Auto runs as an ordinary sandboxed app, inside the same compatibility layer as Play. Instead of the broad special privileges it normally gets, the user grants a few **opt-in toggles**:
+  - **USB access**, for wired Android Auto
+  - **network, Bluetooth and Wi-Fi access**, for wireless Android Auto (GrapheneOS added network access to its baseline permissions for this)
+- **We port that support alongside sandboxed Play** (🔒, MIT/Apache-2.0, like the rest of GmsCompat).
+- **Setup flow:** if the user says yes to Google apps, offer "Android Auto" as a one-tap add, then explain the toggles in plain language.
+- **Caveats:**
+  - Android Auto and Play services have to be kept up to date, or Android Auto stops working.
+  - The voice button in the car is Google Assistant/Gemini, which may need the Google app installed. Our own AI can't take over that button (Google doesn't allow third-party assistants there).
+  - Blocking USB data while locked (Phase 5) must not break wired Android Auto. Test this.
+
+## How much can we redesign Android Auto?
+
+There are three levels. Here's what's possible at each.
+
+### Level 1: Google's own Android Auto screen ❌
+
+- Google's app draws the car screen, and the car just displays it. It's proprietary and signed by Google.
+- Modifying it would break its license and every update. **No reskinning here.**
+- What users *can* change: Google's own options, like wallpaper, day/night, and app order.
+
+### Level 2: make Android Auto more useful with our apps ✅
+
+Apps can show up in Android Auto through Google's official, open **Android for Cars App Library** (Jetpack `androidx.car.app`), plus standard Android media and messaging APIs. Google draws the templates, so the look is Google's, but **the content is ours**:
+
+| Our app | Android Auto category | What it adds |
+|---|---|---|
+| SAM Music | Media | Your music library and controls in the car. Uses the standard media browser API. **Easiest; start here.** |
+| SAM Messages (SMS + Matrix) | Messaging | Messages read aloud, plus quick replies, through notifications (`MessagingStyle` with reply actions). |
+| SAM Maps | Navigation | Turn-by-turn navigation on the car screen, without Google Maps. |
+| SAM Weather | Weather | Weather along your route or at your destination. |
+| Homelab controls | IoT | Garage door, lights, scenes. Pairs with Home Assistant or similar. |
+
+Styling is limited to our colors (accent and brand colors) and icons. The car's own fonts are used, not Lexend.
+
+#### The Play Store catch
+
+- **Android Auto hides apps that weren't installed from the Play Store.**
+- Its hidden developer settings (tap the version number 10 times) have an **"Unknown sources"** switch. Users report it makes F-Droid *media and messaging* apps appear.
+- **Navigation apps built with the Car App Library reportedly still won't show up** unless Android thinks they came from Google Play. One report says the IoT category ignores the switch too.
+- **Options to evaluate:**
+  1. Guide users through the "Unknown sources" switch during setup. It's enough for Music and Messages.
+  2. Publish the SAM apps on Google Play as well as F-Droid. This needs a Play developer account, and users who want car support would install that version.
+  3. An opt-in, per-app "Show in Android Auto" toggle that records the app's installer as the Play Store *(verify that this works; Google could change its check at any time)*.
+- **Test early.** This decides how useful Level 2 is.
+
+### Level 3: our own car screen, via AARE 🧪
+
+- **AARE** (`prototux/AARE`, GPL-3.0) is an **open-source replacement for the phone side of Android Auto**, announced in October 2026.
+  - The phone speaks the Android Auto protocol to the car's head unit, draws the car screen itself, and needs **no Google Play services**.
+  - This is the **only route to a true redesign**: our design system, Lexend and our layouts, on the car screen.
+- **The catch is certificates.**
+  - The car checks the phone's certificate, and Google-certified head units accept only certificates issued by Google.
+  - With its own self-generated certificate, AARE works with open-source head units and *some* factory units. Many factory units need a Google certificate extracted from the Android Auto app.
+  - **We will never ship, download, or help extract Google's certificate or keys.** That's a legal line. Users who do it themselves are on their own.
+- **Being the ROM helps here.**
+  - Without root, AARE needs Shizuku or screen capture for car audio, and system audio routing needs root.
+  - We can preinstall it as a **privileged system app**, which solves audio routing cleanly.
+- **Status:** early proof of concept, and not safe to rely on while driving yet. **Plan:**
+  1. Test it in the owner's car (parallel track).
+  2. Contribute fixes upstream.
+  3. If it matures, build our own car UI on top of it (backlog).
+
+## The phone side of driving
+
+These work whatever the car does:
+
+- **Driving mode (Phase 6):** when Android Auto connects, the phone shows a calm driving lock screen, and non-urgent notifications are batched until you arrive.
+- **A phone-only "Drive mode" (backlog):** for cars without Android Auto, a big-button dashboard launcher on the phone, built from our design system.
+
+## Testing
+
+- **Google's Desktop Head Unit (DHU)**, from the Android SDK, emulates a car screen on a computer. It connects to the phone or emulator over adb, so we can test Android Auto and our car apps in the VM without a car.
+- **Open-source head units** (openauto, Headunit Revived) on a spare tablet can test AARE.
+- **The real test is the owner's car**, wired and wireless.
+
+## Sources
+
+- [GrapheneOS v2023123000: Android Auto support](https://nobsbitcoin.com/grapheneos-v2023123000)
+- [Privacy Guides: Android Auto support coming to GrapheneOS](https://discuss.privacyguides.net/t/android-auto-support-is-coming-to-grapheneos/15325)
+- [GrapheneOS forum: Android Auto options](https://discuss.grapheneos.org/d/11260-no-android-auto-options)
+- [GrapheneOS features](https://grapheneos.org/features)
+- [UnknownAuto wiki (Play Store check for car apps)](https://github.com/GitMag/UnknownAuto/wiki)
+- [/e/OS forum: missing apps in Android Auto](https://community.e.foundation/t/fp3-and-android-auto-missing-apps-in-car/62313)
+- [AntennaPod forum: Android Auto compatibility](https://forum.antennapod.org/t/android-auto-compatibility/175)
+- [openHAB forum: Android Auto app and the IoT category](https://community.openhab.org/t/android-auto-app/164873?page=2)
+- [AARE wiki](https://github.com/prototux/AARE/wiki)
+- [autoevolution: open-source Android Auto alternative without Google Play services](https://www.autoevolution.com/news/someone-created-an-open-source-android-auto-alternative-without-google-play-services-277469.html)

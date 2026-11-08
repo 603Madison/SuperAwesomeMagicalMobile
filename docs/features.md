@@ -6,6 +6,7 @@ The detailed "what and how" behind each roadmap item. These are early designs; d
 
 - [De-Googling](#de-googling)
 - [Fonts](#fonts)
+- [Design system and theme](#design-system-and-theme)
 - [Stock apps](#stock-apps)
 - [Cellular tinkering](#cellular-tinkering)
 - [Camera](#camera)
@@ -41,6 +42,49 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 - **Alternatives** in setup and Settings: Atkinson Hyperlegible, OpenDyslexic, and Roboto (the AOSP default).
 - Implemented as a font overlay, so it applies system-wide, including in apps that use the system font.
 
+## Design system and theme
+
+**The rule: Lexend sets the design language.** The owner wants to standardize on Lexend's look and feel, so every visual choice starts from the font's own traits. The launcher, lock screen, SystemUI, Settings, our apps and (where possible) the car screen all share one design.
+
+### What Lexend is like, and what that means for the UI
+
+| Lexend trait | Design rule |
+|---|---|
+| Round, geometric-feeling letterforms with open shapes | **Rounded shapes everywhere:** generous corner radii, pill-shaped buttons and chips, round icons and avatars. No sharp corners. |
+| Wide letters and generous built-in spacing (it grew out of research on spacing and reading fluency) | **Generous spacing in layouts:** roomy padding, comfortable line height, more whitespace, fewer things per screen. |
+| Low stroke contrast and an even weight | **Icons with an even stroke weight that matches the text.** One icon style; no mixed styles. |
+| Large x-height, very legible | **Slightly larger default text.** Hierarchy comes from weight and color, not big jumps in size. |
+| No italic styles | **No italics for emphasis.** Use weight or color instead, which is also easier to read. |
+| A variable weight axis (100–900) | **One font family for everything:** light for big display text (the clock), regular for body text, medium or semibold for headings and labels. |
+
+### Signature touches
+
+- **A letter-spacing setting:** Lexend comes in progressively wider variants (Lexend Deca, Exa, Giga, Mega, Peta, Tera, Zetta; all OFL). A system-wide "Letter spacing" setting switches between them. It's a reading-comfort control almost no other OS has. The default is standard Lexend.
+- **Icons:** Material Symbols Rounded (Apache-2.0). Its variable weight axis can follow the text weight, so icons and Lexend always look like they belong together. The same style is used in SystemUI, Settings, the launcher and our apps, and the launcher offers matching themed (monochrome) app icons.
+- **Color:**
+  - Calm by default: softer saturation and no harsh pure-black-on-pure-white glare, while still meeting WCAG AA contrast.
+  - A few hand-made palettes, plus AOSP dynamic color from your wallpaper ("Material You") for people who want it.
+  - Low-stimulation mode switches to a grayscale palette. Dark mode is fully supported, not an afterthought.
+- **Motion:** short, gentle and purposeful. "Reduce motion" is respected everywhere, and there are no bouncy or surprising animations.
+
+### Where it applies
+
+| Surface | How |
+|---|---|
+| SystemUI | Status bar, quick settings, notification shade, volume, power menu |
+| Settings and setup wizard | Same tokens, same type scale |
+| Launcher | A fork of LineageOS's Trebuchet (Launcher3), so recents and gesture animations keep working |
+| Lock screen | Clock faces in Lexend (e.g. a big, light-weight clock), plus the calm "now and next" glance |
+| SuperAwesomeMagical apps | A shared Jetpack Compose theme library, so every SAM app looks like part of the OS |
+| Android Auto | Only our accent colors and icons carry over, because the car draws its own fonts. With AARE, the full design including Lexend. See [android-auto.md](android-auto.md). |
+
+### Implementation sketch
+
+- **Design tokens** (colors, type scale, shapes, spacing, motion) are defined once in this repo. They generate both Android resource overlays (for the OS) and the Compose theme library (for SAM apps).
+- **Font overlay** for Lexend and its width variants. Material Symbols ships as an icon font.
+- **A "Wallpaper and style" picker** for palette, letter spacing, icon shape and clock face (Phase 6).
+- **Foundation in Phase 2** (tokens, Lexend, icons in SystemUI and Settings). **The full new look in Phase 6** (launcher, lock screen, picker).
+
 ## Stock apps
 
 | Role | App | Notes |
@@ -52,7 +96,7 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 | Browser | Firefox-based: **Fennec F-Droid** or **IronFox** | Decide in Phase 2. IronFox is more hardened but breaks more sites. |
 | Camera | **Open Camera**, later **SuperAwesomeMagical Camera** | See [Camera](#camera). |
 | PDF | GrapheneOS **PDF Viewer** (MIT) | |
-| Messages | LineageOS default until Phase 6 | Then **SuperAwesomeMagical Messages**; see [messaging.md](messaging.md). |
+| Messages | LineageOS default until Phase 7 | Then **SuperAwesomeMagical Messages**; see [messaging.md](messaging.md). |
 | Keyboard | Evaluate **HeliBoard** / FlorisBoard | AOSP's keyboard has no glide typing. |
 | Contacts/calendar sync | **DAVx⁵** (Phase 3) | |
 | Push notifications | **ntfy** as the UnifiedPush distributor (Phase 3) | |
@@ -74,7 +118,7 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
   - the global `tether_dun_required` setting
 - 🔒 **LTE-only mode** (from GrapheneOS), plus AOSP's "Allow 2G" toggle, in one "Advanced cellular" screen.
 - 🔒 Strip carrier provisioning and remote-management (OMA-DM) configuration.
-- Every change is recorded in **settings history with undo** (Phase 5), so tinkering is safe.
+- Every change is recorded in **settings history with undo** (Phase 6), so tinkering is safe.
 
 ### Carrier config overrides (the engine)
 

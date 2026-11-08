@@ -43,6 +43,7 @@ Pick whichever builds cleanly from LineageOS's current branch. Ideally use both:
 - Camera-button *routing logic* (not image quality).
 - APN and network-selection *screens* and carrier-config overrides (the emulator has a fake cell modem).
 - The "satellite as LTE" logic, using a simulated satellite connection *(verify Android's satellite test hooks)*.
+- Android Auto and our car apps, using Google's **Desktop Head Unit (DHU)** from the Android SDK. It emulates a car screen and connects over adb.
 - OTA updates (Cuttlefish).
 - The privacy check.
 
@@ -51,6 +52,7 @@ Pick whichever builds cleanly from LineageOS's current branch. Ideally use both:
 - Camera image quality.
 - Real carrier behavior (APNs, the hotspot APN, manual network selection, VoLTE).
 - Backup calling with two active lines (Pixel 7: physical SIM + eSIM). Test calls, plain SMS and MMS separately.
+- Android Auto in the owner's car, wired and wireless. AARE as well, once we test it.
 - Satellite as LTE, on the Pixel 7 first (it supports LTE band 25, which the owner reports is all T-Mobile requires in practice). The owner's stock Pixel 9 is the reference for how stock Android behaves.
 - Battery life and performance.
 - Verified boot, bootloader re-locking, USB-C port control.
@@ -66,7 +68,7 @@ Pick whichever builds cleanly from LineageOS's current branch. Ideally use both:
 
 A Pixel is very hard to brick permanently if you follow these:
 
-1. **Never re-lock the bootloader** (`fastboot flashing lock`) on a custom build until Phase 4's re-lock procedure is deliberately rehearsed. **A locked bootloader plus an OS it refuses to boot is the one real way to brick a Pixel.**
+1. **Never re-lock the bootloader** (`fastboot flashing lock`) on a custom build until Phase 5's re-lock procedure is deliberately rehearsed. **A locked bootloader plus an OS it refuses to boot is the one real way to brick a Pixel.**
 2. **Leave "OEM unlocking" switched on** in Developer options during development.
 3. **Bookmark the undo button:** Google's Pixel 7 factory images and the Android Flash Tool (`flash.android.com`) restore stock.
 4. **Before the first install,** update to the stock firmware version that LineageOS's Pixel 7 install guide asks for.

@@ -23,8 +23,11 @@
 | GrapheneOS Messaging | **No license** (as of 2026-11-08) | Can't fork until they add one; see [messaging.md](messaging.md). |
 | matrix-rust-sdk | Apache-2.0 | |
 | Element X app code | AGPL-3.0 | **Don't copy** it into Messages. |
-| KernelSU | GPL (kernel part GPLv2) | Evaluate in Phase 4. |
-| Lexend, Atkinson Hyperlegible, OpenDyslexic | SIL OFL-1.1 | |
+| KernelSU | GPL (kernel part GPLv2) | Evaluate in Phase 5. |
+| Lexend (incl. its width variants Deca–Zetta), Atkinson Hyperlegible, OpenDyslexic | SIL OFL-1.1 | |
+| Material Symbols (icons) | Apache-2.0 | |
+| AARE (open-source Android Auto phone side) | GPL-3.0 | A separate app, if we ship it. |
+| Google Android Auto | Proprietary | Not bundled. Installed by opted-in users on top of sandboxed Play. |
 | Vendor firmware, HALs, blobs | Proprietary | Unavoidable (D4). Not ours to relicense. |
 | Docs in this repo | Same as the repo | Could use CC BY-SA 4.0 instead if preferred. |
 
@@ -34,3 +37,4 @@
 - **Google Play APKs** (for sandboxed Play): mirroring them is a legal grey area. GrapheneOS does it. See [sandboxed-google-play.md](sandboxed-google-play.md).
 - **"Android" in the name:** a Google trademark. The public name must avoid it (D13).
 - **GrapheneOS's name and branding:** never use them, even when borrowing their code.
+- **Google's Android Auto certificates and keys:** never ship, download, or help extract them (D25).

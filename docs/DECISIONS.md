@@ -29,6 +29,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D19 | Stock apps: SuperAwesomeMagical apps first, FOSS apps for the gaps | ✅ |
 | D20 | "Satellite as regular LTE" toggle | ✅ |
 | D21 | "Force-enable backup calling and SMS" toggle | ✅ |
+| D22 | Android Auto must work, through opt-in sandboxed Google Play | ✅ |
+| D23 | Sandboxed Play, Android Auto and RCS move up to Phase 4 | ✅ |
+| D24 | Lexend sets the design language for the whole OS | ✅ |
+| D25 | Car strategy: our apps in Android Auto now, AARE as the long-term redesign path | ✅ |
 
 ---
 
@@ -90,7 +94,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - Terabytes of disk and 64 GB of RAM are available. Claude writes and debugs code; the owner flashes and sends back logs.
 
 ### D16: GrapheneOS borrowing plan ✅
-- Features come in four waves, tied to Phases 2, 3, 4 and 8. Some things are deliberately skipped (e.g. Vanadium for now). Full table and reasoning in [grapheneos-features.md](grapheneos-features.md).
+- Features come in four waves, tied to Phases 2, 3, 4 and 5. Some things are deliberately skipped (e.g. Vanadium for now). Full table and reasoning in [grapheneos-features.md](grapheneos-features.md).
 - **Ground rules:** respect the licenses and give credit; never use GrapheneOS's name, branding or servers.
 
 ### D17: Security presets ✅
@@ -113,3 +117,28 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Why:** backup calling is Wi-Fi calling over the other SIM's mobile data. Carriers that support Wi-Fi calling should be able to handle it.
 - **Rules:** off by default, labelled experimental. **Emergency calls keep normal routing.** Results may depend on Pixel's proprietary IMS service and the carrier's gateway.
 - **Texts:** plain SMS should work over it (the same path as texting over Wi-Fi calling). MMS is less certain, because it uses a separate carrier data connection. Design in [features.md](features.md#force-enable-backup-calling-and-sms).
+
+### D22: Android Auto must work ✅
+- **Why:** the owner uses Android Auto all the time.
+- **How:** Google's Android Auto app needs Play services, so it runs on top of opt-in sandboxed Google Play (D10). We port GrapheneOS's Android Auto support, which runs Android Auto as a normal sandboxed app with a few opt-in permission toggles. Details in [android-auto.md](android-auto.md).
+- **Consequence:** users who never opt in to Google apps don't get Google's Android Auto. AARE (D25) is the long-term Google-free route.
+
+### D23: Sandboxed Play moves up to Phase 4 ✅
+- **Why:** Android Auto (D22) and RCS both depend on it. Leaving it near the end would mean months without Android Auto on the owner's daily driver.
+- **New order:** 0 Foundations, 1 Emulator, 2 Pixel 7 MVP, 3 Setup and homelab, **4 Sandboxed Play + Android Auto + RCS**, 5 Hardening and root, 6 Neurodivergent UX and the new look, 7 Messages, 8 AI, 9 Communicator. GrapheneOS waves 3 and 4 swapped to match.
+- **Until Phase 4:** the owner keeps the Pixel 9 for driving.
+
+### D24: Lexend sets the design language ✅
+- **Why:** the owner loves Lexend and wants to standardize on that kind of design.
+- **What it means:**
+  - rounded shapes, generous spacing, larger default text
+  - icons whose stroke weight matches the text (Material Symbols Rounded)
+  - no italics; hierarchy through weight and color
+  - calm colors and gentle motion
+  - a letter-spacing setting built on Lexend's wider variants
+- Applies to SystemUI, Settings, the launcher, the lock screen, our apps, and the car screen where possible. Details in [features.md](features.md#design-system-and-theme).
+
+### D25: Car strategy ✅
+- **Now:** make Google's Android Auto more useful through our own apps, via the official Car App Library and media/messaging APIs. That covers Music, Messages, Maps, Weather and homelab controls. Google's own Android Auto screen can't be reskinned.
+- **Long term:** evaluate AARE, an open-source replacement for the phone side of Android Auto. It's the only route to a full redesign of the car screen. Contribute upstream, and build our own car UI if it matures.
+- **Hard line:** we never ship, download, or help extract Google's Android Auto certificates or keys.

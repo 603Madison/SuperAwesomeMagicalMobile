@@ -29,7 +29,7 @@ What we found by inspecting `GrapheneOS/Messaging` on 2026-11-08:
 - ⚠️ **No license.** There's no LICENSE file. About 1,280 of ~1,540 Java/Kotlin files have no license header; only the original AOSP files carry Apache-2.0. Without a license, the default is "all rights reserved", so **we can't fork it until they add one.** Their other apps (Camera, PdfViewer, AppStore) are MIT, so this is probably an oversight. **Action (Phase 0):** ask them.
 - ⚠️ `minSdk 36` and `targetSdk 37` mean Android 16 or newer is required. GrapheneOS moves to new Android versions quickly; if they require 17 before LineageOS ships it, we'd be stuck on an older version of their app.
 - ⚠️ Fast-moving upstream means conflicts with our changes. Keep our features in separate modules and keep diffs to their code small.
-- ⚠️ First-stage RCS needs sandboxed Play (our Phase 8).
+- ⚠️ First-stage RCS needs sandboxed Play (our Phase 4).
 - ⚠️ Rebrand fully: name, icon, and package name (it currently uses `com.android.messaging`).
 
 ### Fallback: Fossify Messages

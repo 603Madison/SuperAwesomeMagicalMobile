@@ -43,7 +43,18 @@ Small patches that are invisible or nearly so. Cheap to carry forward.
 | Quick tiles need unlock for airplane mode and network toggles | On | On | A thief can't cut the phone off the network from the lock screen. |
 | Wi-Fi and Bluetooth auto-off timers | Off | On | |
 
-### Wave 3: hardening (Phase 4)
+### Wave 3: alongside sandboxed Google Play and Android Auto (Phase 4)
+
+| Feature | Default | Notes |
+|---|---|---|
+| Sandboxed Google Play | **Not installed** (opt-in) | See [sandboxed-google-play.md](sandboxed-google-play.md). |
+| Android Auto support (an extension of the compatibility layer) | Opt-in toggles: USB for wired, network/Bluetooth/Wi-Fi for wireless | See [android-auto.md](android-auto.md). |
+| Play location requests rerouted to our network location | On, when Play is installed | |
+| Storage Scopes | Available | Most valuable once proprietary apps are on the phone. Medium–high effort (touches the media provider). |
+| Contact Scopes | Available | Same reasoning. |
+| Secure Paste (apps can't read clipboard content copied from other apps) | On | GrapheneOS's version is new, so we wait for it to settle. |
+
+### Wave 4: hardening (Phase 5)
 
 | Feature | Default | Hardened | Notes |
 |---|---|---|---|
@@ -54,7 +65,7 @@ Small patches that are invisible or nearly so. Cheap to carry forward.
 | Zero freed memory; full GC after locking to clear credential remnants | On | On | |
 | Hardened kernel config and patches | On | On | Doable on the Pixel 7. The Communicator depends on its vendor kernel. |
 | Anti-downgrade protection and fs-verity for system app updates | On | On | |
-| USB data blocked while locked (charging always works) | On | "Off" mode available | Needs kernel/HAL work per device. LineageOS's "Trust" has a version on some phones. |
+| USB data blocked while locked (charging always works) | On | "Off" mode available | Needs kernel/HAL work per device. LineageOS's "Trust" has a version on some phones. Must not break wired Android Auto. |
 | Duress PIN/password (entering it wipes the phone) | Off | Suggested during setup | The wipe can't be undone, so the setup screens must be very clear. |
 | Two-factor fingerprint (fingerprint + PIN) | Off | Suggested during setup | |
 | Scrambled PIN layout | Off | On | LineageOS already has this. |
@@ -63,21 +74,11 @@ Small patches that are invisible or nearly so. Cheap to carry forward.
 | Prompt to turn off "OEM unlocking" | Off | On | Only after the bootloader is re-locked with our keys. |
 | Auditor + AttestationServer, forked with our keys | Stretch goal | Stretch goal | Needs a re-locked bootloader. |
 
-### Wave 4: alongside sandboxed Google Play (Phase 8)
-
-| Feature | Default | Notes |
-|---|---|---|
-| Sandboxed Google Play | **Not installed** (opt-in) | See [sandboxed-google-play.md](sandboxed-google-play.md). |
-| Play location requests rerouted to our network location | On, when Play is installed | |
-| Storage Scopes | Available | Most valuable once proprietary apps are on the phone. Medium–high effort (touches the media provider). |
-| Contact Scopes | Available | Same reasoning. |
-| Secure Paste (apps can't read clipboard content copied from other apps) | On | GrapheneOS's version is new, so we wait for it to settle. |
-
 ## Deliberately not borrowing (for now)
 
 | Feature | Why not |
 |---|---|
-| Vanadium (hardened Chromium browser and WebView) | Building Chromium is a big project of its own. **Revisit after Phase 4**, because the WebView is the biggest attack surface. |
+| Vanadium (hardened Chromium browser and WebView) | Building Chromium is a big project of its own. **Revisit after Phase 5**, because the WebView is the biggest attack surface. |
 | Full SELinux and seccomp policy port | Too large. Cherry-pick cheap wins instead. |
 | GrapheneOS App Store | We use F-Droid. |
 | GrapheneOS Camera | We use Open Camera. We *do* borrow the idea of stripping location and metadata by default. |

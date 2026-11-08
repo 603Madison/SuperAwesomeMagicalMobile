@@ -14,6 +14,8 @@ A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by def
 - **Bring-your-own AI.** Claude API, LibreChat, OpenWebUI, Ollama, or nothing at all.
 - **Tinkerer-friendly.** Unlocked APN editing (including the hotspot APN), manual network selection, optional hardened root.
 - **Security borrowed from GrapheneOS,** with the obstructive parts off by default.
+- **Its own design language built around Lexend:** rounded, roomy and calm, from the lock screen to the launcher to our apps.
+- **Android Auto works** for people who opt in to sandboxed Google Play, and our apps show up in the car.
 - **F-Droid** as the store, and **SuperAwesomeMagical apps** as the stock apps.
 
 ## Devices
@@ -29,10 +31,11 @@ A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by def
 |---|---|
 | [ROADMAP.md](ROADMAP.md) | Phases, checklists, risks |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision and why |
-| [docs/features.md](docs/features.md) | Feature designs (de-Googling, cellular, camera, root, ND UX, homelab, AI) |
+| [docs/features.md](docs/features.md) | Feature designs (de-Googling, design system, cellular, camera, root, ND UX, homelab, AI) |
 | [docs/grapheneos-features.md](docs/grapheneos-features.md) | What we borrow from GrapheneOS, and when |
 | [docs/sandboxed-google-play.md](docs/sandboxed-google-play.md) | The opt-in Google Play plan, and RCS |
 | [docs/messaging.md](docs/messaging.md) | Messages app, RCS landscape, Matrix plan |
+| [docs/android-auto.md](docs/android-auto.md) | Making Android Auto work, our car apps, and the AARE redesign path |
 | [docs/devices.md](docs/devices.md) | Pixel 7 and Communicator research |
 | [docs/testing-and-safety.md](docs/testing-and-safety.md) | Emulator plan, build VM, how not to brick the phone |
 | [docs/licensing.md](docs/licensing.md) | Why Apache-2.0, and the license of every component |

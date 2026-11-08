@@ -1,11 +1,12 @@
 # Sandboxed Google Play (opt-in)
 
-> **TL;DR:** we port GrapheneOS's sandboxed Google Play so users who *choose* to can run official Google apps as ordinary, unprivileged apps. The licenses allow it and it has been ported to LineageOS before. The hard part is maintaining it. **Nothing Google is installed by default.** Planned for Phase 8.
+> **TL;DR:** we port GrapheneOS's sandboxed Google Play so users who *choose* to can run official Google apps as ordinary, unprivileged apps. The licenses allow it and it has been ported to LineageOS before. The hard part is maintaining it. **Nothing Google is installed by default.** Planned for **Phase 4** (moved up so Android Auto works early).
 > Research date: 2026-11-08.
 
 ## Why we want it
 
 - **RCS**, soon. GrapheneOS users get RCS today through Google Messages running on sandboxed Play. Their upcoming Messaging app (which we may base ours on) will *also* need sandboxed Play to switch RCS on at first. See [messaging.md](messaging.md).
+- **Android Auto.** The owner uses it all the time, and it only runs on top of sandboxed Play. GrapheneOS's Android Auto support is an extension of the same compatibility layer, so we port it alongside. See [android-auto.md](android-auto.md).
 - Users stuck with one Google-dependent app (push notifications, Maps SDK, some ride-share or delivery apps) get a boxed-in option instead of switching ROMs.
 - This replaces the microG option, which the owner turned down (D3).
 
