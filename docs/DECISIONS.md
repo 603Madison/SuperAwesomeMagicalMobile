@@ -27,6 +27,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D17 | Security presets, with Balanced as the default (obstructive features off) | ✅ |
 | D18 | Bring-your-own AI, off by default | ✅ |
 | D19 | Stock apps: SuperAwesomeMagical apps first, FOSS apps for the gaps | ✅ |
+| D20 | "Satellite as regular LTE" toggle | ✅ |
+| D21 | "Force-enable backup calling and SMS" toggle | ✅ |
 
 ---
 
@@ -98,3 +100,14 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 
 ### D19: Stock apps ✅
 - SuperAwesomeMagical apps where they exist (Weather, Maps, Music, all GPL-3.0). Established FOSS apps for the gaps. List in [features.md](features.md#stock-apps).
+
+### D20: "Satellite as regular LTE" toggle ✅
+- **What:** a per-SIM toggle that makes a satellite direct-to-cell connection (e.g. T-Mobile T-Satellite) look and behave like normal LTE: no satellite icon, no app data restrictions, hotspot works.
+- **Why:** the owner wants full use of satellite data where the carrier allows it. They report T-Mobile doesn't block it on the network side.
+- **Rules:** off by default, labelled experimental. The hiding happens only in the UI and the data rules. **Emergency-call and satellite-SOS logic always sees the real connection type.**
+- **Caveat:** the Pixel 7 probably can't connect to T-Satellite, so real-world testing needs another phone. Design in [features.md](features.md#satellite-as-regular-lte).
+
+### D21: "Force-enable backup calling and SMS" toggle ✅
+- **What:** a per-SIM toggle that turns on Android's cross-SIM "Backup calling" for carriers that leave it off (e.g. AT&T).
+- **Why:** backup calling is Wi-Fi calling over the other SIM's mobile data. Carriers that support Wi-Fi calling should be able to handle it.
+- **Rules:** off by default, labelled experimental. **Emergency calls keep normal routing.** Results may depend on Pixel's proprietary IMS service and the carrier's gateway. Design in [features.md](features.md#force-enable-backup-calling-and-sms).

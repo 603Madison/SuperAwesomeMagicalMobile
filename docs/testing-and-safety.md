@@ -42,13 +42,16 @@ Pick whichever builds cleanly from LineageOS's current branch. Ideally use both:
 - The AI service and the Messages app (including Matrix sync).
 - Camera-button *routing logic* (not image quality).
 - APN and network-selection *screens* and carrier-config overrides (the emulator has a fake cell modem).
+- The "satellite as LTE" logic, using a simulated satellite connection *(verify Android's satellite test hooks)*.
 - OTA updates (Cuttlefish).
 - The privacy check.
 
-### What only the Pixel can test
+### What only real phones can test
 
 - Camera image quality.
 - Real carrier behavior (APNs, the hotspot APN, manual network selection, VoLTE).
+- Backup calling with two active lines (Pixel 7: physical SIM + eSIM).
+- Satellite as LTE. This needs a phone that can connect to satellite (T-Mobile lists the Pixel 9 and newer), so probably **not** the Pixel 7.
 - Battery life and performance.
 - Verified boot, bootloader re-locking, USB-C port control.
 - Fingerprint, the secure element, other Pixel hardware.

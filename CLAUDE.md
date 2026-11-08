@@ -10,6 +10,7 @@ This repo plans (and will later contain) a de-Googled, FOSS-first ROM built on L
 
 - **Emulator first.** Nothing goes to the owner's phone without passing the boot test and privacy check ([docs/testing-and-safety.md](docs/testing-and-safety.md)).
 - **Never tell the owner to re-lock the bootloader** outside the rehearsed Phase 4 procedure.
+- **Never change emergency-call behavior.** Carrier config overrides and the satellite-as-LTE masking must leave emergency calling and satellite SOS untouched.
 - **No Google by default.** No microG. Sandboxed Google Play is strictly opt-in.
 - **Borrowing from GrapheneOS:** respect the licenses and credit them; never use their name, branding or servers.
 - **Don't change `LICENSE`** until the owner confirms the Apache-2.0 switch (D12).

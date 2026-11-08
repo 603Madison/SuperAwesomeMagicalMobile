@@ -76,6 +76,81 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 - 🔒 Strip carrier provisioning and remote-management (OMA-DM) configuration.
 - Every change is recorded in **settings history with undo** (Phase 5), so tinkering is safe.
 
+### Carrier config overrides (the engine)
+
+Most features carriers hide aren't missing. They're switched off in carrier config. So instead of one-off hacks:
+
+- Our Settings app (a privileged system app) applies **per-SIM, persistent carrier config overrides** through Android's system API (`CarrierConfigManager.overrideConfig(subId, bundle, persistent)` *(verify)*).
+- Friendly toggles are **presets** built on this engine. The first two are below.
+- Overrides survive reboots and carrier config updates.
+- All overrides are listed in one place, with a **"Reset this SIM to carrier defaults"** button.
+- Every change goes into settings history.
+- **Later (backlog):** a raw key/value editor in Tinkerer mode.
+- **Hard rule: no override may change emergency-call behavior.**
+
+### Satellite as regular LTE
+
+**What the toggle does:** when the phone connects to a carrier's satellite direct-to-cell network (e.g. T-Mobile T-Satellite with Starlink), it's treated as a normal LTE connection:
+
+- No satellite icon. The status bar shows LTE.
+- No satellite data restrictions. Every app can use data, not just the carrier's "satellite-optimized" list.
+- Hotspot works.
+- The data-roaming setting doesn't block it.
+
+The network's own limits still apply. If the carrier blocks something on its end, the toggle can't override that. The owner reports that T-Mobile currently doesn't block it.
+
+**How Android restricts satellite today (Android 15–17):**
+
+- The framework decides a connection is satellite ("carrier roaming NTN") from two signals: the modem's non-terrestrial flag, and the carrier's list of satellite networks in carrier config.
+- It then shows a satellite icon and marks the network as satellite and bandwidth-constrained, so only apps that declare satellite support can use it.
+- How much data is allowed is set per carrier by `KEY_SATELLITE_DATA_SUPPORT_MODE_INT`. The values are restricted-only (the default), bandwidth-constrained, and all.
+
+**Our implementation (two layers):**
+
+1. **Carrier config preset:**
+   - satellite data support → *all*
+   - ignore the data-roaming setting while on satellite
+   - treat the satellite network as home, not roaming *(verify key names)*
+2. **Framework patch:** a "treat satellite as terrestrial" flag. It hides satellite status from:
+   - the status bar
+   - network capabilities (no satellite transport, not bandwidth-constrained)
+   - tethering checks
+   - the APIs apps can see
+
+**Safety rule:** the hiding happens only in the UI and the data rules. **The emergency-call and satellite-SOS logic still sees the real connection type**, so the phone never attempts a 911 call as if satellite were normal LTE voice.
+
+**Defaults and UX:**
+- Off by default, set per SIM, labelled "Experimental".
+- A one-time plain-language explanation when you turn it on.
+- An optional "Data Saver while on satellite" sub-toggle (off by default) for people who want apps to go easy on the limited bandwidth and battery.
+
+**Testing:**
+- The emulator can test the logic with a simulated satellite connection *(verify Android's satellite test hooks / mock modem)*.
+- Real-world testing needs a phone that can actually connect to satellite. T-Mobile's supported list starts at the Pixel 9, so **the Pixel 7 probably can't**. Communicator support is unknown.
+
+### Force-enable backup calling and SMS
+
+**What the toggle does:** turns on Android's built-in "Backup calling" (cross-SIM calling) for carriers that leave it off, like AT&T. With two lines active, when one SIM has no signal, its calls and texts go over the *other* SIM's mobile data.
+
+**Why it should work:** backup calling *is* Wi-Fi calling (IMS over IWLAN, through the carrier's ePDG gateway), except the internet connection is another carrier's mobile data instead of Wi-Fi. A carrier that supports Wi-Fi calling, as AT&T does, already accepts those connections from any internet provider.
+
+**How:** a carrier config preset sets `KEY_CARRIER_CROSS_SIM_IMS_AVAILABLE_BOOL = true` on that SIM, plus related keys as needed *(verify)*. The AOSP default is false, so carriers have to opt in. Once set, Android's own "Backup calling" setting appears and works normally, and SMS over IMS comes with it.
+
+**Evidence and unknowns:**
+- Stock Pixel users report turning it on with the community "Pixel IMS" app (via Shizuku), which applies the same kind of override.
+- GrapheneOS users report mixed results: the toggle was missing on one Pixel 7 Pro, and some calls connected while later ones didn't.
+- Pixel's proprietary IMS service may have its own per-carrier rules we can't change. We'll find out in testing.
+
+**Prerequisites:**
+- Wi-Fi calling set up and working on that line. AT&T requires an emergency address for Wi-Fi calling.
+- Two active lines (physical SIM + eSIM on the Pixel 7).
+
+**Safety rule:** emergency calls keep normal Android routing and use any reachable cellular network first. If a 911 call ever does go over backup calling, the dispatcher may get your Wi-Fi-calling emergency address rather than your actual location, the same as with Wi-Fi calling.
+
+**Defaults and UX:** off by default, set per SIM, labelled "Experimental", with an explanation on first use.
+
+**Testing:** the emulator covers the settings logic. The real test is on the Pixel 7 with both lines active (Phase 2).
+
 ## Camera
 
 - **Default camera: Open Camera** (GPL-3.0). Its processing runs inside the app, so it works on any phone:
@@ -192,3 +267,14 @@ Later, auto-discovery from just your domain (via `.well-known` files or DNS reco
 - **Prior art to learn from:** /e/OS, iodéOS, CalyxOS, GrapheneOS, LineageOS.
 - **Our differentiators:** neurodivergent-first UX, homelab integration, bring-your-own AI, and tinkerer access, all on a de-Googled base.
 - **Google's developer verification as a selling point:** Google now requires apps on *Google-certified* devices to come from verified developers, sideloaded apps included. Enforcement began 2026-09-30 in Brazil, Indonesia, Singapore and Thailand, and goes global in 2027. It doesn't apply to a de-Googled ROM. (It does strain F-Droid's ecosystem, so watch F-Droid's response.)
+
+## Sources (satellite and backup calling)
+
+- [T-Mobile T-Satellite device support](https://www.t-mobile.com/support/coverage/test-drive)
+- [T-Mobile: T-Satellite data-ready app expansion](https://www.t-mobile.com/news/network/t-satellite-data-ready-app-expansion)
+- [Android API diff: CarrierConfigManager (satellite data support mode)](https://developer.android.com/sdk/api_diff/37/changes/android.telephony.CarrierConfigManager)
+- [KEY_SATELLITE_DATA_SUPPORT_MODE_INT reference](https://learn.microsoft.com/en-us/dotnet/api/android.telephony.carrierconfigmanager.keysatellitedatasupportmodeint?view=net-android-37.0)
+- [Cross-SIM configuration API commit](https://gerrit.omnirom.org/plugins/gitiles/android_frameworks_base/+/d16108783ce03733ef45141599e8af6bcd77bae0%5E%21)
+- [Howard Forums: backup calling via Pixel IMS](https://www.howardforums.com/posts/17297280/)
+- [GrapheneOS forum: backup calling feature request](https://discuss.grapheneos.org/d/4415-feature-request-vocrosssim-aka-backup-calling/3)
+- [GrapheneOS forum: carrier config overriding](https://discuss.grapheneos.org/d/27251-applying-support-for-carrierconfig-overriding/19)

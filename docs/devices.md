@@ -10,6 +10,8 @@
 - **Supported by LineageOS** through its own device tree. That matters because Google stopped publishing Pixel device trees and driver binaries with Android 16, and AOSP's reference target is now the Cuttlefish virtual device.
 - **Kernel source:** an August 2026 report says Google replaced public Pixel kernel source downloads with a manual request form. That could slow custom ROM work.
 - **Hardware security:** the Titan M2 secure element, and support for re-locking the bootloader with our own verified-boot keys. **No** MTE (Pixel 8 and newer) and **no** BTI/PAC (needs Armv9 or Armv8.3+).
+- **Satellite:** T-Mobile's T-Satellite device list starts at the Pixel 9 (the Pixel 10 for data), so the Pixel 7 probably can't connect. Testing satellite features needs another phone.
+- **Dual SIM:** physical SIM + eSIM, so it can test backup calling with two lines.
 - **Before the first flash:** see the [safety rules](testing-and-safety.md#pixel-7-safety-rules).
 
 ## Clicks Communicator: target device
@@ -34,6 +36,7 @@
 - **LineageOS:** no port exists yet.
 - **GrapheneOS:** reportedly said it will **never** support the device, citing the update commitment and missing hardware security features.
 - **MediaTek** phones are historically harder to build custom ROMs for than Qualcomm ones.
+- **Satellite direct-to-cell support** (e.g. T-Satellite): unknown.
 
 **Signals to watch for (any of these starts Phase 9):**
 - A LineageOS (or other) device tree for the Communicator.
