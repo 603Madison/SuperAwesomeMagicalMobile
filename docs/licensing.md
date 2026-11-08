@@ -1,6 +1,6 @@
 # Licensing
 
-> **Recommendation:** switch this repo from AGPL-3.0 to **Apache-2.0**. **Status: ⏳ pending owner confirmation.** The `LICENSE` file is unchanged until then.
+> **This repo is licensed Apache-2.0** (switched from AGPL-3.0 on 2026-11-08, decision D12). Components we bundle or fork keep their own licenses; see the table below.
 
 ## Why Apache-2.0
 
@@ -8,9 +8,9 @@
 - **AGPL's extra clause does nothing useful here.** It targets software people use over a network, like servers.
 - **AGPL or GPL would block upstreaming.** LineageOS can't accept GPL-family patches to its Apache-licensed code.
 - **Apache-2.0 includes an explicit patent grant.**
-- **The alternative:** GPL-3.0 would match the SuperAwesomeMagical apps and stop anyone taking the ROM closed-source. The cost is that features can't flow back to LineageOS. Apache-2.0 is still the recommendation.
+- **The alternative we turned down:** GPL-3.0 would match the SuperAwesomeMagical apps and stop anyone taking the ROM closed-source. The cost is that features couldn't flow back to LineageOS.
 
-## What keeps its own license, whatever we choose
+## What keeps its own license
 
 | Component | License | Notes |
 |---|---|---|

@@ -35,8 +35,8 @@ A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by def
 | [docs/messaging.md](docs/messaging.md) | Messages app, RCS landscape, Matrix plan |
 | [docs/devices.md](docs/devices.md) | Pixel 7 and Communicator research |
 | [docs/testing-and-safety.md](docs/testing-and-safety.md) | Emulator plan, build VM, how not to brick the phone |
-| [docs/licensing.md](docs/licensing.md) | License recommendation and component licenses |
+| [docs/licensing.md](docs/licensing.md) | Why Apache-2.0, and the license of every component |
 
 ## License
 
-Currently AGPL-3.0 (see [LICENSE](LICENSE)). Switching to Apache-2.0 is recommended and **pending**; see [docs/licensing.md](docs/licensing.md).
+[Apache-2.0](LICENSE), the same license as AOSP and LineageOS. Bundled apps and the kernel keep their own licenses; see [docs/licensing.md](docs/licensing.md).

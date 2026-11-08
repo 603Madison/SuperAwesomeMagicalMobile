@@ -19,7 +19,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D9 | Root: user-enableable, off by default, hardened design | ✅ |
 | D10 | Sandboxed Google Play: port it, **opt-in only** | ✅ |
 | D11 | Messages: GrapheneOS Messaging base if licensed, else Fossify Messages; Matrix is required | 🔀 |
-| D12 | Repo license: switch to Apache-2.0 | ⏳ |
+| D12 | Repo license: Apache-2.0 | ✅ |
 | D13 | Public name without "Android" | ⏳ |
 | D14 | Emulator first; nothing reaches the phone untested | ✅ |
 | D15 | The owner provides the build VM | ✅ |
@@ -75,9 +75,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Fallback:** Fossify Messages (GPL-3.0).
 - **Requirement:** Matrix built in, starting with SMS sync through your homeserver. Details in [messaging.md](messaging.md).
 
-### D12: Repo license ⏳
-- **Recommendation:** Apache-2.0. It matches AOSP and LineageOS, lets features flow both ways, and includes a patent grant. AGPL's network clause doesn't mean much for a phone OS.
-- **Current state:** the `LICENSE` file is still AGPL-3.0. **Do not change it until the owner confirms.** Details in [licensing.md](licensing.md).
+### D12: Repo license: Apache-2.0 ✅
+- **Decided 2026-11-08** (switched from AGPL-3.0). It matches AOSP and LineageOS, lets features flow both ways, and includes a patent grant. AGPL's network clause doesn't mean much for a phone OS.
+- Relicensing was clean: before the switch, the repo held only the owner's initial commit and planning docs, with no outside contributions.
+- **Consequence:** forked upstream code keeps its own license; the kernel stays GPLv2; AGPL code (e.g. Element X) must not be copied in. Details in [licensing.md](licensing.md).
 
 ### D13: Public name ⏳
 - "Android" is a Google trademark, so the public release needs a name without it. "SuperAwesomeMagicalAndroid" stays as the codename and repo name.

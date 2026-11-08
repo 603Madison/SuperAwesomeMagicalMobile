@@ -13,7 +13,7 @@ This repo plans (and will later contain) a de-Googled, FOSS-first ROM built on L
 - **Never change emergency-call behavior.** Carrier config overrides and the satellite-as-LTE masking must leave emergency calling and satellite SOS untouched.
 - **No Google by default.** No microG. Sandboxed Google Play is strictly opt-in.
 - **Borrowing from GrapheneOS:** respect the licenses and credit them; never use their name, branding or servers.
-- **Don't change `LICENSE`** until the owner confirms the Apache-2.0 switch (D12).
+- **The repo is Apache-2.0** (D12). Forked upstream code keeps its own license and headers. Kernel code stays GPLv2. Never copy AGPL code (e.g. Element X) into Apache-licensed parts.
 - **Obstructive security features are off by default** in the Balanced preset (D17).
 - **Write for the audience.** The owner and target users are autistic and ADHD, so use plain language, short sections, TL;DRs, and checklists.
 - **Keep the docs current.** When a decision is made, add it to `docs/DECISIONS.md`. When work lands, tick it off in `ROADMAP.md`.
