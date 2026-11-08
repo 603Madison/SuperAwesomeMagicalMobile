@@ -1,0 +1,57 @@
+# Sandboxed Google Play (opt-in)
+
+> **TL;DR:** we port GrapheneOS's sandboxed Google Play so users who *choose* to can run official Google apps as ordinary, unprivileged apps. The licenses allow it and it has been ported to LineageOS before. The hard part is maintaining it. **Nothing Google is installed by default.** Planned for Phase 8.
+> Research date: 2026-11-08.
+
+## Why we want it
+
+- **RCS**, soon. GrapheneOS users get RCS today through Google Messages running on sandboxed Play. Their upcoming Messaging app (which we may base ours on) will *also* need sandboxed Play to switch RCS on at first. See [messaging.md](messaging.md).
+- Users stuck with one Google-dependent app (push notifications, Maps SDK, some ride-share or delivery apps) get a boxed-in option instead of switching ROMs.
+- This replaces the microG option, which the owner turned down (D3).
+
+## What we'd port
+
+| Piece | License | What it does |
+|---|---|---|
+| `GrapheneOS/platform_packages_apps_GmsCompat` | MIT | The compatibility layer app. |
+| `GrapheneOS/platform_external_GmsCompatConfig` | MIT | Rules that get updated whenever Google changes Play services. |
+| Framework changes (`frameworks/base`, libcore, ART, and others) | Apache-2.0 | The OS-side hooks. Files such as `core/java/com/android/internal/gmscompat/*` carry AOSP Apache headers. |
+| GrapheneOS `android.ext.*` APIs | Apache-2.0 | GmsCompat depends on these GrapheneOS-specific framework extensions (e.g. `android.ext.PackageId`, `AppInfoExt`), so we port those too. |
+
+**Prior art:** an XDA developer ported it to a LineageOS 19.1 build and wrote a guide for ROM builders ("[GUIDE] GrapheneOS's Sandboxed Play services in your ROM"). The guide is old and the patch set has grown since. LineageOS has reportedly declined to adopt it officially.
+
+## The catches
+
+1. **Maintenance is the big cost.** The changes go deep, and LineageOS's framework differs from GrapheneOS's. Every new Android version means re-applying them by hand. Alongside security updates, this is one of our two biggest ongoing jobs.
+2. **It breaks when Google changes Play services, until the config catches up.** We follow GrapheneOS's config repo and ship updates through our own channel, so we'll always lag them slightly.
+3. **Where the Google apps come from.** GrapheneOS mirrors Google's APKs in its own app store. We must not rely on their servers. Options:
+   - **Our own mirror.** It's a legal grey area (GrapheneOS does it), but it's one tap for users.
+   - **Bring your own APKs.**
+   - Either way, GmsCompat only recognizes packages signed with **Google's signing certificate**, so a tampered APK can't pass. Once the Play Store is installed, it updates itself.
+4. **RCS isn't guaranteed.** Google can change its checks at any time. A Pixel re-locked with our keys looks much like GrapheneOS; the Communicator is unknown.
+5. **Expect no support from GrapheneOS.** Follow the licenses and credit them; never use their name or servers.
+
+## Opt-in design (non-negotiable)
+
+- **Nothing Google is installed by default.**
+- **Setup asks one clear question:** *"Do you need Google apps? Most people don't."* The default is **No**. It can be changed later in Settings.
+- **"Google box" option:** install Play inside **Private Space** (Android 15+), so Google lives in a separate space you can lock or pause.
+- **No special powers.** Play runs as a normal app, and its permissions are visible and revocable like any other app's.
+- **Clean exit:** uninstalling Play removes every trace.
+- **Location:** Play's location requests go to *our* network location provider (BeaconDB or self-hosted), not Google's, unless the user changes it.
+- **Honest copy:** setup says plainly that banking apps with strong integrity checks and Wallet tap-to-pay still won't work.
+
+## RCS path
+
+1. **Short term:** opted-in users install Google Messages and get RCS.
+2. **Medium term:** our Messages app gets RCS once GrapheneOS's lands. It needs sandboxed Play to switch on, which this port provides.
+3. **Long term:** carrier-only RCS (Android 12+ "IMS single registration") where carriers support it. No Google at all.
+
+## Sources
+
+- [XDA: GrapheneOS's Sandboxed Play services in your ROM](https://xdaforums.com/t/guide-grapheneoss-sandboxed-play-services-in-your-rom.4340557/)
+- [XDA: Sandboxed Play services thread](https://xdaforums.com/t/sandboxed-play-services.4341085/)
+- [wirelessmoves: GrapheneOS part 2, Google Play services](https://blog.wirelessmoves.com/2025/07/grapheneos-part-2-google-play-services.html)
+- [GrapheneOS/platform_packages_apps_GmsCompat](https://github.com/GrapheneOS/platform_packages_apps_GmsCompat)
+- [GrapheneOS/platform_external_GmsCompatConfig](https://github.com/GrapheneOS/platform_external_GmsCompatConfig)
+- [GrapheneOS features: sandboxed Google Play](https://grapheneos.org/features)

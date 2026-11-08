@@ -1,0 +1,82 @@
+# Testing and safety
+
+> **The rule:** nothing goes on the Pixel until it has booted in the emulator and passed the automated checks.
+
+## Who does what
+
+| Claude | Owner |
+|---|---|
+| Writes code, overlays, patches, build scripts, tests and docs | Provides and runs the build VM |
+| Sets up the emulator and automated checks | Flashes the Pixel 7 |
+| Debugs from logs and screenshots | Sends back `logcat`, screenshots and bug reports |
+| Keeps decisions and status in this repo | Makes the final calls on ⏳ decisions |
+
+Each Claude session starts fresh. **This repo is the memory.** Keep [ROADMAP.md](../ROADMAP.md) and [DECISIONS.md](DECISIONS.md) up to date.
+
+## Build VM requirements
+
+- **CPU:** x86_64, as many cores as you can spare (16+ is comfortable).
+- **Nested virtualization:** the emulator needs KVM *inside* the VM (`/dev/kvm` must exist). On Proxmox, set the VM's CPU type to `host` and make sure nested virtualization is enabled on the host (`kvm_intel nested=1` or `kvm_amd nested=1`).
+- **RAM:** 64 GB is ideal.
+- **Disk:** 1–2 TB. One LineageOS source tree plus build output and ccache is several hundred GB, and a second branch doubles it.
+- **OS:** Ubuntu LTS.
+- **Network:** GitHub, LineageOS mirrors, `android.googlesource.com`, and package registries.
+- **GPU:** not required (software rendering works). GPU passthrough makes the emulator snappier.
+- Build x86_64 emulator targets. Emulating arm64 on an x86 host is very slow.
+
+## Emulator plan
+
+**First milestone:** an *unmodified* LineageOS emulator image builds and boots. Only then do we add our changes.
+
+| Option | Good for | Notes |
+|---|---|---|
+| **Cuttlefish** (Google's virtual device) | Automated tests, OTA testing, running several instances | Headless, viewed in a browser (WebRTC). AOSP's reference target since Android 16. Check how well LineageOS builds for it. |
+| **Android Emulator** (goldfish) | Hands-on UI work | LineageOS has emulator / virtual-device build targets *(confirm names at kickoff)*. |
+
+Pick whichever builds cleanly from LineageOS's current branch. Ideally use both: Cuttlefish for automation, the emulator for poking around.
+
+### What the emulator can test
+
+- Settings, SystemUI, launcher, setup wizard, fonts.
+- F-Droid integration and the Privileged Extension.
+- The AI service and the Messages app (including Matrix sync).
+- Camera-button *routing logic* (not image quality).
+- APN and network-selection *screens* and carrier-config overrides (the emulator has a fake cell modem).
+- OTA updates (Cuttlefish).
+- The privacy check.
+
+### What only the Pixel can test
+
+- Camera image quality.
+- Real carrier behavior (APNs, the hotspot APN, manual network selection, VoLTE).
+- Battery life and performance.
+- Verified boot, bootloader re-locking, USB-C port control.
+- Fingerprint, the secure element, other Pixel hardware.
+
+## Automated checks (on every build)
+
+1. **Boot test:** boot, wait for the home screen, take screenshots, collect logs. Fail on boot loops or crashes.
+2. **Privacy check:** boot with all traffic captured (e.g. tcpdump on the host), click through setup, idle for a while, then **fail if any Google domain was contacted**. Publish the domain list as a report.
+3. **Smoke tests:** key settings screens open, the default font is Lexend, F-Droid is the default store, the camera button resolves correctly.
+
+## Pixel 7 safety rules
+
+A Pixel is very hard to brick permanently if you follow these:
+
+1. **Never re-lock the bootloader** (`fastboot flashing lock`) on a custom build until Phase 4's re-lock procedure is deliberately rehearsed. **A locked bootloader plus an OS it refuses to boot is the one real way to brick a Pixel.**
+2. **Leave "OEM unlocking" switched on** in Developer options during development.
+3. **Bookmark the undo button:** Google's Pixel 7 factory images and the Android Flash Tool (`flash.android.com`) restore stock.
+4. **Before the first install,** update to the stock firmware version that LineageOS's Pixel 7 install guide asks for.
+5. **Back up first.** Unlocking the bootloader wipes the phone.
+6. **A/B slots are a safety net:** OTA updates install to the inactive slot, and if a new build won't boot, the phone falls back to the previous one.
+7. **Never flash** bootloader or radio images from anywhere except Google's official factory images.
+
+## First-flash checklist (Phase 2)
+
+- [ ] The build passed the boot test and the privacy check in the emulator.
+- [ ] Phone backed up.
+- [ ] Stock firmware matches the version LineageOS requires.
+- [ ] Factory image downloaded and Android Flash Tool bookmarked.
+- [ ] OEM unlocking on; bootloader unlocked.
+- [ ] Flash via recovery per LineageOS's `panther` install guide, adapted for our build.
+- [ ] Capture `logcat` from the first boot and send it back.

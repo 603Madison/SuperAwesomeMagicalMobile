@@ -1,0 +1,36 @@
+# Licensing
+
+> **Recommendation:** switch this repo from AGPL-3.0 to **Apache-2.0**. **Status: ⏳ pending owner confirmation.** The `LICENSE` file is unchanged until then.
+
+## Why Apache-2.0
+
+- **It matches the ecosystem.** AOSP and LineageOS are Apache-2.0, so our patches can go back to LineageOS, and other ROMs can borrow our features (and we theirs) without friction.
+- **AGPL's extra clause does nothing useful here.** It targets software people use over a network, like servers.
+- **AGPL or GPL would block upstreaming.** LineageOS can't accept GPL-family patches to its Apache-licensed code.
+- **Apache-2.0 includes an explicit patent grant.**
+- **The alternative:** GPL-3.0 would match the SuperAwesomeMagical apps and stop anyone taking the ROM closed-source. The cost is that features can't flow back to LineageOS. Apache-2.0 is still the recommendation.
+
+## What keeps its own license, whatever we choose
+
+| Component | License | Notes |
+|---|---|---|
+| Forked AOSP / LineageOS repos | Apache-2.0 | Keep upstream headers. |
+| Linux kernel and kernel patches | GPLv2 | Must stay GPLv2. |
+| SuperAwesomeMagical apps (Weather, Maps, Music) | GPL-3.0 | Separate programs. Bundling GPL apps in an Apache ROM is fine. |
+| Open Camera, Fossify apps, DAVx⁵ | GPL-3.0 | Separate programs. |
+| GrapheneOS standalone apps (PdfViewer, Camera, GmsCompat) | MIT | Keep their notices. |
+| GrapheneOS framework changes | Apache-2.0 | In AOSP repos. |
+| GrapheneOS Messaging | **No license** (as of 2026-11-08) | Can't fork until they add one; see [messaging.md](messaging.md). |
+| matrix-rust-sdk | Apache-2.0 | |
+| Element X app code | AGPL-3.0 | **Don't copy** it into Messages. |
+| KernelSU | GPL (kernel part GPLv2) | Evaluate in Phase 4. |
+| Lexend, Atkinson Hyperlegible, OpenDyslexic | SIL OFL-1.1 | |
+| Vendor firmware, HALs, blobs | Proprietary | Unavoidable (D4). Not ours to relicense. |
+| Docs in this repo | Same as the repo | Could use CC BY-SA 4.0 instead if preferred. |
+
+## Things we can't redistribute (or must be careful with)
+
+- **GCam:** Google's proprietary app. Not bundled; users can install a port themselves.
+- **Google Play APKs** (for sandboxed Play): mirroring them is a legal grey area. GrapheneOS does it. See [sandboxed-google-play.md](sandboxed-google-play.md).
+- **"Android" in the name:** a Google trademark. The public name must avoid it (D13).
+- **GrapheneOS's name and branding:** never use them, even when borrowing their code.

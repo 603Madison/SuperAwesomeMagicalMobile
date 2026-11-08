@@ -1,0 +1,100 @@
+# Decision log
+
+Every decision made so far, with the reasoning, so nobody has to re-argue it later. Newest decisions go at the bottom.
+
+**Statuses:** ✅ Accepted · ⏳ Pending (needs the owner's call) · 🔀 Conditional (depends on something outside our control)
+
+## Summary
+
+| # | Decision | Status |
+|---|---|---|
+| D1 | Fork LineageOS, don't build from raw AOSP | ✅ |
+| D2 | Pixel 7 is the dev device; the Communicator waits for a community device tree | ✅ |
+| D3 | De-Googled by default; **no microG** | ✅ |
+| D4 | Proprietary firmware and drivers are acceptable | ✅ |
+| D5 | Apps that need Play Integrity (banking, Wallet tap-to-pay) are allowed to break | ✅ |
+| D6 | Lexend is the default font | ✅ |
+| D7 | F-Droid is the default store, with the Privileged Extension | ✅ |
+| D8 | Camera: Open Camera bundled, GCam not bundled, camera-button picker | ✅ |
+| D9 | Root: user-enableable, off by default, hardened design | ✅ |
+| D10 | Sandboxed Google Play: port it, **opt-in only** | ✅ |
+| D11 | Messages: GrapheneOS Messaging base if licensed, else Fossify Messages; Matrix is required | 🔀 |
+| D12 | Repo license: switch to Apache-2.0 | ⏳ |
+| D13 | Public name without "Android" | ⏳ |
+| D14 | Emulator first; nothing reaches the phone untested | ✅ |
+| D15 | The owner provides the build VM | ✅ |
+| D16 | The GrapheneOS feature borrowing plan | ✅ |
+| D17 | Security presets, with Balanced as the default (obstructive features off) | ✅ |
+| D18 | Bring-your-own AI, off by default | ✅ |
+| D19 | Stock apps: SuperAwesomeMagical apps first, FOSS apps for the gaps | ✅ |
+
+---
+
+### D1: Fork LineageOS ✅
+- **Why:** LineageOS has the widest device support, maintains its own Pixel 7 device tree (Google stopped publishing Pixel device trees with Android 16), already ships Seedvault, an APN editor and per-app network restrictions, and contains no Google apps by default.
+- **Consequence:** we inherit LineageOS's release cadence and branch structure. De-Googling it comes down to replacing a short, known list of endpoints.
+
+### D2: Pixel 7 now, Communicator later ✅
+- **Why:** the Communicator ships around December 2026. Its MediaTek chip, bootloader policy and kernel source are all unknowns. The owner will wait until someone else publishes a working ROM or device tree.
+- **Consequence:** all early work targets the Pixel 7 (`panther`). Its security updates end around October 2027, which is enough for development but not forever. See [devices.md](devices.md).
+
+### D3: No microG ✅
+- **Why:** the ROM is de-Googled by default. microG can be reconsidered later if it's ever really needed.
+- **Consequence:** apps that need Google services only work for users who opt in to sandboxed Google Play (D10).
+
+### D4: Proprietary blobs are acceptable ✅
+- **Why:** every phone needs closed firmware and drivers (modem, GPU, camera HAL). "FOSS-first" applies to everything we control.
+
+### D5: Banking apps may break ✅
+- **Why:** the owner banks in the browser. Play Integrity checks fail on custom ROMs.
+- **Consequence:** we tell users this clearly in the setup wizard and docs. No hacks to get around it.
+
+### D6: Lexend is the default font ✅
+- Lexend (OFL-1.1) was designed to make reading easier. We'll also offer Atkinson Hyperlegible and OpenDyslexic.
+
+### D7: F-Droid is the default store ✅
+- We bundle the F-Droid Privileged Extension so installs and updates don't prompt each time, and pre-add our own F-Droid repo for the SuperAwesomeMagical apps.
+
+### D8: Camera ✅
+- **Bundle Open Camera** (GPL-3.0). Its HDR (with alignment and ghost removal), noise reduction and night mode, and DRO all run *inside the app*, so they work on any phone. Fork it later as SuperAwesomeMagical Camera with a cleaner UI and better defaults.
+- **GCam is not bundled.** It's Google's proprietary software, so redistributing it is legally risky, and it conflicts with FOSS-first.
+- **A "Camera button" default-app picker:** double-pressing power opens the user's chosen camera, even one installed later. Falls back to the built-in camera, with a lock-screen option. Details in [features.md](features.md#camera).
+- Runner-up worth testing on real hardware: MA Camera (GPL-3.0).
+
+### D9: Root ✅
+- Users can turn it on, it's **off by default**, and it's as secure as we can make it. It's built into our signed build so the bootloader can stay locked, with PIN or fingerprint per grant, time limits, an indicator, a log, and revoke-all. Design in [features.md](features.md#root).
+
+### D10: Sandboxed Google Play, opt-in ✅
+- **Why:** it's the only realistic way to get RCS soon, and it helps users who need a particular Google-dependent app.
+- **Rules:** nothing Google is installed by default. Setup asks, with **No** as the default, and offers a Private Space "Google box". Details in [sandboxed-google-play.md](sandboxed-google-play.md).
+
+### D11: Messages app 🔀
+- **Preferred base:** GrapheneOS Messaging. It's modern, standalone, and will get RCS. **Blocker:** as of 2026-11-08 it has no license file, and most of its code has no license headers.
+- **Fallback:** Fossify Messages (GPL-3.0).
+- **Requirement:** Matrix built in, starting with SMS sync through your homeserver. Details in [messaging.md](messaging.md).
+
+### D12: Repo license ⏳
+- **Recommendation:** Apache-2.0. It matches AOSP and LineageOS, lets features flow both ways, and includes a patent grant. AGPL's network clause doesn't mean much for a phone OS.
+- **Current state:** the `LICENSE` file is still AGPL-3.0. **Do not change it until the owner confirms.** Details in [licensing.md](licensing.md).
+
+### D13: Public name ⏳
+- "Android" is a Google trademark, so the public release needs a name without it. "SuperAwesomeMagicalAndroid" stays as the codename and repo name.
+
+### D14: Emulator first ✅
+- Every build boots in the emulator and passes the privacy check before it goes near the phone. Rules in [testing-and-safety.md](testing-and-safety.md).
+
+### D15: The owner provides the build VM ✅
+- Terabytes of disk and 64 GB of RAM are available. Claude writes and debugs code; the owner flashes and sends back logs.
+
+### D16: GrapheneOS borrowing plan ✅
+- Features come in four waves, tied to Phases 2, 3, 4 and 8. Some things are deliberately skipped (e.g. Vanadium for now). Full table and reasoning in [grapheneos-features.md](grapheneos-features.md).
+- **Ground rules:** respect the licenses and give credit; never use GrapheneOS's name, branding or servers.
+
+### D17: Security presets ✅
+- Three presets: **Relaxed**, **Balanced** (the default) and **Hardened**. Balanced keeps the obstructive features off (duress PIN, scrambled PIN, per-connection MAC, secure spawning and so on). Details in [features.md](features.md#security-presets).
+
+### D18: Bring-your-own AI ✅
+- One system-wide provider setting, supporting OpenAI-compatible endpoints and the Anthropic API. Off by default, with per-app permission and an audit log. Details in [features.md](features.md#ai-integration).
+
+### D19: Stock apps ✅
+- SuperAwesomeMagical apps where they exist (Weather, Maps, Music, all GPL-3.0). Established FOSS apps for the gaps. List in [features.md](features.md#stock-apps).
