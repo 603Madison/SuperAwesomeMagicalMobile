@@ -97,7 +97,7 @@ Most features carriers hide aren't missing. They're switched off in carrier conf
 - Hotspot works.
 - The data-roaming setting doesn't block it.
 
-The network's own limits still apply. If the carrier blocks something on its end, the toggle can't override that. The owner reports that T-Mobile currently doesn't block it.
+The network's own limits still apply. If the carrier blocks something on its end, the toggle can't override that. The owner tested this on a Pixel 9: T-Mobile currently doesn't block it.
 
 **How Android restricts satellite today (Android 15–17):**
 
@@ -126,7 +126,10 @@ The network's own limits still apply. If the carrier blocks something on its end
 
 **Testing:**
 - The emulator can test the logic with a simulated satellite connection *(verify Android's satellite test hooks / mock modem)*.
-- Real-world testing needs a phone that can actually connect to satellite. T-Mobile's supported list starts at the Pixel 9, so **the Pixel 7 probably can't**. Communicator support is unknown.
+- **Pixel 7: should be able to connect.** T-Mobile's official list starts at the Pixel 9. The owner reports, though, that T-Mobile doesn't block unofficial phones as long as they support LTE band 25, and the Pixel 7 does.
+- **First test on the Pixel 7:** what does our ROM see when connected? Stock Android may not even recognize the connection as satellite on a Pixel 7; that depends on the modem's flag and the carrier's satellite network list. If it shows up as a roaming network instead, the "treat as home network" part of the preset is what matters.
+- **The owner's Pixel 9 (stock)** is the reference for how stock Android handles satellite.
+- **Communicator:** unknown. Check its band 25 support.
 
 ### Force-enable backup calling and SMS
 
@@ -134,12 +137,23 @@ The network's own limits still apply. If the carrier blocks something on its end
 
 **Why it should work:** backup calling *is* Wi-Fi calling (IMS over IWLAN, through the carrier's ePDG gateway), except the internet connection is another carrier's mobile data instead of Wi-Fi. A carrier that supports Wi-Fi calling, as AT&T does, already accepts those connections from any internet provider.
 
-**How:** a carrier config preset sets `KEY_CARRIER_CROSS_SIM_IMS_AVAILABLE_BOOL = true` on that SIM, plus related keys as needed *(verify)*. The AOSP default is false, so carriers have to opt in. Once set, Android's own "Backup calling" setting appears and works normally, and SMS over IMS comes with it.
+**How:** a carrier config preset sets `KEY_CARRIER_CROSS_SIM_IMS_AVAILABLE_BOOL = true` on that SIM, plus related keys as needed *(verify)*. The AOSP default is false, so carriers have to opt in. Once set, Android's own "Backup calling" setting appears and works normally.
+
+**Texts:**
+- **Plain SMS: yes, in principle.** Texts can travel over the same IMS connection as calls ("SMS over IMS"). That's how texting works over Wi-Fi calling with no cell signal, and backup calling uses the same path.
+  - Android treats a backup-calling connection as its own registration type (`REGISTRATION_TECH_CROSS_SIM`). The phone's IMS software reports, for each type, whether texting is available.
+  - On Pixels that's Google's proprietary IMS service, so we confirm by testing. Users with backup calling report that both calls and texts work.
+- **MMS (picture messages, group chats): less certain.**
+  - MMS doesn't use the calling channel. It uses a separate data connection to the carrier (the MMS APN).
+  - With no signal on that SIM, MMS only works if that connection can also go through the carrier's Wi-Fi-calling gateway. Some carriers allow that and some don't.
+  - We can try routing the MMS connection that way as part of the preset *(verify)*, but the carrier has the final say.
+  - Group chats with iPhone users are MMS, so they're affected.
 
 **Evidence and unknowns:**
 - Stock Pixel users report turning it on with the community "Pixel IMS" app (via Shizuku), which applies the same kind of override.
 - GrapheneOS users report mixed results: the toggle was missing on one Pixel 7 Pro, and some calls connected while later ones didn't.
 - Pixel's proprietary IMS service may have its own per-carrier rules we can't change. We'll find out in testing.
+- One forum comment claims Android 16 removed the Backup calling settings screen from AOSP *(unverified)*. If that's true, we build the toggle's UI ourselves. The cross-SIM plumbing itself is in Android's telephony code.
 
 **Prerequisites:**
 - Wi-Fi calling set up and working on that line. AT&T requires an emergency address for Wi-Fi calling.
@@ -278,3 +292,6 @@ Later, auto-discovery from just your domain (via `.well-known` files or DNS reco
 - [Howard Forums: backup calling via Pixel IMS](https://www.howardforums.com/posts/17297280/)
 - [GrapheneOS forum: backup calling feature request](https://discuss.grapheneos.org/d/4415-feature-request-vocrosssim-aka-backup-calling/3)
 - [GrapheneOS forum: carrier config overriding](https://discuss.grapheneos.org/d/27251-applying-support-for-carrierconfig-overriding/19)
+- [Google: dual SIMs on Pixel](https://support.google.com/pixelphone/answer/9449293?hl=en)
+- [AOSP: Introduce IMS cross-SIM registration](https://gerrit.omnirom.org/plugins/gitiles/android_frameworks_base/+/64f05b101d158568da90c7d4c464443755d8d63d%5E%21)
+- [GrapheneOS forum: backup calling option in carrier config](https://discuss.grapheneos.org/d/29481-backup-calling-option-in-carrier-config)

@@ -105,9 +105,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What:** a per-SIM toggle that makes a satellite direct-to-cell connection (e.g. T-Mobile T-Satellite) look and behave like normal LTE: no satellite icon, no app data restrictions, hotspot works.
 - **Why:** the owner wants full use of satellite data where the carrier allows it. They report T-Mobile doesn't block it on the network side.
 - **Rules:** off by default, labelled experimental. The hiding happens only in the UI and the data rules. **Emergency-call and satellite-SOS logic always sees the real connection type.**
-- **Caveat:** the Pixel 7 probably can't connect to T-Satellite, so real-world testing needs another phone. Design in [features.md](features.md#satellite-as-regular-lte).
+- **Testing:** the Pixel 7 supports LTE band 25. The owner reports that's all T-Mobile requires in practice, so the Pixel 7 is the first test phone. The owner's stock Pixel 9 is the reference. Design in [features.md](features.md#satellite-as-regular-lte).
 
 ### D21: "Force-enable backup calling and SMS" toggle ✅
 - **What:** a per-SIM toggle that turns on Android's cross-SIM "Backup calling" for carriers that leave it off (e.g. AT&T).
 - **Why:** backup calling is Wi-Fi calling over the other SIM's mobile data. Carriers that support Wi-Fi calling should be able to handle it.
-- **Rules:** off by default, labelled experimental. **Emergency calls keep normal routing.** Results may depend on Pixel's proprietary IMS service and the carrier's gateway. Design in [features.md](features.md#force-enable-backup-calling-and-sms).
+- **Rules:** off by default, labelled experimental. **Emergency calls keep normal routing.** Results may depend on Pixel's proprietary IMS service and the carrier's gateway.
+- **Texts:** plain SMS should work over it (the same path as texting over Wi-Fi calling). MMS is less certain, because it uses a separate carrier data connection. Design in [features.md](features.md#force-enable-backup-calling-and-sms).

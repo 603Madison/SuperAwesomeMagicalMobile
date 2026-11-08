@@ -84,8 +84,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] 🔒 LTE-only mode.
 - [ ] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk.
 - [ ] A per-SIM carrier config override engine. The friendly toggles below are presets built on it, all logged in settings history.
-- [ ] **Force-enable backup calling and SMS** toggle. Experimental, off by default. Real test on the Pixel 7 with both lines active.
-- [ ] **Satellite as regular LTE** toggle. Experimental, off by default. Build and test it in the emulator now; the real-world test needs a phone that can connect to satellite (the Pixel 7 probably can't).
+- [ ] **Force-enable backup calling and SMS** toggle. Experimental, off by default. Real test on the Pixel 7 with both lines active, checking calls, plain SMS and MMS separately.
+- [ ] **Satellite as regular LTE** toggle. Experimental, off by default. Real test on the Pixel 7 (it supports LTE band 25), compared against the owner's stock Pixel 9.
 - [ ] Rule for every override: **emergency calling is never affected.**
 
 **Camera**

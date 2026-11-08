@@ -50,8 +50,8 @@ Pick whichever builds cleanly from LineageOS's current branch. Ideally use both:
 
 - Camera image quality.
 - Real carrier behavior (APNs, the hotspot APN, manual network selection, VoLTE).
-- Backup calling with two active lines (Pixel 7: physical SIM + eSIM).
-- Satellite as LTE. This needs a phone that can connect to satellite (T-Mobile lists the Pixel 9 and newer), so probably **not** the Pixel 7.
+- Backup calling with two active lines (Pixel 7: physical SIM + eSIM). Test calls, plain SMS and MMS separately.
+- Satellite as LTE, on the Pixel 7 first (it supports LTE band 25, which the owner reports is all T-Mobile requires in practice). The owner's stock Pixel 9 is the reference for how stock Android behaves.
 - Battery life and performance.
 - Verified boot, bootloader re-locking, USB-C port control.
 - Fingerprint, the secure element, other Pixel hardware.
