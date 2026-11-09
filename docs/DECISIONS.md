@@ -33,6 +33,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D23 | Sandboxed Play, Android Auto and RCS move up to Phase 4 | ✅ |
 | D24 | Lexend sets the design language for the whole OS | ✅ |
 | D25 | Car strategy: our apps in Android Auto now, AARE as the long-term redesign path | ✅ |
+| D26 | Trusted and untrusted networks, with auto-VPN, built into the OS | ✅ |
 
 ---
 
@@ -142,3 +143,9 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Now:** make Google's Android Auto more useful through our own apps, via the official Car App Library and media/messaging APIs. That covers Music, Messages, Maps, Weather and homelab controls. Google's own Android Auto screen can't be reskinned.
 - **Long term:** evaluate AARE, an open-source replacement for the phone side of Android Auto. It's the only route to a full redesign of the car screen. Contribute upstream, and build our own car UI if it matures.
 - **Hard line:** we never ship, download, or help extract Google's Android Auto certificates or keys.
+
+### D26: Trusted networks and auto-VPN ✅
+- **What:** users mark networks as trusted or untrusted. On untrusted networks, a WireGuard profile or any VPN app connects automatically, and traffic is blocked until it's up.
+- **Why build it into the OS, not just ship an app:** no location permission needed, it works with any VPN app, trust checks are smarter than matching a Wi-Fi name, and DNS and MAC settings can follow the trust state.
+- **Defaults (Balanced):** Wi-Fi is untrusted unless marked trusted, and open Wi-Fi is always untrusted. Mobile data is trusted (untrusted in Hardened). The kill switch is on for untrusted networks, always with a one-tap "use without VPN once" escape hatch, so it's never a dead end.
+- **Rule:** trust is never based on a Wi-Fi name alone. Phase 3. Design in [features.md](features.md#trusted-networks-and-auto-vpn).

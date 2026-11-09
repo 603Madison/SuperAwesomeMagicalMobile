@@ -44,6 +44,7 @@ Pick whichever builds cleanly from LineageOS's current branch. Ideally use both:
 - APN and network-selection *screens* and carrier-config overrides (the emulator has a fake cell modem).
 - The "satellite as LTE" logic, using a simulated satellite connection *(verify Android's satellite test hooks)*.
 - Android Auto and our car apps, using Google's **Desktop Head Unit (DHU)** from the Android SDK. It emulates a car screen and connects over adb.
+- Trusted and untrusted network rules and VPN switching, using the emulator's virtual Wi-Fi.
 - OTA updates (Cuttlefish).
 - The privacy check.
 
@@ -53,6 +54,7 @@ Pick whichever builds cleanly from LineageOS's current branch. Ideally use both:
 - Real carrier behavior (APNs, the hotspot APN, manual network selection, VoLTE).
 - Backup calling with two active lines (Pixel 7: physical SIM + eSIM). Test calls, plain SMS and MMS separately.
 - Android Auto in the owner's car, wired and wireless. AARE as well, once we test it.
+- Auto-VPN on real networks: a café or hotel captive portal, a VPN server that's down, wireless Android Auto with the VPN on.
 - Satellite as LTE, on the Pixel 7 first (it supports LTE band 25, which the owner reports is all T-Mobile requires in practice). The owner's stock Pixel 9 is the reference for how stock Android behaves.
 - Battery life and performance.
 - Verified boot, bootloader re-locking, USB-C port control.
@@ -62,7 +64,8 @@ Pick whichever builds cleanly from LineageOS's current branch. Ideally use both:
 
 1. **Boot test:** boot, wait for the home screen, take screenshots, collect logs. Fail on boot loops or crashes.
 2. **Privacy check:** boot with all traffic captured (e.g. tcpdump on the host), click through setup, idle for a while, then **fail if any Google domain was contacted**. Publish the domain list as a report.
-3. **Smoke tests:** key settings screens open, the default font is Lexend, F-Droid is the default store, the camera button resolves correctly.
+3. **VPN leak test:** connect to an untrusted network and capture traffic. Fail if anything goes anywhere except the VPN server, including in the seconds before the tunnel comes up.
+4. **Smoke tests:** key settings screens open, the default font is Lexend, F-Droid is the default store, the camera button resolves correctly.
 
 ## Pixel 7 safety rules
 

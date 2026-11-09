@@ -39,7 +39,7 @@ Small patches that are invisible or nearly so. Cheap to carry forward.
 |---|---|---|---|
 | Network permission | Apps allowed; toggle when installing | Same | Replaces LineageOS's simpler per-app restriction. Blocks localhost too. |
 | Sensors permission | Allowed; toggle per app | Denied by default for user apps | Blocked apps get zeros plus a notification explaining why. |
-| VPN leak blocking | On | On | |
+| VPN leak blocking | On | On | Pairs with our auto-VPN on untrusted networks ([features.md](features.md#trusted-networks-and-auto-vpn)). |
 | Quick tiles need unlock for airplane mode and network toggles | On | On | A thief can't cut the phone off the network from the lock screen. |
 | Wi-Fi and Bluetooth auto-off timers | Off | On | |
 

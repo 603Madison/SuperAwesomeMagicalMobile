@@ -10,7 +10,7 @@ A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by def
 
 - **No Google by default.** Sandboxed Google Play is available as an opt-in, for people who need it.
 - **Neurodivergent-first.** Calm, predictable, plain language, undo for settings, Lexend as the default font.
-- **Homelab-native.** One QR code connects the phone to your servers: DAV, ntfy, WireGuard or Headscale, DNS, backups.
+- **Homelab-native.** One QR code connects the phone to your servers: DAV, ntfy, WireGuard or Headscale, DNS, backups. Your VPN turns on by itself on networks you don't trust.
 - **Bring-your-own AI.** Claude API, LibreChat, OpenWebUI, Ollama, or nothing at all.
 - **Tinkerer-friendly.** Unlocked APN editing (including the hotspot APN), manual network selection, optional hardened root.
 - **Security borrowed from GrapheneOS,** with the obstructive parts off by default.

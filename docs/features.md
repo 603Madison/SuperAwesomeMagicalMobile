@@ -14,6 +14,7 @@ The detailed "what and how" behind each roadmap item. These are early designs; d
 - [Security presets](#security-presets)
 - [Neurodivergent-first design](#neurodivergent-first-design)
 - [Homelab integration](#homelab-integration)
+- [Trusted networks and auto-VPN](#trusted-networks-and-auto-vpn)
 - [AI integration](#ai-integration)
 - [Clicks Communicator extras](#clicks-communicator-extras)
 - [Positioning: why this ROM exists](#positioning-why-this-rom-exists)
@@ -282,7 +283,7 @@ Scan once during setup (or later), and the phone is configured for:
 |---|---|
 | CalDAV/CardDAV | DAVx⁵ (Nextcloud, Radicale, etc.) |
 | Push notifications | ntfy as the UnifiedPush distributor. This fixes the biggest pain point of de-Googled phones. |
-| VPN | WireGuard, or Tailscale with a Headscale control server |
+| VPN | WireGuard, or Tailscale with a Headscale control server, plus your trusted home network and its home check ([Trusted networks and auto-VPN](#trusted-networks-and-auto-vpn)) |
 | Private DNS | Your AdGuard Home / Pi-hole / resolver |
 | AI endpoint | The system AI provider ([AI integration](#ai-integration)) |
 | Backups | A Seedvault target (Nextcloud/WebDAV) |
@@ -297,6 +298,67 @@ Later, auto-discovery from just your domain (via `.well-known` files or DNS reco
 - Running a mirror of our update (OTA) server.
 - Running our F-Droid repo, or adding your own.
 - A homelab profile generator: a small web page or script that makes the QR code.
+
+## Trusted networks and auto-VPN
+
+**What it does:** you mark networks as **trusted** (home, work) or **untrusted** (everything else). On an untrusted network your VPN connects automatically, and nothing leaves the phone until it's up. On a trusted network it switches off, or stays on if you prefer. Planned for Phase 3.
+
+### How it works for the user
+
+- It lives in **Settings → Network & internet → Network trust**.
+- **Every Wi-Fi network is untrusted unless you say otherwise.** Open (passwordless) Wi-Fi is always untrusted.
+- **Trusting a network takes one tap:**
+  - a "This is my home or work network" checkbox when you first join a secured network
+  - a "Trust this network" quick-settings tile
+  - the list in Settings
+- **Mobile data has its own choice, per SIM.**
+  - Default (Balanced): trusted, so the VPN stays off and saves battery.
+  - Hardened preset: untrusted.
+  - Roaming can be set to untrusted separately.
+- **Which VPN:**
+  - **built-in WireGuard profiles:** import a `.conf` file or scan a QR code (the homelab profile can include one), or
+  - **any VPN app** (Tailscale with Headscale, OpenVPN, Mullvad, Proton…), which the system switches on and off for you.
+  - One default VPN for untrusted networks, plus optional overrides per network (e.g. café Wi-Fi uses Mullvad, mobile data uses Tailscale).
+- **It's always clear what's happening:** a shield in the status bar and a quick-settings tile show "Trusted: Home" or "Untrusted: VPN on".
+
+### Settings that follow the trust state
+
+| Setting | Trusted | Untrusted |
+|---|---|---|
+| VPN | Off (or on, your choice) | On |
+| Block all traffic until the VPN is up (kill switch) | Off | On |
+| Private DNS | Your home resolver (e.g. Pi-hole, AdGuard Home) | Through the VPN |
+| Wi-Fi MAC address | Stable, so DHCP reservations keep working | A new random address each connection |
+| Local network access (casting, KDE Connect, file sharing) | Allowed | Blocked *(later; verify how far Android allows this)* |
+
+### Smart trust: stopping look-alike networks
+
+**The problem:** anyone can broadcast a Wi-Fi network called "HomeWiFi". Trusting by name alone isn't safe.
+
+Our checks, from basic to strongest:
+
+1. **Trust follows the saved network, not just the name.** Android already won't treat an open "HomeWiFi" as your saved, password-protected one, so trust is tied to the name, the security type and the saved password together.
+2. **Optional router pinning:** remember the access point's hardware address (BSSID), and warn if it changes.
+3. **Home check (the strongest):** a network only counts as trusted if a server on it (your router or homelab) answers with the certificate you pinned. An impostor network can't fake that. The homelab QR code can set this up.
+
+If any check fails, the network is treated as untrusted and the VPN goes on.
+
+### Things that need special handling
+
+- **Captive portals** (hotel and café login pages): the kill switch would block the login page itself. Plan: let the login page through on its own, then bring the VPN up, with a plain-language note ("Log in to this Wi-Fi first. Your VPN connects right after.") *(verify how Android's captive-portal login behaves with VPN lockdown)*.
+- **The VPN server can't be reached:** never leave the user stuck with no internet and no explanation. A notification offers **[Try again]** and **[Use this network without VPN once]**.
+- **Wireless Android Auto:** it talks to the car over a direct Wi-Fi link. Exclude Android Auto from the tunnel and allow its local connection, as WG Tunnel's docs recommend.
+- **No location permission needed:** apps normally need location access to read Wi-Fi names. As part of the OS, ours doesn't, so location can stay off.
+- **Networks that block WireGuard:** optional AmneziaWG (obfuscated WireGuard) support, later.
+
+### Implementation sketch
+
+- **A privileged system service** watches network changes and classifies each network.
+- **It controls Android's always-on VPN setting** (which VPN app, and whether lockdown is on) through the system API *(verify: the always-on VPN system API in `VpnManager`/`ConnectivityManager`, permission `CONTROL_ALWAYS_ON_VPN`)*.
+- **Built-in WireGuard** uses the official `wireguard-android` tunnel library (Apache-2.0) with the **kernel WireGuard backend**. A system component can use that without root, and it's faster and easier on the battery.
+- **Prior art: WG Tunnel** (MIT) already does auto-tunneling by Wi-Fi name, mobile-data rules and a kill switch, as an app. We borrow its ideas, and its code where it fits (keeping its MIT notice).
+- **What building it into the OS adds:** no location permission, works with any VPN app, smart trust checks, settings that follow the trust state, and settings-history undo.
+- **It pairs with GrapheneOS's VPN leak blocking** (Phase 3, wave 2).
 
 ## AI integration
 
@@ -339,3 +401,9 @@ Later, auto-discovery from just your domain (via `.well-known` files or DNS reco
 - [Google: dual SIMs on Pixel](https://support.google.com/pixelphone/answer/9449293?hl=en)
 - [AOSP: Introduce IMS cross-SIM registration](https://gerrit.omnirom.org/plugins/gitiles/android_frameworks_base/+/64f05b101d158568da90c7d4c464443755d8d63d%5E%21)
 - [GrapheneOS forum: backup calling option in carrier config](https://discuss.grapheneos.org/d/29481-backup-calling-option-in-carrier-config)
+
+## Sources (trusted networks and auto-VPN)
+
+- [WG Tunnel: auto-tunneling docs](https://wgtunnel.com/docs/auto-tunneling)
+- [WG Tunnel: FAQ (Android Auto split tunneling, F-Droid build)](https://wgtunnel.com/docs/faq)
+- [WG Tunnel source (MIT)](https://github.com/wgtunnel/android)

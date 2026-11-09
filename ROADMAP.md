@@ -11,7 +11,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - **Easy for autistic and ADHD brains out of the box.** It's calm, predictable, uses plain language, and lets you undo things.
 - **Good-looking and cohesive,** with its own design language across the launcher, lock screen, apps and car screen.
 - **Deeply customizable,** including the cellular settings carriers usually hide.
-- **Homelab-native.** One QR code connects the phone to your own servers.
+- **Homelab-native.** One QR code connects the phone to your own servers, and your VPN turns on by itself on networks you don't trust.
 - **Bring-your-own AI.** Use the Claude API, LibreChat, OpenWebUI, Ollama, or nothing at all.
 - **Hardened with ideas borrowed from GrapheneOS,** with the obstructive parts off by default.
 - **Android Auto works** for people who opt in to sandboxed Google Play.
@@ -110,7 +110,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 ## Phase 3: Setup wizard and homelab
 
 **Goal:** a first-run experience that's calm and short, and a phone that connects to your homelab in one step.
-**Done when:** a fresh install can scan one QR code and end up synced with your servers.
+**Done when:** a fresh install can scan one QR code and end up synced with your servers, and joining café Wi-Fi brings your VPN up automatically with nothing leaking first.
 
 **Setup wizard**
 - [ ] Usage presets: *Just make it work* / *Max privacy* / *Tinkerer*.
@@ -122,13 +122,22 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Import from a QR code or config file. One import sets up:
   - CalDAV/CardDAV (DAVx⁵)
   - push notifications (ntfy over UnifiedPush)
-  - VPN (WireGuard, or Tailscale with Headscale)
+  - VPN (WireGuard, or Tailscale with Headscale), plus your trusted home network and its home check
   - Private DNS
   - the AI endpoint
   - the Seedvault backup target
   - the location server
   - an update mirror
 - [ ] Publish docs for self-hosting our update server and F-Droid repo.
+
+**Trusted networks and auto-VPN** (details in [`docs/features.md`](docs/features.md#trusted-networks-and-auto-vpn))
+- [ ] Mark networks as trusted or untrusted. Every Wi-Fi network is untrusted by default, and open Wi-Fi always is. Mobile data gets its own choice per SIM.
+- [ ] Built-in WireGuard profiles (file or QR import), plus switching any VPN app on and off.
+- [ ] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice).
+- [ ] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization.
+- [ ] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check.
+- [ ] Handle captive-portal logins, give a clear "VPN can't connect" escape hatch, and keep wireless Android Auto out of the tunnel.
+- [ ] A status bar shield and a "Trust this network" quick tile.
 
 **🔒 GrapheneOS wave 2: privacy controls**
 - [ ] Network permission: apps are allowed by default, with a toggle when installing.
