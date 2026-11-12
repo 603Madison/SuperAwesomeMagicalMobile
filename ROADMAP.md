@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Status:** Planning. No code yet. Last updated 2026-11-08.
+> **Status:** Phase 1 in progress. The first unmodified LineageOS emulator build booted on 2026-11-12. Build scripts are in [`build/`](build/). Last updated 2026-11-12.
 > This file is the map. The details live in [`docs/`](docs/). Decisions live in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## The vision in one breath
@@ -32,12 +32,12 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 - [x] Confirm the repo license: **Apache-2.0** (switched 2026-11-08); see [`docs/licensing.md`](docs/licensing.md).
 - [ ] Pick a public name. It can't contain "Android", which is a Google trademark. "SuperAwesomeMagicalAndroid" stays as the codename.
-- [ ] Provision the build VM; requirements are in [`docs/testing-and-safety.md`](docs/testing-and-safety.md#build-vm-requirements):
+- [x] Provision the build VM (done 2026-11-12: 24 vCPUs, 48 GiB RAM + 32 GB swap, 500 GB disk; enough for one source tree and the emulator target, with about 210 GB to spare); requirements are in [`docs/testing-and-safety.md`](docs/testing-and-safety.md#build-vm-requirements):
   - x86_64 with nested virtualization (KVM inside the VM)
   - 1–2 TB disk
   - 64 GB RAM
   - Fedora Server (the owner's choice) or Ubuntu LTS. The owner's VM settings are in the doc above.
-- [ ] Choose the LineageOS branch: the latest stable branch that supports the Pixel 7 (`panther`) at kickoff.
+- [x] Choose the LineageOS branch: the latest stable branch that supports the Pixel 7 (`panther`) at kickoff. **`lineage-24.0` (Android 17)**, D28.
 - [ ] Generate release signing keys and verified-boot (AVB) keys. Store them offline and back them up. **Losing these keys means users can't get updates.**
 - [ ] Open an issue asking GrapheneOS to add a license to their Messaging app. This blocks Phase 7's preferred path; see [`docs/messaging.md`](docs/messaging.md).
 - [ ] Decide which of your other repos belong in the ROM (e.g. NetworkSwitch?).
@@ -47,10 +47,10 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Goal:** an unmodified LineageOS emulator image builds and boots in the VM, plus the automated checks we'll run on every build after this.
 **Done when:** you can open the emulator from your browser, and `privacy-check` produces a report.
 
-- [ ] Sync the LineageOS source and build its emulator / virtual-device target unmodified. Confirm the current target names at kickoff.
-- [ ] Get it booting. Try Cuttlefish (headless, viewed in a browser) and the classic Android Emulator, then pick the one that builds cleanly.
-- [ ] Write the build scripts: one command to sync, build, and boot.
-- [ ] Write the boot smoke test: boot, wait for the home screen, take screenshots, collect logs.
+- [x] Sync the LineageOS source and build its emulator / virtual-device target unmodified. Target: `breakfast sdk_phone_x86_64 eng` (product `lineage_sdk_phone_x86_64`, output in `out/target/product/emu64x`).
+- [x] Get it booting. The classic Android Emulator boots it to the setup wizard in about a minute. Cuttlefish hasn't been tried yet; it's still a candidate for browser viewing (below).
+- [x] Write the build scripts: one command to sync, build, and boot. `build/sama-build start all`; see [`build/README.md`](build/README.md).
+- [x] Write the boot smoke test: boot, wait for the home screen, take screenshots, collect logs. `build/sama-build boot`.
 - [ ] Write the **privacy check:** boot the image, capture all network traffic, and **fail if it contacts any Google domain**. This turns "de-Googled" into a tested fact.
 - [ ] Set up remote viewing so you can poke at builds before anything touches the phone.
 

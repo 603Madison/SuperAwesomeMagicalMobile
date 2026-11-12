@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# sama-build: sync, build and boot-test SuperAwesomeMagicalAndroid (LineageOS-based)
+# inside an Ubuntu container, so the Fedora build VM needs no extra packages.
+#
+#   sama-build image            build the container image (once, or after editing Containerfile)
+#   sama-build start <job>      run a long job detached; it keeps going after you log out (needs linger)
+#   sama-build status           show running jobs and the tail of the newest log
+#   sama-build shell            interactive shell inside the build container
+#   sama-build <job>            run a job in the foreground
+#
+# Jobs:
+#   sync            repo init (first time) + repo sync
+#   emu             build the emulator image (breakfast sdk_phone_x86_64 eng; mka)
+#   boot            headless emulator boot test: waits for boot, saves a screenshot and logcat
+#   all             sync + emu + boot   (the Phase 1 "one command")
+#
+# Settings (environment variables):
+#   SAMA_ROOT       where everything lives          (default: ~/android)
+#   LINEAGE_BRANCH  LineageOS branch                (default: lineage-24.0)
+#   JOBS            build parallelism               (default: nproc; lower it if builds get OOM-killed)
+#   SYNC_JOBS       parallel repo sync downloads    (default: 8)
+#   CCACHE_SIZE     ccache size cap                 (default: 30G)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
+SAMA_ROOT="${SAMA_ROOT:-$HOME/android}"
+LINEAGE_BRANCH="${LINEAGE_BRANCH:-lineage-24.0}"
+JOBS="${JOBS:-$(nproc)}"
+SYNC_JOBS="${SYNC_JOBS:-8}"
+CCACHE_SIZE="${CCACHE_SIZE:-30G}"
+IMAGE="${IMAGE:-localhost/sama-build:ubuntu-24.04}"
+SRC="$SAMA_ROOT/lineage"
+LOGS="$SAMA_ROOT/logs"
+EMU_TARGET="sdk_phone_x86_64"
+MIN_FREE_GB=300
+
+log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+# ---------------------------------------------------------------- host side
+
+free_gb() { df -BG --output=avail "$1" | tail -1 | tr -dc '0-9'; }
+
+preflight() {
+  mkdir -p "$SRC" "$LOGS" "$SAMA_ROOT/ccache" "$SAMA_ROOT/.home"
+  local free; free=$(free_gb "$SAMA_ROOT")
+  if [ "$free" -lt "$MIN_FREE_GB" ] && [ -z "${FORCE:-}" ] && [ ! -d "$SRC/out" ]; then
+    die "only ${free} GB free under $SAMA_ROOT; LineageOS needs ~400 GB. Grow the disk first (or FORCE=1 to ignore)."
+  fi
+  podman image exists "$IMAGE" || die "container image missing; run: $0 image"
+}
+
+podman_args() {
+  # label=disable: skip SELinux relabeling (relabeling a 300 GB tree on every start is very slow)
+  # keep-id: files in the tree stay owned by you on the host
+  # pids-limit=-1: podman's default of 2048 tasks is too low for a 24-job Android build
+  # shm-size: podman's default /dev/shm is 64 MB; the emulator wants far more
+  printf '%s\n' \
+    --userns=keep-id \
+    --security-opt label=disable \
+    --pids-limit=-1 \
+    --shm-size=8g \
+    --ulimit nofile=524288:524288 \
+    --device /dev/kvm \
+    -v "$SAMA_ROOT:$SAMA_ROOT" \
+    -v "$SCRIPT_DIR:/sama:ro" \
+    -w "$SRC" \
+    -e HOME="$SAMA_ROOT/.home" \
+    -e SAMA_ROOT="$SAMA_ROOT" \
+    -e LINEAGE_BRANCH="$LINEAGE_BRANCH" \
+    -e JOBS="$JOBS" \
+    -e SYNC_JOBS="$SYNC_JOBS" \
+    -e CCACHE_SIZE="$CCACHE_SIZE" \
+    -e USE_CCACHE=1 \
+    -e CCACHE_EXEC=/usr/bin/ccache \
+    -e CCACHE_DIR="$SAMA_ROOT/ccache"
+}
+
+run_fg() {
+  preflight
+  local tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-it)
+  mapfile -t args < <(podman_args)
+  exec podman run --rm "${tty[@]}" "${args[@]}" "$IMAGE" /sama/sama-build inner "$@"
+}
+
+run_bg() {
+  local job="$1"; preflight
+  local name="sama-$job"
+  podman container exists "$name" && die "job '$job' already exists; see '$0 status' (remove with: podman rm -f $name)"
+  mapfile -t args < <(podman_args)
+  podman run -d --name "$name" "${args[@]}" "$IMAGE" /sama/sama-build inner "$job" >/dev/null
+  log "started '$job' in container $name"
+  log "follow it with: tail -f $LOGS/$job-latest.log"
+}
+
+status() {
+  podman ps -a --filter name='^sama-' --format '{{.Names}}\t{{.Status}}'
+  local latest; latest=$(ls -t "$LOGS"/*-latest.log 2>/dev/null | head -1 || true)
+  if [ -n "$latest" ]; then echo "--- $(readlink -f "$latest")"; tail -n 15 "$latest"; fi
+  echo "--- disk: $(free_gb "$SAMA_ROOT") GB free under $SAMA_ROOT"
+}
+
+# ---------------------------------------------------------------- container side
+
+start_log() {
+  mkdir -p "$LOGS"
+  local f="$LOGS/$1-$(date +%Y%m%d-%H%M%S).log"
+  ln -sfn "$(basename "$f")" "$LOGS/$1-latest.log"
+  exec > >(tee -a "$f") 2>&1
+  log "job '$1' log: $f"
+}
+
+git_setup() {
+  git config --global user.name  >/dev/null || git config --global user.name  "SAMA Builder"
+  git config --global user.email >/dev/null || git config --global user.email "builder@localhost"
+  git config --global trailer.changeid.key "Change-Id"
+  git config --global color.ui auto
+  git lfs install --skip-repo >/dev/null
+}
+
+job_sync() {
+  git_setup
+  cd "$SRC"
+  if [ ! -d .repo ]; then
+    log "repo init $LINEAGE_BRANCH (shallow, depth 1)"
+    repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" \
+      --git-lfs --no-clone-bundle --depth=1
+  fi
+  local n
+  for n in 1 2 3; do
+    log "repo sync attempt $n (-j$SYNC_JOBS)"
+    if repo sync -c -j"$SYNC_JOBS" --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune; then
+      log "sync done"; return 0
+    fi
+    sleep $((n * 60))
+  done
+  die "repo sync failed 3 times"
+}
+
+envsetup() {
+  # envsetup.sh and breakfast are not written for 'set -eu'
+  set +eu
+  cd "$SRC"
+  # shellcheck disable=SC1091
+  source build/envsetup.sh >/dev/null
+  breakfast "$EMU_TARGET" eng || die "breakfast $EMU_TARGET failed"
+  set -eu
+}
+
+job_emu() {
+  [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
+  ccache -M "$CCACHE_SIZE" >/dev/null; ccache -o compression=true
+  envsetup
+  log "building $EMU_TARGET with -j$JOBS"
+  set +e; mka -j"$JOBS"; local rc=$?; set -e
+  [ "$rc" -eq 0 ] || die "build failed (exit $rc); the first error is usually the first 'FAILED:' line above"
+  set +e; mka -j"$JOBS" adb; set -e
+  log "build done: $ANDROID_PRODUCT_OUT"
+  ls -lh "$ANDROID_PRODUCT_OUT"/*.img 2>/dev/null || true
+}
+
+job_boot() {
+  envsetup
+  command -v emulator >/dev/null || die "emulator not on PATH after breakfast"
+  command -v adb >/dev/null || die "adb not built; run the emu job"
+  local ts shots; ts=$(date +%Y%m%d-%H%M%S); shots="$LOGS/boot-$ts"; mkdir -p "$shots"
+  # A crashed run leaves this behind, and the next start then refuses to run.
+  rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock"
+  log "starting headless emulator"
+  # swangle_indirect: swiftshader_indirect and guest both segfault with the emulator
+  # prebuilt in lineage-24.0 (36.3.10) when headless; swangle (ANGLE on SwiftShader) boots.
+  # -no-metrics: don't send usage data to Google.
+  emulator -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics \
+    -gpu swangle_indirect -memory 4096 -cores 4 >"$shots/emulator.log" 2>&1 &
+  local emu_pid=$!
+  trap 'adb emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null || true' EXIT
+  timeout 300 adb wait-for-device || die "emulator never showed up in adb; see $shots/emulator.log"
+  local t=0
+  until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+    kill -0 "$emu_pid" 2>/dev/null || die "emulator exited during boot; see $shots/emulator.log"
+    [ "$t" -ge 900 ] && die "boot did not finish in 15 minutes"
+    sleep 5; t=$((t + 5))
+  done
+  log "booted in ~${t}s after adb came up"
+  sleep 20   # let the launcher settle
+  adb shell input keyevent KEYCODE_WAKEUP || true
+  adb shell wm dismiss-keyguard || true
+  sleep 3
+  adb exec-out screencap -p >"$shots/home.png"
+  adb shell getprop ro.lineage.version >"$shots/version.txt" 2>/dev/null || true
+  adb shell getprop ro.build.fingerprint >>"$shots/version.txt" 2>/dev/null || true
+  adb logcat -d >"$shots/logcat.txt" || true
+  log "boot test passed: screenshot $shots/home.png"
+  cat "$shots/version.txt"
+}
+
+inner() {
+  local job="$1"
+  start_log "$job"
+  case "$job" in
+    sync) job_sync ;;
+    emu)  job_emu ;;
+    boot) job_boot ;;
+    all)  job_sync; job_emu; job_boot ;;
+    *)    die "unknown job: $job" ;;
+  esac
+  log "job '$job' finished OK"
+}
+
+# ---------------------------------------------------------------- entry point
+
+case "${1:-}" in
+  image)  podman build -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" ;;
+  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all>"; run_bg "$2" ;;
+  status) status ;;
+  shell)  preflight; mapfile -t args < <(podman_args)
+          exec podman run --rm -it "${args[@]}" "$IMAGE" bash ;;
+  inner)  shift; inner "$@" ;;
+  sync|emu|boot|all) run_fg "$1" ;;
+  *)      sed -n '2,25p' "$0"; exit 1 ;;
+esac

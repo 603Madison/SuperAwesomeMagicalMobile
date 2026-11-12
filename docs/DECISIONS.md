@@ -35,6 +35,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D25 | Car strategy: our apps in Android Auto now, AARE as the long-term redesign path | ✅ |
 | D26 | Trusted and untrusted networks, with auto-VPN, built into the OS | ✅ |
 | D27 | Build VM: Fedora Server on the owner's EPYC 7313 host | ✅ |
+| D28 | LineageOS base branch: `lineage-24.0` (Android 17) | ✅ |
+| D29 | Build inside an Ubuntu container (rootless podman) on the Fedora VM | ✅ |
 
 ---
 
@@ -154,3 +156,14 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D27: Build VM is Fedora Server on the EPYC 7313 host ✅
 - **Owner's choice.** It runs under Cockpit (libvirt) with `host-passthrough`, 28 vCPUs (1 socket × 28 cores × 1 thread), 48 GiB RAM plus swap.
 - **Consequence:** LineageOS's Ubuntu-oriented build docs need translating to Fedora packages, and Cuttlefish may need a container. Details in [testing-and-safety.md](testing-and-safety.md#build-vm-requirements).
+- **Update 2026-11-12:** the package translation is avoided by building in a container (D29). The VM ended up with 24 vCPUs, not 28.
+
+### D28: Base branch is `lineage-24.0` (Android 17) ✅
+- **Rule applied:** the latest stable LineageOS branch that supports the Pixel 7 (`panther`) at kickoff (Phase 0).
+- **Checked 2026-11-12:** the Pixel 7 build guide on the LineageOS wiki uses `lineage-24.0`. Build ID `CP2A.260605.016`.
+- **First result:** the unmodified emulator image builds and boots.
+
+### D29: Build inside an Ubuntu container ✅
+- **What:** the build runs in an Ubuntu 24.04 container under rootless podman on the Fedora build VM. Scripts and setup are in [`build/`](../build/README.md).
+- **Why:** LineageOS only tests its build on Ubuntu. A container keeps the VM on Fedora (D27), needs no `sudo` for build tools, and gives every build machine the same tools.
+- **Trade-off:** the build's own `nsjail` sandbox can't nest inside a rootless container, so it's turned off. Builds work without it.
