@@ -3,6 +3,7 @@
 > **TL;DR:**
 > - `build/sama-build start all` downloads LineageOS, builds the emulator image, and boot-tests it. It runs in the background.
 > - `build/sama-build status` shows how it's going.
+> - `build/sama-build start view` lets you use the emulator from a web browser on your home network. See [Viewing the emulator in your browser](#viewing-the-emulator-in-your-browser).
 > - Everything runs inside an Ubuntu container, so the Fedora build VM needs only `podman`.
 
 ## Why a container
@@ -39,9 +40,11 @@ These need `sudo`. Fedora Server's installer gives root only 15 GB, so most of t
 
 | Command | What it does |
 |---|---|
-| `sama-build start <job>` | Runs a job in the background. Its log goes to `~/android/logs/<job>-latest.log`. |
-| `sama-build <job>` | Runs a job in the foreground. |
-| `sama-build status` | Shows running jobs, the end of the newest log, and free disk. |
+| `sama-build start <job>` | Runs a job in the background. Its log goes to `~/projects/android/logs/<job>-latest.log`. |
+| `sama-build <job>` | Runs a job in the foreground (not `view`). |
+| `sama-build stop <job>` | Stops a background job. If it's running the emulator, the emulator is shut down properly first. |
+| `sama-build status` | Shows running jobs, the viewer's address if it's on, the end of the newest log, and free disk. |
+| `sama-build password` | Shows the browser viewer's password. |
 | `sama-build shell` | Opens a shell inside the build container. |
 | `sama-build image` | Rebuilds the container image. Run it after editing `Containerfile`. |
 
@@ -49,12 +52,46 @@ These need `sudo`. Fedora Server's installer gives root only 15 GB, so most of t
 |---|---|
 | `sync` | Downloads the LineageOS source (shallow, `lineage-24.0`). Retries up to 3 times. |
 | `emu` | Builds the emulator image: `breakfast sdk_phone_x86_64 eng`, then `mka`. |
-| `boot` | Boot test: starts the emulator with no window, waits for boot, saves a screenshot, version info and logcat to `~/android/logs/boot-<time>/`. |
+| `boot` | Boot test: starts the emulator with no window, waits for boot, saves a screenshot, version info and logcat to `~/projects/android/logs/boot-<time>/`. |
 | `all` | `sync`, then `emu`, then `boot`. |
+| `view` | Runs the emulator so you can use it from a web browser. Background only. The phone keeps its data between runs. |
 
-**Settings** (environment variables): `SAMA_ROOT` (default `~/android`), `LINEAGE_BRANCH` (default `lineage-24.0`), `JOBS` (default: all CPUs), `SYNC_JOBS` (default 8), `CCACHE_SIZE` (default 30G).
+Only one job can use the emulator at a time (`boot`, `all` or `view`), and `emu` won't rebuild while the emulator runs. The script tells you which job to stop.
+
+If a background job has finished, starting it again just works. The old run's log stays in `logs/`.
+
+**Settings** (environment variables): `SAMA_ROOT` (default `~/projects/android`), `LINEAGE_BRANCH` (default `lineage-24.0`), `JOBS` (default: all CPUs), `SYNC_JOBS` (default 8), `CCACHE_SIZE` (default 30G), `VIEW_PORT` (default 6080), `WIPE=1` (with `view`: factory-reset the phone first).
 
 **Done means:** the log ends with `job '<name>' finished OK`. Any failure prints a line with `ERROR`.
+
+## Viewing the emulator in your browser
+
+> **TL;DR:** run `build/sama-build start view`, wait 2 minutes, open `http://10.151.4.123:6080` on any device at home, and enter the password from `build/sama-build password`.
+
+**One-time setup:** open the port in the build VM's firewall (needs `sudo`):
+```bash
+sudo firewall-cmd --permanent --add-port=6080/tcp && sudo firewall-cmd --reload
+```
+
+**Each time:**
+- [ ] `build/sama-build start view`
+- [ ] Wait about 2 minutes for the phone to boot. Until then the page shows a black screen.
+- [ ] Open `http://10.151.4.123:6080` in a browser. A phone at home works too.
+- [ ] Enter the password. To see it, run `build/sama-build password`.
+- [ ] When you're done: `build/sama-build stop view`.
+
+**Using it:**
+- Click or tap the phone screen to touch it. Typing on your keyboard types on the phone.
+- The strip on the right has the emulator's buttons: power, volume, rotate, screenshot, back, home and recent apps.
+- The phone keeps its apps and settings between runs. To start fresh: `WIPE=1 build/sama-build start view`. The `boot` test also resets it.
+- Typed the password wrong? Press **Connect** and try again.
+
+**Want your own password?** Put up to 8 characters in `~/projects/android/.viewer/password`, then stop and start the viewer. VNC passwords can't be longer than 8 characters.
+
+**How it works and how safe it is:** see D30 in [`docs/DECISIONS.md`](../docs/DECISIONS.md). In short:
+- the page needs the password,
+- only port 6080 is reachable from your network,
+- the connection isn't encrypted, so keep it on your home network. Don't forward the port on your router. To reach it from outside your home, use your VPN instead.
 
 ## What the first run looked like (2026-11-12)
 
@@ -74,3 +111,7 @@ Rebuilds after small changes are much faster.
 - **The emulator crashes with most GPU modes.** The emulator bundled with `lineage-24.0` (36.3.10) segfaults when run without a window using `-gpu swiftshader_indirect` or `-gpu guest`. The boot test uses `-gpu swangle_indirect`, which works.
 - **A crashed emulator leaves a lock file** (`out/target/product/emu64x/multiinstance.lock`) that stops the next start. The boot test deletes it first.
 - **The emulator's usage reporting is off** (`-no-metrics`), so the boot test sends nothing to Google.
+- **The viewer opens the emulator window 100 pixels in from the corner,** and the emulator ignores settings that say otherwise. The viewer moves it to the corner with `xdotool`.
+- **The emulator warns about running inside a VM** ("nested virtualization") in a pop-up. The viewer turns that off with `-no-nested-warnings`. It runs fine.
+- **The viewer's rotate button cuts the phone off.** The virtual screen is sized for portrait. Rotation inside apps is fine; only the emulator's rotate button causes this.
+- **The viewer's address only works with IPv4.** Use `10.151.4.123`, not a name that resolves to IPv6. On the VM itself, use `127.0.0.1` rather than `localhost`.

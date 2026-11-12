@@ -4,26 +4,31 @@
 #
 #   sama-build image            build the container image (once, or after editing Containerfile)
 #   sama-build start <job>      run a long job detached; it keeps going after you log out (needs linger)
+#   sama-build stop <job>       stop a background job (the emulator is shut down cleanly)
 #   sama-build status           show running jobs and the tail of the newest log
+#   sama-build password         show the browser viewer's password
 #   sama-build shell            interactive shell inside the build container
-#   sama-build <job>            run a job in the foreground
+#   sama-build <job>            run a job in the foreground (not 'view')
 #
 # Jobs:
 #   sync            repo init (first time) + repo sync
 #   emu             build the emulator image (breakfast sdk_phone_x86_64 eng; mka)
 #   boot            headless emulator boot test: waits for boot, saves a screenshot and logcat
 #   all             sync + emu + boot   (the Phase 1 "one command")
+#   view            run the emulator so you can use it from a web browser (background only)
 #
 # Settings (environment variables):
-#   SAMA_ROOT       where everything lives          (default: ~/android)
+#   SAMA_ROOT       where everything lives          (default: ~/projects/android)
 #   LINEAGE_BRANCH  LineageOS branch                (default: lineage-24.0)
 #   JOBS            build parallelism               (default: nproc; lower it if builds get OOM-killed)
 #   SYNC_JOBS       parallel repo sync downloads    (default: 8)
 #   CCACHE_SIZE     ccache size cap                 (default: 30G)
+#   VIEW_PORT       browser viewer port             (default: 6080)
+#   WIPE=1          view: factory-reset the emulator before starting it
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
-SAMA_ROOT="${SAMA_ROOT:-$HOME/android}"
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
 LINEAGE_BRANCH="${LINEAGE_BRANCH:-lineage-24.0}"
 JOBS="${JOBS:-$(nproc)}"
 SYNC_JOBS="${SYNC_JOBS:-8}"
@@ -33,6 +38,8 @@ SRC="$SAMA_ROOT/lineage"
 LOGS="$SAMA_ROOT/logs"
 EMU_TARGET="sdk_phone_x86_64"
 MIN_FREE_GB=300
+VIEW_PORT="${VIEW_PORT:-6080}"
+VIEW_DIR="$SAMA_ROOT/.viewer"
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
@@ -73,28 +80,89 @@ podman_args() {
     -e CCACHE_SIZE="$CCACHE_SIZE" \
     -e USE_CCACHE=1 \
     -e CCACHE_EXEC=/usr/bin/ccache \
-    -e CCACHE_DIR="$SAMA_ROOT/ccache"
+    -e CCACHE_DIR="$SAMA_ROOT/ccache" \
+    -e WIPE="${WIPE:-}"
 }
 
+# Only the viewer is reachable from the network, and only on its one port.
+job_args() { if [ "$1" = view ]; then printf '%s\n' -p "$VIEW_PORT:6080"; fi; }
+
+running() { [ "$(podman inspect -f '{{.State.Running}}' "sama-$1" 2>/dev/null)" = true ]; }
+
+# One emulator at a time, and no rebuilding the images under a running one.
+check_emulator_free() {
+  case "$1" in emu|boot|all|view) ;; *) return 0 ;; esac
+  local other
+  for other in view boot all; do
+    [ "$other" = "$1" ] && continue
+    running "$other" && die "the '$other' job is using the emulator; let it finish or stop it first: $0 stop $other"
+  done
+  return 0
+}
+
+# A VNC password is at most 8 characters. Look-alikes (0/O, 1/l/I) are left out
+# so it's easy to type on a phone.
+ensure_viewer_password() {
+  mkdir -p "$VIEW_DIR"; chmod 700 "$VIEW_DIR"
+  [ -s "$VIEW_DIR/password" ] && return 0
+  (umask 077; head -c 2048 /dev/urandom \
+    | LC_ALL=C tr -dc 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789' \
+    | cut -c1-8 >"$VIEW_DIR/password")
+  log "made a viewer password; show it with: $0 password"
+}
+
+viewer_url() { local ip; ip=$(hostname -I 2>/dev/null | awk '{print $1}'); echo "http://${ip:-<this machine>}:$VIEW_PORT"; }
+
 run_fg() {
-  preflight
+  [ "$1" = view ] && die "the viewer only runs in the background: $0 start view"
+  preflight; check_emulator_free "$1"
   local tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-it)
   mapfile -t args < <(podman_args)
   exec podman run --rm "${tty[@]}" "${args[@]}" "$IMAGE" /sama/sama-build inner "$@"
 }
 
 run_bg() {
-  local job="$1"; preflight
+  local job="$1"; preflight; check_emulator_free "$job"
   local name="sama-$job"
-  podman container exists "$name" && die "job '$job' already exists; see '$0 status' (remove with: podman rm -f $name)"
-  mapfile -t args < <(podman_args)
+  if podman container exists "$name"; then
+    running "$job" && die "job '$job' is already running; see '$0 status' (stop it with: $0 stop $job)"
+    podman rm "$name" >/dev/null   # a finished run; its log stays in $LOGS
+  fi
+  [ "$job" = view ] && ensure_viewer_password
+  mapfile -t args < <(podman_args; job_args "$job")
   podman run -d --name "$name" "${args[@]}" "$IMAGE" /sama/sama-build inner "$job" >/dev/null
   log "started '$job' in container $name"
   log "follow it with: tail -f $LOGS/$job-latest.log"
+  if [ "$job" = view ]; then
+    log "open $(viewer_url) in a browser. The phone needs about 2 minutes to boot."
+    log "password: run '$0 password'. Stop it with: $0 stop view"
+  fi
+}
+
+stop_job() {
+  local job="$1" name="sama-$1"
+  podman container exists "$name" || die "there's no '$job' job to stop"
+  if running "$job"; then
+    log "stopping '$job'"
+    case "$job" in
+      view|boot|all)
+        # Shut the emulator down properly first, so its data isn't left half-written.
+        podman exec "$name" "$SRC/out/host/linux-x86/bin/adb" emu kill >/dev/null 2>&1 || true
+        timeout 60 podman wait "$name" >/dev/null 2>&1 || true ;;
+    esac
+  fi
+  podman rm -f "$name" >/dev/null
+  log "stopped '$job'"
+}
+
+show_password() {
+  [ -s "$VIEW_DIR/password" ] || die "no password yet; one is made the first time you run: $0 start view"
+  cat "$VIEW_DIR/password"
 }
 
 status() {
   podman ps -a --filter name='^sama-' --format '{{.Names}}\t{{.Status}}'
+  running view && echo "--- viewer: $(viewer_url)"
   local latest; latest=$(ls -t "$LOGS"/*-latest.log 2>/dev/null | head -1 || true)
   if [ -n "$latest" ]; then echo "--- $(readlink -f "$latest")"; tail -n 15 "$latest"; fi
   echo "--- disk: $(free_gb "$SAMA_ROOT") GB free under $SAMA_ROOT"
@@ -159,6 +227,17 @@ job_emu() {
   ls -lh "$ANDROID_PRODUCT_OUT"/*.img 2>/dev/null || true
 }
 
+wait_for_boot() {
+  local emu_pid="$1" emu_log="$2" t=0
+  timeout 300 adb wait-for-device || die "emulator never showed up in adb; see $emu_log"
+  until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+    kill -0 "$emu_pid" 2>/dev/null || die "emulator exited during boot; see $emu_log"
+    [ "$t" -ge 900 ] && die "boot did not finish in 15 minutes"
+    sleep 5; t=$((t + 5))
+  done
+  log "booted in ~${t}s after adb came up"
+}
+
 job_boot() {
   envsetup
   command -v emulator >/dev/null || die "emulator not on PATH after breakfast"
@@ -173,15 +252,9 @@ job_boot() {
   emulator -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics \
     -gpu swangle_indirect -memory 4096 -cores 4 >"$shots/emulator.log" 2>&1 &
   local emu_pid=$!
-  trap 'adb emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null || true' EXIT
-  timeout 300 adb wait-for-device || die "emulator never showed up in adb; see $shots/emulator.log"
-  local t=0
-  until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
-    kill -0 "$emu_pid" 2>/dev/null || die "emulator exited during boot; see $shots/emulator.log"
-    [ "$t" -ge 900 ] && die "boot did not finish in 15 minutes"
-    sleep 5; t=$((t + 5))
-  done
-  log "booted in ~${t}s after adb came up"
+  # shellcheck disable=SC2064  # expand the pid now; the local is gone when the trap runs
+  trap "adb emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null || true" EXIT
+  wait_for_boot "$emu_pid" "$shots/emulator.log"
   sleep 20   # let the launcher settle
   adb shell input keyevent KEYCODE_WAKEUP || true
   adb shell wm dismiss-keyguard || true
@@ -194,6 +267,64 @@ job_boot() {
   cat "$shots/version.txt"
 }
 
+# The emulator opens its window 100 pixels in from the corner and ignores
+# settings that say otherwise, so move it to the corner. Its button strip follows.
+place_window() {
+  local w t=0
+  until w=$(xdotool search --onlyvisible --name '^Android Emulator' 2>/dev/null | head -1) && [ -n "$w" ]; do
+    [ "$t" -ge 120 ] && { log "warning: couldn't find the emulator window to move it"; return 0; }
+    sleep 1; t=$((t + 1))
+  done
+  xdotool windowmove "$w" 0 0
+}
+
+# The emulator in a window on a virtual screen (TigerVNC, password from
+# $VIEW_DIR), shown as a web page by noVNC. Only the web page's port leaves the
+# container. Unlike the boot test, the phone keeps its data between runs.
+job_view() {
+  envsetup
+  command -v emulator >/dev/null || die "emulator not on PATH after breakfast"
+  command -v adb >/dev/null || die "adb not built; run the emu job"
+  [ -s "$VIEW_DIR/password" ] || die "no viewer password; start the viewer with 'sama-build start view'"
+  local dir; dir="$LOGS/view-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dir"
+  (umask 077; vncpasswd -f <"$VIEW_DIR/password" >"$VIEW_DIR/vncpasswd")
+  rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock" /tmp/.X1-lock /tmp/.X11-unix/X1
+
+  # -localhost: the screen itself is only reachable inside the container.
+  # 1141x1920 is exactly the full-size phone (1080x1920) plus the emulator's
+  # 61-pixel button strip, so the page shows no empty space around it.
+  Xvnc :1 -geometry 1141x1920 -depth 24 -localhost -rfbport 5901 -nolisten tcp \
+    -SecurityTypes VncAuth -PasswordFile "$VIEW_DIR/vncpasswd" -AlwaysShared \
+    >"$dir/xvnc.log" 2>&1 &
+  local xvnc_pid=$! t=0
+  until [ -S /tmp/.X11-unix/X1 ]; do
+    kill -0 "$xvnc_pid" 2>/dev/null || die "the virtual screen didn't start; see $dir/xvnc.log"
+    [ "$t" -ge 60 ] && die "the virtual screen didn't start in 30s; see $dir/xvnc.log"
+    sleep 0.5; t=$((t + 1))
+  done
+  export DISPLAY=:1
+
+  local wipe=(); [ -n "${WIPE:-}" ] && wipe=(-wipe-data)
+  log "starting the emulator${WIPE:+ (factory reset first)}"
+  # -fixed-scale: full-size phone (the browser scales it to fit), instead of a third.
+  # -no-nested-warnings: skip the "running in nested virtualization" pop-up.
+  emulator "${wipe[@]}" -no-audio -no-boot-anim -no-snapshot -no-metrics \
+    -gpu swangle_indirect -memory 4096 -cores 4 -fixed-scale -no-nested-warnings \
+    >"$dir/emulator.log" 2>&1 &
+  local emu_pid=$!
+  place_window &
+  websockify --web /opt/sama-viewer 0.0.0.0:6080 localhost:5901 >"$dir/websockify.log" 2>&1 &
+  local ws_pid=$!
+  # shellcheck disable=SC2064  # expand the pids now; the locals are gone when the trap runs
+  trap "adb emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null; kill $ws_pid $xvnc_pid 2>/dev/null || true" EXIT
+
+  wait_for_boot "$emu_pid" "$dir/emulator.log"
+  place_window
+  log "viewer ready; it keeps running until you stop it (sama-build stop view)"
+  local rc=0; wait "$emu_pid" || rc=$?
+  log "the emulator stopped (exit $rc)"
+}
+
 inner() {
   local job="$1"
   start_log "$job"
@@ -201,6 +332,7 @@ inner() {
     sync) job_sync ;;
     emu)  job_emu ;;
     boot) job_boot ;;
+    view) job_view ;;
     all)  job_sync; job_emu; job_boot ;;
     *)    die "unknown job: $job" ;;
   esac
@@ -211,11 +343,13 @@ inner() {
 
 case "${1:-}" in
   image)  podman build -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" ;;
-  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all>"; run_bg "$2" ;;
+  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all|view>"; run_bg "$2" ;;
+  stop)   [ -n "${2:-}" ] || die "usage: $0 stop <job>"; stop_job "$2" ;;
   status) status ;;
+  password) show_password ;;
   shell)  preflight; mapfile -t args < <(podman_args)
           exec podman run --rm -it "${args[@]}" "$IMAGE" bash ;;
   inner)  shift; inner "$@" ;;
-  sync|emu|boot|all) run_fg "$1" ;;
-  *)      sed -n '2,25p' "$0"; exit 1 ;;
+  sync|emu|boot|all|view) run_fg "$1" ;;
+  *)      sed -n '2,27p' "$0"; exit 1 ;;
 esac

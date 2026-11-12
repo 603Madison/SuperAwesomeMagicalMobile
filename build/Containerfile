@@ -29,3 +29,17 @@ RUN cd /tmp \
 
 RUN curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo \
  && chmod a+x /usr/local/bin/repo
+
+# Browser viewer (sama-build view): TigerVNC gives the emulator a virtual screen
+# with a password, and noVNC shows that screen as a web page. The extra libs are
+# what the emulator's own window (Qt on X11) needs that the list above lacks.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      tigervnc-standalone-server tigervnc-tools novnc websockify xdotool \
+      libxkbfile1 libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 \
+      libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+      libxcb-xinerama0 libxcb-xkb1 libxcb-xfixes0 libxcb-util1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /opt/sama-viewer && cp -a /usr/share/novnc/. /opt/sama-viewer/ \
+ && printf '%s\n' '<!doctype html><meta charset="utf-8"><title>SAMA emulator</title>' \
+      '<meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=1&amp;resize=scale&amp;reconnect=1">' \
+      > /opt/sama-viewer/index.html

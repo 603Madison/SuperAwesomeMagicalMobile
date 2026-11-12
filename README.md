@@ -4,7 +4,7 @@
 
 A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by default, easy to use out of the box for autistic and ADHD people, deeply customizable, and built for people who self-host.
 
-**Status:** 🛠️ Phase 1: an unmodified LineageOS emulator image builds and boots. Build scripts are in [`build/`](build/README.md). **Start with the [Roadmap](ROADMAP.md).**
+**Status:** 🛠️ Phase 1: an unmodified LineageOS emulator image builds and boots, and you can use it from a browser at home. Build scripts are in [`build/`](build/README.md). **Start with the [Roadmap](ROADMAP.md).**
 
 ## What makes it different
 

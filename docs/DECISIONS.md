@@ -37,6 +37,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D27 | Build VM: Fedora Server on the owner's EPYC 7313 host | ✅ |
 | D28 | LineageOS base branch: `lineage-24.0` (Android 17) | ✅ |
 | D29 | Build inside an Ubuntu container (rootless podman) on the Fedora VM | ✅ |
+| D30 | View the emulator in a browser on the home network, behind a password | ✅ |
 
 ---
 
@@ -167,3 +168,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What:** the build runs in an Ubuntu 24.04 container under rootless podman on the Fedora build VM. Scripts and setup are in [`build/`](../build/README.md).
 - **Why:** LineageOS only tests its build on Ubuntu. A container keeps the VM on Fedora (D27), needs no `sudo` for build tools, and gives every build machine the same tools.
 - **Trade-off:** the build's own `nsjail` sandbox can't nest inside a rootless container, so it's turned off. Builds work without it.
+
+### D30: View the emulator in a browser on the home network ✅
+- **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `http://10.151.4.123:6080`. Decided 2026-11-12.
+- **Why:** the owner picked this over an SSH tunnel (safer, but awkward from a phone) and access from anywhere (more setup; can come later through the VPN).
+- **Safety:** the page asks for a password, made at random the first time and stored outside the repo in `~/projects/android/.viewer/` (only the owner can read it). Only port 6080 leaves the container; the emulator's own control ports (adb, console, gRPC) stay inside. The firewall opens just that one port.
+- **Trade-offs:** VNC passwords are at most 8 characters, and the connection isn't encrypted. That's fine on a home network, but it must not be forwarded to the internet. Off-network access should go through the VPN.
+- **Why not Cuttlefish's built-in web viewer:** it would need a second 4-hour build of a different target, and the regular emulator already works.

@@ -49,7 +49,7 @@ The host has 16 cores / 32 threads (Zen 3).
 | Option | Good for | Notes |
 |---|---|---|
 | **Cuttlefish** (Google's virtual device) | Automated tests, OTA testing, running several instances | Headless, viewed in a browser (WebRTC). AOSP's reference target since Android 16. Check how well LineageOS builds for it. |
-| **Android Emulator** (goldfish) | Hands-on UI work | ✅ Works. Target `sdk_phone_x86_64` boots to the setup wizard. Run it headless with `-gpu swangle_indirect` (other GPU modes crash). |
+| **Android Emulator** (goldfish) | Hands-on UI work | ✅ Works. Target `sdk_phone_x86_64` boots to the setup wizard. Run it headless with `-gpu swangle_indirect` (other GPU modes crash). ✅ Usable from a browser at home: `build/sama-build start view` (D30). |
 
 Pick whichever builds cleanly from LineageOS's current branch. Ideally use both: Cuttlefish for automation, the emulator for poking around.
 
