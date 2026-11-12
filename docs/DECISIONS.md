@@ -34,6 +34,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D24 | Lexend sets the design language for the whole OS | ✅ |
 | D25 | Car strategy: our apps in Android Auto now, AARE as the long-term redesign path | ✅ |
 | D26 | Trusted and untrusted networks, with auto-VPN, built into the OS | ✅ |
+| D27 | Build VM: Fedora Server on the owner's EPYC 7313 host | ✅ |
 
 ---
 
@@ -149,3 +150,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Why build it into the OS, not just ship an app:** no location permission needed, it works with any VPN app, trust checks are smarter than matching a Wi-Fi name, and DNS and MAC settings can follow the trust state.
 - **Defaults (Balanced):** Wi-Fi is untrusted unless marked trusted, and open Wi-Fi is always untrusted. Mobile data is trusted (untrusted in Hardened). The kill switch is on for untrusted networks, always with a one-tap "use without VPN once" escape hatch, so it's never a dead end.
 - **Rule:** trust is never based on a Wi-Fi name alone. Phase 3. Design in [features.md](features.md#trusted-networks-and-auto-vpn).
+
+### D27: Build VM is Fedora Server on the EPYC 7313 host ✅
+- **Owner's choice.** It runs under Cockpit (libvirt) with `host-passthrough`, 28 vCPUs (1 socket × 28 cores × 1 thread), 48 GiB RAM plus swap.
+- **Consequence:** LineageOS's Ubuntu-oriented build docs need translating to Fedora packages, and Cuttlefish may need a container. Details in [testing-and-safety.md](testing-and-safety.md#build-vm-requirements).

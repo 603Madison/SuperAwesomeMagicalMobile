@@ -19,10 +19,27 @@ Each Claude session starts fresh. **This repo is the memory.** Keep [ROADMAP.md]
 - **Nested virtualization:** the emulator needs KVM *inside* the VM (`/dev/kvm` must exist). On Proxmox, set the VM's CPU type to `host` and make sure nested virtualization is enabled on the host (`kvm_intel nested=1` or `kvm_amd nested=1`).
 - **RAM:** 64 GB is ideal.
 - **Disk:** 1–2 TB. One LineageOS source tree plus build output and ccache is several hundred GB, and a second branch doubles it.
-- **OS:** Ubuntu LTS.
+- **OS:** Fedora Server (the owner's choice) or Ubuntu LTS.
+  - LineageOS's build guide is written for Ubuntu, but Fedora works with the equivalent packages.
+  - Cuttlefish's host packages are Debian/Ubuntu-only, so on Fedora, run Cuttlefish in a container or use the classic Android Emulator *(verify at kickoff)*.
 - **Network:** GitHub, LineageOS mirrors, `android.googlesource.com`, and package registries.
 - **GPU:** not required (software rendering works). GPU passthrough makes the emulator snappier.
 - Build x86_64 emulator targets. Emulating arm64 on an x86 host is very slow.
+
+### The owner's build VM (EPYC 7313 host, Cockpit)
+
+The host has 16 cores / 32 threads (Zen 3).
+
+| Setting | Value | Why |
+|---|---|---|
+| Mode | `host-passthrough` | Full CPU speed and every CPU feature. Also passes the `svm` flag the emulator needs. |
+| vCPU maximum / count | **28 / 28** | Builds use every thread they get. Leaves 4 threads for the host and other VMs. Use 24 if other busy VMs share the host. |
+| Sockets / cores per socket / threads per core | **1 / 28 / 1** | Simple and honest topology. Without CPU pinning, faking SMT pairs doesn't help. |
+| Memory | 48 GiB + a 32 GB swapfile (64 GiB if the host can spare it) | Fedora's default zram swap is capped at 8 GB. Heavy build steps can spike past 48 GiB with 28 jobs. If builds still get OOM-killed, use `m -j20`. |
+
+- **CPU changes need a full shutdown and start from Cockpit.** A reboot from inside Fedora keeps the old settings.
+- **Nested virtualization check on the host:** `cat /sys/module/kvm_amd/parameters/nested` should print `1` or `Y`.
+- **Inside the VM:** `grep -c svm /proc/cpuinfo` should print 28, `/dev/kvm` should exist, and your user should be in the `kvm` group.
 
 ## Emulator plan
 
