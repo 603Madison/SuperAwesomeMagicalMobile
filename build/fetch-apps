@@ -1,0 +1,540 @@
+#!/usr/bin/env bash
+# fetch-apps: download the apps SuperAwesomeMagicalAndroid preinstalls.
+#
+#   build/fetch-apps <cache dir>       e.g. build/fetch-apps ~/projects/android/prebuilt-apps
+#
+# It fills <cache dir>, replacing what was there, with:
+#   *.apk         F-Droid and the F-Droid Privileged Extension (versions pinned below),
+#                 and each of our apps (APPS below): the newest GitHub release's APK,
+#                 or else the APK artifact of the newest successful CI run on the
+#                 repo's default branch
+#   Android.bp    one android_app_import module per app
+#   apps.mk       adds exactly those modules to PRODUCT_PACKAGES
+#   versions.txt  what each APK is and where it came from
+# 'sama-build apply' copies the folder into the tree at vendor/sama/prebuilt/apps.
+# The old contents are replaced only after every download has been checked, so a
+# failed run leaves the last good set in place. Running it again is safe.
+#
+# Needs: gh (logged in), curl, jq, unzip, python3, and the LineageOS source tree,
+# for its aapt2, zipalign, apksigner, java and Soong's presigned-APK check.
+#
+# Settings (environment variables):
+#   SAMA_ROOT       the tree is $SAMA_ROOT/lineage   (default: ~/projects/android)
+#   LINEAGE_TREE    the tree, if it's somewhere else
+#   WITH_PRIVEXT=1  include the F-Droid Privileged Extension (F-Droid 2.x ignores it; off by default)
+#   UNSIGNED=skip   leave out apps whose APK is unsigned. By default the build signs
+#                   them with the ROM's own key, which means F-Droid or GitHub
+#                   updates can't install over them.
+set -euo pipefail
+
+# ---------------------------------------------------------------- F-Droid (pinned)
+# To update: choose a versionCode on https://f-droid.org/packages/<package>/ and copy
+# that version's "sha256" from https://f-droid.org/repo/index-v2.json. (entry.jar,
+# signed with F-Droid's key below, holds the SHA-256 of index-v2.json.)
+FDROID_REPO=https://f-droid.org/repo
+# F-Droid's signing key. It signs the repo index and both APKs.
+FDROID_KEY=43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab
+# F-Droid 2.0.3 (org.fdroid.fdroid), f-droid.org's suggested version since 2026-11-09.
+FDROID_VERSION_CODE=2000053
+FDROID_SHA256=dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
+# F-Droid Privileged Extension 0.2.14 (org.fdroid.fdroid.privileged), 2026-10-02.
+# F-Droid 1.x uses it to install and update without asking. F-Droid 2.x doesn't use it.
+PRIVEXT_VERSION_CODE=2140
+PRIVEXT_SHA256=6261445e671bea58fd8d5b7c10140845a44a01940cc2e1ad8c52e3aa4a264e94
+
+# ---------------------------------------------------------------- our apps
+# Six fields per app:
+#   module    Soong module name (also the APK's name on the device)
+#   repo      GitHub owner/name
+#   release   regex (jq) for the release asset to use. Several matching APKs must be
+#             a split set, one per ABI.
+#   artifact  CI artifact to fall back on: its name, "*" (any artifact with "apk" in
+#             its name), or "-" (releases only)
+#   path      regex (grep -E) for the APK's path inside the artifact
+#   key       SHA-256 of the certificate the APK must be signed with, or "-". Set for
+#             apps our F-Droid repos publish: F-Droid can only update them if it matches.
+# These are GitHub user 603Madison's Android apps. Not Android apps, so not listed:
+# SuperAwesomeMagicalLinux, -Laundry, -WatchOS, -Music-Legacy (server), GetBetterTracker.
+# Music's release also has a Lite app and Weather's has Mini and Wear apps; we ship
+# neither. SuperAwesomeMagicalHealth used to be called SuperAwesomeMagicalFitness.
+MAIN_APK='^(?!.*(?i:lite|mini|wear|debug|unsigned)).*\.apk$'
+MUSIC_KEY=ed2c0523bc9120f63952eae882fa4c0fbd3153967130c0a4adf1af98d07b5283
+WEATHER_KEY=959fa8d3634e3cf7409ba1d5bd1c438fd68b9fc169c47e429e16800fd076dbbf
+APPS=(
+  SamaMusic          603Madison/SuperAwesomeMagicalMusic   '^SuperAwesomeMagicalMusic-v[0-9][^/]*\.apk$'   -                                  '\.apk$'  "$MUSIC_KEY"
+  SamaWeather        603Madison/SuperAwesomeMagicalWeather '^SuperAwesomeMagicalWeather-v[0-9][^/]*\.apk$' -                                  '\.apk$'  "$WEATHER_KEY"
+  SamaHealth         603Madison/SuperAwesomeMagicalHealth  "$MAIN_APK"                                    SuperAwesomeMagicalHealth-debug-apk '\.apk$'  -
+  SamaEmail          603Madison/SuperAwesomeMagicalEmail   "$MAIN_APK"                                    SuperAwesomeMagicalEmail-debug-apk  '\.apk$'  -
+  SamaBrowser        603Madison/SuperAwesomeMagicalBrowser '-android-(arm64-v8a|x86_64)\.apk$'            apk                                '-android-(arm64-v8a|x86_64)\.apk$' -
+  SamaMaps           603Madison/SuperAwesomeMagical-Maps   "$MAIN_APK"                                    apks                               '(^|/)full/.*\.apk$' -
+  SamaMadsNetwork    603Madison/MadsNetwork-Standalone     "$MAIN_APK"                                    madsnetwork-debug-apk              '\.apk$'  -
+  SamaCockpitManager 603Madison/Cockpit-Manager            "$MAIN_APK"                                    '*'                                '\.apk$'  -
+  SamaNetworkSwitch  603Madison/NetworkSwitch              "$MAIN_APK"                                    '*'                                '\.apk$'  -
+)
+
+# ---------------------------------------------------------------- helpers
+
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
+WARNINGS=()
+SUMMARY=()
+SKIPPED=()
+MODULES=()
+
+say()  { printf '%s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; WARNINGS+=("$*"); }
+die()  { printf 'fetch-apps: ERROR: %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit "${1:-1}"; }
+sha256() { sha256sum "$1" | cut -d' ' -f1; }
+size() { awk -v b="$1" 'BEGIN { if (b < 1048576) printf "%.0f KB", b / 1024; else printf "%.1f MB", b / 1048576 }'; }
+
+[ $# -eq 1 ] || usage
+case "$1" in -h|--help) usage 0 ;; esac
+
+# ---------------------------------------------------------------- checks
+
+for t in gh curl jq unzip python3 sha256sum; do
+  command -v "$t" >/dev/null || die "'$t' isn't installed"
+done
+gh auth status >/dev/null 2>&1 || die "gh isn't logged in; run: gh auth login"
+
+TREE="${LINEAGE_TREE:-${SAMA_ROOT:-$HOME/projects/android}/lineage}"
+AAPT2="${AAPT2:-$TREE/prebuilts/sdk/tools/linux/bin/aapt2}"
+ZIPALIGN="${ZIPALIGN:-$TREE/prebuilts/sdk/tools/linux/bin/zipalign}"
+APKSIGNER_JAR="${APKSIGNER_JAR:-$TREE/prebuilts/sdk/tools/linux/lib/apksigner.jar}"
+CHECK_PRESIGNED="$TREE/build/soong/scripts/check_prebuilt_presigned_apk.py"
+JAVA="${JAVA:-$(ls -d "$TREE"/prebuilts/jdk/jdk*/linux-x86/bin/java 2>/dev/null | sort -V | tail -1)}"
+[ -x "$JAVA" ] || JAVA="$(command -v java || true)"
+for t in "$AAPT2" "$ZIPALIGN" "$APKSIGNER_JAR" "$CHECK_PRESIGNED" "$JAVA"; do
+  [ -e "$t" ] || die "can't find ${t:-java}; is the LineageOS tree at $TREE? (run 'sama-build sync', or set LINEAGE_TREE)"
+done
+
+CACHE="$(realpath -m -- "$1")"
+case "$CACHE" in /|"$(realpath -m "$HOME")") die "refusing to use $CACHE as the cache folder" ;; esac
+case "$CACHE/" in
+  "$(realpath "$REPO_DIR")"/*) die "$CACHE is inside this git repo, and APKs must never go in git. Use e.g. ~/projects/android/prebuilt-apps" ;;
+esac
+if [ -e "$CACHE" ] && [ ! -d "$CACHE" ]; then die "$CACHE isn't a folder"; fi
+if [ -d "$CACHE" ] && [ -n "$(ls -A "$CACHE")" ] \
+   && ! head -n1 "$CACHE/versions.txt" 2>/dev/null | grep -q '^# fetch-apps'; then
+  die "$CACHE has files that fetch-apps didn't make; refusing to replace them"
+fi
+
+# Everything is built here first, next to the cache folder (so it's on the same
+# disk; /tmp is often in RAM), and moved into place at the end.
+mkdir -p "$(dirname "$CACHE")"
+STAGE="$(mktemp -d "$(dirname "$CACHE")/.$(basename "$CACHE").new.XXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+WORK="$STAGE/.work"
+mkdir -p "$WORK"
+NOW="$(date -u '+%Y-%m-%d %H:%M UTC')"
+
+# ---------------------------------------------------------------- APK details
+
+declare -A I_PKG I_VC I_VN I_ABIS I_SIGNED I_KEY I_DN
+
+# Is the APK unsigned: no JAR signature files and no APK Signing Block (v2+)?
+unsigned_apk() {
+  python3 -I - "$1" <<'EOF'
+import sys, zipfile
+path = sys.argv[1]
+with zipfile.ZipFile(path) as z:
+    if any(n.upper().startswith("META-INF/") and n.upper().endswith((".SF", ".RSA", ".DSA", ".EC"))
+           for n in z.namelist()):
+        sys.exit(1)
+    cd_start = z.start_dir
+with open(path, "rb") as f:
+    if cd_start >= 16:
+        f.seek(cd_start - 16)
+        if f.read(16) == b"APK Sig Block 42":
+            sys.exit(1)
+EOF
+}
+
+apk_info() {
+  local f="$1" badging out
+  [ -n "${I_PKG[$f]:-}" ] && return 0
+  badging="$("$AAPT2" dump badging "$f" 2>/dev/null)" || die "$(basename "$f") isn't a valid APK (aapt2 can't read it)"
+  I_PKG[$f]="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<<"$badging")"
+  I_VC[$f]="$(sed -n "s/^package: .* versionCode='\([^']*\)'.*/\1/p" <<<"$badging")"
+  I_VN[$f]="$(sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p" <<<"$badging")"
+  [ -n "${I_PKG[$f]}" ] || die "$(basename "$f"): no package name in its manifest"
+  # Native code ABIs: the folders under lib/.
+  I_ABIS[$f]="$({ unzip -Z1 "$f" 2>/dev/null || true; } | awk -F/ '$1 == "lib" && NF >= 3 { print $2 }' | sort -u | paste -sd' ')"
+  if out="$("$JAVA" -jar "$APKSIGNER_JAR" verify --print-certs "$f" 2>&1)"; then
+    I_SIGNED[$f]=yes
+    I_KEY[$f]="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$out")"
+    I_DN[$f]="$(sed -n 's/^Signer #1 certificate DN: //p' <<<"$out")"
+  elif unsigned_apk "$f"; then
+    I_SIGNED[$f]=no; I_KEY[$f]=-; I_DN[$f]=-
+  else
+    die "$(basename "$f"): its signature doesn't verify: $(grep -m3 -E 'ERROR|DOES NOT' <<<"$out" | paste -sd' ')"
+  fi
+}
+
+copy_info() {  # <from> <to>: the same APK, copied
+  I_PKG[$2]="${I_PKG[$1]}"; I_VC[$2]="${I_VC[$1]}"; I_VN[$2]="${I_VN[$1]}"; I_ABIS[$2]="${I_ABIS[$1]}"
+  I_SIGNED[$2]="${I_SIGNED[$1]}"; I_KEY[$2]="${I_KEY[$1]}"; I_DN[$2]="${I_DN[$1]}"
+}
+
+# Soong copies presigned APKs unchanged (preprocessed: true), so their signatures
+# stay valid. It then requires them to be zip-aligned with uncompressed native
+# libraries (and, for priv-apps, uncompressed dex), unless the module sets
+# skip_preprocessed_apk_checks, and it rejects that flag when nothing needs
+# skipping. So ask Soong's own check. (It assumes priv-app dex is uncompressed,
+# the default; a device that sets DONT_UNCOMPRESS_PRIV_APPS_DEXS would differ.)
+needs_skip() {  # <apk> <privileged: true|false>; sets NEED_SKIP to true or false
+  local args=(--aapt2 "$AAPT2" --zipalign "$ZIPALIGN" --preprocessed) out
+  if [ "$2" = true ]; then args+=(--privileged --uncompress-priv-app-dex); fi
+  if out="$(python3 -I "$CHECK_PRESIGNED" "${args[@]}" "$1" "$WORK/check.stamp" 2>&1)"; then
+    NEED_SKIP=false
+  elif grep -qE 'Improper zip alignment|compressed JNI|compressed dex' <<<"$out"; then
+    NEED_SKIP=true
+  else
+    die "Soong's presigned-APK check failed on $(basename "$1"): $out"
+  fi
+}
+
+# ---------------------------------------------------------------- output
+
+{
+  echo "// Generated by build/fetch-apps on $NOW. Don't edit; run build/fetch-apps again."
+  echo "// See versions.txt for where each APK came from."
+  echo "//"
+  echo "// Presigned APKs keep their own signatures, so later versions from F-Droid or"
+  echo "// GitHub install over them. Soong copies them unchanged (preprocessed: true),"
+  echo "// since changing them would break the signature. Dex-preopt is off: updates"
+  echo "// replace the APK anyway, and preopt would need each APK's <uses-library> tags"
+  echo "// listed here (enforce_uses_libs only matters for preopt)."
+} >"$STAGE/Android.bp"
+{
+  echo "# fetch-apps: the APKs in this folder and where they came from. Made $NOW by build/fetch-apps."
+  echo "# build:  signed-release = GitHub release signed by the developer; fdroid = f-droid.org build signed by F-Droid;"
+  echo "#         ci-signed = CI build signed with a release key; ci-debug = CI debug build (CI usually makes a new debug key each run);"
+  echo "#         unsigned = no signature, so the ROM build signs it with its own key."
+  echo "# Tab-separated:"
+  printf '%s\t' module file package version build source commit signer_sha256 abis sha256 bytes; echo url
+} >"$STAGE/versions.txt"
+
+# emit_module <module> <privileged> <signed> <apk|-> <arm64 apk|-> <x86_64 apk|-> <comment>
+# The APK paths are the staged files; presigned ones get their skip flags from Soong's check.
+emit_module() {
+  local m="$1" priv="$2" signed="$3" all="$4" arm64="$5" x86="$6" comment="$7" bp="$STAGE/Android.bp"
+  {
+    echo
+    printf '%s\n' "$comment" | sed 's|^|// |'
+    echo "android_app_import {"
+    echo "    name: \"$m\","
+    if [ "$all" != - ]; then
+      echo "    apk: \"$(basename "$all")\","
+      if [ "$signed" = yes ]; then
+        needs_skip "$all" "$priv"
+        if [ "$NEED_SKIP" = true ]; then echo "    skip_preprocessed_apk_checks: true,"; fi
+      fi
+    else
+      echo "    arch: {"
+      local arch f
+      for arch in arm64 x86_64; do
+        if [ "$arch" = arm64 ]; then f="$arm64"; else f="$x86"; fi
+        echo "        $arch: {"
+        echo "            apk: \"$(basename "$f")\","
+        if [ "$signed" = yes ]; then
+          needs_skip "$f" "$priv"
+          if [ "$NEED_SKIP" = true ]; then echo "            skip_preprocessed_apk_checks: true,"; fi
+        fi
+        echo "        },"
+      done
+      echo "    },"
+    fi
+    if [ "$signed" = yes ]; then
+      echo "    presigned: true,"
+      echo "    preprocessed: true,"
+    else
+      echo "    // Unsigned APK: the build signs it with the ROM's default key."
+      echo "    default_dev_cert: true,"
+    fi
+    if [ "$priv" = true ]; then
+      echo "    privileged: true,"
+      echo "    required: [\"privapp-permissions-org.fdroid.fdroid.privileged.xml\"],"
+    fi
+    echo "    product_specific: true,"
+    echo "    dex_preopt: {"
+    echo "        enabled: false,"
+    echo "    },"
+    echo "    enforce_uses_libs: false,"
+    echo "}"
+  } >>"$bp"
+  MODULES+=("$m")
+}
+
+# record <module> <staged apk> <build> <source> <commit> <url>
+record() {
+  local f="$2"
+  printf '%s\t' "$1" "$(basename "$f")" "${I_PKG[$f]}" "${I_VN[$f]} (${I_VC[$f]})" "$3" "$4" "$5" \
+    "${I_KEY[$f]}" "${I_ABIS[$f]:-none}" "$(sha256 "$f")" "$(stat -c%s "$f")" >>"$STAGE/versions.txt"
+  printf '%s\n' "$6" >>"$STAGE/versions.txt"
+}
+
+# summary <module> <apk> <from> <build> <abis> <bytes>
+summary() { SUMMARY+=("$1	${I_PKG[$2]}	${I_VN[$2]} (${I_VC[$2]})	$3	$4	$5	$(size "$6")"); }
+
+skip() {  # <module> <repo> <reason>
+  say "    skipped: $3"
+  SKIPPED+=("$1	$2	$3")
+  printf '# not included: %s (%s): %s\n' "$1" "$2" "$3" >>"$STAGE/versions.txt"
+}
+
+# ---------------------------------------------------------------- F-Droid
+
+fetch_fdroid() {  # <module> <package> <versionCode> <sha256> <privileged> [note]
+  local m="$1" pkg="$2" vc="$3" want="$4" priv="$5" note="${6:-}" name url f got
+  name="${pkg}_${vc}.apk"; url="$FDROID_REPO/$name"; f="$WORK/fdroid/$name"
+  say "==> $m: $url"
+  mkdir -p "$WORK/fdroid"
+  curl -fsSL --retry 3 -o "$f" "$url" || die "download failed: $url"
+  got="$(sha256 "$f")"
+  [ "$got" = "$want" ] || die "$name has SHA-256 $got, but this script pins $want"
+  apk_info "$f"
+  [ "${I_PKG[$f]}" = "$pkg" ] && [ "${I_VC[$f]}" = "$vc" ] \
+    || die "$name is ${I_PKG[$f]} versionCode ${I_VC[$f]}, expected $pkg $vc"
+  [ "${I_KEY[$f]}" = "$FDROID_KEY" ] || die "$name isn't signed with F-Droid's key (${I_KEY[$f]})"
+  cp "$f" "$STAGE/$m.apk"
+  copy_info "$f" "$STAGE/$m.apk"
+  emit_module "$m" "$priv" yes "$STAGE/$m.apk" - - "$pkg ${I_VN[$f]} from f-droid.org (signed by F-Droid)${note:+
+$note}"
+  record "$m" "$STAGE/$m.apk" fdroid "f-droid.org $name" - "$url"
+  summary "$m" "$STAGE/$m.apk" "f-droid.org" "F-Droid release (signed)" "${I_ABIS[$f]:-none}" "$(stat -c%s "$f")"
+}
+
+# ---------------------------------------------------------------- GitHub apps
+
+# Newest published release with an asset matching the regex. Prints JSON or nothing.
+find_release() {  # <repo> <regex>
+  gh api "repos/$1/releases?per_page=20" </dev/null | jq -c --arg re "$2" '
+    [ .[] | select((.draft or .prerelease) | not)
+      | { tag: .tag_name,
+          apks: [ .assets[] | select(.name | test($re)) | {id, name, digest, url: .browser_download_url} ],
+          sums: [ .assets[] | select(.name | test("^SHA256SUMS(\\.txt)?$"; "i")) | .id ] }
+      | select(.apks | length > 0) ] | first // empty'
+}
+
+# Newest artifact of a successful run on the branch. Prints TSV or nothing.
+find_artifact() {  # <repo> <branch> <artifact name or *>
+  local repo="$1" branch="$2" name="$3" q filter rows id run sha digest aname concl
+  if [ "$name" = "*" ]; then
+    q="repos/$repo/actions/artifacts?per_page=100"; filter='test("apk"; "i")'
+  else
+    q="repos/$repo/actions/artifacts?per_page=100&name=$name"; filter='. == $name'
+  fi
+  rows="$(gh api "$q" </dev/null | jq -r --arg name "$name" --arg br "$branch" "
+    [ .artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \$br)
+      | select(.name | $filter) ] | sort_by(.created_at) | reverse | .[]
+    | [ .id, .workflow_run.id, .workflow_run.head_sha, (.digest // \"-\"), .name ] | @tsv")"
+  while IFS=$'\t' read -r id run sha digest aname; do
+    [ -n "$id" ] || continue
+    concl="$(gh api "repos/$repo/actions/runs/$run" --jq .conclusion </dev/null)"
+    if [ "$concl" = success ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$run" "$sha" "$digest" "$aname"; return 0; fi
+  done <<<"$rows"
+  return 0
+}
+
+check_digest() {  # <file> <"sha256:..." or - or null> <what>
+  case "$2" in
+    sha256:*) [ "$(sha256 "$1")" = "${2#sha256:}" ] || die "$3: SHA-256 doesn't match GitHub's ($2); bad download" ;;
+    *) warn "$3: GitHub gave no checksum to check the download against" ;;
+  esac
+}
+
+fetch_github() {  # <module> <repo> <release regex> <artifact> <path regex> <key>
+  local m="$1" repo="$2" rel_re="$3" art="$4" path_re="$5" key="$6"
+  local meta branch dir rel artrow="" tag commit from build src url kind sums_id cands=() f
+  say "==> $m: github.com/$repo"
+  if ! meta="$(gh api "repos/$repo" </dev/null 2>/dev/null)"; then
+    skip "$m" "$repo" "can't reach the GitHub repo"; return 0
+  fi
+  repo="$(jq -r .full_name <<<"$meta")"   # follows renames
+  branch="$(jq -r .default_branch <<<"$meta")"
+  dir="$WORK/$m"; mkdir -p "$dir"
+
+  rel="$(find_release "$repo" "$rel_re")"
+  if [ -z "$rel" ] && [ "$art" != - ]; then artrow="$(find_artifact "$repo" "$branch" "$art")"; fi
+  if [ -n "$rel" ]; then
+    tag="$(jq -r .tag <<<"$rel")"
+    commit="$(gh api "repos/$repo/commits/$tag" --jq .sha </dev/null)"
+    say "    release $tag"
+    local id name digest aurl sums=""
+    sums_id="$(jq -r '.sums[0] // empty' <<<"$rel")"
+    if [ -n "$sums_id" ]; then
+      gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$sums_id" </dev/null >"$WORK/$m.sums" \
+        || die "$repo $tag: download of SHA256SUMS failed"
+      sums="$WORK/$m.sums"
+    fi
+    while IFS=$'\t' read -r id name digest aurl; do
+      f="$dir/$name"
+      gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$id" </dev/null >"$f" \
+        || die "$repo $tag: download of $name failed"
+      check_digest "$f" "$digest" "$repo $tag $name"
+      if [ -n "$sums" ]; then
+        local listed
+        listed="$(awk -v n="$name" '{ f = $2; sub(/^\*/, "", f) } f == n { print $1; exit }' "$sums")"
+        if [ -z "$listed" ]; then warn "$repo $tag: SHA256SUMS doesn't list $name"
+        elif [ "$listed" != "$(sha256 "$f")" ]; then die "$repo $tag: $name doesn't match SHA256SUMS; bad download"
+        fi
+      fi
+      cands+=("$f")
+      url="$aurl"
+    done < <(jq -r '.apks[] | [.id, .name, (.digest // "-"), .url] | @tsv' <<<"$rel")
+    from="release $tag"; src="github-release $repo $tag"; kind=release
+    [ ${#cands[@]} -eq 1 ] || url="https://github.com/$repo/releases/tag/$tag"
+  elif [ -n "$artrow" ]; then
+    local aid run digest aname zip
+    IFS=$'\t' read -r aid run commit digest aname <<<"$artrow"
+    say "    no release APK; CI run $run (artifact '$aname', commit ${commit:0:10})"
+    zip="$WORK/$m.zip"
+    gh api "repos/$repo/actions/artifacts/$aid/zip" </dev/null >"$zip" || die "$repo: download of artifact $aname failed"
+    check_digest "$zip" "$digest" "$repo artifact $aname"
+    unzip -q -o "$zip" -d "$dir" || die "$repo: artifact $aname isn't a valid zip"
+    while IFS= read -r f; do cands+=("$dir/$f"); done < <(find "$dir" -type f -name '*.apk' -printf '%P\n' | grep -E -e "$path_re" | sort)
+    [ ${#cands[@]} -gt 0 ] || die "$repo: CI artifact $aname (run $run) has no APK matching $path_re"
+    from="CI run $run"; src="ci-run $repo $run artifact $aname"; kind=ci
+    url="https://github.com/$repo/actions/runs/$run"
+  else
+    skip "$m" "$repo" "not built yet (no release APK, no CI APK artifact on $branch)"; return 0
+  fi
+
+  # One universal APK, or a split set: one APK per ABI.
+  local all=- arm64=- x86=- c pkg="" vc=""
+  for c in "${cands[@]}"; do
+    apk_info "$c"
+    [ -z "$pkg" ] || [ "${I_PKG[$c]}" = "$pkg" ] || die "$repo: the matching APKs are different apps ($pkg, ${I_PKG[$c]})"
+    [ -z "$vc" ] || [ "${I_VC[$c]}" = "$vc" ] || die "$repo: the matching APKs are different versions"
+    pkg="${I_PKG[$c]}"; vc="${I_VC[$c]}"
+  done
+  if [ ${#cands[@]} -eq 1 ]; then
+    all="${cands[0]}"
+  else
+    for c in "${cands[@]}"; do
+      case "${I_ABIS[$c]}" in
+        arm64-v8a) [ "$arm64" = - ] || die "$repo: more than one arm64-v8a APK matches"; arm64="$c" ;;
+        x86_64)    [ "$x86" = - ]   || die "$repo: more than one x86_64 APK matches"; x86="$c" ;;
+      esac
+    done
+    if [ "$arm64" = - ] && [ "$x86" = - ]; then
+      die "$repo: ${#cands[@]} APKs match and none is an arm64-v8a or x86_64 build: $(printf '%s ' "${cands[@]##*/}"); narrow the pattern in APPS"
+    elif [ "$arm64" = - ] || [ "$x86" = - ]; then
+      all="$arm64"; [ "$all" != - ] || all="$x86"
+      warn "$m has only an ${I_ABIS[$all]} APK; it won't install on the other target"
+      arm64=-; x86=-
+    fi
+  fi
+
+  # Signed, debug-signed or unsigned. All files of a split set must agree.
+  local signed="" keys=""
+  for c in "$all" "$arm64" "$x86"; do
+    [ "$c" = - ] && continue
+    [ -z "$signed" ] || [ "${I_SIGNED[$c]}" = "$signed" ] || die "$repo: some APKs are signed and some aren't"
+    signed="${I_SIGNED[$c]}"
+    [ -z "$keys" ] || [ "${I_KEY[$c]}" = "$keys" ] || die "$repo: the APKs are signed with different keys"
+    keys="${I_KEY[$c]}"
+    [ "$key" = - ] || [ "${I_KEY[$c]}" = "$key" ] \
+      || die "$repo: ${c##*/} is signed with ${I_KEY[$c]}, not the expected $key (the key its F-Droid repo uses)"
+  done
+  local first="$all"
+  if [ "$first" = - ]; then first="$arm64"; fi
+  if [ "$signed" = no ]; then
+    if [ "${UNSIGNED:-sign}" = skip ]; then
+      skip "$m" "$repo" "its newest APK ($from) is unsigned (UNSIGNED=skip)"; return 0
+    fi
+    build=unsigned
+    warn "$m ($from) is unsigned, so the ROM build signs it with its own key. Updates from GitHub won't install over it; add a signing key to $repo's CI."
+  elif [[ "${I_DN[$first]}" == *"CN=Android Debug"* ]]; then
+    build="$kind-debug"
+    warn "$m ($from) is a debug build. CI makes a new debug key for each run unless the repo has a fixed one, and a build with another key can't update the preinstalled app."
+  elif [ "$kind" = ci ]; then
+    build=ci-signed
+  else
+    build=signed-release
+  fi
+  local label
+  case "$build" in
+    signed-release) label="signed release" ;;
+    ci-signed)      label="CI, release-signed" ;;
+    ci-debug)       label="CI, debug build" ;;
+    release-debug)  label="release, debug-signed" ;;
+    unsigned)       label="${kind/ci/CI}, unsigned (the ROM's key signs it)" ;;
+  esac
+
+  # Stage the files under the module's name and write the module.
+  local s_all=- s_arm64=- s_x86=- abis bytes=0
+  if [ "$all" != - ]; then
+    s_all="$STAGE/$m.apk"; cp "$all" "$s_all"; abis="${I_ABIS[$all]:-none}"
+  else
+    s_arm64="$STAGE/$m-arm64.apk"; cp "$arm64" "$s_arm64"
+    s_x86="$STAGE/$m-x86_64.apk"; cp "$x86" "$s_x86"
+    abis="arm64-v8a + x86_64 (split)"
+  fi
+  [ "$all" = - ] || copy_info "$all" "$s_all"
+  [ "$arm64" = - ] || copy_info "$arm64" "$s_arm64"
+  [ "$x86" = - ] || copy_info "$x86" "$s_x86"
+  for c in "$s_all" "$s_arm64" "$s_x86"; do
+    [ "$c" = - ] && continue
+    record "$m" "$c" "$build" "$src" "$commit" "$url"
+    bytes=$((bytes + $(stat -c%s "$c")))
+  done
+  emit_module "$m" false "$signed" "$s_all" "$s_arm64" "$s_x86" "$pkg ${I_VN[$first]} from $repo $from ($label)"
+  summary "$m" "$first" "$from @${commit:0:7}" "$label" "$abis" "$bytes"
+  return 0
+}
+
+# ---------------------------------------------------------------- run
+
+fetch_fdroid FDroid org.fdroid.fdroid "$FDROID_VERSION_CODE" "$FDROID_SHA256" false
+if [ "${WITH_PRIVEXT:-0}" = 0 ]; then
+  say "==> FDroidPrivilegedExtension: left out (WITH_PRIVEXT=0)"
+  SKIPPED+=("FDroidPrivilegedExtension	f-droid.org	left out (WITH_PRIVEXT=0)")
+  echo "# not included: FDroidPrivilegedExtension (f-droid.org): WITH_PRIVEXT=0" >>"$STAGE/versions.txt"
+else
+  fetch_fdroid FDroidPrivilegedExtension org.fdroid.fdroid.privileged "$PRIVEXT_VERSION_CODE" "$PRIVEXT_SHA256" true \
+    "Only F-Droid 1.x uses it; F-Droid 2.x installs through Android's own installer."
+fi
+
+[ $((${#APPS[@]} % 6)) -eq 0 ] || die "APPS needs six fields per app"
+for ((i = 0; i < ${#APPS[@]}; i += 6)); do
+  fetch_github "${APPS[@]:i:6}"
+done
+
+{
+  echo "# Generated by build/fetch-apps on $NOW. Don't edit; run build/fetch-apps again."
+  echo "# Every module here exists in this folder's Android.bp."
+  if [ ${#MODULES[@]} -gt 0 ]; then
+    echo "PRODUCT_PACKAGES += \\"
+    for i in "${!MODULES[@]}"; do
+      if [ "$i" -lt $((${#MODULES[@]} - 1)) ]; then echo "    ${MODULES[$i]} \\"; else echo "    ${MODULES[$i]}"; fi
+    done
+  fi
+} >"$STAGE/apps.mk"
+
+# Swap the new set in.
+rm -rf "$WORK"
+mkdir -p "$CACHE"
+find "$CACHE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+mv "$STAGE"/* "$CACHE"/
+rmdir "$STAGE"
+
+# ---------------------------------------------------------------- summary
+
+say ""
+say "Fetched into $CACHE:"
+{
+  printf 'MODULE\tPACKAGE\tVERSION\tFROM\tBUILD\tABIS\tSIZE\n'
+  if [ ${#SUMMARY[@]} -gt 0 ]; then printf '%s\n' "${SUMMARY[@]}"; fi
+  for s in "${SKIPPED[@]}"; do
+    IFS=$'\t' read -r m repo reason <<<"$s"
+    printf '%s\t-\t-\t%s\t%s\t-\t-\n' "$m" "$repo" "${reason%% (*}"
+  done
+} | if command -v column >/dev/null; then column -t -s $'\t'; else cat; fi
+if [ ${#WARNINGS[@]} -gt 0 ]; then
+  say ""
+  say "Warnings:"
+  printf -- '- %s\n' "${WARNINGS[@]}"
+fi

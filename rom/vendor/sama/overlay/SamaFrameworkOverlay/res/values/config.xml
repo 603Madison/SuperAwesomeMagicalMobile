@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lexend for everything. "sans-serif" is Lexend on this system (see the
+         font config patches), so these just make sure nothing asks for another. -->
+    <string name="config_bodyFontFamily" translatable="false">sans-serif</string>
+    <string name="config_bodyFontFamilyMedium" translatable="false">sans-serif-medium</string>
+    <string name="config_headlineFontFamily" translatable="false">sans-serif</string>
+    <string name="config_headlineFontFamilyMedium" translatable="false">sans-serif-medium</string>
+    <string name="config_clockFontFamily" translatable="false">lexend</string>
+
+    <!-- Dark by default, like SuperAwesomeMagicalLinux. 2 = MODE_NIGHT_YES. -->
+    <integer name="config_defaultNightMode">2</integer>
+</resources>

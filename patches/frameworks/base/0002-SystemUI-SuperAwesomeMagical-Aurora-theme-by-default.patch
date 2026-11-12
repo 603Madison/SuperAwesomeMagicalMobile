@@ -1,0 +1,233 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 12 Nov 2026 15:11:47 -0500
+Subject: [PATCH 2/4] SystemUI: SuperAwesomeMagical Aurora theme by default
+
+The system colours come from SuperAwesomeMagical's Aurora theme, the
+colours of SuperAwesomeMagicalLinux and the SuperAwesomeMagical apps:
+purple primary, green secondary, blue tertiary over slate neutrals.
+Tonal palettes are built from the brand colours, and the main colour
+roles get the exact values the desktop uses (unless the user raised
+the contrast level).
+
+It applies until the Wallpaper and style picker is set to wallpaper
+colours or a preset, and a new wallpaper doesn't replace it.
+
+Change-Id: I3a7c3b0ddb85b6194bf791b3ce9325924c6a6296
+
+diff --git a/packages/SystemUI/src/com/android/systemui/theme/AuroraTheme.java b/packages/SystemUI/src/com/android/systemui/theme/AuroraTheme.java
+new file mode 100644
+index 000000000..1d089057a
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/theme/AuroraTheme.java
+@@ -0,0 +1,146 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.theme;
++
++import android.content.theming.ThemeStyle;
++import android.text.TextUtils;
++
++import com.android.systemui.monet.ColorScheme;
++
++import com.google.ux.material.libmonet.dynamiccolor.ColorSpec.SpecVersion;
++import com.google.ux.material.libmonet.dynamiccolor.DynamicScheme;
++import com.google.ux.material.libmonet.dynamiccolor.Variant;
++import com.google.ux.material.libmonet.hct.Hct;
++import com.google.ux.material.libmonet.palettes.TonalPalette;
++
++import org.json.JSONException;
++import org.json.JSONObject;
++
++import java.util.List;
++import java.util.Map;
++import java.util.Optional;
++
++/**
++ * SuperAwesomeMagical's "Aurora" theme: the colours of SuperAwesomeMagicalLinux and the
++ * SuperAwesomeMagical apps. Purple (primary) and green (secondary) like the northern lights, the
++ * ecosystem's original blue as the tertiary accent, over cool slate neutrals.
++ *
++ * <p>It's the default. It applies while the "Wallpaper and style" picker hasn't been told to use
++ * the wallpaper's colours or a preset, and again after the picker is set back to it (colour
++ * source {@link #COLOR_SOURCE}).
++ *
++ * <p>The palettes give apps that use dynamic colour matching tones. The main colour roles are
++ * then set to exactly the values SuperAwesomeMagicalLinux uses (its tools/schemes.py, "BRAND"),
++ * so the phone and the desktop show the same colours.
++ */
++final class AuroraTheme {
++    /** Colour source value meaning "use the Aurora theme". */
++    static final String COLOR_SOURCE = "sama_aurora";
++
++    private static final int PURPLE = 0xFF5B3FD1;
++    private static final int GREEN = 0xFF0B7A4F;
++    private static final int BLUE = 0xFF2563EB;
++    private static final int SLATE = 0xFF0B1220;
++
++    // role -> { light, dark }, from SuperAwesomeMagicalLinux's tools/schemes.py.
++    private static final Map<String, int[]> ROLES = Map.ofEntries(
++            role("primary", 0x5B3FD1, 0xCFBDFF),
++            role("on_primary", 0xFFFFFF, 0x341A86),
++            role("primary_container", 0xE9DDFF, 0x4B33A8),
++            role("on_primary_container", 0x1D0060, 0xE9DDFF),
++            role("secondary", 0x0B7A4F, 0x6EF2B0),
++            role("on_secondary", 0xFFFFFF, 0x003822),
++            role("secondary_container", 0xDDECE3, 0x005233),
++            role("on_secondary_container", 0x002112, 0xC0FFD8),
++            role("tertiary", 0x2563EB, 0x8DB4FF),
++            role("on_tertiary", 0xFFFFFF, 0x0A1E4A),
++            role("tertiary_container", 0xDCE6FF, 0x1D3B85),
++            role("on_tertiary_container", 0x0B2A6B, 0xDCE6FF),
++            role("background", 0xF5F7FB, 0x0B1220),
++            role("on_background", 0x111827, 0xE5E9F0),
++            role("surface", 0xF5F7FB, 0x0B1220),
++            role("on_surface", 0x111827, 0xE5E9F0),
++            role("surface_variant", 0xE4E9F2, 0x1E293B),
++            role("on_surface_variant", 0x4B5565, 0xA9B4C6),
++            role("surface_container_lowest", 0xFFFFFF, 0x070C16),
++            role("surface_container_low", 0xFBFCFE, 0x0F1828),
++            role("surface_container", 0xFFFFFF, 0x131D30),
++            role("surface_container_high", 0xEEF2F8, 0x1A2539),
++            role("surface_container_highest", 0xE6EBF3, 0x223047),
++            role("outline", 0xB8C1CF, 0x3B4A63),
++            role("outline_variant", 0xDDE3EC, 0x263349),
++            role("error", 0xC62828, 0xFF8A80),
++            role("on_error", 0xFFFFFF, 0x5C0000),
++            role("error_container", 0xFFDAD6, 0x6B1515),
++            role("on_error_container", 0x410002, 0xFFDAD6));
++
++    private AuroraTheme() {}
++
++    private static Map.Entry<String, int[]> role(String name, int light, int dark) {
++        return Map.entry(name, new int[] {0xFF000000 | light, 0xFF000000 | dark});
++    }
++
++    /**
++     * Whether the Aurora theme applies, given the theme customization setting
++     * ({@code Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES}).
++     */
++    static boolean isSelected(String customizationJson) {
++        if (TextUtils.isEmpty(customizationJson)) return true;
++        try {
++            JSONObject object = new JSONObject(customizationJson);
++            String source = object.optString(ThemeOverlayApplier.OVERLAY_COLOR_SOURCE, "");
++            if (COLOR_SOURCE.equals(source)) return true;
++            return source.isEmpty()
++                    && !object.has(ThemeOverlayApplier.OVERLAY_CATEGORY_SYSTEM_PALETTE);
++        } catch (JSONException e) {
++            return true;
++        }
++    }
++
++    /** The Aurora colour scheme, light or dark. */
++    static ColorScheme scheme(boolean isDark, double contrast) {
++        Hct purple = Hct.fromInt(PURPLE);
++        Hct green = Hct.fromInt(GREEN);
++        Hct blue = Hct.fromInt(BLUE);
++        Hct slate = Hct.fromInt(SLATE);
++        DynamicScheme scheme = new DynamicScheme(
++                List.of(purple),
++                Variant.TONAL_SPOT,
++                isDark,
++                contrast,
++                DynamicScheme.DEFAULT_PLATFORM,
++                SpecVersion.SPEC_2026,
++                TonalPalette.fromHueAndChroma(purple.getHue(), purple.getChroma()),
++                TonalPalette.fromHueAndChroma(green.getHue(), green.getChroma()),
++                TonalPalette.fromHueAndChroma(blue.getHue(), blue.getChroma()),
++                // The slate neutrals are a cool, lightly tinted grey.
++                TonalPalette.fromHueAndChroma(slate.getHue(), 8.0),
++                TonalPalette.fromHueAndChroma(slate.getHue(), 14.0),
++                Optional.empty());
++        return new ColorScheme(scheme, ThemeStyle.TONAL_SPOT);
++    }
++
++    /**
++     * The brand's exact value for a colour role (e.g. "primary_container"), or {@code generated}
++     * when the brand doesn't set that role or the user asked for more contrast.
++     */
++    static int color(String role, boolean isDark, double contrast, int generated) {
++        if (contrast != 0.0) return generated;
++        int[] values = ROLES.get(role);
++        return values == null ? generated : values[isDark ? 1 : 0];
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
+index ea7a1925d..da0afdd91 100644
+--- a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
++++ b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
+@@ -184,6 +184,8 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+     private final UserScopedService<UiModeManager> mUiModeManagerProvider;
+     private ColorScheme mDarkColorScheme;
+     private ColorScheme mLightColorScheme;
++    // SuperAwesomeMagical's Aurora theme is in use (see AuroraTheme).
++    private boolean mAurora;
+ 
+     // Defers changing themes until Setup Wizard is done.
+     private boolean mDeferredThemeEvaluation;
+@@ -369,8 +371,11 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+             boolean userChosePresetColor = COLOR_SOURCE_PRESET.equals(wallpaperPickerColorSource);
+             boolean userChoseLockScreenColor = COLOR_SOURCE_LOCK.equals(wallpaperPickerColorSource);
+             boolean preserveLockScreenColor = isDestinationHomeOnly && userChoseLockScreenColor;
++            // The Aurora theme is like a preset: a new wallpaper doesn't replace it.
++            boolean userKeepsAurora = AuroraTheme.isSelected(overlayPackageJson);
+ 
+-            if (!userChosePresetColor && !preserveLockScreenColor && wallpaperColorsNeedUpdate
++            if (!userChosePresetColor && !preserveLockScreenColor && !userKeepsAurora
++                    && wallpaperColorsNeedUpdate
+                     && !isSeedColorSet(jsonObject, wallpaperColors)) {
+                 mSkipSettingChange = true;
+                 if (jsonObject.has(OVERLAY_CATEGORY_ACCENT_COLOR) || jsonObject.has(
+@@ -709,8 +714,15 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+     }
+ 
+     private void createOverlays(int color) {
+-        mDarkColorScheme = new ColorScheme(color, true /* isDark */, mThemeStyle, mContrast);
+-        mLightColorScheme = new ColorScheme(color, false /* isDark */, mThemeStyle, mContrast);
++        mAurora = AuroraTheme.isSelected(mSecureSettings.getStringForUser(
++                Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES, mUserTracker.getUserId()));
++        if (mAurora) {
++            mDarkColorScheme = AuroraTheme.scheme(true /* isDark */, mContrast);
++            mLightColorScheme = AuroraTheme.scheme(false /* isDark */, mContrast);
++        } else {
++            mDarkColorScheme = new ColorScheme(color, true /* isDark */, mThemeStyle, mContrast);
++            mLightColorScheme = new ColorScheme(color, false /* isDark */, mThemeStyle, mContrast);
++        }
+         mColorScheme = isNightMode() ? mDarkColorScheme : mLightColorScheme;
+ 
+         mAccentOverlay = newFabricatedOverlay("accent");
+@@ -732,11 +744,15 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+             List<Pair<String, DynamicColor>> colors) {
+         colors.forEach(p -> {
+             String prefix = "android:color/system_" + p.first;
++            int light = p.second.getArgb(mLightColorScheme.getMaterialScheme());
++            int dark = p.second.getArgb(mDarkColorScheme.getMaterialScheme());
++            if (mAurora) {
++                light = AuroraTheme.color(p.first, false /* isDark */, mContrast, light);
++                dark = AuroraTheme.color(p.first, true /* isDark */, mContrast, dark);
++            }
+ 
+-            overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
+-                    p.second.getArgb(mLightColorScheme.getMaterialScheme()), null);
+-            overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8,
+-                    p.second.getArgb(mDarkColorScheme.getMaterialScheme()), null);
++            overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8, light, null);
++            overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8, dark, null);
+         });
+     }
+ 

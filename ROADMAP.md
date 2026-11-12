@@ -73,17 +73,17 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Network location through BeaconDB, or a server you run.
 
 **Look and feel** (details in [`docs/features.md`](docs/features.md#design-system-and-theme))
-- [ ] Make Lexend the default system font. Offer Atkinson Hyperlegible and OpenDyslexic as alternatives.
-- [ ] Lay the design system foundation: color palettes, type scale, shapes, motion, and an icon style, applied first to SystemUI and Settings.
+- [x] Make Lexend the default system font. (Alternatives Atkinson Hyperlegible / OpenDyslexic: later, in the font picker.)
+- [x] Lay the design system foundation: the Aurora theme (SuperAwesomeMagicalLinux's purple/green over slate), dark by default, applied system-wide through SystemUI (D31). Type scale, shapes and icon style: ongoing.
 
 **Apps** (list in [`docs/features.md`](docs/features.md#stock-apps))
-- [ ] F-Droid as the default store, with the F-Droid Privileged Extension so updates install without prompts.
-- [ ] Pre-add our own F-Droid repo for the SuperAwesomeMagical apps.
-- [ ] Bundle the stock apps: SAM Weather, Maps and Music; a Firefox-based browser; Open Camera; PDF Viewer (🔒).
+- [x] F-Droid as the default store, with the F-Droid Privileged Extension so updates install without prompts.
+- [x] Pre-add our own F-Droid repos for the SuperAwesomeMagical apps.
+- [x] Pre-install the SuperAwesomeMagical apps from the owner's GitHub (Music, Weather, Maps, Fitness, Email, Browser, MadsNetwork). Open Camera and PDF Viewer: later.
 
 **Cellular tinkering** (details in [`docs/features.md`](docs/features.md#cellular-tinkering))
-- [ ] Manual network selection is always visible.
-- [ ] The APN editor is fully unlocked: add or edit any APN, including the hotspot (DUN) APN.
+- [x] Manual network selection is always visible, on every carrier (D32).
+- [x] The APN editor is fully unlocked on every carrier: add or edit any APN, including the hotspot (DUN) APN (D32).
 - [ ] 🔒 LTE-only mode.
 - [ ] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk.
 - [ ] A per-SIM carrier config override engine. The friendly toggles below are presets built on it, all logged in settings history.
@@ -91,16 +91,23 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] **Satellite as regular LTE** toggle. Experimental, off by default. Real test on the Pixel 7 (it supports LTE band 25), compared against the owner's stock Pixel 9.
 - [ ] Rule for every override: **emergency calling is never affected.**
 
+**Satellite networks**
+- [x] Satellite networks (e.g. T-Satellite) are shown in manual network selection and can be selected by hand (D33).
+
+**Hide from apps** (D34)
+- [x] Hide developer options and USB/wireless debugging from chosen apps.
+- [x] Hide mock locations (a GPS-emulator app) from chosen apps.
+
 **Camera**
 - [ ] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option.
 
 **🔒 GrapheneOS wave 1: quick wins** (small patches, invisible or nearly so)
 - [ ] Auto-reboot after 72h locked. Google's own version ships through Play services, so de-Googled phones need ours.
-- [ ] Private screenshots (strip identifying metadata).
+- [x] Private screenshots (strip identifying metadata).
 - [ ] A 1-second delay before "Allow" can be tapped on permission prompts.
 - [ ] Fingerprint limited to 5 attempts; passwords up to 128 characters.
 - [ ] Native debugging (ptrace) blocked for bundled apps.
-- [ ] Location indicator for *all* location access.
+- [x] Location indicator for *all* location access.
 - [ ] Wi-Fi MAC randomization options and DHCP state flushing.
 - [ ] Full control over emergency alerts.
 

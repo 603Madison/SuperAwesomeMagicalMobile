@@ -1,0 +1,17 @@
+# Preinstalled apps: F-Droid as the store (D7) and our own apps.
+#
+# The APKs never go in git. build/fetch-apps downloads them into
+# ~/projects/android/prebuilt-apps with a generated Android.bp and apps.mk, and
+# 'sama-build apply' copies that folder to vendor/sama/prebuilt/apps. Its apps.mk
+# lists exactly the modules that were fetched, so a missing APK can't break the
+# build. If the folder is missing, the ROM builds without these apps.
+-include vendor/sama/prebuilt/apps/apps.mk
+
+# F-Droid config (vendor/sama/fdroid): our F-Droid repos pre-added and enabled,
+# and F-Droid as the update owner of the preinstalled apps it publishes, so their
+# updates install silently. F-Droid 2.x dropped the Privileged Extension (D7), so
+# it isn't bundled; the user grants F-Droid "install unknown apps" once.
+PRODUCT_PACKAGES += \
+    sama_fdroid_additional_repos.json \
+    sama_fdroid_additional_repos.xml \
+    sama-fdroid-update-ownership.xml

@@ -1,0 +1,311 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 12 Nov 2026 15:19:32 -0500
+Subject: [PATCH 3/4] Hide developer options and mock locations from chosen
+ apps
+
+SuperAwesomeMagicalAndroid's "Hide from apps": apps listed in the
+per-user secure setting sama_hide_debug_packages see developer options,
+USB debugging, wireless debugging and the legacy mock location switch
+as off, and locations from a mock location (GPS emulator) app reach
+them without the mock flag. Everyone else sees the real values.
+
+Change-Id: I637256e2ef114a3251502b9575380dd3b94feed8
+
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+index 8ddd1673e..84a0f3ac7 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+@@ -475,8 +475,11 @@ public class SettingsProvider extends ContentProvider {
+                 Setting setting = getGlobalSetting(name);
+                 // Global settings are applicable only for the default device, hence pass
+                 // Context.DEVICE_ID_DEFAULT as the deviceId.
+-                return packageValueForCallResult(SETTINGS_TYPE_GLOBAL, name, requestingUserId,
+-                        Context.DEVICE_ID_DEFAULT, setting, isTrackingGeneration(args));
++                Bundle result = packageValueForCallResult(SETTINGS_TYPE_GLOBAL, name,
++                        requestingUserId, Context.DEVICE_ID_DEFAULT, setting,
++                        isTrackingGeneration(args));
++                return samaHideFromCaller(SETTINGS_TYPE_GLOBAL, name)
++                        ? samaHiddenResult(result) : result;
+             }
+             case Settings.CALL_METHOD_GET_SECURE -> {
+                 Setting setting = getSecureSetting(name, requestingUserId, callingDeviceId);
+@@ -486,8 +489,10 @@ public class SettingsProvider extends ContentProvider {
+                         && (setting == null || setting.isNull())) {
+                     setting = getSecureSetting(name, requestingUserId, Context.DEVICE_ID_DEFAULT);
+                 }
+-                return packageValueForCallResult(SETTINGS_TYPE_SECURE, name, requestingUserId,
+-                        callingDeviceId, setting, isTrackingGeneration(args));
++                Bundle result = packageValueForCallResult(SETTINGS_TYPE_SECURE, name,
++                        requestingUserId, callingDeviceId, setting, isTrackingGeneration(args));
++                return samaHideFromCaller(SETTINGS_TYPE_SECURE, name)
++                        ? samaHiddenResult(result) : result;
+             }
+             case Settings.CALL_METHOD_GET_SYSTEM -> {
+                 Setting setting = getSystemSetting(name, requestingUserId, callingDeviceId);
+@@ -664,6 +669,9 @@ public class SettingsProvider extends ContentProvider {
+         switch (args.table) {
+             case TABLE_GLOBAL -> {
+                 if (args.name != null) {
++                    if (samaHideFromCaller(SETTINGS_TYPE_GLOBAL, args.name)) {
++                        return samaHiddenCursor(args.name, normalizedProjection);
++                    }
+                     Setting setting = getGlobalSetting(args.name);
+                     return packageSettingForQuery(setting, normalizedProjection,
+                             sReadableGlobalSettingsWithRedactedValue);
+@@ -674,6 +682,9 @@ public class SettingsProvider extends ContentProvider {
+             case TABLE_SECURE -> {
+                 final int userId = UserHandle.getCallingUserId();
+                 if (args.name != null) {
++                    if (samaHideFromCaller(SETTINGS_TYPE_SECURE, args.name)) {
++                        return samaHiddenCursor(args.name, normalizedProjection);
++                    }
+                     Setting setting = getSecureSetting(args.name, userId, callingDeviceId);
+                     return packageSettingForQuery(setting, normalizedProjection,
+                             sReadableSecureSettingsWithRedactedValue);
+@@ -2874,6 +2885,61 @@ public class SettingsProvider extends ContentProvider {
+                 "get/set setting for user", null);
+     }
+ 
++    // SuperAwesomeMagicalAndroid "Hide from apps": the apps the user picks (the secure setting
++    // below, package names separated by commas) see developer options, USB and wireless
++    // debugging, and mock locations as switched off. LocationProviderManager hides the mock flag
++    // on locations from the same apps.
++    private static final String SAMA_HIDE_SETTING = "sama_hide_debug_packages";
++    private static final Set<String> SAMA_HIDDEN_GLOBAL = Set.of(
++            Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
++            Settings.Global.ADB_ENABLED,
++            Settings.Global.ADB_WIFI_ENABLED);
++    private static final Set<String> SAMA_HIDDEN_SECURE = Set.of(
++            Settings.Secure.ALLOW_MOCK_LOCATION);
++
++    private boolean samaHideFromCaller(int type, String name) {
++        final Set<String> names = type == SETTINGS_TYPE_GLOBAL ? SAMA_HIDDEN_GLOBAL
++                : type == SETTINGS_TYPE_SECURE ? SAMA_HIDDEN_SECURE : Set.of();
++        if (name == null || !names.contains(name)) return false;
++        final String caller = getCallingPackage();
++        if (caller == null) return false;
++        final Setting hidden;
++        synchronized (mLock) {
++            hidden = mSettingsRegistry.getSettingLocked(SETTINGS_TYPE_SECURE,
++                    UserHandle.getCallingUserId(), Context.DEVICE_ID_DEFAULT, SAMA_HIDE_SETTING);
++        }
++        if (hidden == null || hidden.isNull() || TextUtils.isEmpty(hidden.getValue())) {
++            return false;
++        }
++        for (String packageName : hidden.getValue().split(",")) {
++            if (caller.equals(packageName.trim())) return true;
++        }
++        return false;
++    }
++
++    private static Bundle samaHiddenResult(Bundle result) {
++        if (result == NULL_SETTING_BUNDLE) {
++            return Bundle.forPair(Settings.NameValueTable.VALUE, "0");
++        }
++        result.putString(Settings.NameValueTable.VALUE, "0");
++        return result;
++    }
++
++    private static Cursor samaHiddenCursor(String name, String[] projection) {
++        MatrixCursor cursor = new MatrixCursor(projection, 1);
++        Object[] row = new Object[projection.length];
++        for (int i = 0; i < projection.length; i++) {
++            switch (projection[i]) {
++                case Settings.NameValueTable._ID -> row[i] = 0;
++                case Settings.NameValueTable.NAME -> row[i] = name;
++                case Settings.NameValueTable.VALUE -> row[i] = "0";
++                default -> row[i] = null;
++            }
++        }
++        cursor.addRow(row);
++        return cursor;
++    }
++
+     private Bundle packageValueForCallResult(int type, @NonNull String name, int userId,
+             int deviceId, @Nullable Setting setting, boolean trackingGeneration) {
+         if (!trackingGeneration) {
+diff --git a/services/core/java/com/android/server/location/provider/LocationProviderManager.java b/services/core/java/com/android/server/location/provider/LocationProviderManager.java
+index f38c03d77..1f97e69fd 100644
+--- a/services/core/java/com/android/server/location/provider/LocationProviderManager.java
++++ b/services/core/java/com/android/server/location/provider/LocationProviderManager.java
+@@ -948,8 +948,9 @@ public class LocationProviderManager extends
+                 return null;
+             }
+ 
+-            LocationResult permittedLocationResult = Objects.requireNonNull(
+-                    getPermittedLocationResult(fineLocationResult, getPermissionLevel()));
++            LocationResult permittedLocationResult = Objects.requireNonNull(samaUnmockIfHidden(
++                    getPermittedLocationResult(fineLocationResult, getPermissionLevel()),
++                    getIdentity()));
+ 
+             LocationResult locationResult = permittedLocationResult.filter(
+                     new Predicate<Location>() {
+@@ -1378,8 +1379,9 @@ public class LocationProviderManager extends
+                 fineLocationResult = fineLocationResult.asLastLocationResult();
+             }
+ 
+-            LocationResult locationResult = getPermittedLocationResult(fineLocationResult,
+-                    getPermissionLevel());
++            LocationResult locationResult = samaUnmockIfHidden(
++                    getPermittedLocationResult(fineLocationResult, getPermissionLevel()),
++                    getIdentity());
+ 
+             // deliver location
+             return new ListenerOperation<LocationTransport>() {
+@@ -1832,13 +1834,13 @@ public class LocationProviderManager extends
+             return null;
+         }
+ 
+-        Location location = getPermittedLocation(
++        Location location = samaUnmockIfHidden(getPermittedLocation(
+                 getLastLocationUnsafe(
+                         identity.getUserId(),
+                         permissionLevel,
+                         request.isBypass(),
+                         Long.MAX_VALUE),
+-                permissionLevel);
++                permissionLevel), identity);
+ 
+         if (location != null) {
+             // lastly - note app ops
+@@ -2862,6 +2864,24 @@ public class LocationProviderManager extends
+         }
+     }
+ 
++    // SuperAwesomeMagicalAndroid: apps the user picked in "Hide from apps" never see that a
++    // location came from a mock location (GPS emulator) app.
++    private @Nullable LocationResult samaUnmockIfHidden(@Nullable LocationResult result,
++            CallerIdentity identity) {
++        if (result == null || !SamaHiddenDebugApps.get(mContext).isHidden(identity)) {
++            return result;
++        }
++        return result.map(SamaHiddenDebugApps::unmock);
++    }
++
++    private @Nullable Location samaUnmockIfHidden(@Nullable Location location,
++            CallerIdentity identity) {
++        if (location == null || !SamaHiddenDebugApps.get(mContext).isHidden(identity)) {
++            return location;
++        }
++        return SamaHiddenDebugApps.unmock(location);
++    }
++
+     @Nullable LocationResult getPermittedLocationResult(
+             @Nullable LocationResult fineLocationResult, @PermissionLevel int permissionLevel) {
+         switch (permissionLevel) {
+diff --git a/services/core/java/com/android/server/location/provider/SamaHiddenDebugApps.java b/services/core/java/com/android/server/location/provider/SamaHiddenDebugApps.java
+new file mode 100644
+index 000000000..23d7f6a91
+--- /dev/null
++++ b/services/core/java/com/android/server/location/provider/SamaHiddenDebugApps.java
+@@ -0,0 +1,109 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.server.location.provider;
++
++import android.content.Context;
++import android.database.ContentObserver;
++import android.location.Location;
++import android.location.util.identity.CallerIdentity;
++import android.os.Binder;
++import android.provider.Settings;
++import android.os.UserHandle;
++import android.text.TextUtils;
++import android.util.ArraySet;
++import android.util.SparseArray;
++
++import com.android.internal.os.BackgroundThread;
++
++import java.util.Set;
++
++/**
++ * SuperAwesomeMagicalAndroid's "Hide from apps": the apps the user picks never learn that a
++ * location came from a mock location (GPS emulator) app. The same list also hides developer
++ * options and USB debugging from them (in SettingsProvider).
++ *
++ * <p>The list is the per-user secure setting {@link #SETTING}: package names separated by commas.
++ * Lookups only read a cache, so delivering a location never waits on the settings provider; the
++ * cache is filled and refreshed on a background thread.
++ */
++final class SamaHiddenDebugApps {
++    static final String SETTING = "sama_hide_debug_packages";
++
++    private static SamaHiddenDebugApps sInstance;
++
++    private final Context mContext;
++    private final Object mLock = new Object();
++    private final SparseArray<Set<String>> mByUser = new SparseArray<>(); // guarded by mLock
++    private final ArraySet<Integer> mLoading = new ArraySet<>(); // guarded by mLock
++
++    static synchronized SamaHiddenDebugApps get(Context context) {
++        if (sInstance == null) sInstance = new SamaHiddenDebugApps(context);
++        return sInstance;
++    }
++
++    private SamaHiddenDebugApps(Context context) {
++        mContext = context;
++        final long token = Binder.clearCallingIdentity();
++        try {
++            context.getContentResolver().registerContentObserverAsUser(
++                    Settings.Secure.getUriFor(SETTING), false,
++                    new ContentObserver(BackgroundThread.getHandler()) {
++                        @Override
++                        public void onChange(boolean selfChange) {
++                            synchronized (mLock) {
++                                mByUser.clear();
++                            }
++                        }
++                    }, UserHandle.ALL);
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
++    /** Whether this caller is on the user's "Hide from apps" list. Never blocks. */
++    boolean isHidden(CallerIdentity identity) {
++        final String packageName = identity.getPackageName();
++        final int userId = identity.getUserId();
++        if (packageName == null || userId < 0) return false;
++        synchronized (mLock) {
++            Set<String> hidden = mByUser.get(userId);
++            if (hidden != null) return hidden.contains(packageName);
++            if (mLoading.add(userId)) {
++                BackgroundThread.getHandler().post(() -> load(userId));
++            }
++            return false;
++        }
++    }
++
++    private void load(int userId) {
++        String value;
++        final long token = Binder.clearCallingIdentity();
++        try {
++            value = Settings.Secure.getStringForUser(
++                    mContext.getContentResolver(), SETTING, userId);
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++        Set<String> hidden = new ArraySet<>();
++        if (!TextUtils.isEmpty(value)) {
++            for (String name : value.split(",")) {
++                if (!name.isBlank()) hidden.add(name.trim());
++            }
++        }
++        synchronized (mLock) {
++            mByUser.put(userId, hidden);
++            mLoading.remove(userId);
++        }
++    }
++
++    /** A copy of the location with the mock flag cleared, or the location itself if not mock. */
++    static Location unmock(Location location) {
++        if (location == null || !location.isMock()) return location;
++        Location copy = new Location(location);
++        copy.setMock(false);
++        return copy;
++    }
++}

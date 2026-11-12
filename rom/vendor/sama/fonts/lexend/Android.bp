@@ -1,0 +1,23 @@
+// Lexend: the system's default font (decision D6/D24). OFL-1.1.
+// frameworks/base/data/fonts adds the "Lexend" filegroup to the font config
+// generator (see patches/frameworks/base), which makes it the sans-serif family.
+package {
+    default_applicable_licenses: ["vendor_sama_lexend_license"],
+}
+
+license {
+    name: "vendor_sama_lexend_license",
+    license_kinds: ["SPDX-license-identifier-OFL"],
+    license_text: ["OFL.txt"],
+}
+
+prebuilt_font {
+    name: "Lexend-VF.ttf",
+    src: "Lexend-VF.ttf",
+}
+
+filegroup {
+    name: "Lexend",
+    srcs: ["font_config.json"],
+    required: ["Lexend-VF.ttf"],
+}

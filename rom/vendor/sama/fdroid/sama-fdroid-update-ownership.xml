@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F-Droid owns updates of the preinstalled apps that our own F-Droid repos publish.
+     F-Droid 2.x installs through Android's normal installer. It can update an app without
+     asking only if it's that app's installer or "update owner". The system installs
+     preinstalled apps, so without this file every F-Droid update of them asks first.
+     Only list apps whose F-Droid repo serves APKs signed with the same key as the
+     preinstalled APK (build/fetch-apps checks Music and Weather against those keys). -->
+<config>
+    <!-- SuperAwesomeMagicalMusic: https://603madison.github.io/SuperAwesomeMagicalMusic/repo -->
+    <update-ownership package="com.music.connect" installer="org.fdroid.fdroid" />
+    <!-- SuperAwesomeMagicalWeather: https://603madison.github.io/SuperAwesomeMagicalWeather/repo -->
+    <update-ownership package="app.northvane.weather" installer="org.fdroid.fdroid" />
+</config>

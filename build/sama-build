@@ -9,10 +9,15 @@
 #   sama-build password         show the browser viewer's password
 #   sama-build shell            interactive shell inside the build container
 #   sama-build <job>            run a job in the foreground (not 'view')
+#   sama-build apps             download our apps' newest APKs (needs gh, logged in)
+#   sama-build export <project> save commits made in a source project (e.g. frameworks/base)
+#                               as patches in this repo's patches/ folder
+#   sama-build m <module...>    build single modules, e.g. 'm Settings SystemUI' (quick checks)
 #
 # Jobs:
 #   sync            repo init (first time) + repo sync
-#   emu             build the emulator image (breakfast sdk_phone_x86_64 eng; mka)
+#   apply           copy rom/ into the tree and apply patches/ (emu runs this first)
+#   emu             apply, then build the emulator image (breakfast sdk_phone_x86_64 eng; mka)
 #   boot            headless emulator boot test: waits for boot, saves a screenshot and logcat
 #   all             sync + emu + boot   (the Phase 1 "one command")
 #   view            run the emulator so you can use it from a web browser (background only)
@@ -28,7 +33,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
 SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+# Where the tree appears inside the build container. The build records absolute
+# paths, so an existing tree must always be seen at the same path, even after
+# its folder moves on this machine. The path is stored in the tree itself.
+CROOT="$(cat "$SAMA_ROOT/.container-root" 2>/dev/null || echo /srv/sama)"
 LINEAGE_BRANCH="${LINEAGE_BRANCH:-lineage-24.0}"
 JOBS="${JOBS:-$(nproc)}"
 SYNC_JOBS="${SYNC_JOBS:-8}"
@@ -40,9 +50,13 @@ EMU_TARGET="sdk_phone_x86_64"
 MIN_FREE_GB=300
 VIEW_PORT="${VIEW_PORT:-6080}"
 VIEW_DIR="$SAMA_ROOT/.viewer"
+APPS_CACHE="$SAMA_ROOT/prebuilt-apps"
+REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
+# A path as you'd see it on the build VM (jobs see the tree at $CROOT).
+show() { local p="$1" h="${SAMA_HOST_ROOT:-$SAMA_ROOT}"; echo "${h}${p#"$SAMA_ROOT"}"; }
 
 # ---------------------------------------------------------------- host side
 
@@ -50,6 +64,7 @@ free_gb() { df -BG --output=avail "$1" | tail -1 | tr -dc '0-9'; }
 
 preflight() {
   mkdir -p "$SRC" "$LOGS" "$SAMA_ROOT/ccache" "$SAMA_ROOT/.home"
+  [ -s "$SAMA_ROOT/.container-root" ] || echo "$CROOT" >"$SAMA_ROOT/.container-root"
   local free; free=$(free_gb "$SAMA_ROOT")
   if [ "$free" -lt "$MIN_FREE_GB" ] && [ -z "${FORCE:-}" ] && [ ! -d "$SRC/out" ]; then
     die "only ${free} GB free under $SAMA_ROOT; LineageOS needs ~400 GB. Grow the disk first (or FORCE=1 to ignore)."
@@ -69,18 +84,20 @@ podman_args() {
     --shm-size=8g \
     --ulimit nofile=524288:524288 \
     --device /dev/kvm \
-    -v "$SAMA_ROOT:$SAMA_ROOT" \
+    -v "$SAMA_ROOT:$CROOT" \
     -v "$SCRIPT_DIR:/sama:ro" \
-    -w "$SRC" \
-    -e HOME="$SAMA_ROOT/.home" \
-    -e SAMA_ROOT="$SAMA_ROOT" \
+    -v "$REPO_DIR:$REPO:ro" \
+    -w "$CROOT/lineage" \
+    -e HOME="$CROOT/.home" \
+    -e SAMA_ROOT="$CROOT" \
+    -e SAMA_HOST_ROOT="$SAMA_ROOT" \
     -e LINEAGE_BRANCH="$LINEAGE_BRANCH" \
     -e JOBS="$JOBS" \
     -e SYNC_JOBS="$SYNC_JOBS" \
     -e CCACHE_SIZE="$CCACHE_SIZE" \
     -e USE_CCACHE=1 \
     -e CCACHE_EXEC=/usr/bin/ccache \
-    -e CCACHE_DIR="$SAMA_ROOT/ccache" \
+    -e CCACHE_DIR="$CROOT/ccache" \
     -e WIPE="${WIPE:-}"
 }
 
@@ -115,6 +132,7 @@ viewer_url() { local ip; ip=$(hostname -I 2>/dev/null | awk '{print $1}'); echo 
 
 run_fg() {
   [ "$1" = view ] && die "the viewer only runs in the background: $0 start view"
+  [ "$1" = m ] && [ $# -lt 2 ] && die "usage: $0 m <module...>"
   preflight; check_emulator_free "$1"
   local tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-it)
   mapfile -t args < <(podman_args)
@@ -147,12 +165,38 @@ stop_job() {
     case "$job" in
       view|boot|all)
         # Shut the emulator down properly first, so its data isn't left half-written.
-        podman exec "$name" "$SRC/out/host/linux-x86/bin/adb" emu kill >/dev/null 2>&1 || true
+        podman exec "$name" "$CROOT/lineage/out/host/linux-x86/bin/adb" emu kill >/dev/null 2>&1 || true
         timeout 60 podman wait "$name" >/dev/null 2>&1 || true ;;
     esac
   fi
   podman rm -f "$name" >/dev/null
   log "stopped '$job'"
+}
+
+# The base a patched project starts from: the revision the LineageOS manifest pins.
+manifest_base() { git -C "$1" rev-parse -q --verify "m/$LINEAGE_BRANCH^{commit}"; }
+
+# Stamp written after patches are applied, so 'apply' can skip unchanged projects
+# (rewriting files would make the build redo work for nothing).
+patch_stamp() { cat "$1"/*.patch | sha1sum | cut -c1-40; }
+
+export_patches() {
+  local proj="${1%/}" dir base out tree=1
+  dir="$SRC/$proj"; out="$REPO_DIR/patches/$proj"
+  # Work done in a side worktree (so a running build isn't disturbed) wins:
+  # $SAMA_ROOT/work/<project path with / as _>, made with 'git worktree add'.
+  if [ -d "$SAMA_ROOT/work/${proj//\//_}" ]; then dir="$SAMA_ROOT/work/${proj//\//_}"; tree=0; fi
+  [ -e "$dir/.git" ] || die "not a source project: $proj"
+  base=$(manifest_base "$dir") || die "can't find the manifest revision of $proj"
+  [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "$proj has uncommitted changes; commit them first"
+  rm -rf "$out"; mkdir -p "$out"
+  git -C "$dir" format-patch -q --zero-commit --no-signature --no-stat -o "$out" "$base..HEAD"
+  if ls "$out"/*.patch >/dev/null 2>&1; then
+    [ "$tree" = 1 ] && echo "$(patch_stamp "$out") $(git -C "$dir" rev-parse HEAD)" >"$(git -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
+    log "exported $(ls "$out" | wc -l) patch(es) for $proj"
+  else
+    rmdir "$out"; log "no commits on top of the manifest revision in $proj; nothing to export"
+  fi
 }
 
 show_password() {
@@ -175,7 +219,7 @@ start_log() {
   local f="$LOGS/$1-$(date +%Y%m%d-%H%M%S).log"
   ln -sfn "$(basename "$f")" "$LOGS/$1-latest.log"
   exec > >(tee -a "$f") 2>&1
-  log "job '$1' log: $f"
+  log "job '$1' log: $(show "$f")"
 }
 
 git_setup() {
@@ -215,8 +259,72 @@ envsetup() {
   set -eu
 }
 
+# Copy our own code (rom/) into the tree and apply patches/ on top of the
+# revisions the LineageOS manifest pins. Safe to run again: unchanged projects
+# are skipped.
+job_apply() {
+  [ -d "$REPO/rom" ] || die "the repo isn't mounted at $REPO"
+  [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
+  git_setup
+  local d rel
+  for d in "$REPO"/rom/*/*/; do
+    rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
+    mkdir -p "$SRC/$rel"
+    rsync -a --delete --exclude /prebuilt/apps/ "$d" "$SRC/$rel/"
+  done
+  if [ -d "$APPS_CACHE" ]; then
+    mkdir -p "$SRC/vendor/sama/prebuilt/apps"
+    rsync -a --delete "$APPS_CACHE/" "$SRC/vendor/sama/prebuilt/apps/"
+  fi
+  log "copied rom/ into the tree"
+
+  local list="$SRC/.sama-patched" now=() proj dir base want stamp n
+  if [ -d "$REPO/patches" ]; then
+    mapfile -t now < <(find "$REPO/patches" -name '*.patch' -printf '%h\n' | sed "s|^$REPO/patches/||" | sort -u)
+  fi
+  # Projects we patched before but no longer do go back to the manifest revision.
+  if [ -f "$list" ]; then
+    while IFS= read -r proj; do
+      printf '%s\n' "${now[@]}" | grep -qxF "$proj" && continue
+      dir="$SRC/$proj"; [ -d "$dir" ] || continue
+      base=$(manifest_base "$dir") || continue
+      git -C "$dir" checkout -q --detach "$base"
+      rm -f "$(git -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
+      log "reset $proj (no patches any more)"
+    done <"$list"
+  fi
+  for proj in "${now[@]}"; do
+    dir="$SRC/$proj"
+    [ -d "$dir/.git" ] || die "patches/$proj: no such project in the tree"
+    stamp="$(git -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
+    want="$(patch_stamp "$REPO/patches/$proj") $(git -C "$dir" rev-parse HEAD)"
+    if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then continue; fi
+    [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "$proj has uncommitted changes; commit and export them, or reset the project"
+    base=$(manifest_base "$dir") || die "can't find the manifest revision of $proj"
+    git -C "$dir" checkout -q --detach "$base"
+    if ! git -C "$dir" am -q --3way "$REPO/patches/$proj"/*.patch; then
+      git -C "$dir" am --abort || true
+      die "patches/$proj don't apply to $LINEAGE_BRANCH any more; they need updating"
+    fi
+    echo "$(patch_stamp "$REPO/patches/$proj") $(git -C "$dir" rev-parse HEAD)" >"$stamp"
+    n=$(ls "$REPO/patches/$proj"/*.patch | wc -l)
+    log "applied $n patch(es) to $proj"
+  done
+  printf '%s\n' "${now[@]}" >"$list"
+  log "patches are applied"
+}
+
+job_m() {
+  job_apply
+  envsetup
+  log "building modules: $*"
+  set +e; m -j"$JOBS" "$@"; local rc=$?; set -e
+  [ "$rc" -eq 0 ] || die "build failed (exit $rc); the first error is usually the first 'FAILED:' line above"
+}
+
 job_emu() {
   [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
+  job_apply
   ccache -M "$CCACHE_SIZE" >/dev/null; ccache -o compression=true
   envsetup
   log "building $EMU_TARGET with -j$JOBS"
@@ -263,7 +371,7 @@ job_boot() {
   adb shell getprop ro.lineage.version >"$shots/version.txt" 2>/dev/null || true
   adb shell getprop ro.build.fingerprint >>"$shots/version.txt" 2>/dev/null || true
   adb logcat -d >"$shots/logcat.txt" || true
-  log "boot test passed: screenshot $shots/home.png"
+  log "boot test passed: screenshot $(show "$shots/home.png")"
   cat "$shots/version.txt"
 }
 
@@ -326,10 +434,12 @@ job_view() {
 }
 
 inner() {
-  local job="$1"
+  local job="$1"; shift
   start_log "$job"
   case "$job" in
     sync) job_sync ;;
+    apply) job_apply ;;
+    m)    job_m "$@" ;;
     emu)  job_emu ;;
     boot) job_boot ;;
     view) job_view ;;
@@ -345,11 +455,13 @@ case "${1:-}" in
   image)  podman build -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" ;;
   start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all|view>"; run_bg "$2" ;;
   stop)   [ -n "${2:-}" ] || die "usage: $0 stop <job>"; stop_job "$2" ;;
+  export) [ -n "${2:-}" ] || die "usage: $0 export <project path>"; export_patches "$2" ;;
+  apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
   status) status ;;
   password) show_password ;;
   shell)  preflight; mapfile -t args < <(podman_args)
           exec podman run --rm -it "${args[@]}" "$IMAGE" bash ;;
   inner)  shift; inner "$@" ;;
-  sync|emu|boot|all|view) run_fg "$1" ;;
-  *)      sed -n '2,27p' "$0"; exit 1 ;;
+  sync|apply|emu|boot|all|view|m) run_fg "$@" ;;
+  *)      sed -n '2,32p' "$0"; exit 1 ;;
 esac

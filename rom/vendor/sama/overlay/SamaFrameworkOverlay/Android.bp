@@ -1,0 +1,10 @@
+// The look of the whole system, matching SuperAwesomeMagicalLinux:
+// Lexend everywhere, dark by default, the aurora wallpaper.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+runtime_resource_overlay {
+    name: "SamaFrameworkOverlay",
+    product_specific: true,
+}

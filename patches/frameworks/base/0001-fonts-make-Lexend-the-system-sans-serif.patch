@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 12 Nov 2026 15:10:14 -0500
+Subject: [PATCH 1/4] fonts: make Lexend the system sans-serif
+
+Adds vendor/sama's Lexend family to the font config generator and puts
+Roboto, now an unnamed fallback family, first in the fallback order.
+
+Change-Id: I2871bd80249cde52a56d8723babe8a67a9fbc7b1
+
+diff --git a/data/fonts/Android.bp b/data/fonts/Android.bp
+index 0380beb6e..ef67e6ec2 100644
+--- a/data/fonts/Android.bp
++++ b/data/fonts/Android.bp
+@@ -89,6 +89,7 @@ genrule {
+         ":ComingSoon",
+         ":CutiveMono",
+         ":DancingScript",
++        ":Lexend",
+         ":Roboto",
+         ":RobotoFlex",
+         ":SourceSansPro",
+diff --git a/data/fonts/fallback_order.json b/data/fonts/fallback_order.json
+index 2fc3f3e3f..d757a9f7c 100644
+--- a/data/fonts/fallback_order.json
++++ b/data/fonts/fallback_order.json
+@@ -1,4 +1,7 @@
+ [
++  // SuperAwesomeMagicalAndroid: Roboto (no longer sans-serif; Lexend is) is the
++  // first fallback, so Lexend's missing letters come from the same place as before.
++  { "id": "RobotoFallback" },
+   { "lang": "und-Arab" },
+   { "lang": "und-Ethi" },
+   { "lang": "und-Hebr" },

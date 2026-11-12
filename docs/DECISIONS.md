@@ -14,7 +14,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D4 | Proprietary firmware and drivers are acceptable | ✅ |
 | D5 | Apps that need Play Integrity (banking, Wallet tap-to-pay) are allowed to break | ✅ |
 | D6 | Lexend is the default font | ✅ |
-| D7 | F-Droid is the default store, with the Privileged Extension | ✅ |
+| D7 | F-Droid is the default store (Privileged Extension dropped: F-Droid 2.x removed it) | ✅ |
 | D8 | Camera: Open Camera bundled, GCam not bundled, camera-button picker | ✅ |
 | D9 | Root: user-enableable, off by default, hardened design | ✅ |
 | D10 | Sandboxed Google Play: port it, **opt-in only** | ✅ |
@@ -38,6 +38,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D28 | LineageOS base branch: `lineage-24.0` (Android 17) | ✅ |
 | D29 | Build inside an Ubuntu container (rootless podman) on the Fedora VM | ✅ |
 | D30 | View the emulator in a browser on the home network, behind a password | ✅ |
+| D31 | Aurora theme (SuperAwesomeMagicalLinux's colours) is the system default | ✅ |
+| D32 | Tinkerer cellular settings are forced on for every carrier | ✅ |
+| D33 | Satellite networks (e.g. T-Satellite) are listed in manual network selection | ✅ |
+| D34 | "Hide from apps": hide developer mode and mock location from chosen apps | ✅ |
+| D35 | TTL rewrite and per-app root need our own kernel (Phase 5) | ✅ |
+| D36 | Our own code lives in vendor/sama + patches/, applied by the build script | ✅ |
 
 ---
 
@@ -64,7 +70,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - Lexend (OFL-1.1) was designed to make reading easier. We'll also offer Atkinson Hyperlegible and OpenDyslexic.
 
 ### D7: F-Droid is the default store ✅
-- We bundle the F-Droid Privileged Extension so installs and updates don't prompt each time, and pre-add our own F-Droid repo for the SuperAwesomeMagical apps.
+- F-Droid is bundled as the default store, and our own F-Droid repos (Music and Weather) are pre-added and enabled.
+- **Update 2026-11-12:** F-Droid 2.0 **removed** the Privileged Extension (it now installs through Android's own installer), so we don't bundle it; with it present, F-Droid 2.x shows a permanent "grant unknown sources" notification, which fights the calm/no-nagging goal. Instead:
+  - F-Droid is the **update owner** of the preinstalled apps it publishes (an `update-ownership` sysconfig file), so their updates install **silently**.
+  - The user grants F-Droid "install unknown apps" once; brand-new installs then confirm once each, which is Android's design for a non-privileged installer.
+  - A zero-prompt setup (pre-granting F-Droid the install app-op from first boot) is possible as a small framework patch; deferred unless the owner wants it.
+- Our apps are preinstalled from the owner's GitHub (release APKs where signed, else CI builds); see [features.md](features.md#stock-apps). Debug-signed CI apps (Health, Email, MadsNetwork) and the unsigned Browser CI build can't be updated over until those repos sign releases with a stable key.
 
 ### D8: Camera ✅
 - **Bundle Open Camera** (GPL-3.0). Its HDR (with alignment and ghost removal), noise reduction and night mode, and DRO all run *inside the app*, so they work on any phone. Fork it later as SuperAwesomeMagical Camera with a cleaner UI and better defaults.
@@ -168,6 +179,37 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What:** the build runs in an Ubuntu 24.04 container under rootless podman on the Fedora build VM. Scripts and setup are in [`build/`](../build/README.md).
 - **Why:** LineageOS only tests its build on Ubuntu. A container keeps the VM on Fedora (D27), needs no `sudo` for build tools, and gives every build machine the same tools.
 - **Trade-off:** the build's own `nsjail` sandbox can't nest inside a rootless container, so it's turned off. Builds work without it.
+
+### D31: Aurora theme is the system default ✅
+- **What:** the system colours are SuperAwesomeMagical's Aurora theme, matching SuperAwesomeMagicalLinux and the SAM apps: purple primary, green secondary, blue tertiary, over cool slate neutrals. Dark by default. The exact values come from the Linux distro's `tools/schemes.py` ("BRAND").
+- **How:** a SystemUI patch (`AuroraTheme`) feeds those palettes into the Material colour engine, so every app that uses dynamic colour matches, and the main colour roles get the brand's exact values. A framework overlay sets Lexend, dark mode and the aurora wallpaper.
+- **Still the user's choice:** the "Wallpaper and style" picker can switch to wallpaper colours or a preset; a new wallpaper doesn't override Aurora on its own.
+- **Why:** the owner wants the whole phone UI to feel like SuperAwesomeMagicalLinux, not just share a colour.
+
+### D32: Tinkerer cellular settings forced on for every carrier ✅
+- **What:** manual network selection and a fully editable APN list (including the hotspot/DUN APN) are available on every carrier, regardless of the carrier profile.
+- **How:** a `CarrierConfigLoader` patch overrides the hide/lock carrier-config keys after the carrier's own values are merged, before explicit runtime overrides. Only what Settings shows and allows changes.
+- **Hard line:** no emergency-calling or satellite-SOS behaviour is touched (D20's rule).
+
+### D33: Satellite networks listed in manual network selection ✅
+- **What:** satellite networks such as T-Mobile's T-Satellite (PLMN 310830) appear in the network-operator scan, labelled "Satellite", and can be selected by hand.
+- **How:** a Settings patch stops filtering satellite PLMNs out of the list and, when the user picks one, applies the same temporary carrier-config overrides NetworkSwitch uses (attach allowed, no entitlement check) so the modem accepts the registration. Overrides are not persistent; a reboot restores the carrier's values.
+- **Relation to D20:** D20 hides an *active* satellite connection so it behaves like LTE. D33 is the other direction: making satellite networks *visible and selectable*. They share the carrier-config approach.
+
+### D34: "Hide from apps" for developer mode and mock location ✅
+- **What:** a per-app list; apps on it see developer options, USB/wireless debugging and the legacy mock-location switch as off, and get locations without the "mock" flag even when a GPS-emulator app is feeding them.
+- **How:** reads in `SettingsProvider` return 0 for those keys to a listed caller; `LocationProviderManager` clears the mock flag on locations delivered to a listed caller. Everyone else sees the truth.
+- **Honest caveat:** this defeats casual checks. A determined app has other signals (root checks, timing, SafetyNet/Play Integrity), which we don't try to beat.
+
+### D35: TTL rewrite and per-app root need our own kernel ✅
+- **What:** two requested features depend on kernel options the stock GKI kernel doesn't ship:
+  - **Hotspot TTL 64/65** (to bypass tethering limits) needs the netfilter HL/TTL *target* (`CONFIG_NETFILTER_XT_TARGET_HL`); the stock kernel has only the match.
+  - **Per-app root** needs a kernel root solution (KernelSU is the candidate, D9).
+- **Decision:** both wait for our own kernel build (Phase 5). The kernel config fragment is staged in `vendor/sama/kernel/`, and the Settings toggles will say "needs the SuperAwesomeMagical kernel" until then. They can't be tested in the prebuilt-kernel emulator.
+
+### D36: Our own code lives in vendor/sama plus patches ✅
+- **What:** everything we add is either a new file under `rom/vendor/sama/` (our product tree) or a patch under `patches/<project>/` against the LineageOS manifest revision. `build/sama-build apply` copies the former in and `git am`s the latter before each build; `build/sama-build export <project>` regenerates a project's patches from a worktree.
+- **Why:** keeps our changes reviewable and re-appliable on each LineageOS release, and keeps APKs out of git.
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `http://10.151.4.123:6080`. Decided 2026-11-12.
