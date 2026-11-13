@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 12 Nov 2026 15:11:47 -0500
-Subject: [PATCH 2/4] SystemUI: SuperAwesomeMagical Aurora theme by default
+Subject: [PATCH 2/5] SystemUI: SuperAwesomeMagical Aurora theme by default
 
 The system colours come from SuperAwesomeMagical's Aurora theme, the
 colours of SuperAwesomeMagicalLinux and the SuperAwesomeMagical apps:

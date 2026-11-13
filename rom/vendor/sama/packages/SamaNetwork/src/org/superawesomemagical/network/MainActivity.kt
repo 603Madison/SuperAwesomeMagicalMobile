@@ -1,0 +1,260 @@
+// Copyright (C) 2026 SuperAwesomeMagicalAndroid
+// SPDX-License-Identifier: Apache-2.0
+
+package org.superawesomemagical.network
+
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.net.VpnService
+import android.net.wifi.WifiManager
+import android.os.Bundle
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.preference.Preference
+import androidx.preference.PreferenceCategory
+import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SwitchPreferenceCompat
+import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
+
+class MainActivity : CollapsingToolbarBaseActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            supportFragmentManager.beginTransaction()
+                .replace(com.android.settingslib.collapsingtoolbar.R.id.content_frame, MainFragment())
+                .commit()
+        }
+    }
+}
+
+class MainFragment : PreferenceFragmentCompat() {
+    private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importFile(uri)
+    }
+
+    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        preferenceScreen = preferenceManager.createPreferenceScreen(requireContext())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rebuild()
+    }
+
+    private fun rebuild() {
+        val ctx = requireContext()
+        val screen = preferenceScreen
+        screen.removeAll()
+
+        screen.addPreference(Preference(ctx).apply {
+            title = getString(R.string.status_title)
+            summary = statusLine(ctx)
+            isSelectable = false
+        })
+        screen.addPreference(SwitchPreferenceCompat(ctx).apply {
+            title = getString(R.string.engine_title)
+            summary = getString(R.string.engine_summary)
+            isPersistent = false
+            isChecked = Rules.engineEnabled(ctx)
+            setOnPreferenceChangeListener { _, on ->
+                Rules.setEngineEnabled(ctx, on as Boolean)
+                SamaNetworkApp.engine.apply()
+                true
+            }
+        })
+
+        // WireGuard profiles
+        val profiles = PreferenceCategory(ctx).apply { title = getString(R.string.profiles_category) }
+        screen.addPreference(profiles)
+        val names = Profiles.names(ctx)
+        if (names.isEmpty()) {
+            profiles.addPreference(Preference(ctx).apply {
+                title = getString(R.string.profiles_none)
+                isSelectable = false
+            })
+        }
+        for (name in names) {
+            profiles.addPreference(Preference(ctx).apply {
+                title = name
+                summary = if (Tunnels.current == name) getString(R.string.vpn_wireguard_on, name) else null
+                setOnPreferenceClickListener {
+                    startActivity(Intent(ctx, ProfileActivity::class.java).putExtra(ProfileActivity.EXTRA_NAME, name))
+                    true
+                }
+            })
+        }
+        profiles.addPreference(Preference(ctx).apply {
+            title = getString(R.string.profile_add)
+            setOnPreferenceClickListener { askHowToAdd(); true }
+        })
+
+        // Rules
+        val rules = PreferenceCategory(ctx).apply { title = getString(R.string.rules_category) }
+        screen.addPreference(rules)
+        rules.addPreference(rulePreference(ctx, Rules.MOBILE, getString(R.string.rule_mobile), null))
+        rules.addPreference(rulePreference(ctx, Rules.WIFI_DEFAULT,
+            getString(R.string.rule_wifi_default), getString(R.string.rule_wifi_default_summary)))
+        for ((key, ssid) in savedWifiNetworks(ctx)) {
+            rules.addPreference(rulePreference(ctx, Rules.wifiKey(key), ssid, null))
+        }
+        rules.addPreference(SwitchPreferenceCompat(ctx).apply {
+            title = getString(R.string.kill_switch_title)
+            summary = getString(R.string.kill_switch_summary)
+            isPersistent = false
+            isChecked = Rules.killSwitch(ctx)
+            setOnPreferenceChangeListener { _, on ->
+                Rules.setKillSwitch(ctx, on as Boolean)
+                SamaNetworkApp.engine.apply()
+                true
+            }
+        })
+        rules.addPreference(Preference(ctx).apply {
+            summary = getString(R.string.rules_footer)
+            isSelectable = false
+        })
+    }
+
+    private fun statusLine(ctx: Context): String {
+        val engine = SamaNetworkApp.engine
+        val network = engine.networkLabel ?: return getString(R.string.status_no_network)
+        val vpn = when {
+            Tunnels.lastError != null -> getString(R.string.vpn_failed, Tunnels.lastError)
+            Tunnels.current != null -> getString(R.string.vpn_wireguard_on, Tunnels.current)
+            engine.alwaysOnPackage() != null -> appLabel(ctx, engine.alwaysOnPackage()!!)
+            else -> getString(R.string.vpn_off)
+        }
+        return getString(R.string.status_line, network, vpn)
+    }
+
+    /** A row that shows a network's rule and lets the person pick another. */
+    private fun rulePreference(ctx: Context, key: String, title: String, extra: String?) =
+        Preference(ctx).apply {
+            this.title = title
+            val choices = ruleChoices(ctx)
+            val current = if (key.startsWith("wifi:") && !Rules.hasOwnRule(ctx, key)) {
+                null // follows "Other Wi-Fi networks"
+            } else {
+                Rules.get(ctx, key)
+            }
+            val currentLabel = current?.let { c -> choices.firstOrNull { it.first == c }?.second }
+            summary = listOfNotNull(
+                currentLabel ?: (if (current == null) labelFor(ctx, Rules.forNetwork(ctx, key), choices) else null),
+                extra,
+            ).joinToString("\n")
+            setOnPreferenceClickListener {
+                val selected = choices.indexOfFirst { it.first == (current ?: Rules.forNetwork(ctx, key)) }
+                AlertDialog.Builder(ctx)
+                    .setTitle(title)
+                    .setSingleChoiceItems(choices.map { it.second }.toTypedArray(), selected) { d, which ->
+                        Rules.set(ctx, key, choices[which].first)
+                        SamaNetworkApp.engine.apply()
+                        d.dismiss()
+                        rebuild()
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+                true
+            }
+        }
+
+    private fun labelFor(ctx: Context, rule: String, choices: List<Pair<String, String>>) =
+        choices.firstOrNull { it.first == rule }?.second ?: getString(R.string.rule_none)
+
+    /** "No VPN", each WireGuard profile, then each installed VPN app. */
+    private fun ruleChoices(ctx: Context): List<Pair<String, String>> {
+        val list = mutableListOf(Rules.NONE to getString(R.string.rule_none))
+        Profiles.names(ctx).forEach { list += "wg:$it" to getString(R.string.rule_wireguard, it) }
+        ctx.packageManager.queryIntentServices(Intent(VpnService.SERVICE_INTERFACE), 0)
+            .map { it.serviceInfo.packageName }
+            .filter { it != ctx.packageName }
+            .distinct()
+            .sortedBy { appLabel(ctx, it).lowercase() }
+            .forEach { list += "app:$it" to getString(R.string.rule_app, appLabel(ctx, it)) }
+        return list
+    }
+
+    private fun appLabel(ctx: Context, pkg: String): String =
+        try {
+            ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+        } catch (e: Exception) {
+            pkg
+        }
+
+    /** Saved Wi-Fi networks as (network key, name), sorted by name. */
+    @Suppress("DEPRECATION")
+    private fun savedWifiNetworks(ctx: Context): List<Pair<String, String>> =
+        (ctx.getSystemService(WifiManager::class.java)?.configuredNetworks ?: emptyList())
+            .map { it.key to (it.SSID ?: "").trim('"') }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+
+    private fun askHowToAdd() {
+        val ctx = requireContext()
+        val options = arrayOf(getString(R.string.profile_add_paste), getString(R.string.profile_add_file))
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.profile_add)
+            .setItems(options) { _, which ->
+                if (which == 0) askForProfile(null, "") else openFile.launch(arrayOf("*/*"))
+            }
+            .show()
+    }
+
+    private fun importFile(uri: Uri) {
+        val ctx = requireContext()
+        val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: return
+        val suggested = (uri.lastPathSegment ?: "").substringAfterLast('/').substringAfterLast(':')
+            .removeSuffix(".conf").filter { it.isLetterOrDigit() || it in "_=+.-" }.take(15)
+        askForProfile(suggested, text)
+    }
+
+    /** Asks for a name (and the config text, when pasting), checks both, then saves. */
+    private fun askForProfile(name: String?, text: String) {
+        val ctx = requireContext()
+        val nameField = EditText(ctx).apply {
+            hint = getString(R.string.profile_name_hint)
+            setText(name ?: "")
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        val configField = EditText(ctx).apply {
+            setText(text)
+            minLines = 6
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val pad = (20 * ctx.resources.displayMetrics.density).toInt()
+        val layout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(nameField)
+            addView(configField)
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.profile_add)
+            .setView(layout)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val n = nameField.text.toString().trim()
+                val t = configField.text.toString()
+                val problem = Profiles.problem(t)
+                when {
+                    !Profiles.isValidName(n) -> toast(getString(R.string.profile_name_invalid))
+                    Profiles.exists(ctx, n) -> toast(getString(R.string.profile_exists))
+                    problem != null -> toast(getString(R.string.profile_config_invalid, problem))
+                    else -> {
+                        Profiles.save(ctx, n, t)
+                        SamaNetworkApp.engine.apply()
+                        rebuild()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun toast(message: String) =
+        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+}

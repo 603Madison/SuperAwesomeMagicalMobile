@@ -22,6 +22,18 @@ ifneq ($(wildcard $(SAMA_VENDOR)/branding/bootanimation.zip),)
 TARGET_BOOTANIMATION := $(SAMA_VENDOR)/branding/bootanimation.zip
 endif
 
+# ---------------------------------------------------------------- network
+# SAM Network: built-in WireGuard profiles, per-app VPN, and a VPN rule for each
+# network (D26, D37). Shown in Settings > Network & internet.
+PRODUCT_PACKAGES += \
+    SamaNetwork
+
+# Emulator builds only: let its Wi-Fi change MAC addresses, so custom MACs (D38)
+# can be tested before anything goes to the phone.
+ifneq ($(findstring sdk_phone,$(TARGET_PRODUCT)),)
+PRODUCT_PACKAGES += SamaEmulatorWifiOverlay
+endif
+
 # ---------------------------------------------------------------- areas
 $(call inherit-product-if-exists, $(SAMA_VENDOR)/config/apps.mk)
 $(call inherit-product-if-exists, $(SAMA_VENDOR)/config/features.mk)

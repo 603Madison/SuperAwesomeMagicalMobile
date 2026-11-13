@@ -1,0 +1,46 @@
+// SAM Network: built-in WireGuard VPN profiles, per-app routing, and a rule
+// for each network (Wi-Fi network, mobile data) saying which VPN to use.
+// Decisions D26 and D37.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_library_import {
+    name: "sama-wireguard-tunnel",
+    aars: ["libs/tunnel-1.0.20260102.aar"],
+    sdk_version: "current",
+    min_sdk_version: "24",
+    extract_jni: true,
+    static_libs: ["androidx.annotation_annotation"],
+}
+
+android_app {
+    name: "SamaNetwork",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    use_embedded_native_libs: true,
+    static_libs: [
+        "sama-wireguard-tunnel",
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+        "androidx.preference_preference",
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibSettingsTheme",
+    ],
+    optimize: {
+        enabled: false,
+    },
+    required: ["sama-network-default-permissions.xml"],
+}
+
+// Grants the app the local-network permission at first boot, so a WireGuard
+// server on the home network works.
+prebuilt_etc {
+    name: "sama-network-default-permissions.xml",
+    src: "default-permissions.xml",
+    sub_dir: "default-permissions",
+    system_ext_specific: true,
+}

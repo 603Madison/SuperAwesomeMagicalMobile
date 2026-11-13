@@ -1,0 +1,220 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 13 Nov 2026 12:52:27 -0500
+Subject: [PATCH 2/4] Wi-Fi details: a custom MAC address for each saved
+ network
+
+SuperAwesomeMagicalAndroid adds a "Custom MAC address" setting to each
+saved Wi-Fi network. It accepts common formats (02-1A-2B-3C-4D-5E,
+021a2b3c4d5e), rejects group and all-zero addresses, stores the value
+in the global setting sama_wifi_custom_macs, and reconnects the network
+if it's connected so the new MAC takes effect. Empty turns it off.
+
+Change-Id: I440a481280bdc0a20fca540865285e61248ff2be
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 24af42a..3584033 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -5,4 +5,12 @@
+     <string name="sama_network_satellite">Satellite</string>
+     <!-- Network selection: summary under the satellite network the phone is connected to. -->
+     <string name="sama_network_connected_satellite">Connected (satellite)</string>
++    <!-- Wi-Fi network details: title of the custom MAC address setting. -->
++    <string name="sama_custom_mac_title">Custom MAC address</string>
++    <!-- Wi-Fi network details: summary when no custom MAC address is set. -->
++    <string name="sama_custom_mac_off">Off. Uses the privacy setting above</string>
++    <!-- Wi-Fi network details: explanation in the custom MAC address dialog. -->
++    <string name="sama_custom_mac_dialog">The MAC address this network sees, for example 02:1a:2b:3c:4d:5e. Leave it empty to turn this off. It's used the next time this network connects.</string>
++    <!-- Wi-Fi network details: shown when the custom MAC address isn't usable. -->
++    <string name="sama_custom_mac_invalid">That isn't a MAC address this phone can use. Use six pairs of hex digits, like 02:1a:2b:3c:4d:5e. The first pair can't be odd (that means a group address).</string>
+ </resources>
+diff --git a/res/xml/wifi_network_details_fragment2.xml b/res/xml/wifi_network_details_fragment2.xml
+index fc53ae3..ab29f9d 100644
+--- a/res/xml/wifi_network_details_fragment2.xml
++++ b/res/xml/wifi_network_details_fragment2.xml
+@@ -97,6 +97,14 @@
+             android:entries="@array/wifi_privacy_entries"
+             android:entryValues="@array/wifi_privacy_values"/>
+ 
++        <!-- SuperAwesomeMagicalAndroid: a custom MAC address for this network. -->
++        <EditTextPreference
++            android:key="sama_custom_mac"
++            android:icon="@drawable/ic_wifi_privacy_24dp"
++            android:title="@string/sama_custom_mac_title"
++            android:dialogTitle="@string/sama_custom_mac_title"
++            android:dialogMessage="@string/sama_custom_mac_dialog"/>
++
+       <SwitchPreferenceCompat
+           android:key="shared"
+           android:icon="@drawable/ic_group_24dp"
+diff --git a/src/com/android/settings/wifi/details/WifiNetworkDetailsFragment.java b/src/com/android/settings/wifi/details/WifiNetworkDetailsFragment.java
+index 024ed47..a07a1a3 100644
+--- a/src/com/android/settings/wifi/details/WifiNetworkDetailsFragment.java
++++ b/src/com/android/settings/wifi/details/WifiNetworkDetailsFragment.java
+@@ -358,6 +358,12 @@ public class WifiNetworkDetailsFragment extends RestrictedDashboardFragment impl
+         privacyController2.setWifiEntry(wifiEntry);
+         mControllers.add(privacyController2);
+ 
++        final com.android.settings.wifi.details2.SamaCustomMacPreferenceController
++                samaCustomMacController =
++                new com.android.settings.wifi.details2.SamaCustomMacPreferenceController(context);
++        samaCustomMacController.setWifiEntry(wifiEntry);
++        mControllers.add(samaCustomMacController);
++
+         final WifiSubscriptionDetailPreferenceController2
+                 wifiSubscriptionDetailPreferenceController2 =
+                 new WifiSubscriptionDetailPreferenceController2(context);
+diff --git a/src/com/android/settings/wifi/details2/SamaCustomMacPreferenceController.java b/src/com/android/settings/wifi/details2/SamaCustomMacPreferenceController.java
+new file mode 100644
+index 0000000..3edc43d
+--- /dev/null
++++ b/src/com/android/settings/wifi/details2/SamaCustomMacPreferenceController.java
+@@ -0,0 +1,147 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.wifi.details2;
++
++import android.content.Context;
++import android.net.wifi.WifiConfiguration;
++import android.net.wifi.WifiManager;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.util.Log;
++import android.widget.Toast;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.preference.EditTextPreference;
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++import com.android.settings.wifi.WifiUtils;
++import com.android.wifitrackerlib.WifiEntry;
++
++import org.json.JSONException;
++import org.json.JSONObject;
++
++import java.util.Locale;
++import java.util.regex.Pattern;
++
++/**
++ * SuperAwesomeMagicalAndroid: "Custom MAC address" for a saved Wi-Fi network. The Wi-Fi service
++ * (SamaCustomMacs) uses it, instead of the randomized or device MAC, the next time this network
++ * connects. Empty means off.
++ */
++public class SamaCustomMacPreferenceController extends BasePreferenceController
++        implements Preference.OnPreferenceChangeListener {
++    private static final String TAG = "SamaCustomMac";
++    private static final String KEY = "sama_custom_mac";
++    /** Shared with the Wi-Fi service: a JSON object from network key to MAC address. */
++    static final String SETTING = "sama_wifi_custom_macs";
++    private static final Pattern MAC = Pattern.compile("^([0-9a-f]{2}:){5}[0-9a-f]{2}$");
++
++    private final WifiManager mWifiManager;
++    private WifiEntry mWifiEntry;
++
++    public SamaCustomMacPreferenceController(Context context) {
++        super(context, KEY);
++        mWifiManager = context.getSystemService(WifiManager.class);
++    }
++
++    public void setWifiEntry(WifiEntry wifiEntry) {
++        mWifiEntry = wifiEntry;
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return mWifiEntry != null && mWifiEntry.isSaved() && networkKey() != null
++                && mWifiManager != null && mWifiManager.isConnectedMacRandomizationSupported()
++                ? AVAILABLE : CONDITIONALLY_UNAVAILABLE;
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        String mac = read(mContext, networkKey());
++        if (preference instanceof EditTextPreference editText) editText.setText(mac);
++        preference.setSummary(mac.isEmpty() ? mContext.getString(R.string.sama_custom_mac_off) : mac);
++        preference.setEnabled(WifiUtils.isNetworkEditable(mWifiEntry, mContext));
++    }
++
++    @Override
++    public boolean onPreferenceChange(@NonNull Preference preference, Object newValue) {
++        String mac = normalize(String.valueOf(newValue));
++        if (!mac.isEmpty() && !isUsable(mac)) {
++            Toast.makeText(mContext, R.string.sama_custom_mac_invalid, Toast.LENGTH_LONG).show();
++            return false;
++        }
++        String key = networkKey();
++        if (key == null || mac.equals(read(mContext, key))) return false;
++        write(mContext, key, mac);
++        // The MAC is set when the network connects, so reconnect if it's connected now.
++        if (mWifiEntry.getConnectedState() == WifiEntry.CONNECTED_STATE_CONNECTED) {
++            mWifiEntry.disconnect(null /* callback */);
++            mWifiEntry.connect(null /* callback */);
++        }
++        updateState(preference);
++        return false; // updateState already showed the normalized value
++    }
++
++    @Nullable
++    private String networkKey() {
++        if (mWifiEntry == null) return null;
++        WifiConfiguration config = mWifiEntry.getWifiConfiguration();
++        return config == null ? null : config.getKey();
++    }
++
++    /** "02-1A-2B-3C-4D-5E", "021a2b3c4d5e" and " 02:1a:2b:3c:4d:5e " all become 02:1a:2b:3c:4d:5e. */
++    static String normalize(String input) {
++        String hex = input.trim().toLowerCase(Locale.ROOT).replaceAll("[\\s:.-]", "");
++        if (hex.isEmpty()) return "";
++        if (!hex.matches("[0-9a-f]{12}")) return input.trim();
++        StringBuilder out = new StringBuilder();
++        for (int i = 0; i < 12; i += 2) {
++            if (i > 0) out.append(':');
++            out.append(hex, i, i + 2);
++        }
++        return out.toString();
++    }
++
++    /** Six pairs of hex digits, unicast (not a group address) and not all zeros. */
++    static boolean isUsable(String mac) {
++        if (!MAC.matcher(mac).matches()) return false;
++        if ((Integer.parseInt(mac.substring(0, 2), 16) & 0x01) != 0) return false;
++        return !mac.equals("00:00:00:00:00:00");
++    }
++
++    static String read(Context context, @Nullable String key) {
++        if (key == null) return "";
++        String json = Settings.Global.getString(context.getContentResolver(), SETTING);
++        if (TextUtils.isEmpty(json)) return "";
++        try {
++            return new JSONObject(json).optString(key, "");
++        } catch (JSONException e) {
++            return "";
++        }
++    }
++
++    private static void write(Context context, String key, String mac) {
++        String json = Settings.Global.getString(context.getContentResolver(), SETTING);
++        JSONObject all;
++        try {
++            all = TextUtils.isEmpty(json) ? new JSONObject() : new JSONObject(json);
++            if (mac.isEmpty()) all.remove(key); else all.put(key, mac);
++        } catch (JSONException e) {
++            Log.w(TAG, "Replacing an unreadable custom MAC list", e);
++            all = new JSONObject();
++            try {
++                if (!mac.isEmpty()) all.put(key, mac);
++            } catch (JSONException ignored) {
++                return;
++            }
++        }
++        Settings.Global.putString(context.getContentResolver(), SETTING,
++                all.length() == 0 ? null : all.toString());
++    }
++}

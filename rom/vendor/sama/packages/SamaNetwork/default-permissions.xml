@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SAM Network talks to WireGuard servers, which can be on the home network. -->
+<exceptions>
+    <exception package="org.superawesomemagical.network">
+        <permission name="android.permission.ACCESS_LOCAL_NETWORK" fixed="false" />
+    </exception>
+</exceptions>

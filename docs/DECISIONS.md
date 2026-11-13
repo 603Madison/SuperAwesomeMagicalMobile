@@ -44,6 +44,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D34 | "Hide from apps": hide developer mode and mock location from chosen apps | ✅ |
 | D35 | TTL rewrite and per-app root need our own kernel (Phase 5) | ✅ |
 | D36 | Our own code lives in vendor/sama + patches/, applied by the build script | ✅ |
+| D37 | SAM Network: built-in WireGuard, per-app VPN, and a VPN rule per network | ✅ |
+| D38 | A custom MAC address for each saved Wi-Fi network | ✅ |
+| D39 | Restart after 72 hours locked, and a 1-second pause on permission prompts | ✅ |
+| D40 | MadsNetwork isn't preinstalled; Health ships as its signed release | ✅ |
 
 ---
 
@@ -210,6 +214,29 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D36: Our own code lives in vendor/sama plus patches ✅
 - **What:** everything we add is either a new file under `rom/vendor/sama/` (our product tree) or a patch under `patches/<project>/` against the LineageOS manifest revision. `build/sama-build apply` copies the former in and `git am`s the latter before each build; `build/sama-build export <project>` regenerates a project's patches from a worktree.
 - **Why:** keeps our changes reviewable and re-appliable on each LineageOS release, and keeps APKs out of git.
+
+### D37: SAM Network (built-in WireGuard and per-network VPN rules) ✅
+- **What:** a built-in app, shown in Settings → Network & internet as "VPN and network rules":
+  - **WireGuard profiles**, added by pasting a config or opening a `.conf` file, and editable as text.
+  - **Per-app VPN** for each profile: all apps, only chosen apps, or all except chosen apps (WireGuard's `IncludedApplications`/`ExcludedApplications`).
+  - **A rule for each network**: mobile data, each saved Wi-Fi network, and "Other Wi-Fi networks". A rule is No VPN, a WireGuard profile, or any installed VPN app.
+  - **Kill switch** (on by default): on networks that use a VPN, nothing leaves the phone outside it.
+- **How:** a persistent, platform-signed system app (`vendor/sama/packages/SamaNetwork`). It drives Android's own always-on VPN setting, so the kill switch is the system's lockdown mode and Settings → VPN shows what's in force. Tunnels use the official WireGuard tunnel library (Apache-2.0) with its userspace backend. Wi-Fi rules match the saved network (name *and* security type), never the name alone (D26's rule).
+- **It only undoes what it did:** an always-on VPN the person set by hand stays unless a rule replaces it.
+- **Later:** QR-code import, the kernel WireGuard backend (faster, easier on the battery), the status-bar shield and quick tile, captive-portal handling and the smarter trust checks from D26.
+
+### D38: A custom MAC address for each saved Wi-Fi network ✅
+- **What:** each saved Wi-Fi network gets a "Custom MAC address" setting. When it's set, that network sees exactly that MAC instead of the randomized or device MAC.
+- **Why:** the owner asked for it, for example to keep a DHCP reservation or match a device a router already allows.
+- **How:** Settings stores the MACs in the global setting `sama_wifi_custom_macs`; the Wi-Fi module (`SamaCustomMacs`) applies one when its network connects. It doesn't have to be locally administered (that's what lets it match a real device), but group and all-zero addresses are refused.
+
+### D39: Restart after staying locked, and a pause on permission prompts ✅
+- **Restart when locked** (from GrapheneOS): after 72 hours locked by default (8 to 72 hours, or off, in Settings → Display → Lock screen), the phone restarts, so its data is fully encrypted again until the next unlock. Google ships this through Play services, so we need our own. Phones without a secure lock never restart.
+- **Permission prompts** (from GrapheneOS): for one second after a request appears, taps on its buttons are ignored, so an impulsive or accidental tap can't answer it.
+
+### D40: Which of the owner's apps are preinstalled ✅
+- **Not preinstalled:** MadsNetwork (the owner doesn't want it in the ROM).
+- **Health** ships as its signed GitHub release, never a CI debug build.
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `http://10.151.4.123:6080`. Decided 2026-11-12.

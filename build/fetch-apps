@@ -55,6 +55,8 @@ PRIVEXT_SHA256=6261445e671bea58fd8d5b7c10140845a44a01940cc2e1ad8c52e3aa4a264e94
 #             apps our F-Droid repos publish: F-Droid can only update them if it matches.
 # These are GitHub user 603Madison's Android apps. Not Android apps, so not listed:
 # SuperAwesomeMagicalLinux, -Laundry, -WatchOS, -Music-Legacy (server), GetBetterTracker.
+# MadsNetwork-Standalone is left out on purpose (the owner doesn't want it in the ROM).
+# Health ships signed releases now, so it never falls back to a CI debug build.
 # Music's release also has a Lite app and Weather's has Mini and Wear apps; we ship
 # neither. SuperAwesomeMagicalHealth used to be called SuperAwesomeMagicalFitness.
 MAIN_APK='^(?!.*(?i:lite|mini|wear|debug|unsigned)).*\.apk$'
@@ -63,11 +65,10 @@ WEATHER_KEY=959fa8d3634e3cf7409ba1d5bd1c438fd68b9fc169c47e429e16800fd076dbbf
 APPS=(
   SamaMusic          603Madison/SuperAwesomeMagicalMusic   '^SuperAwesomeMagicalMusic-v[0-9][^/]*\.apk$'   -                                  '\.apk$'  "$MUSIC_KEY"
   SamaWeather        603Madison/SuperAwesomeMagicalWeather '^SuperAwesomeMagicalWeather-v[0-9][^/]*\.apk$' -                                  '\.apk$'  "$WEATHER_KEY"
-  SamaHealth         603Madison/SuperAwesomeMagicalHealth  "$MAIN_APK"                                    SuperAwesomeMagicalHealth-debug-apk '\.apk$'  -
+  SamaHealth         603Madison/SuperAwesomeMagicalHealth  "$MAIN_APK"                                    -                                  '\.apk$'  -
   SamaEmail          603Madison/SuperAwesomeMagicalEmail   "$MAIN_APK"                                    SuperAwesomeMagicalEmail-debug-apk  '\.apk$'  -
   SamaBrowser        603Madison/SuperAwesomeMagicalBrowser '-android-(arm64-v8a|x86_64)\.apk$'            apk                                '-android-(arm64-v8a|x86_64)\.apk$' -
   SamaMaps           603Madison/SuperAwesomeMagical-Maps   "$MAIN_APK"                                    apks                               '(^|/)full/.*\.apk$' -
-  SamaMadsNetwork    603Madison/MadsNetwork-Standalone     "$MAIN_APK"                                    madsnetwork-debug-apk              '\.apk$'  -
   SamaCockpitManager 603Madison/Cockpit-Manager            "$MAIN_APK"                                    '*'                                '\.apk$'  -
   SamaNetworkSwitch  603Madison/NetworkSwitch              "$MAIN_APK"                                    '*'                                '\.apk$'  -
 )

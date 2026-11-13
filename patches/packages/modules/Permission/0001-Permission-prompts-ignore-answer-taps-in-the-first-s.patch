@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 13 Nov 2026 12:54:26 -0500
+Subject: [PATCH] Permission prompts: ignore answer taps in the first second
+
+SuperAwesomeMagicalAndroid (an idea from GrapheneOS): for one second
+after a permission request appears, taps on its Allow/Don't allow
+buttons are ignored, so an impulsive or accidental tap can't answer it.
+This also helps people with ADHD who tap through dialogs.
+
+Change-Id: I6bccf658e47cacce6f41db53e276c0423d23ce7c
+
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt
+index f86ab91..db487e9 100644
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt
+@@ -24,6 +24,7 @@ import android.graphics.Typeface
+ import android.graphics.drawable.Icon
+ import android.graphics.drawable.LayerDrawable
+ import android.os.Bundle
++import android.os.SystemClock
+ import android.provider.Settings
+ import android.text.method.LinkMovementMethod
+ import android.transition.ChangeBounds
+@@ -192,7 +193,11 @@ class GrantPermissionsViewHandlerImpl(
+         }
+     }
+ 
++    // SuperAwesomeMagicalAndroid (an idea from GrapheneOS): when the current request appeared.
++    private var samaShownAtMs = 0L
++
+     private fun updateAll() {
++        samaShownAtMs = SystemClock.uptimeMillis()
+         updateDescription()
+         updateDetailDescription()
+         updatePermissionRationale()
+@@ -579,6 +584,16 @@ class GrantPermissionsViewHandlerImpl(
+     override fun onClick(view: View) {
+         val id = view.id
+ 
++        // SuperAwesomeMagicalAndroid (an idea from GrapheneOS): taps on the answer buttons in the
++        // first second after a request appears are ignored, so an impulsive or accidental tap
++        // can't answer it. The explanation link and the location precision choice still work.
++        if (id != R.id.permission_rationale_container &&
++            id != R.id.permission_location_accuracy_radio_fine &&
++            id != R.id.permission_location_accuracy_radio_coarse &&
++            SystemClock.uptimeMillis() - samaShownAtMs < SAMA_ANSWER_DELAY_MS) {
++            return
++        }
++
+         if (id == R.id.permission_rationale_container) {
+             resultListener.onPermissionRationaleClicked(groupName)
+             return
+@@ -820,3 +835,6 @@ class GrantPermissionsViewHandlerImpl(
+         }
+     }
+ }
++
++// SuperAwesomeMagicalAndroid: how long a new permission request ignores taps on its buttons.
++private const val SAMA_ANSWER_DELAY_MS = 1000L

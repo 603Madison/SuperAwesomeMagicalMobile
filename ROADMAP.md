@@ -102,9 +102,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option.
 
 **🔒 GrapheneOS wave 1: quick wins** (small patches, invisible or nearly so)
-- [ ] Auto-reboot after 72h locked. Google's own version ships through Play services, so de-Googled phones need ours.
+- [x] Auto-reboot after 72h locked (D39). Google's own version ships through Play services, so de-Googled phones need ours.
 - [x] Private screenshots (strip identifying metadata).
-- [ ] A 1-second delay before "Allow" can be tapped on permission prompts.
+- [x] A 1-second delay before "Allow" can be tapped on permission prompts (D39). The ADB authorization prompt: later.
 - [ ] Fingerprint limited to 5 attempts; passwords up to 128 characters.
 - [ ] Native debugging (ptrace) blocked for bundled apps.
 - [x] Location indicator for *all* location access.
@@ -138,8 +138,10 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Publish docs for self-hosting our update server and F-Droid repo.
 
 **Trusted networks and auto-VPN** (details in [`docs/features.md`](docs/features.md#trusted-networks-and-auto-vpn))
-- [ ] Mark networks as trusted or untrusted. Every Wi-Fi network is untrusted by default, and open Wi-Fi always is. Mobile data gets its own choice per SIM.
-- [ ] Built-in WireGuard profiles (file or QR import), plus switching any VPN app on and off.
+- [x] A VPN rule for each network: mobile data, each saved Wi-Fi network, and all other Wi-Fi networks (D37). Per-SIM rules: later.
+- [x] Per-app VPN for each WireGuard profile (D37).
+- [x] A custom MAC address for each saved Wi-Fi network (D38).
+- [x] Built-in WireGuard profiles (paste or file import; QR later), plus switching any VPN app on and off (D37).
 - [ ] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice).
 - [ ] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization.
 - [ ] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check.

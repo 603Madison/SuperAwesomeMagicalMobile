@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 13 Nov 2026 12:53:47 -0500
+Subject: [PATCH 5/5] Restart the phone after it has stayed locked for a while
+
+SuperAwesomeMagicalAndroid (an idea from GrapheneOS): after the phone
+has stayed locked for the hours in the global setting
+sama_auto_reboot_hours (default 72, 0 = off), it restarts, which puts
+the user's data back behind full encryption until the next unlock.
+Google ships this through Play services, so a de-Googled phone needs
+its own. Phones without a secure lock never restart, and the timer
+measures time since the last unlock.
+
+Change-Id: Ifd6449fd7c190bb1e950aeb1cb277fcf1dbbb241
+
+diff --git a/services/core/java/com/android/server/SamaAutoRebootService.java b/services/core/java/com/android/server/SamaAutoRebootService.java
+new file mode 100644
+index 000000000..1f4fb43ad
+--- /dev/null
++++ b/services/core/java/com/android/server/SamaAutoRebootService.java
+@@ -0,0 +1,108 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.server;
++
++import android.app.AlarmManager;
++import android.app.KeyguardManager;
++import android.app.PendingIntent;
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.os.PowerManager;
++import android.os.SystemClock;
++import android.os.UserManager;
++import android.provider.Settings;
++import android.util.Slog;
++
++/**
++ * SuperAwesomeMagicalAndroid (an idea from GrapheneOS): restart the phone when it has stayed
++ * locked for a while. After a restart, the user's data is back behind full encryption until the
++ * PIN, pattern or password is entered again ("before first unlock"), which is much harder to
++ * attack than a phone that's merely locked. Google ships this on Pixels through Play services, so
++ * a de-Googled phone needs its own.
++ *
++ * <p>The timer starts when the screen first turns off after an unlock and stops at the next
++ * unlock, so it measures how long the phone has been locked. The global setting {@link #SETTING}
++ * holds the hours (default {@link #DEFAULT_HOURS}; 0 turns it off). Phones without a secure lock
++ * never restart, since a restart wouldn't protect anything there.
++ */
++public final class SamaAutoRebootService extends SystemService {
++    private static final String TAG = "SamaAutoReboot";
++    public static final String SETTING = "sama_auto_reboot_hours";
++    public static final int DEFAULT_HOURS = 72;
++    private static final String ACTION_REBOOT = "org.superawesomemagical.action.AUTO_REBOOT";
++
++    private AlarmManager mAlarmManager;
++    private KeyguardManager mKeyguardManager;
++    private PendingIntent mRebootIntent;
++    private boolean mScheduled;
++
++    public SamaAutoRebootService(Context context) {
++        super(context);
++    }
++
++    @Override
++    public void onStart() {}
++
++    @Override
++    public void onBootPhase(int phase) {
++        if (phase != PHASE_BOOT_COMPLETED) return;
++        Context context = getContext();
++        mAlarmManager = context.getSystemService(AlarmManager.class);
++        mKeyguardManager = context.getSystemService(KeyguardManager.class);
++        mRebootIntent = PendingIntent.getBroadcast(context, 0,
++                new Intent(ACTION_REBOOT).setPackage(context.getPackageName()),
++                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
++        IntentFilter filter = new IntentFilter();
++        filter.addAction(Intent.ACTION_SCREEN_OFF);
++        filter.addAction(Intent.ACTION_USER_PRESENT);
++        filter.addAction(ACTION_REBOOT);
++        context.registerReceiver(mReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
++    }
++
++    private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
++        @Override
++        public void onReceive(Context context, Intent intent) {
++            switch (intent.getAction()) {
++                case Intent.ACTION_SCREEN_OFF -> schedule();
++                case Intent.ACTION_USER_PRESENT -> cancel();
++                case ACTION_REBOOT -> rebootIfStillLocked();
++                default -> { }
++            }
++        }
++    };
++
++    private int hours() {
++        return Settings.Global.getInt(getContext().getContentResolver(), SETTING, DEFAULT_HOURS);
++    }
++
++    private void schedule() {
++        // Already counting since the last unlock: don't push the restart back.
++        if (mScheduled) return;
++        int hours = hours();
++        if (hours <= 0 || !mKeyguardManager.isDeviceSecure()) return;
++        // Before the first unlock after a restart there's nothing more to protect.
++        if (!getContext().getSystemService(UserManager.class).isUserUnlocked()) return;
++        mAlarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
++                SystemClock.elapsedRealtime() + hours * 3_600_000L, mRebootIntent);
++        mScheduled = true;
++        Slog.i(TAG, "Restarting in " + hours + " h unless the phone is unlocked first");
++    }
++
++    private void cancel() {
++        if (!mScheduled) return;
++        mAlarmManager.cancel(mRebootIntent);
++        mScheduled = false;
++    }
++
++    private void rebootIfStillLocked() {
++        mScheduled = false;
++        if (hours() <= 0 || !mKeyguardManager.isDeviceLocked()) return;
++        Slog.i(TAG, "Locked for " + hours() + " h: restarting");
++        getContext().getSystemService(PowerManager.class).reboot("sama_auto_reboot");
++    }
++}
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index 4bb406fc5..10a5bf976 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -2577,6 +2577,11 @@ public final class SystemServer implements Dumpable {
+                 t.traceBegin("StartTwilightService");
+                 mSystemServiceManager.startService(TwilightService.class);
+                 t.traceEnd();
++
++                // SuperAwesomeMagicalAndroid: restart after the phone has stayed locked a while.
++                t.traceBegin("StartSamaAutoRebootService");
++                mSystemServiceManager.startService(SamaAutoRebootService.class);
++                t.traceEnd();
+             }
+ 
+             t.traceBegin("StartColorDisplay");
