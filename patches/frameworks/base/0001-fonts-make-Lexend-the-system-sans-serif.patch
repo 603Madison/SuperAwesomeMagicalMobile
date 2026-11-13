@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 12 Nov 2026 15:10:14 -0500
-Subject: [PATCH 1/5] fonts: make Lexend the system sans-serif
+Subject: [PATCH] fonts: make Lexend the system sans-serif
 
 Adds vendor/sama's Lexend family to the font config generator and puts
 Roboto, now an unnamed fallback family, first in the fallback order.

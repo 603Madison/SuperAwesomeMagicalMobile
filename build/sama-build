@@ -190,7 +190,7 @@ export_patches() {
   base=$(manifest_base "$dir") || die "can't find the manifest revision of $proj"
   [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "$proj has uncommitted changes; commit them first"
   rm -rf "$out"; mkdir -p "$out"
-  git -C "$dir" format-patch -q --zero-commit --no-signature --no-stat -o "$out" "$base..HEAD"
+  git -C "$dir" format-patch -q --no-numbered --zero-commit --no-signature --no-stat -o "$out" "$base..HEAD"
   if ls "$out"/*.patch >/dev/null 2>&1; then
     [ "$tree" = 1 ] && echo "$(patch_stamp "$out") $(git -C "$dir" rev-parse HEAD)" >"$(git -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
     log "exported $(ls "$out" | wc -l) patch(es) for $proj"

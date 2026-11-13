@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 13 Nov 2026 12:53:47 -0500
-Subject: [PATCH 5/5] Restart the phone after it has stayed locked for a while
+Subject: [PATCH] Restart the phone after it has stayed locked for a while
 
 SuperAwesomeMagicalAndroid (an idea from GrapheneOS): after the phone
 has stayed locked for the hours in the global setting

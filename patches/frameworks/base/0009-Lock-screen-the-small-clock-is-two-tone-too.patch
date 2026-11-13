@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 13 Nov 2026 18:04:31 -0500
+Subject: [PATCH] Lock screen: the small clock is two-tone too
+
+SuperAwesomeMagicalAndroid: when notifications move the lock screen to
+the small one-line clock, the hours (and colon) are still the theme's
+primary colour and the minutes its secondary colour, as on
+SuperAwesomeMagicalLinux. The text is drawn into a layer and each part
+recoloured where there are glyphs, so the font animations are untouched.
+The always-on display keeps one colour.
+
+Change-Id: Ie68ff24e1a664f8daa7fbca8374671e7ab2bd9ca
+
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt
+index be7934279..d13cfd28e 100644
+--- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt
+@@ -16,7 +16,13 @@
+ 
+ package com.android.systemui.shared.clocks.view
+ 
++import android.graphics.PorterDuffXfermode
++import android.graphics.PorterDuff
++import android.graphics.Paint
++import android.graphics.Color
++import android.graphics.Canvas
+ import android.annotation.SuppressLint
++import com.android.systemui.plugins.keyguard.VPointF
+ import com.android.systemui.animation.AxisDefinition
+ import com.android.systemui.animation.GSFAxes
+ import com.android.systemui.customization.clocks.view.DigitalClockTextView
+@@ -49,6 +55,40 @@ class FlexClockTextView(clockCtx: FlexClockContext, private val isLargeClock: Bo
+         fontVariations = buildFontVariations(lsFontAxes, aodAxes)
+     }
+ 
++    // SuperAwesomeMagicalAndroid: the small (one-line) clock is two-tone too, like
++    // SuperAwesomeMagicalLinux's lock screen: the hours (and colon) in the theme's primary colour,
++    // the minutes in its secondary colour. The text is drawn once into a layer, then each part is
++    // recoloured where there are glyphs (SRC_ATOP), so the font animations are untouched. The large
++    // clock is two-tone already (FlexClockViewGroup), and the always-on display stays one colour.
++    private val samaRecolorPaint =
++        Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
++
++    override fun drawAnimators(canvas: Canvas, drawTranslation: VPointF) {
++        val text = text?.toString().orEmpty()
++        val colon = text.indexOf(':')
++        val textLayout = layout
++        if (isLargeClock || isVertical || dozeFraction >= 0.5f || colon < 0 || textLayout == null) {
++            super.drawAnimators(canvas, drawTranslation)
++            return
++        }
++        val split = textLayout.getPrimaryHorizontal(colon + 1)
++        val overDarkWallpaper = Color.luminance(lockscreenColor) > 0.5f
++        val hourColor = context.getColor(
++            if (overDarkWallpaper) android.R.color.system_primary_dark
++            else android.R.color.system_primary_light)
++        val minuteColor = context.getColor(
++            if (overDarkWallpaper) android.R.color.system_secondary_dark
++            else android.R.color.system_secondary_light)
++        val far = 100_000f
++        val layer = canvas.saveLayer(null, null)
++        super.drawAnimators(canvas, drawTranslation)
++        samaRecolorPaint.color = hourColor
++        canvas.drawRect(-far, -far, split, far, samaRecolorPaint)
++        samaRecolorPaint.color = minuteColor
++        canvas.drawRect(split, -far, far, far, samaRecolorPaint)
++        canvas.restoreToCount(layer)
++    }
++
+     override fun updateFontVariations(lsAxes: ClockAxisStyle): FontVariations {
+         val aodAxes = lsAxes.copyWith(fixedAodAxes)
+         return buildFontVariations(lsAxes, aodAxes)

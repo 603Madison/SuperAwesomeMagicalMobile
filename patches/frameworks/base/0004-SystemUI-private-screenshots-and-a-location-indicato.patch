@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 12 Nov 2026 15:22:09 -0500
-Subject: [PATCH 4/5] SystemUI: private screenshots and a location indicator
- for all access
+Subject: [PATCH] SystemUI: private screenshots and a location indicator for
+ all access
 
 Ideas from GrapheneOS, for SuperAwesomeMagicalAndroid:
 - screenshots no longer carry the build name, capture date, time or

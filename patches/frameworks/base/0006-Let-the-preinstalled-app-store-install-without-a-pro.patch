@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 13 Nov 2026 17:11:24 -0500
+Subject: [PATCH] Let the preinstalled app store install without a prompt
+
+SuperAwesomeMagicalAndroid: F-Droid 2 dropped its Privileged
+Extension and needs "Install unknown apps" access instead. For the
+packages in ro.sama.install_sources_allowed, SamaInstallSourcesService
+switches that access on for each user while it's still at its default,
+so a person who turns it off keeps it off.
+
+Change-Id: Ia608c14d431a1680b86e4f5455e8ca5f54a35140
+
+diff --git a/services/core/java/com/android/server/SamaInstallSourcesService.java b/services/core/java/com/android/server/SamaInstallSourcesService.java
+new file mode 100644
+index 000000000..80493e299
+--- /dev/null
++++ b/services/core/java/com/android/server/SamaInstallSourcesService.java
+@@ -0,0 +1,60 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.server;
++
++import android.app.AppOpsManager;
++import android.content.Context;
++import android.content.pm.PackageManager;
++import android.os.SystemProperties;
++import android.text.TextUtils;
++import android.util.Slog;
++
++/**
++ * SuperAwesomeMagicalAndroid: lets the preinstalled app store (F-Droid) install and update apps
++ * without first sending the person to "Install unknown apps". F-Droid 2 dropped its Privileged
++ * Extension and needs that special access instead (decision D7).
++ *
++ * <p>The packages come from the read-only property {@link #PROPERTY} (comma-separated). For each
++ * user, the access is switched on only while it's still at its default: if the person turns it
++ * off in Settings, it stays off.
++ */
++public final class SamaInstallSourcesService extends SystemService {
++    private static final String TAG = "SamaInstallSources";
++    private static final String PROPERTY = "ro.sama.install_sources_allowed";
++
++    public SamaInstallSourcesService(Context context) {
++        super(context);
++    }
++
++    @Override
++    public void onStart() {}
++
++    @Override
++    public void onUserUnlocking(TargetUser user) {
++        String packages = SystemProperties.get(PROPERTY, "");
++        if (TextUtils.isEmpty(packages)) return;
++        Context context = getContext();
++        AppOpsManager appOps = context.getSystemService(AppOpsManager.class);
++        PackageManager pm = context.getPackageManager();
++        for (String pkg : packages.split(",")) {
++            pkg = pkg.trim();
++            if (pkg.isEmpty()) continue;
++            int uid;
++            try {
++                uid = pm.getPackageUidAsUser(pkg, user.getUserIdentifier());
++            } catch (PackageManager.NameNotFoundException e) {
++                continue; // not installed for this user
++            }
++            int mode = appOps.unsafeCheckOpRawNoThrow(
++                    AppOpsManager.OPSTR_REQUEST_INSTALL_PACKAGES, uid, pkg);
++            if (mode != AppOpsManager.MODE_DEFAULT) continue; // the person already chose
++            appOps.setMode(AppOpsManager.OPSTR_REQUEST_INSTALL_PACKAGES, uid, pkg,
++                    AppOpsManager.MODE_ALLOWED);
++            Slog.i(TAG, "Allowed " + pkg + " to install apps for user "
++                    + user.getUserIdentifier());
++        }
++    }
++}
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index 10a5bf976..ec4cb9230 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -2582,6 +2582,11 @@ public final class SystemServer implements Dumpable {
+                 t.traceBegin("StartSamaAutoRebootService");
+                 mSystemServiceManager.startService(SamaAutoRebootService.class);
+                 t.traceEnd();
++
++                // SuperAwesomeMagicalAndroid: the app store installs without "Install unknown apps".
++                t.traceBegin("StartSamaInstallSourcesService");
++                mSystemServiceManager.startService(SamaInstallSourcesService.class);
++                t.traceEnd();
+             }
+ 
+             t.traceBegin("StartColorDisplay");

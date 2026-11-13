@@ -152,7 +152,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Network permission: apps are allowed by default, with a toggle when installing.
 - [ ] Sensors permission: allowed by default, with a toggle per app.
 - [ ] VPN leak blocking.
-- [ ] Quick tiles require unlocking before airplane mode or network toggles change.
+- [x] Quick tiles require unlocking before airplane mode or network toggles change (D42).
 - [ ] Optional Wi-Fi/Bluetooth auto-off timers (off by default).
 
 ## Phase 4: Sandboxed Google Play (opt-in), Android Auto and RCS
@@ -230,7 +230,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **The new look**
 - [ ] **Launcher:** fork LineageOS's Trebuchet (Launcher3) rather than starting from scratch, so the recents screen and gesture animations keep working.
-- [ ] **Lock screen:** our own clock faces, plus a calm "now and next" glance (next event, running timer, weather) that helps with time blindness.
+- [ ] **Lock screen:** our own clock faces, plus a calm "now and next" glance (next event, running timer, weather) that helps with time blindness. *First step done: the default clock is Lexend, extra-bold, purple hours and green minutes (D41).*
 - [ ] **"Wallpaper and style" picker:** palettes, fonts, icon shapes, clock faces, in one place.
 - [ ] **Driving mode:** when Android Auto connects, the phone switches to a calm driving lock screen and batches non-urgent notifications.
 

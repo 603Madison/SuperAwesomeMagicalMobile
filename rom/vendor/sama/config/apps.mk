@@ -11,6 +11,11 @@
 # and F-Droid as the update owner of the preinstalled apps it publishes, so their
 # updates install silently. F-Droid 2.x dropped the Privileged Extension (D7), so
 # it isn't bundled; the user grants F-Droid "install unknown apps" once.
+# F-Droid installs and updates without first sending people to "Install unknown
+# apps" (SamaInstallSourcesService in frameworks/base; D7).
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.sama.install_sources_allowed=org.fdroid.fdroid
+
 PRODUCT_PACKAGES += \
     sama_fdroid_additional_repos.json \
     sama_fdroid_additional_repos.xml \

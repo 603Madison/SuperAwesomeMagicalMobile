@@ -48,6 +48,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D38 | A custom MAC address for each saved Wi-Fi network | ✅ |
 | D39 | Restart after 72 hours locked, and a 1-second pause on permission prompts | ✅ |
 | D40 | MadsNetwork isn't preinstalled; Health ships as its signed release | ✅ |
+| D41 | Lock screen clock like SuperAwesomeMagicalLinux's: Lexend, extra-bold, purple hours and green minutes | ✅ |
+| D42 | On a locked phone, network quick tiles ask for the PIN first | ✅ |
 
 ---
 
@@ -77,8 +79,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - F-Droid is bundled as the default store, and our own F-Droid repos (Music and Weather) are pre-added and enabled.
 - **Update 2026-11-12:** F-Droid 2.0 **removed** the Privileged Extension (it now installs through Android's own installer), so we don't bundle it; with it present, F-Droid 2.x shows a permanent "grant unknown sources" notification, which fights the calm/no-nagging goal. Instead:
   - F-Droid is the **update owner** of the preinstalled apps it publishes (an `update-ownership` sysconfig file), so their updates install **silently**.
-  - The user grants F-Droid "install unknown apps" once; brand-new installs then confirm once each, which is Android's design for a non-privileged installer.
-  - A zero-prompt setup (pre-granting F-Droid the install app-op from first boot) is possible as a small framework patch; deferred unless the owner wants it.
+  - **Update 2026-11-13 (owner's request):** F-Droid gets "Install unknown apps" access at first boot (`SamaInstallSourcesService`, packages listed in `ro.sama.install_sources_allowed`), so there's no prompt to grant it. It only fills in the default: if the person turns it off, it stays off. Brand-new installs still confirm once each, which is Android's design for a non-privileged installer.
 - Our apps are preinstalled from the owner's GitHub (release APKs where signed, else CI builds); see [features.md](features.md#stock-apps). Debug-signed CI apps (Health, Email, MadsNetwork) and the unsigned Browser CI build can't be updated over until those repos sign releases with a stable key.
 
 ### D8: Camera ✅
@@ -237,6 +238,14 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D40: Which of the owner's apps are preinstalled ✅
 - **Not preinstalled:** MadsNetwork (the owner doesn't want it in the ROM).
 - **Health** ships as its signed GitHub release, never a CI debug build.
+
+### D41: Lock screen clock like SuperAwesomeMagicalLinux's ✅
+- **What:** the lock screen clock is Lexend at weight 800 (it was Google Sans Flex at 500). The hours (and colon) are the theme's primary colour (aurora purple) and the minutes its secondary colour (aurora green), in both the big two-line clock and the small one-line clock shown when there are notifications. Over a light wallpaper it uses the light-theme tones. The always-on display stays one calm colour.
+- **How:** patches to SystemUI's default clock (`DefaultClockProvider`, `FlexClockController`, `FlexClockViewGroup`, `FlexClockTextView`). The small clock is one piece of text, so it's drawn into a layer and each part is recoloured where there are glyphs; the font animations are untouched.
+
+### D42: Network quick tiles need an unlock on a locked phone ✅
+- **What (from GrapheneOS):** on a phone with a PIN, pattern or password, tapping the airplane mode, Wi-Fi, internet, mobile data, Bluetooth or NFC tile on the lock screen asks to unlock first, then does what was tapped. A thief can't cut a stolen phone off the network from the lock screen. Location and Hotspot already worked this way.
+- **How:** one check in SystemUI's `QSTileImpl` (the tiles Android 17 uses for these are the classic ones; checked on the running phone).
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `http://10.151.4.123:6080`. Decided 2026-11-12.

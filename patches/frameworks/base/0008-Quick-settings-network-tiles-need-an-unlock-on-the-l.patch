@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 13 Nov 2026 17:13:55 -0500
+Subject: [PATCH] Quick settings: network tiles need an unlock on the lock
+ screen
+
+SuperAwesomeMagicalAndroid (an idea from GrapheneOS): on a phone with
+a PIN, pattern or password, tapping the airplane mode, Wi-Fi, internet,
+mobile data, Bluetooth or NFC tile on the lock screen asks to unlock
+first, then does what was tapped. A thief can't cut a stolen phone off
+the network from the lock screen. Unlocked, the tiles work as before.
+
+Change-Id: I1f6c88fdf5b60a0ea47063649f96ab252dfee236
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileImpl.java b/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileImpl.java
+index 67d901ec8..a8bc39eae 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileImpl.java
+@@ -302,10 +302,29 @@ public abstract class QSTileImpl<TState extends State> implements QSTile, Lifecy
+         mQSLogger.logTileClick(mTileSpec, mStatusBarStateController.getState(), mState.state,
+                 eventId);
+         if (!mFalsingManager.isFalseTap(FalsingManager.LOW_PENALTY)) {
++            if (samaNeedsUnlockFirst()) {
++                mActivityStarter.postQSRunnableDismissingKeyguard(() ->
++                        mHandler.obtainMessage(H.CLICK, eventId, 0, null).sendToTarget());
++                return;
++            }
+             mHandler.obtainMessage(H.CLICK, eventId, 0, expandable).sendToTarget();
+         }
+     }
+ 
++    // SuperAwesomeMagicalAndroid (an idea from GrapheneOS): on a locked phone, the tiles that can
++    // cut it off the network ask for the PIN first, so a thief can't switch on airplane mode or
++    // switch off Wi-Fi and mobile data from the lock screen to stop it being found. Location and
++    // Hotspot already work this way in their own tiles.
++    private static final java.util.Set<String> SAMA_TILES_NEEDING_UNLOCK =
++            java.util.Set.of("airplane", "wifi", "internet", "cell", "bt", "nfc");
++
++    private boolean samaNeedsUnlockFirst() {
++        if (!SAMA_TILES_NEEDING_UNLOCK.contains(mTileSpec)) return false;
++        android.app.KeyguardManager keyguard =
++                mContext.getSystemService(android.app.KeyguardManager.class);
++        return keyguard != null && keyguard.isKeyguardLocked() && keyguard.isDeviceSecure();
++    }
++
+     @Override
+     public void secondaryClick(@Nullable Expandable expandable) {
+         mMetricsLogger.write(populate(new LogMaker(ACTION_QS_SECONDARY_CLICK).setType(TYPE_ACTION)
+@@ -317,6 +336,11 @@ public abstract class QSTileImpl<TState extends State> implements QSTile, Lifecy
+         mQSLogger.logTileSecondaryClick(mTileSpec, mStatusBarStateController.getState(),
+                 mState.state, eventId);
+         if (!mFalsingManager.isFalseTap(FalsingManager.LOW_PENALTY)) {
++            if (samaNeedsUnlockFirst()) {
++                mActivityStarter.postQSRunnableDismissingKeyguard(() ->
++                        mHandler.obtainMessage(H.SECONDARY_CLICK, eventId, 0, null).sendToTarget());
++                return;
++            }
+             mHandler.obtainMessage(H.SECONDARY_CLICK, eventId, 0, expandable).sendToTarget();
+         }
+     }
