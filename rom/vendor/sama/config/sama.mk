@@ -11,7 +11,8 @@ SAMA_VENDOR := vendor/sama
 # patches/frameworks/base (font config generator) and patches/external/roboto-fonts.
 PRODUCT_PACKAGES += \
     Lexend-VF.ttf \
-    SamaFrameworkOverlay
+    SamaFrameworkOverlay \
+    SamaSettingsOverlay
 # The system font list only loads fonts from /system/fonts. Emulator and GSI
 # products forbid product makefiles from adding to /system unless allowed.
 PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += system/fonts/Lexend-VF.ttf

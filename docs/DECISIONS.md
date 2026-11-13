@@ -182,7 +182,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 
 ### D31: Aurora theme is the system default ✅
 - **What:** the system colours are SuperAwesomeMagical's Aurora theme, matching SuperAwesomeMagicalLinux and the SAM apps: purple primary, green secondary, blue tertiary, over cool slate neutrals. Dark by default. The exact values come from the Linux distro's `tools/schemes.py` ("BRAND").
-- **How:** a SystemUI patch (`AuroraTheme`) feeds those palettes into the Material colour engine, so every app that uses dynamic colour matches, and the main colour roles get the brand's exact values. A framework overlay sets Lexend, dark mode and the aurora wallpaper.
+- **How:** a SystemUI patch (`AuroraTheme`) feeds those palettes into the Material colour engine, so every app that uses dynamic colour matches, and the main colour roles get the brand's exact values. A framework overlay sets Lexend, dark mode and the aurora wallpaper (in every screen-density variant, or LineageOS's own wins). A Settings overlay puts the category icons in aurora-green circles, as in the Linux distro's Settings.
 - **Still the user's choice:** the "Wallpaper and style" picker can switch to wallpaper colours or a preset; a new wallpaper doesn't override Aurora on its own.
 - **Why:** the owner wants the whole phone UI to feel like SuperAwesomeMagicalLinux, not just share a colour.
 
