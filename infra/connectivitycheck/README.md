@@ -14,31 +14,27 @@ It keeps no logs and stores nothing.
 
 ## Deploy it (once)
 
-You need Node.js on any computer. The build VM doesn't have it, so a laptop is easiest.
+`./deploy` runs Cloudflare's `wrangler` in a throwaway container, so any Linux machine with `podman` and `curl` works, including the build VM. No Node.js needed.
 
-- [ ] `cd infra/connectivitycheck`
-- [ ] `npx wrangler login` (opens a browser to sign in to Cloudflare)
-- [ ] `npx wrangler deploy`. This also creates the `connectivitycheck` DNS record in the `603norton.org` zone.
+1. **Make an API token.** In the Cloudflare dashboard: profile icon → **My Profile** → **API Tokens** → **Create Token** → **Edit Cloudflare Workers** → **Use template**.
+   - **Account Resources:** your account.
+   - **Zone Resources:** **Specific zone** → `603norton.org`.
+   - Optional: under **TTL**, set an end date of tomorrow, since it's only needed once.
+   - **Continue to summary** → **Create Token** → copy it.
+2. **Run** `infra/connectivitycheck/deploy` and paste the token when asked (it won't show, and isn't saved). It deploys the Worker, creates the `connectivitycheck` DNS record, then tests the live server.
+3. **Read the result.** Three ✅ means you're done. A ❌ says what to change (next section); fix it, then run `infra/connectivitycheck/deploy check`.
+4. **Delete the token** (My Profile → API Tokens), unless you want to keep it for future updates.
 
-## Check two zone settings
+## If a check fails
 
 The phone checks over **plain HTTP** as well as HTTPS. That's how login pages are spotted, because they can only intercept unencrypted traffic. Cloudflare must not redirect or challenge those requests, or every Wi-Fi network would look like it needs a login.
 
-- [ ] **Always Use HTTPS** (SSL/TLS → Edge Certificates). If it's **off**, you're done. If it's **on**, it redirects this hostname too, and a rule can't make an exception. Turn it off, then add a redirect rule that does the same job for everything else:
+- **"redirected (301)":** **Always Use HTTPS** is on (SSL/TLS → Edge Certificates), and a rule can't make an exception to it. Turn it off, then add a redirect rule that does the same job for everything else:
   - Rules → Redirect Rules → Create → Custom filter expression:
     `(http.request.scheme eq "http") and (http.host ne "connectivitycheck.603norton.org")`
   - Then: Dynamic, expression `concat("https://", http.host, http.request.uri)`, status **301**, preserve query string.
-- [ ] **Bot Fight Mode** (Security → Bots) should be **off**. On the free plan it can't be skipped for one hostname, and it may challenge phones.
-
-## Test it
-
-```sh
-curl -si http://connectivitycheck.603norton.org/generate_204 | head -1    # HTTP/1.1 204 No Content
-curl -si https://connectivitycheck.603norton.org/generate_204 | head -1   # HTTP/2 204
-curl -s https://connectivitycheck.603norton.org/android/certificate_transparency/log_list.pub | head -c 40; echo
-```
-
-A `301` on the first line means Always Use HTTPS is still redirecting it.
+- **"Cloudflare challenged it":** turn off **Bot Fight Mode** (Security → Settings, filter by **Bot traffic**). On the free plan it can't be skipped for one hostname.
+- **"no answer":** a new hostname can take a few minutes. Run `infra/connectivitycheck/deploy check` again.
 
 ## On the phone
 
