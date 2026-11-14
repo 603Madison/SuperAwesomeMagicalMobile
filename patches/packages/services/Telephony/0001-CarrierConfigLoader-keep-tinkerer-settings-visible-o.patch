@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 12 Nov 2026 15:13:16 -0500
+Subject: [PATCH] CarrierConfigLoader: keep tinkerer settings visible on every
+ carrier
+
+SuperAwesomeMagicalAndroid shows manual network selection (including
+satellite networks such as T-Mobile's T-Satellite in the scan) and a
+fully editable APN list on every carrier, whatever the carrier config
+says. These keys only control what Settings shows; emergency calling
+and satellite SOS are untouched. Explicit overrides still win.
+
+Change-Id: I0ab09deb7cec8f87cd3a2b51dce2e7de40626597
+
+diff --git a/src/com/android/phone/CarrierConfigLoader.java b/src/com/android/phone/CarrierConfigLoader.java
+index 4d77c79..90c7ca7 100644
+--- a/src/com/android/phone/CarrierConfigLoader.java
++++ b/src/com/android/phone/CarrierConfigLoader.java
+@@ -1371,6 +1371,29 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
+         return getConfigForSubIdWithFeature(subscriptionId, callingPackage, null);
+     }
+ 
++    /**
++     * SuperAwesomeMagicalAndroid: the settings carriers usually hide stay available on every
++     * carrier: manual network selection (including satellite networks such as T-Mobile's
++     * T-Satellite in the scan results) and a fully editable APN list, including the hotspot (DUN)
++     * APN. These keys only decide what Settings shows and allows; none of them change emergency
++     * calling or satellite SOS.
++     */
++    private static void applySamaTinkererConfig(PersistableBundle config) {
++        config.putBoolean(CarrierConfigManager.KEY_OPERATOR_SELECTION_EXPAND_BOOL, true);
++        config.putBoolean(CarrierConfigManager.KEY_HIDE_CARRIER_NETWORK_SETTINGS_BOOL, false);
++        config.putBoolean(CarrierConfigManager.KEY_HIDE_PREFERRED_NETWORK_TYPE_BOOL, false);
++        config.putBoolean(CarrierConfigManager.KEY_CSP_ENABLED_BOOL, false);
++        config.putBoolean(CarrierConfigManager.KEY_ONLY_AUTO_SELECT_IN_HOME_NETWORK_BOOL, false);
++        config.putBoolean(
++                CarrierConfigManager.KEY_REMOVE_SATELLITE_PLMN_IN_MANUAL_NETWORK_SCAN_BOOL, false);
++        config.putBoolean(CarrierConfigManager.KEY_APN_EXPAND_BOOL, true);
++        config.putBoolean(CarrierConfigManager.KEY_ALLOW_ADDING_APNS_BOOL, true);
++        config.putStringArray(
++                CarrierConfigManager.KEY_READ_ONLY_APN_TYPES_STRING_ARRAY, new String[0]);
++        config.putStringArray(
++                CarrierConfigManager.KEY_READ_ONLY_APN_FIELDS_STRING_ARRAY, new String[0]);
++    }
++
+     @Override
+     @NonNull
+     public PersistableBundle getConfigForSubIdWithFeature(int subscriptionId,
+@@ -1398,6 +1421,8 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
+             if (config != null) {
+                 retConfig.putAll(config);
+             }
++            // After the carrier's values, before explicit overrides (which still win).
++            applySamaTinkererConfig(retConfig);
+             config = mPersistentOverrideConfigs[phoneId];
+             if (config != null) {
+                 retConfig.putAll(config);

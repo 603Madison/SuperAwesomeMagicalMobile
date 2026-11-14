@@ -1,0 +1,24 @@
+[
+    {
+        // The system's default font. Roboto stays installed as the first
+        // fallback (see external/roboto-fonts), so scripts Lexend doesn't
+        // cover, such as Greek and Cyrillic, still render.
+        "name": "sans-serif",
+        "fonts": [
+            {
+                "file": "Lexend-VF.ttf",
+                "supportedAxes": "wght"
+            }
+        ]
+    },
+    {
+        // Named family for our own UI (lock screen clock, headings).
+        "name": "lexend",
+        "fonts": [
+            {
+                "file": "Lexend-VF.ttf",
+                "supportedAxes": "wght"
+            }
+        ]
+    }
+]

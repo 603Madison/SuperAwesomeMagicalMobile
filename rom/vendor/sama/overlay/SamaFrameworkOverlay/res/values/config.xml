@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lexend for everything. "sans-serif" is Lexend on this system (see the
+         font config patches), so these just make sure nothing asks for another. -->
+    <string name="config_bodyFontFamily" translatable="false">sans-serif</string>
+    <string name="config_bodyFontFamilyMedium" translatable="false">sans-serif-medium</string>
+    <string name="config_headlineFontFamily" translatable="false">sans-serif</string>
+    <string name="config_headlineFontFamilyMedium" translatable="false">sans-serif-medium</string>
+    <string name="config_clockFontFamily" translatable="false">lexend</string>
+
+    <!-- Dark by default, like SuperAwesomeMagicalLinux. 2 = MODE_NIGHT_YES. -->
+    <integer name="config_defaultNightMode">2</integer>
+
+    <!-- Network time from Cloudflare, then the NTP Pool, instead of Google's
+         time.android.com (D45). The global setting ntp_server still overrides
+         this (for a homelab server), and auto_time 0 turns it off. -->
+    <string-array translatable="false" name="config_ntpServers">
+        <item>ntp://time.cloudflare.com</item>
+        <item>ntp://pool.ntp.org</item>
+    </string-array>
+</resources>

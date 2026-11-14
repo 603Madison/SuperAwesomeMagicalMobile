@@ -1,0 +1,10 @@
+// The setup wizard says "Welcome to SuperAwesomeMagical" and shows the
+// SuperAwesomeMagical mark instead of LineageOS's name and logo.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+runtime_resource_overlay {
+    name: "SamaSetupWizardOverlay",
+    product_specific: true,
+}

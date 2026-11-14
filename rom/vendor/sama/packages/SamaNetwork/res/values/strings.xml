@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SAM Network</string>
+    <string name="settings_title">VPN and network rules</string>
+    <string name="settings_summary">WireGuard, and which VPN each network uses</string>
+
+    <!-- Main screen -->
+    <string name="status_title">Right now</string>
+    <string name="status_no_network">No network</string>
+    <string name="status_line">%1$s · %2$s</string>
+    <string name="engine_title">Choose the VPN by network</string>
+    <string name="engine_summary">The phone switches VPNs by itself when you change networks</string>
+    <string name="kill_switch_title">Block the internet until the VPN connects</string>
+    <string name="kill_switch_summary">On networks that use a VPN, nothing leaves the phone outside it. If the VPN can\'t connect, there\'s no internet on that network until you change its rule.</string>
+
+    <string name="profiles_category">WireGuard profiles</string>
+    <string name="profiles_none">No profiles yet</string>
+    <string name="profile_add">Add a profile</string>
+    <string name="profile_add_qr">Scan a QR code</string>
+    <string name="profile_add_qr_picture">Open a picture of a QR code</string>
+    <string name="profile_add_paste">Paste a config</string>
+    <string name="profile_add_file">Open a .conf file</string>
+    <string name="profile_name_hint">Name, for example home</string>
+    <string name="profile_name_invalid">Use 1 to 15 letters, digits or _ = + . -</string>
+    <string name="profile_config_invalid">That isn\'t a WireGuard config this phone understands: %1$s</string>
+    <string name="profile_exists">There\'s already a profile with that name</string>
+
+    <string name="rules_category">Which VPN each network uses</string>
+    <string name="rule_mobile">Mobile data</string>
+    <string name="rule_mobile_sim">Mobile data: %1$s</string>
+    <string name="rule_wifi_default">Other Wi-Fi networks</string>
+    <string name="rule_wifi_default_summary">Any Wi-Fi network without its own rule below: café, hotel, airport</string>
+    <string name="rule_none">No VPN</string>
+    <string name="rule_wireguard">WireGuard: %1$s</string>
+    <string name="rule_app">%1$s</string>
+    <string name="rules_footer">Your home network can be trusted (no VPN) while every other Wi-Fi network goes through your VPN. A rule takes effect as soon as you join that network.</string>
+
+    <!-- Profile screen -->
+    <string name="profile_config">Config</string>
+    <string name="profile_config_summary">The WireGuard config, as text</string>
+    <string name="profile_apps_mode">Which apps use this VPN</string>
+    <string name="apps_all">All apps</string>
+    <string name="apps_only">Only the apps I pick</string>
+    <string name="apps_except">All apps except the ones I pick</string>
+    <string name="profile_apps">Apps</string>
+    <string name="profile_apps_summary_none">None picked</string>
+    <string name="profile_apps_summary">%1$d picked</string>
+    <string name="profile_delete">Delete this profile</string>
+    <string name="profile_delete_confirm">Delete %1$s? Networks that use it switch to No VPN.</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+
+    <!-- Tunnel states -->
+    <string name="vpn_off">No VPN</string>
+    <string name="vpn_wireguard_on">WireGuard %1$s on</string>
+    <string name="vpn_app_on">%1$s</string>
+    <string name="vpn_failed">VPN couldn\'t start: %1$s</string>
+
+    <!-- QR codes -->
+    <string name="scan_hint">Point the camera at a WireGuard QR code</string>
+    <string name="scan_not_wireguard">That QR code isn\'t a WireGuard config</string>
+    <string name="qr_none">There\'s no QR code this phone can read in that picture</string>
+
+    <!-- Quick settings tile -->
+    <string name="tile_label">VPN</string>
+    <string name="tile_on">On</string>
+    <string name="tile_paused">Paused: sign in to Wi-Fi</string>
+
+    <!-- Notifications -->
+    <string name="notice_channel">VPN</string>
+    <string name="notice_sign_in_title">Sign in to %1$s</string>
+    <string name="notice_sign_in_text">This Wi-Fi needs you to sign in first, so your VPN is paused. It comes back on by itself once you\'re signed in.</string>
+</resources>

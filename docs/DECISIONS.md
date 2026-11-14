@@ -1,0 +1,296 @@
+# Decision log
+
+Every decision made so far, with the reasoning, so nobody has to re-argue it later. Newest decisions go at the bottom.
+
+**Statuses:** ✅ Accepted · ⏳ Pending (needs the owner's call) · 🔀 Conditional (depends on something outside our control)
+
+## Summary
+
+| # | Decision | Status |
+|---|---|---|
+| D1 | Fork LineageOS, don't build from raw AOSP | ✅ |
+| D2 | Pixel 7 is the dev device; the Communicator waits for a community device tree | ✅ |
+| D3 | De-Googled by default; **no microG** | ✅ |
+| D4 | Proprietary firmware and drivers are acceptable | ✅ |
+| D5 | Apps that need Play Integrity (banking, Wallet tap-to-pay) are allowed to break | ✅ |
+| D6 | Lexend is the default font | ✅ |
+| D7 | F-Droid is the default store (Privileged Extension dropped: F-Droid 2.x removed it) | ✅ |
+| D8 | Camera: Open Camera bundled, GCam not bundled, camera-button picker | ✅ |
+| D9 | Root: user-enableable, off by default, hardened design | ✅ |
+| D10 | Sandboxed Google Play: port it, **opt-in only** | ✅ |
+| D11 | Messages: GrapheneOS Messaging base if licensed, else Fossify Messages; Matrix is required | 🔀 |
+| D12 | Repo license: Apache-2.0 | ✅ |
+| D13 | Public name without "Android" | ⏳ |
+| D14 | Emulator first; nothing reaches the phone untested | ✅ |
+| D15 | The owner provides the build VM | ✅ |
+| D16 | The GrapheneOS feature borrowing plan | ✅ |
+| D17 | Security presets, with Balanced as the default (obstructive features off) | ✅ |
+| D18 | Bring-your-own AI, off by default | ✅ |
+| D19 | Stock apps: SuperAwesomeMagical apps first, FOSS apps for the gaps | ✅ |
+| D20 | "Satellite as regular LTE" toggle | ✅ |
+| D21 | "Force-enable backup calling and SMS" toggle | ✅ |
+| D22 | Android Auto must work, through opt-in sandboxed Google Play | ✅ |
+| D23 | Sandboxed Play, Android Auto and RCS move up to Phase 4 | ✅ |
+| D24 | Lexend sets the design language for the whole OS | ✅ |
+| D25 | Car strategy: our apps in Android Auto now, AARE as the long-term redesign path | ✅ |
+| D26 | Trusted and untrusted networks, with auto-VPN, built into the OS | ✅ |
+| D27 | Build VM: Fedora Server on the owner's EPYC 7313 host | ✅ |
+| D28 | LineageOS base branch: `lineage-24.0` (Android 17) | ✅ |
+| D29 | Build inside an Ubuntu container (rootless podman) on the Fedora VM | ✅ |
+| D30 | View the emulator in a browser on the home network, behind a password | ✅ |
+| D31 | Aurora theme (SuperAwesomeMagicalLinux's colours) is the system default | ✅ |
+| D32 | Tinkerer cellular settings are forced on for every carrier | ✅ |
+| D33 | Satellite networks (e.g. T-Satellite) are listed in manual network selection | ✅ |
+| D34 | "Hide from apps": hide developer mode and mock location from chosen apps | ✅ |
+| D35 | TTL rewrite and per-app root need our own kernel (Phase 5) | ✅ |
+| D36 | Our own code lives in vendor/sama + patches/, applied by the build script | ✅ |
+| D37 | SAM Network: built-in WireGuard, per-app VPN, and a VPN rule per network | ✅ |
+| D38 | A custom MAC address for each saved Wi-Fi network | ✅ |
+| D39 | Restart after 72 hours locked, and a 1-second pause on permission prompts | ✅ |
+| D40 | MadsNetwork isn't preinstalled; Health ships as its signed release | ✅ |
+| D41 | Lock screen clock and date like SuperAwesomeMagicalLinux's: Lexend, extra-bold, purple hours and green minutes, "SATURDAY • 14 NOV" | ✅ |
+| D42 | On a locked phone, network quick tiles ask for the PIN first | ✅ |
+| D43 | Our apps replace LineageOS's (Music, Browser); Immich replaces the gallery | ✅ |
+| D44 | The privacy check records traffic inside the phone and fails on any Google contact | ✅ |
+| D45 | Google endpoints replaced: our own network-check server, Cloudflare/NTP Pool time, RKP off, no LineageOS stats or Updater | ✅ |
+| D46 | Recorder, Calendar (Etar), Canvas and the PDF viewer are left out; Open Camera replaces Aperture | ✅ |
+
+---
+
+### D1: Fork LineageOS ✅
+- **Why:** LineageOS has the widest device support, maintains its own Pixel 7 device tree (Google stopped publishing Pixel device trees with Android 16), already ships Seedvault, an APN editor and per-app network restrictions, and contains no Google apps by default.
+- **Consequence:** we inherit LineageOS's release cadence and branch structure. De-Googling it comes down to replacing a short, known list of endpoints.
+
+### D2: Pixel 7 now, Communicator later ✅
+- **Why:** the Communicator ships around December 2026. Its MediaTek chip, bootloader policy and kernel source are all unknowns. The owner will wait until someone else publishes a working ROM or device tree.
+- **Consequence:** all early work targets the Pixel 7 (`panther`). Its security updates end around October 2027, which is enough for development but not forever. See [devices.md](devices.md).
+
+### D3: No microG ✅
+- **Why:** the ROM is de-Googled by default. microG can be reconsidered later if it's ever really needed.
+- **Consequence:** apps that need Google services only work for users who opt in to sandboxed Google Play (D10).
+
+### D4: Proprietary blobs are acceptable ✅
+- **Why:** every phone needs closed firmware and drivers (modem, GPU, camera HAL). "FOSS-first" applies to everything we control.
+
+### D5: Banking apps may break ✅
+- **Why:** the owner banks in the browser. Play Integrity checks fail on custom ROMs.
+- **Consequence:** we tell users this clearly in the setup wizard and docs. No hacks to get around it.
+
+### D6: Lexend is the default font ✅
+- Lexend (OFL-1.1) was designed to make reading easier. We'll also offer Atkinson Hyperlegible and OpenDyslexic.
+
+### D7: F-Droid is the default store ✅
+- F-Droid is bundled as the default store, and our own F-Droid repos (Music and Weather) are pre-added and enabled.
+- **Update 2026-11-12:** F-Droid 2.0 **removed** the Privileged Extension (it now installs through Android's own installer), so we don't bundle it; with it present, F-Droid 2.x shows a permanent "grant unknown sources" notification, which fights the calm/no-nagging goal. Instead:
+  - F-Droid is the **update owner** of the preinstalled apps it publishes (an `update-ownership` sysconfig file), so their updates install **silently**.
+  - **Update 2026-11-13 (owner's request):** F-Droid gets "Install unknown apps" access at first boot (`SamaInstallSourcesService`, packages listed in `ro.sama.install_sources_allowed`), so there's no prompt to grant it. It only fills in the default: if the person turns it off, it stays off. Brand-new installs still confirm once each, which is Android's design for a non-privileged installer.
+- Our apps are preinstalled from the owner's GitHub (release APKs where signed, else CI builds); see [features.md](features.md#stock-apps). Debug-signed CI apps (Health, Email, MadsNetwork) and the unsigned Browser CI build can't be updated over until those repos sign releases with a stable key.
+
+### D8: Camera ✅
+- **Bundle Open Camera** (GPL-3.0). Its HDR (with alignment and ghost removal), noise reduction and night mode, and DRO all run *inside the app*, so they work on any phone. Fork it later as SuperAwesomeMagical Camera with a cleaner UI and better defaults.
+- **GCam is not bundled.** It's Google's proprietary software, so redistributing it is legally risky, and it conflicts with FOSS-first.
+- **A "Camera button" default-app picker:** double-pressing power opens the user's chosen camera, even one installed later. Falls back to the built-in camera, with a lock-screen option. Details in [features.md](features.md#camera).
+- Runner-up worth testing on real hardware: MA Camera (GPL-3.0).
+
+### D9: Root ✅
+- Users can turn it on, it's **off by default**, and it's as secure as we can make it. It's built into our signed build so the bootloader can stay locked, with PIN or fingerprint per grant, time limits, an indicator, a log, and revoke-all. Design in [features.md](features.md#root).
+
+### D10: Sandboxed Google Play, opt-in ✅
+- **Why:** it's the only realistic way to get RCS soon, and it helps users who need a particular Google-dependent app.
+- **Rules:** nothing Google is installed by default. Setup asks, with **No** as the default, and offers a Private Space "Google box". Details in [sandboxed-google-play.md](sandboxed-google-play.md).
+
+### D11: Messages app 🔀
+- **Preferred base:** GrapheneOS Messaging. It's modern, standalone, and will get RCS. **Blocker:** as of 2026-11-08 it has no license file, and most of its code has no license headers.
+- **Fallback:** Fossify Messages (GPL-3.0).
+- **Requirement:** Matrix built in, starting with SMS sync through your homeserver. Details in [messaging.md](messaging.md).
+
+### D12: Repo license: Apache-2.0 ✅
+- **Decided 2026-11-08** (switched from AGPL-3.0). It matches AOSP and LineageOS, lets features flow both ways, and includes a patent grant. AGPL's network clause doesn't mean much for a phone OS.
+- Relicensing was clean: before the switch, the repo held only the owner's initial commit and planning docs, with no outside contributions.
+- **Consequence:** forked upstream code keeps its own license; the kernel stays GPLv2; AGPL code (e.g. Element X) must not be copied in. Details in [licensing.md](licensing.md).
+
+### D13: Public name ⏳
+- "Android" is a Google trademark, so the public release needs a name without it. "SuperAwesomeMagicalAndroid" stays as the codename and repo name.
+
+### D14: Emulator first ✅
+- Every build boots in the emulator and passes the privacy check before it goes near the phone. Rules in [testing-and-safety.md](testing-and-safety.md).
+
+### D15: The owner provides the build VM ✅
+- Terabytes of disk and 64 GB of RAM are available. Claude writes and debugs code; the owner flashes and sends back logs.
+
+### D16: GrapheneOS borrowing plan ✅
+- Features come in four waves, tied to Phases 2, 3, 4 and 5. Some things are deliberately skipped (e.g. Vanadium for now). Full table and reasoning in [grapheneos-features.md](grapheneos-features.md).
+- **Ground rules:** respect the licenses and give credit; never use GrapheneOS's name, branding or servers.
+
+### D17: Security presets ✅
+- Three presets: **Relaxed**, **Balanced** (the default) and **Hardened**. Balanced keeps the obstructive features off (duress PIN, scrambled PIN, per-connection MAC, secure spawning and so on). Details in [features.md](features.md#security-presets).
+
+### D18: Bring-your-own AI ✅
+- One system-wide provider setting, supporting OpenAI-compatible endpoints and the Anthropic API. Off by default, with per-app permission and an audit log. Details in [features.md](features.md#ai-integration).
+
+### D19: Stock apps ✅
+- SuperAwesomeMagical apps where they exist (Weather, Maps, Music, all GPL-3.0). Established FOSS apps for the gaps. List in [features.md](features.md#stock-apps).
+
+### D20: "Satellite as regular LTE" toggle ✅
+- **What:** a per-SIM toggle that makes a satellite direct-to-cell connection (e.g. T-Mobile T-Satellite) look and behave like normal LTE: no satellite icon, no app data restrictions, hotspot works.
+- **Why:** the owner wants full use of satellite data where the carrier allows it. They report T-Mobile doesn't block it on the network side.
+- **Rules:** off by default, labelled experimental. The hiding happens only in the UI and the data rules. **Emergency-call and satellite-SOS logic always sees the real connection type.**
+- **Testing:** the Pixel 7 supports LTE band 25. The owner reports that's all T-Mobile requires in practice, so the Pixel 7 is the first test phone. The owner's stock Pixel 9 is the reference. Design in [features.md](features.md#satellite-as-regular-lte).
+
+### D21: "Force-enable backup calling and SMS" toggle ✅
+- **What:** a per-SIM toggle that turns on Android's cross-SIM "Backup calling" for carriers that leave it off (e.g. AT&T).
+- **Why:** backup calling is Wi-Fi calling over the other SIM's mobile data. Carriers that support Wi-Fi calling should be able to handle it.
+- **Rules:** off by default, labelled experimental. **Emergency calls keep normal routing.** Results may depend on Pixel's proprietary IMS service and the carrier's gateway.
+- **Texts:** plain SMS should work over it (the same path as texting over Wi-Fi calling). MMS is less certain, because it uses a separate carrier data connection. Design in [features.md](features.md#force-enable-backup-calling-and-sms).
+
+### D22: Android Auto must work ✅
+- **Why:** the owner uses Android Auto all the time.
+- **How:** Google's Android Auto app needs Play services, so it runs on top of opt-in sandboxed Google Play (D10). We port GrapheneOS's Android Auto support, which runs Android Auto as a normal sandboxed app with a few opt-in permission toggles. Details in [android-auto.md](android-auto.md).
+- **Consequence:** users who never opt in to Google apps don't get Google's Android Auto. AARE (D25) is the long-term Google-free route.
+
+### D23: Sandboxed Play moves up to Phase 4 ✅
+- **Why:** Android Auto (D22) and RCS both depend on it. Leaving it near the end would mean months without Android Auto on the owner's daily driver.
+- **New order:** 0 Foundations, 1 Emulator, 2 Pixel 7 MVP, 3 Setup and homelab, **4 Sandboxed Play + Android Auto + RCS**, 5 Hardening and root, 6 Neurodivergent UX and the new look, 7 Messages, 8 AI, 9 Communicator. GrapheneOS waves 3 and 4 swapped to match.
+- **Until Phase 4:** the owner keeps the Pixel 9 for driving.
+
+### D24: Lexend sets the design language ✅
+- **Why:** the owner loves Lexend and wants to standardize on that kind of design.
+- **What it means:**
+  - rounded shapes, generous spacing, larger default text
+  - icons whose stroke weight matches the text (Material Symbols Rounded)
+  - no italics; hierarchy through weight and color
+  - calm colors and gentle motion
+  - a letter-spacing setting built on Lexend's wider variants
+- Applies to SystemUI, Settings, the launcher, the lock screen, our apps, and the car screen where possible. Details in [features.md](features.md#design-system-and-theme).
+
+### D25: Car strategy ✅
+- **Now:** make Google's Android Auto more useful through our own apps, via the official Car App Library and media/messaging APIs. That covers Music, Messages, Maps, Weather and homelab controls. Google's own Android Auto screen can't be reskinned.
+- **Long term:** evaluate AARE, an open-source replacement for the phone side of Android Auto. It's the only route to a full redesign of the car screen. Contribute upstream, and build our own car UI if it matures.
+- **Hard line:** we never ship, download, or help extract Google's Android Auto certificates or keys.
+
+### D26: Trusted networks and auto-VPN ✅
+- **What:** users mark networks as trusted or untrusted. On untrusted networks, a WireGuard profile or any VPN app connects automatically, and traffic is blocked until it's up.
+- **Why build it into the OS, not just ship an app:** no location permission needed, it works with any VPN app, trust checks are smarter than matching a Wi-Fi name, and DNS and MAC settings can follow the trust state.
+- **Defaults (Balanced):** Wi-Fi is untrusted unless marked trusted, and open Wi-Fi is always untrusted. Mobile data is trusted (untrusted in Hardened). The kill switch is on for untrusted networks, always with a one-tap "use without VPN once" escape hatch, so it's never a dead end.
+- **Rule:** trust is never based on a Wi-Fi name alone. Phase 3. Design in [features.md](features.md#trusted-networks-and-auto-vpn).
+
+### D27: Build VM is Fedora Server on the EPYC 7313 host ✅
+- **Owner's choice.** It runs under Cockpit (libvirt) with `host-passthrough`, 28 vCPUs (1 socket × 28 cores × 1 thread), 48 GiB RAM plus swap.
+- **Consequence:** LineageOS's Ubuntu-oriented build docs need translating to Fedora packages, and Cuttlefish may need a container. Details in [testing-and-safety.md](testing-and-safety.md#build-vm-requirements).
+- **Update 2026-11-12:** the package translation is avoided by building in a container (D29). The VM ended up with 24 vCPUs, not 28.
+
+### D28: Base branch is `lineage-24.0` (Android 17) ✅
+- **Rule applied:** the latest stable LineageOS branch that supports the Pixel 7 (`panther`) at kickoff (Phase 0).
+- **Checked 2026-11-12:** the Pixel 7 build guide on the LineageOS wiki uses `lineage-24.0`. Build ID `CP2A.260605.016`.
+- **First result:** the unmodified emulator image builds and boots.
+
+### D29: Build inside an Ubuntu container ✅
+- **What:** the build runs in an Ubuntu 24.04 container under rootless podman on the Fedora build VM. Scripts and setup are in [`build/`](../build/README.md).
+- **Why:** LineageOS only tests its build on Ubuntu. A container keeps the VM on Fedora (D27), needs no `sudo` for build tools, and gives every build machine the same tools.
+- **Trade-off:** the build's own `nsjail` sandbox can't nest inside a rootless container, so it's turned off. Builds work without it.
+
+### D31: Aurora theme is the system default ✅
+- **What:** the system colours are SuperAwesomeMagical's Aurora theme, matching SuperAwesomeMagicalLinux and the SAM apps: purple primary, green secondary, blue tertiary, over cool slate neutrals. Dark by default. The exact values come from the Linux distro's `tools/schemes.py` ("BRAND").
+- **How:** a SystemUI patch (`AuroraTheme`) feeds those palettes into the Material colour engine, so every app that uses dynamic colour matches, and the main colour roles get the brand's exact values. A framework overlay sets Lexend, dark mode and the aurora wallpaper (in every screen-density variant, or LineageOS's own wins). A Settings overlay puts the category icons in aurora-green circles, as in the Linux distro's Settings.
+- **Still the user's choice:** the "Wallpaper and style" picker can switch to wallpaper colours or a preset; a new wallpaper doesn't override Aurora on its own.
+- **Why:** the owner wants the whole phone UI to feel like SuperAwesomeMagicalLinux, not just share a colour.
+
+### D32: Tinkerer cellular settings forced on for every carrier ✅
+- **What:** manual network selection and a fully editable APN list (including the hotspot/DUN APN) are available on every carrier, regardless of the carrier profile.
+- **How:** a `CarrierConfigLoader` patch overrides the hide/lock carrier-config keys after the carrier's own values are merged, before explicit runtime overrides. Only what Settings shows and allows changes.
+- **Hard line:** no emergency-calling or satellite-SOS behaviour is touched (D20's rule).
+
+### D33: Satellite networks listed in manual network selection ✅
+- **What:** satellite networks such as T-Mobile's T-Satellite (PLMN 310830) appear in the network-operator scan, labelled "Satellite", and can be selected by hand.
+- **How:** a Settings patch stops filtering satellite PLMNs out of the list and, when the user picks one, applies the same temporary carrier-config overrides NetworkSwitch uses (attach allowed, no entitlement check) so the modem accepts the registration. Overrides are not persistent; a reboot restores the carrier's values.
+- **Relation to D20:** D20 hides an *active* satellite connection so it behaves like LTE. D33 is the other direction: making satellite networks *visible and selectable*. They share the carrier-config approach.
+
+### D34: "Hide from apps" for developer mode and mock location ✅
+- **What:** a per-app list; apps on it see developer options, USB/wireless debugging and the legacy mock-location switch as off, and get locations without the "mock" flag even when a GPS-emulator app is feeding them.
+- **How:** reads in `SettingsProvider` return 0 for those keys to a listed caller; `LocationProviderManager` clears the mock flag on locations delivered to a listed caller. Everyone else sees the truth.
+- **Honest caveat:** this defeats casual checks. A determined app has other signals (root checks, timing, SafetyNet/Play Integrity), which we don't try to beat.
+
+### D35: TTL rewrite and per-app root need our own kernel ✅
+- **What:** two requested features depend on kernel options the stock GKI kernel doesn't ship:
+  - **Hotspot TTL 64/65** (to bypass tethering limits) needs the netfilter HL/TTL *target* (`CONFIG_NETFILTER_XT_TARGET_HL`); the stock kernel has only the match.
+  - **Per-app root** needs a kernel root solution (KernelSU is the candidate, D9).
+- **Decision:** both wait for our own kernel build (Phase 5). The kernel config fragment is staged in `vendor/sama/kernel/`, and the Settings toggles will say "needs the SuperAwesomeMagical kernel" until then. They can't be tested in the prebuilt-kernel emulator.
+
+### D36: Our own code lives in vendor/sama plus patches ✅
+- **What:** everything we add is either a new file under `rom/vendor/sama/` (our product tree) or a patch under `patches/<project>/` against the LineageOS manifest revision. `build/sama-build apply` copies the former in and `git am`s the latter before each build; `build/sama-build export <project>` regenerates a project's patches from a worktree.
+- **Why:** keeps our changes reviewable and re-appliable on each LineageOS release, and keeps APKs out of git.
+
+### D37: SAM Network (built-in WireGuard and per-network VPN rules) ✅
+- **What:** a built-in app, shown in Settings → Network & internet as "VPN and network rules":
+  - **WireGuard profiles**, added by pasting a config or opening a `.conf` file, and editable as text.
+  - **Per-app VPN** for each profile: all apps, only chosen apps, or all except chosen apps (WireGuard's `IncludedApplications`/`ExcludedApplications`).
+  - **A rule for each network**: mobile data, each saved Wi-Fi network, and "Other Wi-Fi networks". A rule is No VPN, a WireGuard profile, or any installed VPN app.
+  - **Kill switch** (on by default): on networks that use a VPN, nothing leaves the phone outside it.
+- **How:** a persistent, platform-signed system app (`vendor/sama/packages/SamaNetwork`). It drives Android's own always-on VPN setting, so the kill switch is the system's lockdown mode and Settings → VPN shows what's in force. Tunnels use the official WireGuard tunnel library (Apache-2.0) with its userspace backend. Wi-Fi rules match the saved network (name *and* security type), never the name alone (D26's rule).
+- **It only undoes what it did:** an always-on VPN the person set by hand stays unless a rule replaces it.
+- **Added 2026-11-14:** QR-code import (camera, or a picture of a QR code), a VPN quick settings tile (in the default layout), a rule per SIM when there are two or more, and sign-in pages: while a Wi-Fi network is waiting for its login page, VPN rules pause (with a notice saying so) and come back by themselves once it works.
+- **Later:** the kernel WireGuard backend (faster, easier on the battery), the status-bar shield, and the smarter trust checks from D26 (router pinning, the homelab certificate check).
+
+### D38: A custom MAC address for each saved Wi-Fi network ✅
+- **What:** each saved Wi-Fi network gets a "Custom MAC address" setting. When it's set, that network sees exactly that MAC instead of the randomized or device MAC.
+- **Why:** the owner asked for it, for example to keep a DHCP reservation or match a device a router already allows.
+- **How:** Settings stores the MACs in the global setting `sama_wifi_custom_macs`; the Wi-Fi module (`SamaCustomMacs`) applies one when its network connects. It doesn't have to be locally administered (that's what lets it match a real device), but group and all-zero addresses are refused.
+
+### D39: Restart after staying locked, and a pause on permission prompts ✅
+- **Restart when locked** (from GrapheneOS): after 72 hours locked by default (8 to 72 hours, or off, in Settings → Display → Lock screen), the phone restarts, so its data is fully encrypted again until the next unlock. Google ships this through Play services, so we need our own. Phones without a secure lock never restart.
+- **Permission prompts** (from GrapheneOS): for one second after a request appears, taps on its buttons are ignored, so an impulsive or accidental tap can't answer it.
+
+### D40: Which of the owner's apps are preinstalled ✅
+- **Not preinstalled:** MadsNetwork (the owner doesn't want it in the ROM).
+- **Health** ships as its signed GitHub release, never a CI debug build.
+
+### D41: Lock screen clock like SuperAwesomeMagicalLinux's ✅
+- **What:** the lock screen clock is Lexend at weight 800 (it was Google Sans Flex at 500). The hours (and colon) are the theme's primary colour (aurora purple) and the minutes its secondary colour (aurora green), in both the big two-line clock and the small one-line clock shown when there are notifications. Over a light wallpaper it uses the light-theme tones. The always-on display stays one calm colour.
+- **How:** patches to SystemUI's default clock (`DefaultClockProvider`, `FlexClockController`, `FlexClockViewGroup`, `FlexClockTextView`). The small clock is one piece of text, so it's drawn into a layer and each part is recoloured where there are glyphs; the font animations are untouched.
+- **Date line (2026-11-14):** the line under the clock reads "SATURDAY • 14 NOV" like the Linux lock screen (`dddd • d MMM`, capitals, semi-bold) instead of "Sat, Nov 14". Same layout in every language; only the names are translated. Patch: `KeyguardSliceProvider` and its text style.
+
+### D42: Network quick tiles need an unlock on a locked phone ✅
+- **What (from GrapheneOS):** on a phone with a PIN, pattern or password, tapping the airplane mode, Wi-Fi, internet, mobile data, Bluetooth or NFC tile on the lock screen asks to unlock first, then does what was tapped. A thief can't cut a stolen phone off the network from the lock screen. Location and Hotspot already worked this way.
+- **How:** one check in SystemUI's `QSTileImpl` (the tiles Android 17 uses for these are the classic ones; checked on the running phone).
+
+### D43: Our apps replace LineageOS's ✅
+- **What:** the owner's Music and Browser replace LineageOS's Twelve and Jelly, and **Immich** (immich-app/immich, AGPL-3.0, upstream-signed releases) replaces LineageOS's gallery, Glimpse. Owner's request, 2026-11-14.
+- **How:** each preinstalled app's module declares the LineageOS app it replaces (Soong `overrides`, generated by `build/fetch-apps`), so the build leaves those out.
+- **Licensing:** Immich is shipped unmodified as its own app; `versions.txt` records the exact release and source commit.
+- **The other LineageOS apps:** decided in D46.
+
+### D44: The privacy check ✅
+- **What:** `build/sama-build privacy` boots a wiped phone, records all of its network traffic while it sits idle (half in the setup wizard, half after setup; 15 minutes by default), and lists every name it looked up, every TLS server name and every outside address. It **fails if anything Google-owned was contacted**. The report is in `logs/privacy-<time>/report.md`.
+- **How:** `tcpdump` on every interface inside the phone, started as soon as adb answers (the emulator's own `-tcpdump` only sees its cellular-style link, not Wi-Fi). `build/privacy-report.py` reads the capture with the Python standard library.
+- **Rule (D14):** nothing goes to the phone until this passes. Until Phase 2's de-Googling, the failures are the to-do list.
+
+### D45: Replacing the Google endpoints ✅
+**TL;DR:** the first privacy check (D44) found five things calling Google and two calling LineageOS. Each now goes to us, to a neutral service, or nowhere. Owner's go-ahead and domain, 2026-11-14.
+
+| What called home | Why | Now |
+|---|---|---|
+| `connectivitycheck.gstatic.com`, `www.google.com` | "Does this Wi-Fi reach the internet, or need a login page?" | **Our server**, `connectivitycheck.603norton.org`: a Cloudflare Worker on the owner's domain (`infra/connectivitycheck`). No fallbacks. |
+| `www.gstatic.com` | Android 17 downloads Google's Certificate Transparency log list | **Through our server**, which passes those five files through. They stay signed by Google and the phone only accepts keys built into it, so the mirror can't change what it trusts. |
+| `time.android.com` | Setting the clock | **Cloudflare** (`time.cloudflare.com`), then the **NTP Pool** |
+| `remoteprovisioning.googleapis.com` | Remote key provisioning (RKP): attestation certificates for Google's integrity checks | **Off.** Those checks fail on custom ROMs anyway (D5). |
+| `stats.lineageos.org` | LineageOS usage statistics, on by default in setup | **Removed**, with its setup switch |
+| `download.lineageos.org` | LineageOS's Updater looking for LineageOS builds, which can't install over ours | **Removed.** It returns, pointed at our server, with OTA updates. |
+| `8.8.8.8`, `8.8.4.4` (not seen, found in the code) | The hotspot's DNS when the upstream network gives none | **Cloudflare**, `1.1.1.1` and `1.0.0.1`. An empty list would stop the hotspot. |
+
+- **Yours or off:** the network check and the time server can be pointed at a homelab or turned off without a rebuild (global settings `captive_portal_http_url`, `captive_portal_https_url`, `captive_portal_mode`, `ntp_server`, `auto_time`). We changed the built-in *defaults*, not the overlay hooks, because the hooks would win over those settings. A Settings screen for this comes later.
+- **How:** patches to `packages/modules/NetworkStack` and `packages/modules/Connectivity` (both build from source here), `config_ntpServers` in SamaFrameworkOverlay, `init.sama.rc` clears `remote_provisioning.hostname` at boot (a product build property would clash with the device's), and patches to `packages/apps/LineageParts`, `packages/apps/SetupWizard` and `vendor/lineage`.
+- **The server's setup:** it must answer plain HTTP without redirecting, so the zone's *Always Use HTTPS* must leave this hostname alone. Steps in `infra/connectivitycheck/README.md`.
+- **Still open:** A-GPS (SUPL) and GNSS assistance (PSDS) live in the Pixel's vendor config, so they're done with the Pixel 7 build.
+
+### D46: Which LineageOS apps stay ✅
+- **Left out (owner's choice, 2026-11-14):** Recorder, Calendar (Etar), Canvas (drawing) and Camelot (PDF viewer). The calendar storage stays, so any calendar app from F-Droid works.
+- **Replaced:** Aperture by **Open Camera** (D8), f-droid.org's own build, so F-Droid updates it silently (it's in the update-ownership list).
+- **Kept:** AudioFX (equalizer), Profiles, the wallpaper picker, Seedvault (backups) and the rest of the system apps.
+- **How:** a patch to `vendor/lineage`'s product config for the four, and Soong `overrides` on Open Camera (`build/fetch-apps`) for Aperture, its lens launcher and AOSP's Camera2.
+
+### D30: View the emulator in a browser on the home network ✅
+- **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `http://10.151.4.123:6080`. Decided 2026-11-12.
+- **Why:** the owner picked this over an SSH tunnel (safer, but awkward from a phone) and access from anywhere (more setup; can come later through the VPN).
+- **Safety:** the page asks for a password, made at random the first time and stored outside the repo in `~/projects/android/.viewer/` (only the owner can read it). Only port 6080 leaves the container; the emulator's own control ports (adb, console, gRPC) stay inside. The firewall opens just that one port.
+- **Trade-offs:** VNC passwords are at most 8 characters, and the connection isn't encrypted. That's fine on a home network, but it must not be forwarded to the internet. Off-network access should go through the VPN.
+- **Why not Cuttlefish's built-in web viewer:** it would need a second 4-hour build of a different target, and the regular emulator already works.

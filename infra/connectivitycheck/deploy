@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Deploy the network-check Worker, then check it answers the way phones need.
+# Runs Cloudflare's wrangler in a throwaway container, so it only needs podman
+# and curl (the build VM has both; no Node.js needed).
+#
+#   infra/connectivitycheck/deploy          deploy, then check
+#   infra/connectivitycheck/deploy check    only check
+#
+# It asks for a Cloudflare API token (made from the "Edit Cloudflare Workers"
+# template) and doesn't show or store it. Set CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID beforehand to skip the questions.
+set -euo pipefail
+
+HOST=connectivitycheck.603norton.org
+WRANGLER=wrangler@4.156.2               # released 2026-11-02
+IMAGE=docker.io/library/node:22-slim
+DIR=$(cd "$(dirname "$0")" && pwd)
+
+say() { printf '%s\n' "$*"; }
+die() { say "❌ $*" >&2; exit 1; }
+
+# Ask Cloudflare which account the token belongs to. The token goes to curl on
+# stdin, so it never appears in the process list.
+find_account() {
+  curl -s --max-time 20 -H @- https://api.cloudflare.com/client/v4/accounts \
+    <<<"Authorization: Bearer $CLOUDFLARE_API_TOKEN" |
+    python3 -I -c 'import json,sys
+d = json.load(sys.stdin)
+ids = [a["id"] for a in d.get("result") or []]
+print(ids[0] if d.get("success") and len(ids) == 1 else "")' 2>/dev/null || true
+}
+
+deploy() {
+  command -v podman >/dev/null || die "podman isn't installed"
+  if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+    read -rsp "Paste your Cloudflare API token (it won't show), then press Enter: " CLOUDFLARE_API_TOKEN
+    say ""
+  fi
+  [ -n "$CLOUDFLARE_API_TOKEN" ] || die "no token given"
+  if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+    CLOUDFLARE_ACCOUNT_ID=$(find_account)
+    if [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+      say "Cloudflare account: $CLOUDFLARE_ACCOUNT_ID"
+    else
+      read -rp "Paste your Cloudflare account ID, then press Enter: " CLOUDFLARE_ACCOUNT_ID
+    fi
+  fi
+  export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+
+  # Work on a copy, so wrangler's scratch files stay out of the repo.
+  WORK=$(mktemp -d)
+  trap 'rm -rf "$WORK"' EXIT
+  cp "$DIR/worker.js" "$DIR/wrangler.toml" "$WORK/"
+
+  say "Deploying (the first run downloads wrangler; about a minute)..."
+  podman run --rm -e CLOUDFLARE_API_TOKEN -e CLOUDFLARE_ACCOUNT_ID \
+    -e WRANGLER_SEND_METRICS=false -v "$WORK:/w:Z" -w /w "$IMAGE" \
+    npx -y "$WRANGLER" deploy 2>&1 | { grep -v -e '^npm notice' -e '^npm warn' || true; } \
+    || die "wrangler couldn't deploy; its message is above"
+  # A brand-new hostname takes a moment to answer.
+  say "Waiting for $HOST to answer..."
+  for _ in $(seq 30); do
+    curl -s -o /dev/null --max-time 5 "https://$HOST/generate_204" && break
+    sleep 5
+  done
+}
+
+# One probe: <label> <url>. Expects an empty 204.
+probe() {
+  local label=$1 url=$2 headers code
+  headers=$(curl -s -o /dev/null -D - --max-time 10 "$url" || true)
+  code=$(sed -n '1s/^HTTP\/[0-9.]* \([0-9]*\).*/\1/p' <<<"$headers")
+  if [ "$code" = 204 ]; then
+    say "✅ $label: answers 204"
+    return 0
+  fi
+  case "$code" in
+    "") say "❌ $label: no answer. Right after a first deploy that's usually DNS: your"
+        say "   network can remember \"not found\" for up to 30 minutes. Wait, then run: $0 check" ;;
+    301|302|307|308)
+      say "❌ $label: redirected ($code). Always Use HTTPS is on for 603norton.org;"
+      say "   swap it for the redirect rule in infra/connectivitycheck/README.md." ;;
+    *)
+      if grep -qi '^cf-mitigated:' <<<"$headers"; then
+        say "❌ $label: Cloudflare challenged it ($code). Turn off Bot Fight Mode"
+        say "   (Security > Settings, filter by Bot traffic)."
+      else
+        say "❌ $label: answered $code instead of 204"
+      fi ;;
+  esac
+  return 1
+}
+
+check() {
+  local ok=0 key
+  say "Checking $HOST:"
+  probe "Wi-Fi check over HTTP " "http://$HOST/generate_204" || ok=1
+  probe "Wi-Fi check over HTTPS" "https://$HOST/generate_204" || ok=1
+  key=$(curl -s --max-time 15 "https://$HOST/android/certificate_transparency/log_list.pub" | head -c 4 || true)
+  if [ "$key" = MIIC ]; then
+    say "✅ Certificate Transparency mirror: works"
+  else
+    say "❌ Certificate Transparency mirror: didn't return the key file"; ok=1
+  fi
+  if [ "$ok" = 0 ]; then
+    say "All good. Phones running SuperAwesomeMagicalAndroid will now see \"Connected\" on Wi-Fi."
+  fi
+  return "$ok"
+}
+
+case "${1:-deploy}" in
+  deploy) deploy; check ;;
+  check)  check ;;
+  *)      sed -n '2,11p' "$0"; exit 1 ;;
+esac

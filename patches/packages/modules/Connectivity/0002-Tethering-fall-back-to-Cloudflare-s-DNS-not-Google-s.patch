@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 12:32:02 -0500
+Subject: [PATCH] Tethering: fall back to Cloudflare's DNS, not Google's
+
+When the upstream network gives no DNS servers, the hotspot's DNS
+forwarder used Google's 8.8.4.4 and 8.8.8.8. SuperAwesomeMagicalAndroid
+doesn't contact Google by default, so it uses Cloudflare's 1.1.1.1 and
+1.0.0.1 instead (the phone already gets its time from Cloudflare). An
+empty list isn't an option: netd rejects it and tethering stops.
+
+Change-Id: Ifd5cc90b5b2052b376fcb846ea3ad887dde3398f
+
+diff --git a/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java b/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java
+index dce7c44..414a27c 100644
+--- a/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java
++++ b/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java
+@@ -78,7 +78,10 @@ public class TetheringConfiguration {
+         "192.168.48.2", "192.168.48.254", "192.168.49.2", "192.168.49.254",
+     };
+ 
+-    private static final String[] DEFAULT_IPV4_DNS = {"8.8.4.4", "8.8.8.8"};
++    // SuperAwesomeMagicalAndroid: Cloudflare instead of Google (8.8.4.4, 8.8.8.8).
++    // Only used when the upstream network gives no DNS servers; an empty list
++    // would make tethering fail.
++    private static final String[] DEFAULT_IPV4_DNS = {"1.1.1.1", "1.0.0.1"};
+ 
+     @VisibleForTesting
+     public static final int TETHER_USB_RNDIS_FUNCTION = 0;

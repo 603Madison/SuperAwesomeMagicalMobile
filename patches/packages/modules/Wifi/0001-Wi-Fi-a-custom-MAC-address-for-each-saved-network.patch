@@ -1,0 +1,117 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 13 Nov 2026 12:51:55 -0500
+Subject: [PATCH] Wi-Fi: a custom MAC address for each saved network
+
+SuperAwesomeMagicalAndroid lets the user pick the MAC address a saved
+Wi-Fi network sees. Settings stores it in the global setting
+sama_wifi_custom_macs (WifiConfiguration key -> MAC). When it's set it
+wins over both the randomized and the device MAC, and unlike a
+randomized MAC it doesn't have to be locally administered, so it can
+match a device a router already knows. Multicast and all-zero
+addresses are ignored.
+
+Change-Id: Iec761dbb54a5c360f6055628e3f7e9ef21eb8422
+
+diff --git a/service/java/com/android/server/wifi/ClientModeImpl.java b/service/java/com/android/server/wifi/ClientModeImpl.java
+index 604f05d..dd5fb28 100644
+--- a/service/java/com/android/server/wifi/ClientModeImpl.java
++++ b/service/java/com/android/server/wifi/ClientModeImpl.java
+@@ -4598,6 +4598,22 @@ public class ClientModeImpl extends StateMachine implements ClientMode {
+         }
+     }
+ 
++    /**
++     * SuperAwesomeMagicalAndroid: uses the MAC address the user chose for this network.
++     */
++    private void setCurrentMacToSamaCustomMac(WifiConfiguration config, MacAddress customMac) {
++        String currentMacStr = mWifiNative.getMacAddress(mInterfaceName);
++        if (TextUtils.equals(currentMacStr, customMac.toString())) return;
++        if (mWifiNative.setStaMacAddress(mInterfaceName, customMac)) {
++            mWifiNative.removeNetworkCachedDataIfNeeded(config.networkId, customMac);
++            mWifiMetrics.logStaEvent(mInterfaceName, StaEvent.TYPE_MAC_CHANGE, config);
++            Log.i(getTag(), "Using the custom MAC address for " + config.getPrintableSsid());
++        } else {
++            Log.e(getTag(), "Couldn't set the custom MAC address for "
++                    + config.getPrintableSsid());
++        }
++    }
++
+     /**
+      * Sets the current MAC to the factory MAC address.
+      */
+@@ -8630,7 +8646,10 @@ public class ClientModeImpl extends StateMachine implements ClientMode {
+ 
+         if (mWifiGlobals.isConnectedMacRandomizationEnabled()) {
+             boolean isMacRandomizationForceDisabled = isMacRandomizationForceDisabledOnSsid(config);
+-            if (config.macRandomizationSetting == WifiConfiguration.RANDOMIZATION_NONE
++            MacAddress samaCustomMac = SamaCustomMacs.get(mContext, config);
++            if (samaCustomMac != null) {
++                setCurrentMacToSamaCustomMac(config, samaCustomMac);
++            } else if (config.macRandomizationSetting == WifiConfiguration.RANDOMIZATION_NONE
+                     || isMacRandomizationForceDisabled) {
+                 setCurrentMacToFactoryMac(config);
+             } else {
+diff --git a/service/java/com/android/server/wifi/SamaCustomMacs.java b/service/java/com/android/server/wifi/SamaCustomMacs.java
+new file mode 100644
+index 0000000..5f5dacc
+--- /dev/null
++++ b/service/java/com/android/server/wifi/SamaCustomMacs.java
+@@ -0,0 +1,57 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.server.wifi;
++
++import android.annotation.Nullable;
++import android.content.Context;
++import android.net.MacAddress;
++import android.net.wifi.WifiConfiguration;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.util.Log;
++
++import org.json.JSONException;
++import org.json.JSONObject;
++
++/**
++ * SuperAwesomeMagicalAndroid: a MAC address the user chose for one saved Wi-Fi network.
++ *
++ * <p>Settings stores them in the global setting {@link #SETTING} as a JSON object from
++ * {@link WifiConfiguration#getKey()} to a MAC address ("aa:bb:cc:dd:ee:ff"). A custom MAC wins
++ * over both the randomized MAC and the device MAC for that network. Unlike a randomized MAC it
++ * doesn't have to be locally administered, so it can match a device a router already knows.
++ */
++final class SamaCustomMacs {
++    static final String SETTING = "sama_wifi_custom_macs";
++    private static final String TAG = "SamaCustomMacs";
++
++    private SamaCustomMacs() {}
++
++    /** The custom MAC for this network, or null if it has none (or it isn't usable). */
++    @Nullable
++    static MacAddress get(Context context, @Nullable WifiConfiguration config) {
++        if (config == null) return null;
++        String json = Settings.Global.getString(context.getContentResolver(), SETTING);
++        if (TextUtils.isEmpty(json)) return null;
++        try {
++            String value = new JSONObject(json).optString(config.getKey(), "");
++            if (value.isEmpty()) return null;
++            MacAddress mac = MacAddress.fromString(value);
++            byte[] bytes = mac.toByteArray();
++            boolean multicast = (bytes[0] & 0x01) != 0;
++            boolean allZero = true;
++            for (byte b : bytes) allZero &= b == 0;
++            if (multicast || allZero) {
++                Log.w(TAG, "Ignoring an unusable custom MAC for " + config.getPrintableSsid());
++                return null;
++            }
++            return mac;
++        } catch (JSONException | IllegalArgumentException e) {
++            Log.w(TAG, "Couldn't read the custom MAC addresses", e);
++            return null;
++        }
++    }
++}

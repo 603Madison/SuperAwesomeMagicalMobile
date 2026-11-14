@@ -1,0 +1,47 @@
+// F-Droid set-up (decision D7). The APKs themselves (F-Droid, the Privileged
+// Extension and our apps) aren't here: build/fetch-apps downloads them and
+// generates their modules in vendor/sama/prebuilt/apps. This folder holds the
+// static config, added to PRODUCT_PACKAGES by config/apps.mk.
+//
+// Our F-Droid repos. F-Droid adds and enables them the first time it starts.
+// - additional_repos.json: what F-Droid 2.x reads, from
+//   /{system_ext,product,vendor}/etc/fdroid/ (fdroidclient
+//   app/src/main/kotlin/org/fdroid/repo/RepoPreLoader.kt).
+// - additional_repos.xml: the old format F-Droid 1.x reads, from
+//   /{system,product,vendor,odm,oem}/etc/<package name>/. F-Droid 2.x ignores it
+//   and logs one error about it; F-Droid asks ROMs to ship both formats for now.
+// Each "certificate"/"pubkey" is the hex DER certificate that signs the repo's
+// index (META-INF/*.RSA in <repo>/entry.jar, checked against the jar's
+// signature). SHA-256 fingerprints:
+//   SuperAwesomeMagicalMusic    ED2C0523BC9120F63952EAE882FA4C0FBD3153967130C0A4ADF1AF98D07B5283
+//   SuperAwesomeMagicalWeather  959FA8D3634E3CF7409BA1D5BD1C438FD68B9FC169C47E429E16800FD076DBBF
+// Both are also the signing keys of the apps' release APKs. If a repo's key
+// changes, update both files: F-Droid refuses an index signed by another key.
+
+prebuilt_etc {
+    name: "sama_fdroid_additional_repos.json",
+    src: "additional_repos.json",
+    filename: "additional_repos.json",
+    sub_dir: "fdroid",
+    product_specific: true,
+}
+
+prebuilt_etc {
+    name: "sama_fdroid_additional_repos.xml",
+    src: "additional_repos.xml",
+    filename: "additional_repos.xml",
+    sub_dir: "org.fdroid.fdroid",
+    product_specific: true,
+}
+
+// Lets the Privileged Extension (a priv-app on /product) hold INSTALL_PACKAGES
+// and DELETE_PACKAGES.
+
+// Makes F-Droid the update owner of preinstalled apps that our repos publish,
+// so F-Droid 2.x can update them without asking each time.
+prebuilt_etc {
+    name: "sama-fdroid-update-ownership.xml",
+    src: "sama-fdroid-update-ownership.xml",
+    sub_dir: "sysconfig",
+    product_specific: true,
+}

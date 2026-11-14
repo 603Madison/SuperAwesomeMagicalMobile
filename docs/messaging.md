@@ -1,0 +1,87 @@
+# SuperAwesomeMagical Messages
+
+> **TL;DR:** a great SMS/MMS app with **Matrix built in (required)**. We'd like to base it on GrapheneOS's new Messaging app, but that has **no license yet**, so Fossify Messages is the fallback. RCS without Google isn't possible today. It arrives first through opt-in sandboxed Google Play, and later natively.
+> Research date: 2026-11-08.
+
+## RCS: the situation
+
+**Short version:** today, RCS on Android effectively means Google Messages.
+
+- **Carriers handed RCS to Google.** In the US and most other countries, RCS runs on Google's Jibe servers, which in practice only accept Google Messages. There's no public API; Beeper reportedly asked and was told there are no plans for one.
+- **Google Messages' RCS needs Google Play services.** It works on GrapheneOS through sandboxed Play, sometimes after granting Play the Phone permission and enabling "Allow ICC authentication with device identifiers".
+- **Impersonating Google Messages is a dead end.** It breaks Google's terms and can be blocked at any time. Apple shut down Beeper Mini's iMessage access within days.
+- **Android has an official hook:** since Android 12, the default SMS app can do RCS over the carrier's own IMS registration ("IMS single registration", `SipDelegateManager`, permission `PERFORM_IMS_SINGLE_REGISTRATION`). It requires the default SMS role, and possibly a preinstalled privileged app, which **a ROM can provide and a Play Store app can't**. The catch: the carrier must run its own RCS service, and the vendor IMS stack must support it. Rare today, especially in the US.
+- **Open-source RCS code:** `Hirohumi/rust-rcs-client` (Apache-2.0) is incomplete and built mainly for Chinese carrier networks. `zwyuan/rcs-fi-client` is archived.
+- **GrapheneOS is building RCS into its Messaging app.** Step one copies the RCS part of Google Messages and *still needs sandboxed Google Play for activation*. The long-term goal is carrier-only RCS where supported, plus MLS end-to-end encryption. No timeline yet.
+- **iPhone group chats** fall back to group MMS. That works, but photos are compressed and tapback reactions arrive as text.
+
+**Our RCS path:** see [sandboxed-google-play.md](sandboxed-google-play.md#rcs-path).
+
+## Choosing a base
+
+### Preferred: GrapheneOS Messaging
+
+What we found by inspecting `GrapheneOS/Messaging` on 2026-11-08:
+
+- ✅ **A standalone Gradle app.** GrapheneOS ships it as a prebuilt APK (`platform_external_Messaging`) whose only special treatment is a power-save allowlist entry. It needs no platform signing and no special system permissions, so it's **easy to port**.
+- ✅ Modern: rewritten in Jetpack Compose, very active (commits within days).
+- ✅ Its build rejects GPL, AGPL and EUPL dependencies, which is compatible with an Apache-2.0 ROM.
+- ⚠️ **No license.** There's no LICENSE file. About 1,280 of ~1,540 Java/Kotlin files have no license header; only the original AOSP files carry Apache-2.0. Without a license, the default is "all rights reserved", so **we can't fork it until they add one.** Their other apps (Camera, PdfViewer, AppStore) are MIT, so this is probably an oversight. **Action (Phase 0):** ask them.
+- ⚠️ `minSdk 36` and `targetSdk 37` mean Android 16 or newer is required. GrapheneOS moves to new Android versions quickly; if they require 17 before LineageOS ships it, we'd be stuck on an older version of their app.
+- ⚠️ Fast-moving upstream means conflicts with our changes. Keep our features in separate modules and keep diffs to their code small.
+- ⚠️ First-stage RCS needs sandboxed Play (our Phase 4).
+- ⚠️ Rebrand fully: name, icon, and package name (it currently uses `com.android.messaging`).
+
+### Fallback: Fossify Messages
+
+- A maintained open-source SMS app, licensed GPL-3.0, which matches the SuperAwesomeMagical apps.
+- It's a separate app, so GPL-3.0 sits fine alongside an Apache-2.0 ROM.
+- We'd have to build RCS ourselves later, or bring it in from elsewhere.
+
+## Matrix (required)
+
+### Engine
+
+- **matrix-rust-sdk** (Apache-2.0), using its official Kotlin bindings. It's the same engine Element X uses, with end-to-end encryption and sliding sync.
+- **Not** Element X's app code. Element moved its apps to AGPL, which clashes with our license plan, and GrapheneOS's build would reject it.
+
+### Stage 1: SMS sync through your homeserver (build first)
+
+- The phone mirrors each SMS/MMS conversation into an **encrypted Matrix room** on your homeserver.
+- You read and reply from Element (or any Matrix client) on your desktop or tablet. The phone sends your replies as SMS.
+- It's like Google Messages for Web, except self-hosted and end-to-end encrypted. The phone has to stay online.
+- **Why first:** it's the biggest daily quality-of-life gain, and it needs the least new UI.
+- **Simple version:** the phone signs in as a dedicated bridge account and needs no server setup. **Later:** an optional appservice on your server, so each contact appears as their own Matrix user.
+- Prior art: an older open-source app, SmsMatrix, did a basic version of this.
+
+### Stage 2: full Matrix chats in the same inbox
+
+- Matrix rooms show up next to SMS threads, with a clear icon on each conversation and filters.
+- **Bonus:** your homeserver's bridges (WhatsApp, Signal, Telegram, Discord) bring those chats into the same inbox, like a self-hosted Beeper. ⚠️ Some services, notably WhatsApp, ban unofficial clients, so bridging can risk your account.
+
+### Design rules
+
+- **The send channel is always visible:** "Sending as SMS" or "Sending via Matrix". **The app never switches channels silently.**
+- **The Matrix part stays completely off until you sign in,** so network-connected code only runs if you choose it.
+- **Push** goes through UnifiedPush and your own ntfy server, tying into the homelab profile.
+- Keep the sync backend pluggable, so XMPP can be added later (backlog).
+
+## Extras for autistic and ADHD users
+
+- Reply templates for common responses.
+- Scheduled send, so you can write now and send at a sensible hour.
+- A short undo-send window (a few seconds) to catch impulsive sends.
+- "Read later", which marks a thread to come back to without leaving it unread forever.
+
+## Sources
+
+- [Privacy Guides: Is Google Messages still the only RCS client on Android?](https://discuss.privacyguides.net/t/is-googles-messages-app-still-the-only-rcs-client-on-android/34689)
+- [Hacker News thread on Google RCS APIs](https://news.ycombinator.com/item?id=38293935)
+- [GSConnect discussion on RCS APIs](https://github.com/GSConnect/gnome-shell-extension-gsconnect/discussions/2113)
+- [rust-rcs-client](https://github.com/Hirohumi/rust-rcs-client) · [rcs-fi-client (archived)](https://github.com/zwyuan/rcs-fi-client)
+- [AOSP: IMS single registration](https://source.android.com/docs/core/connect/ims-single-registration)
+- [Heise: GrapheneOS plans its own messenger with RCS and E2EE](https://www.heise.de/en/news/GrapheneOS-plans-its-own-messenger-solution-with-RCS-and-E2EE-11445618.html)
+- [Android Authority: GrapheneOS building its own RCS support](https://www.androidauthority.com/grapheneos-messaging-rcs-support-secure-paste-3708317/)
+- [Privacy Guides: GrapheneOS default apps overhaul](https://www.privacyguides.org/news/2026/09/06/grapheneos-overhauled-default-apps-and-secure-clipboard/)
+- [Privacy Guides forum: Google Messages on GrapheneOS](https://discuss.privacyguides.net/t/google-messages/37378)
+- [GrapheneOS/Messaging](https://github.com/GrapheneOS/Messaging) · [GrapheneOS/platform_external_Messaging](https://github.com/GrapheneOS/platform_external_Messaging)

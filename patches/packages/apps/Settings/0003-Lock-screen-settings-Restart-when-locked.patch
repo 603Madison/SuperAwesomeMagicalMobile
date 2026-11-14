@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 13 Nov 2026 12:53:47 -0500
+Subject: [PATCH 3/4] Lock screen settings: "Restart when locked"
+
+SuperAwesomeMagicalAndroid: choose how long the phone may stay locked
+before it restarts (off, or 8 to 72 hours; 72 by default). The system's
+SamaAutoRebootService reads the same global setting.
+
+Change-Id: Ied578ea993961ef79aabdb6878f479ebf89595e1
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 3584033..d157c8a 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -13,4 +13,32 @@
+     <string name="sama_custom_mac_dialog">The MAC address this network sees, for example 02:1a:2b:3c:4d:5e. Leave it empty to turn this off. It's used the next time this network connects.</string>
+     <!-- Wi-Fi network details: shown when the custom MAC address isn't usable. -->
+     <string name="sama_custom_mac_invalid">That isn't a MAC address this phone can use. Use six pairs of hex digits, like 02:1a:2b:3c:4d:5e. The first pair can't be odd (that means a group address).</string>
++    <!-- Lock screen settings: heading for the security settings we add. -->
++    <string name="sama_lockscreen_security_title">Security</string>
++    <!-- Lock screen settings: title of the auto-restart setting. -->
++    <string name="sama_auto_reboot_title">Restart when locked</string>
++    <!-- Lock screen settings: summary when auto-restart is off. -->
++    <string name="sama_auto_reboot_off">Off</string>
++    <!-- Lock screen settings: summary, e.g. "After 72 hours locked. Your data is fully protected again until you unlock." -->
++    <string name="sama_auto_reboot_after">After %1$d hours locked. Your data is fully protected again until you unlock.</string>
++    <string-array name="sama_auto_reboot_entries" translatable="false">
++        <item>@string/sama_auto_reboot_off</item>
++        <item>8 hours</item>
++        <item>12 hours</item>
++        <item>18 hours</item>
++        <item>24 hours</item>
++        <item>36 hours</item>
++        <item>48 hours</item>
++        <item>72 hours (default)</item>
++    </string-array>
++    <string-array name="sama_auto_reboot_values" translatable="false">
++        <item>0</item>
++        <item>8</item>
++        <item>12</item>
++        <item>18</item>
++        <item>24</item>
++        <item>36</item>
++        <item>48</item>
++        <item>72</item>
++    </string-array>
+ </resources>
+diff --git a/res/xml/security_lockscreen_settings.xml b/res/xml/security_lockscreen_settings.xml
+index 49a5625..4d3cf77 100644
+--- a/res/xml/security_lockscreen_settings.xml
++++ b/res/xml/security_lockscreen_settings.xml
+@@ -155,4 +155,18 @@
+ 
+     </PreferenceCategory>
+ 
++    <!-- SuperAwesomeMagicalAndroid: restart after staying locked (an idea from GrapheneOS). -->
++    <PreferenceCategory
++        android:key="sama_lockscreen_security"
++        android:title="@string/sama_lockscreen_security_title">
++
++        <ListPreference
++            android:key="sama_auto_reboot"
++            android:title="@string/sama_auto_reboot_title"
++            android:dialogTitle="@string/sama_auto_reboot_title"
++            android:entries="@array/sama_auto_reboot_entries"
++            android:entryValues="@array/sama_auto_reboot_values"
++            settings:controller="com.android.settings.security.SamaAutoRebootPreferenceController" />
++    </PreferenceCategory>
++
+ </PreferenceScreen>
+diff --git a/src/com/android/settings/security/SamaAutoRebootPreferenceController.java b/src/com/android/settings/security/SamaAutoRebootPreferenceController.java
+new file mode 100644
+index 0000000..3df106b
+--- /dev/null
++++ b/src/com/android/settings/security/SamaAutoRebootPreferenceController.java
+@@ -0,0 +1,60 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.security;
++
++import android.content.Context;
++import android.provider.Settings;
++
++import androidx.annotation.NonNull;
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/**
++ * SuperAwesomeMagicalAndroid: "Restart when locked" on the lock screen settings page. The
++ * system's SamaAutoRebootService reads the hours from the same global setting.
++ */
++public class SamaAutoRebootPreferenceController extends BasePreferenceController
++        implements Preference.OnPreferenceChangeListener {
++    static final String SETTING = "sama_auto_reboot_hours";
++    static final int DEFAULT_HOURS = 72;
++
++    public SamaAutoRebootPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    private int hours() {
++        return Settings.Global.getInt(mContext.getContentResolver(), SETTING, DEFAULT_HOURS);
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        if (preference instanceof ListPreference list) list.setValue(Integer.toString(hours()));
++        preference.setSummary(getSummary());
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        int hours = hours();
++        return hours <= 0 ? mContext.getString(R.string.sama_auto_reboot_off)
++                : mContext.getString(R.string.sama_auto_reboot_after, hours);
++    }
++
++    @Override
++    public boolean onPreferenceChange(@NonNull Preference preference, Object newValue) {
++        int hours = Integer.parseInt((String) newValue);
++        Settings.Global.putInt(mContext.getContentResolver(), SETTING, hours);
++        preference.setSummary(getSummary());
++        return true;
++    }
++}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The name the setup wizard uses ("Welcome to ..."). "Android" is a Google trademark,
+         so the brand alone (D13). -->
+    <!-- &#8203; is an invisible break point, so the name wraps as "SuperAwesome / Magical". -->
+    <string name="os_name" translatable="false">SuperAwesome&#8203;Magical</string>
+    <string name="setup_services">SuperAwesomeMagical features</string>
+</resources>

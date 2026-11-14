@@ -1,0 +1,14 @@
+name = "sama-connectivitycheck"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# Serve only on our own hostname. Wrangler creates its DNS record.
+workers_dev = false
+preview_urls = false
+routes = [
+  { pattern = "connectivitycheck.603norton.org", custom_domain = true },
+]
+
+# No request logs: every phone checks in here, and we don't keep a record of it.
+[observability]
+enabled = false

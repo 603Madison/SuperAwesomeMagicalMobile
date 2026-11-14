@@ -1,0 +1,9 @@
+// SystemUI defaults: the VPN tile (SAM Network) in quick settings from first boot.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+runtime_resource_overlay {
+    name: "SamaSystemUIOverlay",
+    product_specific: true,
+}

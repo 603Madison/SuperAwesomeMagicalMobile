@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 13 Nov 2026 13:01:52 -0500
+Subject: [PATCH 4/4] Settings: escape the apostrophes in our strings
+
+aapt2 rejects an unescaped apostrophe in a string resource.
+
+Change-Id: I7efa795ced8f6ecb7593b6a13f231e0775c75fdb
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index d157c8a..94153b5 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <!-- SuperAwesomeMagicalAndroid additions to Settings. -->
+ <resources>
+-    <!-- Network selection: summary under a satellite network, such as T-Mobile's T-Satellite. -->
++    <!-- Network selection: summary under a satellite network, such as T-Mobile\'s T-Satellite. -->
+     <string name="sama_network_satellite">Satellite</string>
+     <!-- Network selection: summary under the satellite network the phone is connected to. -->
+     <string name="sama_network_connected_satellite">Connected (satellite)</string>
+@@ -10,9 +10,9 @@
+     <!-- Wi-Fi network details: summary when no custom MAC address is set. -->
+     <string name="sama_custom_mac_off">Off. Uses the privacy setting above</string>
+     <!-- Wi-Fi network details: explanation in the custom MAC address dialog. -->
+-    <string name="sama_custom_mac_dialog">The MAC address this network sees, for example 02:1a:2b:3c:4d:5e. Leave it empty to turn this off. It's used the next time this network connects.</string>
+-    <!-- Wi-Fi network details: shown when the custom MAC address isn't usable. -->
+-    <string name="sama_custom_mac_invalid">That isn't a MAC address this phone can use. Use six pairs of hex digits, like 02:1a:2b:3c:4d:5e. The first pair can't be odd (that means a group address).</string>
++    <string name="sama_custom_mac_dialog">The MAC address this network sees, for example 02:1a:2b:3c:4d:5e. Leave it empty to turn this off. It\'s used the next time this network connects.</string>
++    <!-- Wi-Fi network details: shown when the custom MAC address isn\'t usable. -->
++    <string name="sama_custom_mac_invalid">That isn\'t a MAC address this phone can use. Use six pairs of hex digits, like 02:1a:2b:3c:4d:5e. The first pair can\'t be odd (that means a group address).</string>
+     <!-- Lock screen settings: heading for the security settings we add. -->
+     <string name="sama_lockscreen_security_title">Security</string>
+     <!-- Lock screen settings: title of the auto-restart setting. -->

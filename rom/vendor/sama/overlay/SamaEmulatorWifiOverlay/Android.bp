@@ -1,0 +1,11 @@
+// Emulator builds only (see config/sama.mk): the emulator's Wi-Fi says it can't
+// change MAC addresses, which would hide and skip custom MACs (D38). Pixels
+// support it already.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+runtime_resource_overlay {
+    name: "SamaEmulatorWifiOverlay",
+    product_specific: true,
+}

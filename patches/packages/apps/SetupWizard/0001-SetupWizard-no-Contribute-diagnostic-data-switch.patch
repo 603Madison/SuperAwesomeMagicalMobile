@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 12:06:08 -0500
+Subject: [PATCH] SetupWizard: no "Contribute diagnostic data" switch
+
+SuperAwesomeMagicalAndroid sends no usage statistics (LineageParts' stats
+upload is removed), so the switch, which was on by default, is gone,
+along with the description of LineageOS's privacy policy that went
+with it.
+
+That leaves only the switch for on-screen navigation keys, so phones
+without hardware keys to disable (the Pixel 7, the emulator) skip the
+page entirely, the same way the recovery update page skips itself.
+
+Change-Id: I35fd98b35de94ab72915eb652c725c7284f0be83
+
+diff --git a/app/src/main/java/org/lineageos/setupwizard/settings/LineageSettingsActivity.kt b/app/src/main/java/org/lineageos/setupwizard/settings/LineageSettingsActivity.kt
+index 7e68e96..3d8c87c 100644
+--- a/app/src/main/java/org/lineageos/setupwizard/settings/LineageSettingsActivity.kt
++++ b/app/src/main/java/org/lineageos/setupwizard/settings/LineageSettingsActivity.kt
+@@ -9,18 +9,18 @@ package org.lineageos.setupwizard.settings
+ import android.content.Context
+ import android.os.Bundle
+ import android.os.UserHandle
+-import android.text.TextUtils
++import android.util.Log
++import com.google.android.setupcompat.util.ResultCodes.RESULT_SKIP
+ import lineageos.hardware.LineageHardwareManager
+ import lineageos.providers.LineageSettings
+ import org.lineageos.setupwizard.DISABLE_NAV_KEYS
+-import org.lineageos.setupwizard.KEY_SEND_METRICS
+ import org.lineageos.setupwizard.R
+ import org.lineageos.setupwizard.SetupWizardApp
+ import org.lineageos.setupwizard.base.BaseSetupWizardActivity
++import org.lineageos.setupwizard.util.SetupWizardUtils
+ 
+ class LineageSettingsActivity : BaseSetupWizardActivity() {
+ 
+-    private val metricsItem by lazy { toggle(R.id.metrics_item) }
+     private val navKeysItem by lazy { toggle(R.id.nav_keys_item) }
+ 
+     private var supportsKeyDisabler = false
+@@ -28,17 +28,18 @@ class LineageSettingsActivity : BaseSetupWizardActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+ 
+-        val osName = getString(R.string.os_name)
+-        setDescriptionText(buildDescription(osName))
+-
+-        val metricsHelpImproveLineage = getString(R.string.services_help_improve_cm, osName)
+-        metricsItem.summary =
+-            getString(R.string.services_metrics_label, metricsHelpImproveLineage, osName, osName)
+-        metricsItem.setOnCheckedChangeListener { isChecked ->
+-            SetupWizardApp.settingsBundle.putBoolean(KEY_SEND_METRICS, isChecked)
++        // SuperAwesomeMagicalAndroid sends no usage statistics, so the
++        // "Contribute diagnostic data" switch is gone. The on-screen
++        // navigation keys switch is all that's left, so without hardware
++        // keys to disable there's nothing to show.
++        supportsKeyDisabler = isKeyDisablerSupported(this)
++        if (!supportsKeyDisabler) {
++            Log.v(TAG, "No hardware keys to disable, skipping LineageSettingsActivity")
++            SetupWizardUtils.disableComponent(this, LineageSettingsActivity::class.java)
++            finishAction(RESULT_SKIP)
++            return
+         }
+ 
+-        supportsKeyDisabler = isKeyDisablerSupported(this)
+         navKeysItem.isVisible = supportsKeyDisabler
+         navKeysItem.setOnCheckedChangeListener { isChecked ->
+             SetupWizardApp.settingsBundle.putBoolean(DISABLE_NAV_KEYS, isChecked)
+@@ -48,7 +49,6 @@ class LineageSettingsActivity : BaseSetupWizardActivity() {
+     override fun onResume() {
+         super.onResume()
+         updateDisableNavkeysOption()
+-        updateMetricsOption()
+     }
+ 
+     override val layoutResId = R.layout.setup_lineage_settings
+@@ -59,25 +59,6 @@ class LineageSettingsActivity : BaseSetupWizardActivity() {
+ 
+     override val itemEntriesResId = R.xml.lineage_settings_items
+ 
+-    private fun buildDescription(osName: String): CharSequence =
+-        TextUtils.concat(
+-            getString(
+-                R.string.services_full_description,
+-                getString(R.string.services_pp_explanation, osName),
+-                getString(R.string.services_find_privacy_policy),
+-            ),
+-            "\n\n",
+-            getText(R.string.services_privacy_policy_uri),
+-        )
+-
+-    private fun updateMetricsOption() {
+-        val myPageBundle = SetupWizardApp.settingsBundle
+-        val metricsChecked =
+-            !myPageBundle.containsKey(KEY_SEND_METRICS) || myPageBundle.getBoolean(KEY_SEND_METRICS)
+-        metricsItem.isChecked = metricsChecked
+-        myPageBundle.putBoolean(KEY_SEND_METRICS, metricsChecked)
+-    }
+-
+     private fun updateDisableNavkeysOption() {
+         if (supportsKeyDisabler) {
+             val myPageBundle = SetupWizardApp.settingsBundle
+@@ -100,6 +81,8 @@ class LineageSettingsActivity : BaseSetupWizardActivity() {
+     }
+ 
+     companion object {
++        private const val TAG = "LineageSettingsActivity"
++
+         private fun isKeyDisablerSupported(context: Context): Boolean {
+             val hardware = LineageHardwareManager.getInstance(context)
+             return hardware.isSupported(LineageHardwareManager.FEATURE_KEY_DISABLE)
+diff --git a/app/src/main/res/xml/lineage_settings_items.xml b/app/src/main/res/xml/lineage_settings_items.xml
+index 63caa36..99119e8 100644
+--- a/app/src/main/res/xml/lineage_settings_items.xml
++++ b/app/src/main/res/xml/lineage_settings_items.xml
+@@ -5,11 +5,6 @@
+ -->
+ <ItemGroup xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+-    <SwitchItem
+-        android:id="@+id/metrics_item"
+-        android:layout="@layout/setup_items_switch"
+-        android:title="@string/services_metrics_title" />
+-
+     <SwitchItem
+         android:id="@+id/nav_keys_item"
+         android:layout="@layout/setup_items_switch"

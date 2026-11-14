@@ -1,0 +1,50 @@
+# SuperAwesomeMagicalAndroid product configuration.
+#
+# Reaches every LineageOS product through vendor/extra/product.mk, which
+# LineageOS inherits before its own config. Each area has its own file below so
+# they can change independently.
+
+SAMA_VENDOR := vendor/sama
+
+# ---------------------------------------------------------------- look and feel
+# Lexend is the system font (D6, D24). The font itself is wired in by
+# patches/frameworks/base (font config generator) and patches/external/roboto-fonts.
+PRODUCT_PACKAGES += \
+    Lexend-VF.ttf \
+    SamaFrameworkOverlay \
+    SamaSettingsOverlay \
+    SamaSetupWizardOverlay \
+    SamaSystemUIOverlay
+# The system font list only loads fonts from /system/fonts. Emulator and GSI
+# products forbid product makefiles from adding to /system unless allowed.
+PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += system/fonts/Lexend-VF.ttf
+
+# Boot animation: the SuperAwesomeMagical sparkles on slate (tools/make-bootanimation.py).
+ifneq ($(wildcard $(SAMA_VENDOR)/branding/bootanimation.zip),)
+TARGET_BOOTANIMATION := $(SAMA_VENDOR)/branding/bootanimation.zip
+endif
+
+# ---------------------------------------------------------------- network
+# SAM Network: built-in WireGuard profiles, per-app VPN, and a VPN rule for each
+# network (D26, D37). Shown in Settings > Network & internet.
+PRODUCT_PACKAGES += \
+    SamaNetwork
+
+# Emulator builds only: let its Wi-Fi change MAC addresses, so custom MACs (D38)
+# can be tested before anything goes to the phone.
+ifneq ($(findstring sdk_phone,$(TARGET_PRODUCT)),)
+PRODUCT_PACKAGES += SamaEmulatorWifiOverlay
+endif
+
+# ---------------------------------------------------------------- privacy
+# No Google by default (D45). The network check and the Certificate
+# Transparency log list use our own server (patches/packages/modules), network
+# time uses Cloudflare and the NTP Pool (SamaFrameworkOverlay), and init.sama.rc
+# turns off remote key provisioning. LineageOS's stats upload and Updater are
+# removed by patches (packages/apps/LineageParts, vendor/lineage).
+PRODUCT_PACKAGES += \
+    init.sama.rc
+
+# ---------------------------------------------------------------- areas
+$(call inherit-product-if-exists, $(SAMA_VENDOR)/config/apps.mk)
+$(call inherit-product-if-exists, $(SAMA_VENDOR)/config/features.mk)

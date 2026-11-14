@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aurora green circles with dark icons, as in SuperAwesomeMagicalLinux. Red stays red: it marks emergency and safety. -->
+<resources>
+    <color name="homepage_blue_variant_bg">#FF6EF2B0</color>
+    <color name="homepage_blue_variant_fg">#FF003822</color>
+    <color name="homepage_blue_bg">#FF6EF2B0</color>
+    <color name="homepage_blue_fg">#FF003822</color>
+    <color name="homepage_pink_bg">#FF6EF2B0</color>
+    <color name="homepage_pink_fg">#FF003822</color>
+    <color name="homepage_orange_bg">#FF6EF2B0</color>
+    <color name="homepage_orange_fg">#FF003822</color>
+    <color name="homepage_yellow_bg">#FF6EF2B0</color>
+    <color name="homepage_yellow_fg">#FF003822</color>
+    <color name="homepage_green_bg">#FF6EF2B0</color>
+    <color name="homepage_green_fg">#FF003822</color>
+    <color name="homepage_grey_bg">#FF6EF2B0</color>
+    <color name="homepage_grey_fg">#FF003822</color>
+    <color name="homepage_cyan_bg">#FF6EF2B0</color>
+    <color name="homepage_cyan_fg">#FF003822</color>
+    <color name="homepage_purple_bg">#FF6EF2B0</color>
+    <color name="homepage_purple_fg">#FF003822</color>
+</resources>

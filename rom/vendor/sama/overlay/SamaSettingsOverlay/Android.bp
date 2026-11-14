@@ -1,0 +1,10 @@
+// Settings in SuperAwesomeMagicalLinux's style: the category icons sit in
+// aurora-green circles instead of a different colour for each category.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+runtime_resource_overlay {
+    name: "SamaSettingsOverlay",
+    product_specific: true,
+}

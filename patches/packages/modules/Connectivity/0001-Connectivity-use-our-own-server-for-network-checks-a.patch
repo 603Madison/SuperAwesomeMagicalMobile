@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 12:05:08 -0500
+Subject: [PATCH] Connectivity: use our own server for network checks and CT
+ log lists
+
+SuperAwesomeMagicalAndroid doesn't contact Google by default.
+
+- getCaptivePortalServerUrl()'s built-in default is our check server,
+  connectivitycheck.603norton.org, matching NetworkStack. The global
+  setting captive_portal_http_url still overrides it.
+- The Certificate Transparency log list downloads go through our mirror
+  of www.gstatic.com/android/certificate_transparency/ on the same
+  server (a Cloudflare Worker in infra/connectivitycheck of the
+  SuperAwesomeMagicalAndroid repo). The log list and its signature are
+  Google's, and the signing key must still be one of R.raw.ct_public_keys,
+  so the mirror can't change what the phone trusts.
+
+Change-Id: I16609c9b5df95274fe123c77049a8915d913600b
+
+diff --git a/networksecurity/service/src/com/android/server/net/ct/Config.java b/networksecurity/service/src/com/android/server/net/ct/Config.java
+index 0a07a1e..176f0dd 100644
+--- a/networksecurity/service/src/com/android/server/net/ct/Config.java
++++ b/networksecurity/service/src/com/android/server/net/ct/Config.java
+@@ -25,7 +25,13 @@ final class Config {
+ 
+     // CT paths
+     static final String CT_ROOT_DIRECTORY_PATH = "/data/misc/keychain/ct/";
+-    static final String URL_PREFIX = "https://www.gstatic.com/android/certificate_transparency/";
++    // SuperAwesomeMagicalAndroid: fetched through our own mirror of
++    // www.gstatic.com/android/certificate_transparency/ (infra/connectivitycheck
++    // in the SuperAwesomeMagicalAndroid repo), so phones don't contact Google.
++    // The files stay signed by Google, and only the keys in
++    // R.raw.ct_public_keys are accepted, so the mirror can't change them.
++    static final String URL_PREFIX =
++            "https://connectivitycheck.603norton.org/android/certificate_transparency/";
+     static final String URL_PUBLIC_KEY = URL_PREFIX + "log_list.pub";
+ 
+     // Phenotype flags
+diff --git a/service/src/com/android/server/ConnectivityService.java b/service/src/com/android/server/ConnectivityService.java
+index 7682d50..6e580ef 100644
+--- a/service/src/com/android/server/ConnectivityService.java
++++ b/service/src/com/android/server/ConnectivityService.java
+@@ -515,7 +515,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+      * (preferably via runtime resource overlays).
+      */
+     private static final String DEFAULT_CAPTIVE_PORTAL_HTTP_URL =
+-            "http://connectivitycheck.gstatic.com/generate_204";
++            "http://connectivitycheck.603norton.org/generate_204";
+ 
+     // TODO: create better separation between radio types and network types
+ 

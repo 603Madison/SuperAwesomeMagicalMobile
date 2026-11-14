@@ -1,0 +1,320 @@
+# Roadmap
+
+> **Status:** Phase 1 done; Phase 2 in progress. The emulator build has our look, apps and network features, and since 2026-11-14 it **passes the privacy check** (no Google contact). Next: deploy the network-check server, then the Pixel 7 build. Build scripts are in [`build/`](build/). Last updated 2026-11-14.
+> This file is the map. The details live in [`docs/`](docs/). Decisions live in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+## The vision in one breath
+
+A **de-Googled, FOSS-first ROM built on LineageOS** that is:
+
+- **Private by default.** No Google anything unless you opt in.
+- **Easy for autistic and ADHD brains out of the box.** It's calm, predictable, uses plain language, and lets you undo things.
+- **Good-looking and cohesive,** with its own design language across the launcher, lock screen, apps and car screen.
+- **Deeply customizable,** including the cellular settings carriers usually hide.
+- **Homelab-native.** One QR code connects the phone to your own servers, and your VPN turns on by itself on networks you don't trust.
+- **Bring-your-own AI.** Use the Claude API, LibreChat, OpenWebUI, Ollama, or nothing at all.
+- **Hardened with ideas borrowed from GrapheneOS,** with the obstructive parts off by default.
+- **Android Auto works** for people who opt in to sandboxed Google Play.
+
+## How to read this
+
+- Phases are roughly in order. Each has a **goal**, a **"done when"** line, and a checklist.
+- **App work can run alongside the ROM phases.** Messages, Camera, the AI app and our Android Auto support are normal Android apps that can be built and tested on any phone or emulator without flashing a ROM. See [Parallel track](#parallel-track-apps).
+- 🔒 marks features borrowed from GrapheneOS. The full plan is in [`docs/grapheneos-features.md`](docs/grapheneos-features.md).
+- "Default" always means the **Balanced** security preset. See [Security presets](docs/features.md#security-presets).
+
+---
+
+## Phase 0: Foundations (before any code)
+
+**Goal:** make the decisions that are expensive to change later, and get the build machine ready.
+**Done when:** the build VM is up and every "pending" decision below is settled.
+
+- [x] Confirm the repo license: **Apache-2.0** (switched 2026-11-08); see [`docs/licensing.md`](docs/licensing.md).
+- [ ] Pick a public name. It can't contain "Android", which is a Google trademark. "SuperAwesomeMagicalAndroid" stays as the codename.
+- [x] Provision the build VM (done 2026-11-12: 24 vCPUs, 48 GiB RAM + 32 GB swap, 500 GB disk; enough for one source tree and the emulator target, with about 210 GB to spare); requirements are in [`docs/testing-and-safety.md`](docs/testing-and-safety.md#build-vm-requirements):
+  - x86_64 with nested virtualization (KVM inside the VM)
+  - 1–2 TB disk
+  - 64 GB RAM
+  - Fedora Server (the owner's choice) or Ubuntu LTS. The owner's VM settings are in the doc above.
+- [x] Choose the LineageOS branch: the latest stable branch that supports the Pixel 7 (`panther`) at kickoff. **`lineage-24.0` (Android 17)**, D28.
+- [ ] Generate release signing keys and verified-boot (AVB) keys. Store them offline and back them up. **Losing these keys means users can't get updates.**
+- [ ] Open an issue asking GrapheneOS to add a license to their Messaging app. This blocks Phase 7's preferred path; see [`docs/messaging.md`](docs/messaging.md).
+- [ ] Decide which of your other repos belong in the ROM (e.g. NetworkSwitch?).
+
+## Phase 1: Emulator bring-up ✅
+
+**Goal:** an unmodified LineageOS emulator image builds and boots in the VM, plus the automated checks we'll run on every build after this.
+**Done when:** you can open the emulator from your browser, and `privacy-check` produces a report.
+
+- [x] Sync the LineageOS source and build its emulator / virtual-device target unmodified. Target: `breakfast sdk_phone_x86_64 eng` (product `lineage_sdk_phone_x86_64`, output in `out/target/product/emu64x`).
+- [x] Get it booting. The classic Android Emulator boots it to the setup wizard in about a minute. Cuttlefish is deferred: the regular emulator already works, including in the browser (below).
+- [x] Write the build scripts: one command to sync, build, and boot. `build/sama-build start all`; see [`build/README.md`](build/README.md).
+- [x] Write the boot smoke test: boot, wait for the home screen, take screenshots, collect logs. `build/sama-build boot`.
+- [x] Write the **privacy check:** boot the image, capture all network traffic, and **fail if it contacts any Google domain**. This turns "de-Googled" into a tested fact. `build/sama-build privacy` (D44).
+- [x] Set up remote viewing so you can poke at builds before anything touches the phone. `build/sama-build start view`, then open `http://10.151.4.123:6080` from any device at home (password protected, D30).
+
+## Phase 2: Pixel 7 MVP, the de-Googled base
+
+**Goal:** the first build you can actually use: de-Googled, Lexend, F-Droid, tinkerable cellular settings, and quick security wins.
+**Done when:** it passes the privacy check in the emulator, then runs as your Pixel 7's daily driver for a week. Android Auto only arrives in Phase 4, so keep the Pixel 9 for driving until then.
+
+**Product setup**
+- [ ] Create our product/vendor config: overlays, default apps, build flags.
+- [ ] Set up OTA update signing and an update server. Use LineageOS's Updater, pointed at our server, with a mirror you can self-host.
+
+**De-Googling** (details in [`docs/features.md`](docs/features.md#de-googling))
+- [ ] Replace the remaining Google endpoints. Each is configurable as *ours / yours / off* (D45):
+  - [x] captive-portal check: our server, `connectivitycheck.603norton.org` (deploy: [`infra/connectivitycheck`](infra/connectivitycheck/README.md))
+  - [x] Certificate Transparency log list: through the same server
+  - [x] network time: Cloudflare, then the NTP Pool (🔒 authenticated time: later)
+  - [x] remote key provisioning: off
+  - [x] LineageOS's stats and Updater: removed
+  - [ ] A-GPS / SUPL (Pixel 7 build)
+  - [ ] GNSS assistance data (PSDS) (Pixel 7 build)
+  - [x] DNS fallback: the hotspot uses Cloudflare's DNS when the upstream gives none (was Google's)
+  - [ ] A Settings screen for *ours / yours / off* (today: `adb shell settings`)
+- [ ] Network location through BeaconDB, or a server you run.
+
+**Look and feel** (details in [`docs/features.md`](docs/features.md#design-system-and-theme))
+- [x] Make Lexend the default system font. (Alternatives Atkinson Hyperlegible / OpenDyslexic: later, in the font picker.)
+- [x] Lay the design system foundation: the Aurora theme (SuperAwesomeMagicalLinux's purple/green over slate), dark by default, applied system-wide through SystemUI (D31). Type scale, shapes and icon style: ongoing.
+
+**Apps** (list in [`docs/features.md`](docs/features.md#stock-apps))
+- [x] F-Droid as the default store, with the F-Droid Privileged Extension so updates install without prompts.
+- [x] Pre-add our own F-Droid repos for the SuperAwesomeMagical apps.
+- [x] Pre-install the SuperAwesomeMagical apps from the owner's GitHub (Music, Weather, Maps, Fitness, Email, Browser, MadsNetwork). Open Camera replaces Aperture; Recorder, Calendar, Canvas and the PDF viewer are left out (D46).
+
+**Cellular tinkering** (details in [`docs/features.md`](docs/features.md#cellular-tinkering))
+- [x] Manual network selection is always visible, on every carrier (D32).
+- [x] The APN editor is fully unlocked on every carrier: add or edit any APN, including the hotspot (DUN) APN (D32).
+- [ ] 🔒 LTE-only mode.
+- [ ] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk.
+- [ ] A per-SIM carrier config override engine. The friendly toggles below are presets built on it, all logged in settings history.
+- [ ] **Force-enable backup calling and SMS** toggle. Experimental, off by default. Real test on the Pixel 7 with both lines active, checking calls, plain SMS and MMS separately.
+- [ ] **Satellite as regular LTE** toggle. Experimental, off by default. Real test on the Pixel 7 (it supports LTE band 25), compared against the owner's stock Pixel 9.
+- [ ] Rule for every override: **emergency calling is never affected.**
+
+**Satellite networks**
+- [x] Satellite networks (e.g. T-Satellite) are shown in manual network selection and can be selected by hand (D33).
+
+**Hide from apps** (D34)
+- [x] Hide developer options and USB/wireless debugging from chosen apps.
+- [x] Hide mock locations (a GPS-emulator app) from chosen apps.
+
+**Camera**
+- [ ] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option.
+
+**🔒 GrapheneOS wave 1: quick wins** (small patches, invisible or nearly so)
+- [x] Auto-reboot after 72h locked (D39). Google's own version ships through Play services, so de-Googled phones need ours.
+- [x] Private screenshots (strip identifying metadata).
+- [x] A 1-second delay before "Allow" can be tapped on permission prompts (D39). The ADB authorization prompt: later.
+- [ ] Fingerprint limited to 5 attempts; passwords up to 128 characters.
+- [ ] Native debugging (ptrace) blocked for bundled apps.
+- [x] Location indicator for *all* location access.
+- [ ] Wi-Fi MAC randomization options and DHCP state flushing.
+- [ ] Full control over emergency alerts.
+
+**First flash**
+- [ ] First flash on the Pixel 7, following the [safety rules](docs/testing-and-safety.md#pixel-7-safety-rules).
+
+## Phase 3: Setup wizard and homelab
+
+**Goal:** a first-run experience that's calm and short, and a phone that connects to your homelab in one step.
+**Done when:** a fresh install can scan one QR code and end up synced with your servers, and joining café Wi-Fi brings your VPN up automatically with nothing leaking first.
+
+**Setup wizard**
+- [ ] Usage presets: *Just make it work* / *Max privacy* / *Tinkerer*.
+- [ ] Security presets: Relaxed / **Balanced** / Hardened.
+- [ ] Font picker.
+- [ ] A progress indicator. Every step is skippable, with no dark patterns.
+
+**Homelab profile** (details in [`docs/features.md`](docs/features.md#homelab-integration))
+- [ ] Import from a QR code or config file. One import sets up:
+  - CalDAV/CardDAV (DAVx⁵)
+  - push notifications (ntfy over UnifiedPush)
+  - VPN (WireGuard, or Tailscale with Headscale), plus your trusted home network and its home check
+  - Private DNS
+  - the AI endpoint
+  - the Seedvault backup target
+  - the location server
+  - an update mirror
+- [ ] Publish docs for self-hosting our update server and F-Droid repo.
+
+**Trusted networks and auto-VPN** (details in [`docs/features.md`](docs/features.md#trusted-networks-and-auto-vpn))
+- [x] A VPN rule for each network: mobile data, each saved Wi-Fi network, and all other Wi-Fi networks (D37). Per-SIM rules: later.
+- [x] Per-app VPN for each WireGuard profile (D37).
+- [x] A custom MAC address for each saved Wi-Fi network (D38).
+- [x] Built-in WireGuard profiles (paste or file import; QR later), plus switching any VPN app on and off (D37).
+- [ ] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice).
+- [ ] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization.
+- [ ] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check.
+- [x] Handle captive-portal logins: VPN rules pause while a Wi-Fi network waits for its sign-in page (D37).
+- [ ] A clear "VPN can't connect" escape hatch, and keep wireless Android Auto out of the tunnel.
+- [x] A VPN quick settings tile showing the network and VPN (D37). A status bar shield: later.
+
+**🔒 GrapheneOS wave 2: privacy controls**
+- [ ] Network permission: apps are allowed by default, with a toggle when installing.
+- [ ] Sensors permission: allowed by default, with a toggle per app.
+- [ ] VPN leak blocking.
+- [x] Quick tiles require unlocking before airplane mode or network toggles change (D42).
+- [ ] Optional Wi-Fi/Bluetooth auto-off timers (off by default).
+
+## Phase 4: Sandboxed Google Play (opt-in), Android Auto and RCS
+
+**Moved up from later in the plan,** because Android Auto needs it and the owner uses Android Auto all the time (D23).
+
+**Goal:** people who need Google apps can have them, boxed in. Details in [`docs/sandboxed-google-play.md`](docs/sandboxed-google-play.md) and [`docs/android-auto.md`](docs/android-auto.md).
+**Done when:** an opted-in user gets working Android Auto in your car (wired and wireless) and RCS through Google Messages, and uninstalling removes every trace.
+
+**Port**
+- [ ] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on.
+- [ ] 🔒 Update channel for GmsCompatConfig, shipped through our own updates.
+
+**Opt-in experience**
+- [ ] Google app source: our mirror, or bring your own. The OS only accepts APKs signed with Google's key.
+- [ ] Setup asks "Do you need Google apps? Most people don't." The default is **No**.
+- [ ] An option to install into Private Space (a "Google box").
+- [ ] 🔒 Reroute Play's location requests to our network location.
+
+**Android Auto**
+- [ ] 🔒 Port GrapheneOS's Android Auto support. Android Auto runs as a normal sandboxed app, with a few opt-in permission toggles: USB access for wired, and the network, Bluetooth and Wi-Fi access wireless needs.
+- [ ] If you say yes to Google apps in setup, offer Android Auto as a one-tap add.
+- [ ] Test with Google's Desktop Head Unit (DHU) in the VM first, then in your car, wired and wireless.
+
+**🔒 GrapheneOS wave 3**
+- [ ] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone.
+- [ ] Secure Paste, once GrapheneOS's version has settled.
+
+**RCS**
+- [ ] First through Google Messages, for opted-in users.
+- [ ] Later in our own Messages app, when GrapheneOS's RCS lands.
+- [ ] Long term, carrier-only RCS where carriers support it.
+
+## Phase 5: Security hardening and root
+
+**Goal:** a re-locked bootloader with our own keys, deeper hardening, and the hardened optional root.
+**Done when:** the Pixel 7 runs a re-locked, verified build, and root can be turned on and off safely.
+
+**Verified boot**
+- [ ] Verified boot with our own AVB keys, then a **deliberate, rehearsed** bootloader re-lock procedure on the Pixel 7.
+
+**🔒 GrapheneOS wave 4: hardening**
+- [ ] hardened_malloc and hardened libc, on for the OS and apps by default.
+- [ ] Plain-language crash reports and a log viewer. If an app crashes on a caught memory bug, a one-tap "compatibility mode for this app" prompt appears.
+- [ ] Block dynamic code loading across the OS. The per-app toggles exist but are *off* by default.
+- [ ] Zero freed memory, and clear credential remnants from memory after locking.
+- [ ] Kernel hardening for the Pixel 7.
+- [ ] Anti-downgrade protection and verified (fs-verity) system app updates.
+- [ ] Block USB data while locked; charging always works. Wired Android Auto keeps working.
+- [ ] Duress PIN (opt-in) and two-factor fingerprint unlock (opt-in).
+- [ ] Profile improvements: "end session", notification forwarding.
+- [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt.
+- [ ] Stretch goal: fork Auditor and AttestationServer with our keys.
+
+**Root** (design in [`docs/features.md`](docs/features.md#root))
+- [ ] Built into our signed build so the bootloader can stay locked. Evaluate KernelSU against a minimal root tool of our own.
+- [ ] Off by default.
+- [ ] Each grant needs your PIN or fingerprint, and grants can be time-limited.
+- [ ] An always-visible indicator, a grant log, and one-tap "revoke all".
+- [ ] Modules off by default.
+
+## Phase 6: Neurodivergent-first UX and the new look
+
+**Goal:** the thing nobody else is doing, wrapped in a design that's clean, calm and our own. Details in [`docs/features.md`](docs/features.md#neurodivergent-first-design) and [`docs/features.md`](docs/features.md#design-system-and-theme).
+**Done when:** everyday use feels calm and predictable, you never wonder "what did I just change?", and the launcher and lock screen feel like one design.
+
+**Behavior**
+- [ ] **Settings history with undo:** "You changed the APN at 3:12pm. Revert?"
+- [ ] **"What does this do?"** in plain language under every toggle, especially the advanced ones.
+- [ ] **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration.
+- [ ] **Notification batching:** non-urgent notifications arrive as a digest at times you choose.
+- [ ] **Focus tools** that use friction, not hard blocks. Digital Wellbeing is Google-proprietary and isn't in AOSP, so this is our own build.
+- [ ] **Help with time blindness:** visible countdowns, and reminders that keep nagging until dismissed.
+- [ ] **Predictable updates:** no surprise UI changes, a plain-language "what changed" screen, and the option to put off visual changes.
+
+**The new look**
+- [ ] **Launcher:** fork LineageOS's Trebuchet (Launcher3) rather than starting from scratch, so the recents screen and gesture animations keep working.
+- [ ] **Lock screen:** our own clock faces, plus a calm "now and next" glance (next event, running timer, weather) that helps with time blindness. *First step done: the default clock is Lexend, extra-bold, purple hours and green minutes (D41).*
+- [ ] **"Wallpaper and style" picker:** palettes, fonts, icon shapes, clock faces, in one place.
+- [ ] **Driving mode:** when Android Auto connects, the phone switches to a calm driving lock screen and batches non-urgent notifications.
+
+## Phase 7: SuperAwesomeMagical Messages
+
+**Goal:** a great SMS/MMS app with Matrix built in. Details in [`docs/messaging.md`](docs/messaging.md).
+**Done when:** you can read and reply to your texts from Element on your desktop, through your own homeserver.
+
+- [ ] Pick the base: **GrapheneOS Messaging if it gets a license**, otherwise **Fossify Messages** (GPL-3.0).
+- [ ] Rebrand fully: name, icon, package name.
+- [ ] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later".
+- [ ] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client.
+- [ ] **Matrix stage 2:** full Matrix chats in the same inbox, using matrix-rust-sdk.
+- [ ] Push through UnifiedPush and your own ntfy server.
+- [ ] Always show the send channel ("Sending as SMS" or "Sending via Matrix"). The app never switches channels silently.
+- [ ] The Matrix part stays completely off until you sign in.
+- [ ] Android Auto support: messages read aloud and quick replies in the car (see [`docs/android-auto.md`](docs/android-auto.md)).
+
+## Phase 8: AI integration
+
+**Goal:** an AI layer you control, off by default. Details in [`docs/features.md`](docs/features.md#ai-integration).
+**Done when:** long-pressing power opens an assistant that talks to *your* endpoint.
+
+- [ ] A system-wide **AI provider setting** covering OpenAI-compatible endpoints (LibreChat, OpenWebUI, Ollama, vLLM) and the Anthropic API natively.
+- [ ] Apps ask permission to use the system AI service. A log shows exactly what was sent where.
+- [ ] Register as the default assistant (long-press power).
+- [ ] Phone actions exposed over MCP, behind permissions.
+- [ ] Local speech-to-text and text-to-speech (whisper.cpp, sherpa-onnx), important for accessibility.
+- [ ] Optional AI call screening through your own endpoint, for phone anxiety.
+
+## Phase 9: Clicks Communicator
+
+**Trigger:** someone else publishes a working ROM or device tree for it, or Clicks releases its kernel source *and* the bootloader is confirmed unlockable. Details in [`docs/devices.md`](docs/devices.md).
+**Done when:** our ROM is your daily driver on the Communicator.
+
+- [ ] Before the trigger, optional: boot our ROM as a GSI (generic system image) on the Communicator.
+- [ ] Device bring-up, starting from the community device tree.
+- [ ] Keyboard features: type-to-act from the home screen (search, launch, actions) and system-wide shortcuts.
+- [ ] Support the Signal Light, Prompt Key and privacy switch. These may need reverse-engineering.
+- [ ] Re-check the hardware security table: BTI/PAC (likely yes), MTE (unknown), re-locking with our keys (unknown).
+- [ ] Tune camera defaults for the Dimensity 8300.
+
+---
+
+## Parallel track: apps
+
+These can start any time, because they don't need a custom ROM to develop or test:
+
+- **SuperAwesomeMagical Camera:** an Open Camera fork with a cleaner UI and better defaults. Location and metadata are stripped by default.
+- **SuperAwesomeMagical Messages:** Phase 7.
+- **AI assistant app:** Phase 8's user-facing side.
+- **Android Auto support in our apps** (see [`docs/android-auto.md`](docs/android-auto.md)):
+  - SAM Music: media (the easiest; start here)
+  - SAM Maps: navigation
+  - SAM Weather: weather
+  - homelab controls (garage, lights, scenes), using the car app "IoT" template
+- **Evaluate AARE** in your car: an open-source, Google-free replacement for the phone side of Android Auto. It's early, but it's the only route to fully redesigning the car screen.
+- **Homelab profile generator:** a small web page or script on your server that makes the QR code.
+
+## Backlog / later
+
+- **Our own car UI on top of AARE,** if it matures. This is a full redesign of the car screen, matching the phone's design system, with no Google needed.
+- **A phone-only "Drive mode"** for cars without Android Auto: a big-button dashboard launcher.
+- Revisit Vanadium (GrapheneOS's hardened browser and WebView) after Phase 5. The WebView is the biggest attack surface, but building Chromium is a big job of its own.
+- Cherry-pick tighter SELinux and seccomp sandboxing from GrapheneOS where it's cheap.
+- An XMPP backend for Messages, alongside Matrix.
+- An optional Matrix appservice, so each SMS contact appears as their own Matrix user.
+- GSI builds for broader device support.
+- Upstream generally useful features back to LineageOS.
+
+## Top risks
+
+| Risk | Why it matters | Mitigation |
+|---|---|---|
+| Maintenance load | Security patches and re-applying our changes are forever | Port in waves, prefer small patches, automate builds and tests |
+| Google tightening AOSP | Pixel device trees are gone and kernel source sits behind a request form | Lean on LineageOS's device support; plan for the Communicator |
+| GrapheneOS Messaging has no license | Blocks the preferred Messages base | Ask them; fall back to Fossify Messages |
+| Sandboxed Play rebase effort | Deep framework changes re-applied every Android version, and Android Auto and RCS depend on it | Do it right after the core ROM (Phase 4); keep it opt-in |
+| Android Auto hides non-Play apps | F-Droid apps, especially navigation, may not show up in the car | Test the "unknown sources" route early; see [`docs/android-auto.md`](docs/android-auto.md#the-play-store-catch) |
+| RCS checks | Google can change what it allows at any time | Opt-in only, no promises; track GrapheneOS's carrier-only work |
+| Communicator unknowns | MediaTek chip, bootloader, kernel source, hardware security | Wait for a community device tree; GSI as a stopgap |
+| Bricking the Pixel | Re-locking with a bad image is the one real brick | Emulator first, [safety rules](docs/testing-and-safety.md#pixel-7-safety-rules) |

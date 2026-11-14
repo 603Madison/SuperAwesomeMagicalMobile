@@ -1,0 +1,176 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 12 Nov 2026 15:14:57 -0500
+Subject: [PATCH 1/4] Network selection: list and allow satellite networks
+
+SuperAwesomeMagicalAndroid lists satellite networks such as T-Mobile's
+T-Satellite (310830) in manual network selection, labelled
+"Satellite", instead of hiding them. Choosing one by hand first
+applies temporary carrier config overrides (attach allowed, no
+entitlement check, data/SMS/MMS for a network the carrier doesn't
+list) so the modem accepts the registration. A reboot restores the
+carrier's values, and emergency service settings are never changed.
+
+Change-Id: Ie3344e052b14a8170300fd6ebfe6784d2b3ad1d6
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+new file mode 100644
+index 0000000..24af42a
+--- /dev/null
++++ b/res/values/sama_strings.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalAndroid additions to Settings. -->
++<resources>
++    <!-- Network selection: summary under a satellite network, such as T-Mobile's T-Satellite. -->
++    <string name="sama_network_satellite">Satellite</string>
++    <!-- Network selection: summary under the satellite network the phone is connected to. -->
++    <string name="sama_network_connected_satellite">Connected (satellite)</string>
++</resources>
+diff --git a/src/com/android/settings/network/telephony/NetworkSelectSettings.java b/src/com/android/settings/network/telephony/NetworkSelectSettings.java
+index 2cbed4f..271d219 100644
+--- a/src/com/android/settings/network/telephony/NetworkSelectSettings.java
++++ b/src/com/android/settings/network/telephony/NetworkSelectSettings.java
+@@ -96,6 +96,9 @@ public class NetworkSelectSettings extends DashboardFragment {
+     private MetricsFeatureProvider mMetricsFeatureProvider;
+     private CarrierConfigManager.CarrierConfigChangeListener mCarrierConfigChangeListener;
+     private AtomicBoolean mShouldFilterOutSatellitePlmn = new AtomicBoolean();
++    // SuperAwesomeMagicalAndroid: satellite networks are listed and labelled, not hidden.
++    private volatile java.util.Set<String> mSatellitePlmns =
++            SamaSatelliteNetworks.satellitePlmns(null);
+ 
+     private NetworkScanRepository mNetworkScanRepository;
+     @Nullable
+@@ -272,7 +275,13 @@ public class NetworkSelectSettings extends DashboardFragment {
+         enablePreferenceScreen(false);
+ 
+         final OperatorInfo operator = mSelectedPreference.getOperatorInfo();
++        final Context appContext = getContext().getApplicationContext();
++        final String plmn = operator.getOperatorNumeric();
++        final boolean satellite = plmn != null && mSatellitePlmns.contains(plmn);
+         ThreadUtils.postOnBackgroundThread(() -> {
++            if (satellite) {
++                SamaSatelliteNetworks.allowManualSelection(appContext, mSubId, plmn);
++            }
+             final Message msg = mHandler.obtainMessage(
+                     EVENT_SET_NETWORK_SELECTION_MANUALLY_DONE);
+             msg.obj = mTelephonyManager.setNetworkSelectionModeManual(
+@@ -325,6 +334,7 @@ public class NetworkSelectSettings extends DashboardFragment {
+     @VisibleForTesting
+     List<CellInfo> filterOutSatellitePlmn(List<CellInfo> cellInfoList) {
+         List<String> aggregatedSatellitePlmn = getSatellitePlmnsForCarrierWrapper();
++        mSatellitePlmns = SamaSatelliteNetworks.satellitePlmns(aggregatedSatellitePlmn);
+         if (!mShouldFilterOutSatellitePlmn.get() || aggregatedSatellitePlmn.isEmpty()) {
+             return cellInfoList;
+         }
+@@ -423,8 +433,13 @@ public class NetworkSelectSettings extends DashboardFragment {
+             }
+             pref.setKey(pref.getOperatorName());
+ 
++            final boolean satellite = mSatellitePlmns.contains(
++                    pref.getOperatorInfo().getOperatorNumeric());
+             if (mCellInfoList.get(index).isRegistered()) {
+-                pref.setSummary(R.string.network_connected);
++                pref.setSummary(satellite ? R.string.sama_network_connected_satellite
++                        : R.string.network_connected);
++            } else if (satellite) {
++                pref.setSummary(R.string.sama_network_satellite);
+             } else {
+                 pref.setSummary(null);
+             }
+diff --git a/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java b/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
+new file mode 100644
+index 0000000..ccaf7a8
+--- /dev/null
++++ b/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
+@@ -0,0 +1,90 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.network.telephony;
++
++import android.content.Context;
++import android.os.PersistableBundle;
++import android.telephony.CarrierConfigManager;
++import android.telephony.NetworkRegistrationInfo;
++import android.telephony.satellite.SatelliteManager;
++import android.util.ArraySet;
++import android.util.Log;
++
++import androidx.annotation.Nullable;
++
++import java.util.List;
++import java.util.Set;
++
++/**
++ * SuperAwesomeMagicalAndroid: satellite networks, such as T-Mobile's T-Satellite (PLMN 310830,
++ * shown as "T-Mobile SpaceX"), appear in manual network selection labelled "Satellite", and
++ * choosing one by hand works.
++ */
++final class SamaSatelliteNetworks {
++    private static final String TAG = "SamaSatellite";
++
++    /** T-Mobile's satellite network (T-Satellite, with Starlink). */
++    static final String T_MOBILE_SATELLITE = "310830";
++
++    private SamaSatelliteNetworks() {}
++
++    /** The satellite networks we know about: T-Satellite plus any the carrier lists. */
++    static Set<String> satellitePlmns(@Nullable List<String> fromCarrier) {
++        Set<String> plmns = new ArraySet<>();
++        plmns.add(T_MOBILE_SATELLITE);
++        if (fromCarrier != null) plmns.addAll(fromCarrier);
++        return plmns;
++    }
++
++    /**
++     * Lets the modem register on a satellite network chosen by hand. On its own the modem refuses,
++     * because carrier config says satellite networks are attach-only and used automatically.
++     *
++     * <p>The overrides are temporary: a reboot restores the carrier's values. Emergency settings
++     * are left alone: a network the carrier already lists keeps exactly the services it has, and a
++     * network it doesn't list gets data, SMS and MMS only.
++     */
++    static void allowManualSelection(Context context, int subId, String plmn) {
++        CarrierConfigManager configManager = context.getSystemService(CarrierConfigManager.class);
++        if (configManager == null) return;
++        String servicesKey =
++                CarrierConfigManager.KEY_CARRIER_SUPPORTED_SATELLITE_SERVICES_PER_PROVIDER_BUNDLE;
++        PersistableBundle current = configManager.getConfigForSubId(subId, servicesKey);
++        PersistableBundle services =
++                current == null ? null : current.getPersistableBundle(servicesKey);
++        services = services == null ? new PersistableBundle() : new PersistableBundle(services);
++        if (!services.containsKey(plmn)) {
++            services.putIntArray(plmn, new int[] {
++                    NetworkRegistrationInfo.SERVICE_TYPE_DATA,
++                    NetworkRegistrationInfo.SERVICE_TYPE_SMS,
++                    NetworkRegistrationInfo.SERVICE_TYPE_MMS});
++        }
++
++        PersistableBundle overrides = new PersistableBundle();
++        overrides.putBoolean(CarrierConfigManager.KEY_SATELLITE_ATTACH_SUPPORTED_BOOL, true);
++        overrides.putBoolean(CarrierConfigManager.KEY_SATELLITE_ENTITLEMENT_SUPPORTED_BOOL, false);
++        overrides.putPersistableBundle(servicesKey, services);
++        overrides.putInt(CarrierConfigManager.KEY_CARRIER_ROAMING_NTN_CONNECT_TYPE_INT,
++                0 /* automatic */);
++        overrides.putBoolean(
++                CarrierConfigManager.KEY_SATELLITE_ROAMING_P2P_SMS_SUPPORTED_BOOL, true);
++        try {
++            configManager.overrideConfig(subId, overrides, false /* persistent */);
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Couldn't allow satellite registration for " + plmn, e);
++            return;
++        }
++
++        SatelliteManager satelliteManager = context.getSystemService(SatelliteManager.class);
++        if (satelliteManager == null) return;
++        try {
++            satelliteManager.requestAttachEnabledForCarrier(subId, true, Runnable::run,
++                    result -> Log.i(TAG, "Satellite attach for carrier: result " + result));
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Couldn't enable satellite attach for carrier", e);
++        }
++    }
++}

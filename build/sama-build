@@ -1,0 +1,515 @@
+#!/usr/bin/env bash
+# sama-build: sync, build and boot-test SuperAwesomeMagicalAndroid (LineageOS-based)
+# inside an Ubuntu container, so the Fedora build VM needs no extra packages.
+#
+#   sama-build image            build the container image (once, or after editing Containerfile)
+#   sama-build start <job>      run a long job detached; it keeps going after you log out (needs linger)
+#   sama-build stop <job>       stop a background job (the emulator is shut down cleanly)
+#   sama-build status           show running jobs and the tail of the newest log
+#   sama-build password         show the browser viewer's password
+#   sama-build shell            interactive shell inside the build container
+#   sama-build <job>            run a job in the foreground (not 'view')
+#   sama-build apps             download our apps' newest APKs (needs gh, logged in)
+#   sama-build export <project> save commits made in a source project (e.g. frameworks/base)
+#                               as patches in this repo's patches/ folder
+#   sama-build m <module...>    build single modules, e.g. 'm Settings SystemUI' (quick checks)
+#
+# Jobs:
+#   sync            repo init (first time) + repo sync
+#   apply           copy rom/ into the tree and apply patches/ (emu runs this first)
+#   emu             apply, then build the emulator image (breakfast sdk_phone_x86_64 eng; mka)
+#   boot            headless emulator boot test: waits for boot, saves a screenshot and logcat
+#   all             sync + emu + boot   (the Phase 1 "one command")
+#   view            run the emulator so you can use it from a web browser (background only)
+#   privacy         privacy check: record a wiped phone's network traffic while it sits idle, and
+#                   fail if it contacted Google (report in logs/privacy-<time>/report.md)
+#
+# Settings (environment variables):
+#   SAMA_ROOT       where everything lives          (default: ~/projects/android)
+#   LINEAGE_BRANCH  LineageOS branch                (default: lineage-24.0)
+#   JOBS            build parallelism               (default: nproc; lower it if builds get OOM-killed)
+#   SYNC_JOBS       parallel repo sync downloads    (default: 8)
+#   CCACHE_SIZE     ccache size cap                 (default: 30G)
+#   VIEW_PORT       browser viewer port             (default: 6080)
+#   WIPE=1          view: factory-reset the emulator before starting it
+#   PRIVACY_MINUTES privacy: how long the phone sits idle (default: 15)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+# Where the tree appears inside the build container. The build records absolute
+# paths, so an existing tree must always be seen at the same path, even after
+# its folder moves on this machine. The path is stored in the tree itself.
+CROOT="$(cat "$SAMA_ROOT/.container-root" 2>/dev/null || echo /srv/sama)"
+LINEAGE_BRANCH="${LINEAGE_BRANCH:-lineage-24.0}"
+JOBS="${JOBS:-$(nproc)}"
+SYNC_JOBS="${SYNC_JOBS:-8}"
+CCACHE_SIZE="${CCACHE_SIZE:-30G}"
+IMAGE="${IMAGE:-localhost/sama-build:ubuntu-24.04}"
+SRC="$SAMA_ROOT/lineage"
+LOGS="$SAMA_ROOT/logs"
+EMU_TARGET="sdk_phone_x86_64"
+MIN_FREE_GB=300
+VIEW_PORT="${VIEW_PORT:-6080}"
+VIEW_DIR="$SAMA_ROOT/.viewer"
+APPS_CACHE="$SAMA_ROOT/prebuilt-apps"
+REPO=/sama-repo   # this repo, read-only, inside the container
+
+log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+# A path as you'd see it on the build VM (jobs see the tree at $CROOT).
+show() { local p="$1" h="${SAMA_HOST_ROOT:-$SAMA_ROOT}"; echo "${h}${p#"$SAMA_ROOT"}"; }
+
+# ---------------------------------------------------------------- host side
+
+free_gb() { df -BG --output=avail "$1" | tail -1 | tr -dc '0-9'; }
+
+preflight() {
+  mkdir -p "$SRC" "$LOGS" "$SAMA_ROOT/ccache" "$SAMA_ROOT/.home"
+  [ -s "$SAMA_ROOT/.container-root" ] || echo "$CROOT" >"$SAMA_ROOT/.container-root"
+  local free; free=$(free_gb "$SAMA_ROOT")
+  if [ "$free" -lt "$MIN_FREE_GB" ] && [ -z "${FORCE:-}" ] && [ ! -d "$SRC/out" ]; then
+    die "only ${free} GB free under $SAMA_ROOT; LineageOS needs ~400 GB. Grow the disk first (or FORCE=1 to ignore)."
+  fi
+  podman image exists "$IMAGE" || die "container image missing; run: $0 image"
+}
+
+podman_args() {
+  # label=disable: skip SELinux relabeling (relabeling a 300 GB tree on every start is very slow)
+  # keep-id: files in the tree stay owned by you on the host
+  # pids-limit=-1: podman's default of 2048 tasks is too low for a 24-job Android build
+  # shm-size: podman's default /dev/shm is 64 MB; the emulator wants far more
+  printf '%s\n' \
+    --userns=keep-id \
+    --security-opt label=disable \
+    --pids-limit=-1 \
+    --shm-size=8g \
+    --ulimit nofile=524288:524288 \
+    --device /dev/kvm \
+    -v "$SAMA_ROOT:$CROOT" \
+    -v "$SCRIPT_DIR:/sama:ro" \
+    -v "$REPO_DIR:$REPO:ro" \
+    -w "$CROOT/lineage" \
+    -e HOME="$CROOT/.home" \
+    -e SAMA_ROOT="$CROOT" \
+    -e SAMA_HOST_ROOT="$SAMA_ROOT" \
+    -e LINEAGE_BRANCH="$LINEAGE_BRANCH" \
+    -e JOBS="$JOBS" \
+    -e SYNC_JOBS="$SYNC_JOBS" \
+    -e CCACHE_SIZE="$CCACHE_SIZE" \
+    -e USE_CCACHE=1 \
+    -e CCACHE_EXEC=/usr/bin/ccache \
+    -e CCACHE_DIR="$CROOT/ccache" \
+    -e WIPE="${WIPE:-}" \
+    -e PRIVACY_MINUTES="${PRIVACY_MINUTES:-15}"
+}
+
+# Only the viewer is reachable from the network, and only on its one port.
+job_args() { if [ "$1" = view ]; then printf '%s\n' -p "$VIEW_PORT:6080"; fi; }
+
+running() { [ "$(podman inspect -f '{{.State.Running}}' "sama-$1" 2>/dev/null)" = true ]; }
+
+# One emulator at a time, and no rebuilding the images under a running one.
+check_emulator_free() {
+  case "$1" in emu|boot|all|view|privacy) ;; *) return 0 ;; esac
+  local other
+  for other in view boot all privacy; do
+    [ "$other" = "$1" ] && continue
+    running "$other" && die "the '$other' job is using the emulator; let it finish or stop it first: $0 stop $other"
+  done
+  return 0
+}
+
+# A VNC password is at most 8 characters. Look-alikes (0/O, 1/l/I) are left out
+# so it's easy to type on a phone.
+ensure_viewer_password() {
+  mkdir -p "$VIEW_DIR"; chmod 700 "$VIEW_DIR"
+  [ -s "$VIEW_DIR/password" ] && return 0
+  (umask 077; head -c 2048 /dev/urandom \
+    | LC_ALL=C tr -dc 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789' \
+    | cut -c1-8 >"$VIEW_DIR/password")
+  log "made a viewer password; show it with: $0 password"
+}
+
+viewer_url() { local ip; ip=$(hostname -I 2>/dev/null | awk '{print $1}'); echo "http://${ip:-<this machine>}:$VIEW_PORT"; }
+
+run_fg() {
+  [ "$1" = view ] && die "the viewer only runs in the background: $0 start view"
+  [ "$1" = m ] && [ $# -lt 2 ] && die "usage: $0 m <module...>"
+  preflight; check_emulator_free "$1"
+  local tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-it)
+  mapfile -t args < <(podman_args)
+  exec podman run --rm "${tty[@]}" "${args[@]}" "$IMAGE" /sama/sama-build inner "$@"
+}
+
+run_bg() {
+  local job="$1"; preflight; check_emulator_free "$job"
+  local name="sama-$job"
+  if podman container exists "$name"; then
+    running "$job" && die "job '$job' is already running; see '$0 status' (stop it with: $0 stop $job)"
+    podman rm "$name" >/dev/null   # a finished run; its log stays in $LOGS
+  fi
+  [ "$job" = view ] && ensure_viewer_password
+  mapfile -t args < <(podman_args; job_args "$job")
+  podman run -d --name "$name" "${args[@]}" "$IMAGE" /sama/sama-build inner "$job" >/dev/null
+  log "started '$job' in container $name"
+  log "follow it with: tail -f $LOGS/$job-latest.log"
+  if [ "$job" = view ]; then
+    log "open $(viewer_url) in a browser. The phone needs about 2 minutes to boot."
+    log "password: run '$0 password'. Stop it with: $0 stop view"
+  fi
+}
+
+stop_job() {
+  local job="$1" name="sama-$1"
+  podman container exists "$name" || die "there's no '$job' job to stop"
+  if running "$job"; then
+    log "stopping '$job'"
+    case "$job" in
+      view|boot|all|privacy)
+        # Shut the emulator down properly first, so its data isn't left half-written.
+        podman exec "$name" "$CROOT/lineage/out/host/linux-x86/bin/adb" emu kill >/dev/null 2>&1 || true
+        timeout 60 podman wait "$name" >/dev/null 2>&1 || true ;;
+    esac
+  fi
+  podman rm -f "$name" >/dev/null
+  log "stopped '$job'"
+}
+
+# The base a patched project starts from: the revision the LineageOS manifest pins.
+manifest_base() { git -C "$1" rev-parse -q --verify "m/$LINEAGE_BRANCH^{commit}"; }
+
+# Stamp written after patches are applied, so 'apply' can skip unchanged projects
+# (rewriting files would make the build redo work for nothing).
+patch_stamp() { cat "$1"/*.patch | sha1sum | cut -c1-40; }
+
+export_patches() {
+  local proj="${1%/}" dir base out tree=1
+  dir="$SRC/$proj"; out="$REPO_DIR/patches/$proj"
+  # Work done in a side worktree (so a running build isn't disturbed) wins:
+  # $SAMA_ROOT/work/<project path with / as _>, made with 'git worktree add'.
+  if [ -d "$SAMA_ROOT/work/${proj//\//_}" ]; then dir="$SAMA_ROOT/work/${proj//\//_}"; tree=0; fi
+  [ -e "$dir/.git" ] || die "not a source project: $proj"
+  base=$(manifest_base "$dir") || die "can't find the manifest revision of $proj"
+  [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "$proj has uncommitted changes; commit them first"
+  rm -rf "$out"; mkdir -p "$out"
+  git -C "$dir" format-patch -q --no-numbered --zero-commit --no-signature --no-stat -o "$out" "$base..HEAD"
+  if ls "$out"/*.patch >/dev/null 2>&1; then
+    [ "$tree" = 1 ] && echo "$(patch_stamp "$out") $(git -C "$dir" rev-parse HEAD)" >"$(git -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
+    log "exported $(ls "$out" | wc -l) patch(es) for $proj"
+  else
+    rmdir "$out"; log "no commits on top of the manifest revision in $proj; nothing to export"
+  fi
+}
+
+show_password() {
+  [ -s "$VIEW_DIR/password" ] || die "no password yet; one is made the first time you run: $0 start view"
+  cat "$VIEW_DIR/password"
+}
+
+status() {
+  podman ps -a --filter name='^sama-' --format '{{.Names}}\t{{.Status}}'
+  running view && echo "--- viewer: $(viewer_url)"
+  local latest; latest=$(ls -t "$LOGS"/*-latest.log 2>/dev/null | head -1 || true)
+  if [ -n "$latest" ]; then echo "--- $(readlink -f "$latest")"; tail -n 15 "$latest"; fi
+  echo "--- disk: $(free_gb "$SAMA_ROOT") GB free under $SAMA_ROOT"
+}
+
+# ---------------------------------------------------------------- container side
+
+start_log() {
+  mkdir -p "$LOGS"
+  local f="$LOGS/$1-$(date +%Y%m%d-%H%M%S).log"
+  ln -sfn "$(basename "$f")" "$LOGS/$1-latest.log"
+  exec > >(tee -a "$f") 2>&1
+  log "job '$1' log: $(show "$f")"
+}
+
+git_setup() {
+  git config --global user.name  >/dev/null || git config --global user.name  "SAMA Builder"
+  git config --global user.email >/dev/null || git config --global user.email "builder@localhost"
+  git config --global trailer.changeid.key "Change-Id"
+  git config --global color.ui auto
+  git lfs install --skip-repo >/dev/null
+}
+
+job_sync() {
+  git_setup
+  cd "$SRC"
+  if [ ! -d .repo ]; then
+    log "repo init $LINEAGE_BRANCH (shallow, depth 1)"
+    repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" \
+      --git-lfs --no-clone-bundle --depth=1
+  fi
+  local n
+  for n in 1 2 3; do
+    log "repo sync attempt $n (-j$SYNC_JOBS)"
+    if repo sync -c -j"$SYNC_JOBS" --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune; then
+      log "sync done"; return 0
+    fi
+    sleep $((n * 60))
+  done
+  die "repo sync failed 3 times"
+}
+
+envsetup() {
+  # envsetup.sh and breakfast are not written for 'set -eu'
+  set +eu
+  cd "$SRC"
+  # shellcheck disable=SC1091
+  source build/envsetup.sh >/dev/null
+  breakfast "$EMU_TARGET" eng || die "breakfast $EMU_TARGET failed"
+  set -eu
+}
+
+# Copy our own code (rom/) into the tree and apply patches/ on top of the
+# revisions the LineageOS manifest pins. Safe to run again: unchanged projects
+# are skipped.
+job_apply() {
+  [ -d "$REPO/rom" ] || die "the repo isn't mounted at $REPO"
+  [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
+  git_setup
+  local d rel
+  for d in "$REPO"/rom/*/*/; do
+    rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
+    mkdir -p "$SRC/$rel"
+    rsync -a --delete --exclude /prebuilt/apps/ "$d" "$SRC/$rel/"
+  done
+  if [ -d "$APPS_CACHE" ]; then
+    mkdir -p "$SRC/vendor/sama/prebuilt/apps"
+    rsync -a --delete "$APPS_CACHE/" "$SRC/vendor/sama/prebuilt/apps/"
+  fi
+  log "copied rom/ into the tree"
+
+  local list="$SRC/.sama-patched" now=() proj dir base want stamp n
+  if [ -d "$REPO/patches" ]; then
+    mapfile -t now < <(find "$REPO/patches" -name '*.patch' -printf '%h\n' | sed "s|^$REPO/patches/||" | sort -u)
+  fi
+  # Projects we patched before but no longer do go back to the manifest revision.
+  if [ -f "$list" ]; then
+    while IFS= read -r proj; do
+      printf '%s\n' "${now[@]}" | grep -qxF "$proj" && continue
+      dir="$SRC/$proj"; [ -d "$dir" ] || continue
+      base=$(manifest_base "$dir") || continue
+      git -C "$dir" checkout -q --detach "$base"
+      rm -f "$(git -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
+      log "reset $proj (no patches any more)"
+    done <"$list"
+  fi
+  for proj in "${now[@]}"; do
+    dir="$SRC/$proj"
+    [ -d "$dir/.git" ] || die "patches/$proj: no such project in the tree"
+    stamp="$(git -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
+    want="$(patch_stamp "$REPO/patches/$proj") $(git -C "$dir" rev-parse HEAD)"
+    if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then continue; fi
+    [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "$proj has uncommitted changes; commit and export them, or reset the project"
+    base=$(manifest_base "$dir") || die "can't find the manifest revision of $proj"
+    git -C "$dir" checkout -q --detach "$base"
+    if ! git -C "$dir" am -q --3way "$REPO/patches/$proj"/*.patch; then
+      git -C "$dir" am --abort || true
+      die "patches/$proj don't apply to $LINEAGE_BRANCH any more; they need updating"
+    fi
+    echo "$(patch_stamp "$REPO/patches/$proj") $(git -C "$dir" rev-parse HEAD)" >"$stamp"
+    n=$(ls "$REPO/patches/$proj"/*.patch | wc -l)
+    log "applied $n patch(es) to $proj"
+  done
+  printf '%s\n' "${now[@]}" >"$list"
+  log "patches are applied"
+}
+
+job_m() {
+  job_apply
+  envsetup
+  log "building modules: $*"
+  set +e; m -j"$JOBS" "$@"; local rc=$?; set -e
+  [ "$rc" -eq 0 ] || die "build failed (exit $rc); the first error is usually the first 'FAILED:' line above"
+}
+
+job_emu() {
+  [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
+  job_apply
+  ccache -M "$CCACHE_SIZE" >/dev/null; ccache -o compression=true
+  envsetup
+  log "building $EMU_TARGET with -j$JOBS"
+  set +e; mka -j"$JOBS"; local rc=$?; set -e
+  [ "$rc" -eq 0 ] || die "build failed (exit $rc); the first error is usually the first 'FAILED:' line above"
+  set +e; mka -j"$JOBS" adb; set -e
+  log "build done: $ANDROID_PRODUCT_OUT"
+  ls -lh "$ANDROID_PRODUCT_OUT"/*.img 2>/dev/null || true
+}
+
+wait_for_boot() {
+  local emu_pid="$1" emu_log="$2" t=0
+  timeout 300 adb wait-for-device || die "emulator never showed up in adb; see $emu_log"
+  until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+    kill -0 "$emu_pid" 2>/dev/null || die "emulator exited during boot; see $emu_log"
+    [ "$t" -ge 900 ] && die "boot did not finish in 15 minutes"
+    sleep 5; t=$((t + 5))
+  done
+  log "booted in ~${t}s after adb came up"
+}
+
+job_boot() {
+  envsetup
+  command -v emulator >/dev/null || die "emulator not on PATH after breakfast"
+  command -v adb >/dev/null || die "adb not built; run the emu job"
+  local ts shots; ts=$(date +%Y%m%d-%H%M%S); shots="$LOGS/boot-$ts"; mkdir -p "$shots"
+  # A crashed run leaves this behind, and the next start then refuses to run.
+  rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock"
+  log "starting headless emulator"
+  # swangle_indirect: swiftshader_indirect and guest both segfault with the emulator
+  # prebuilt in lineage-24.0 (36.3.10) when headless; swangle (ANGLE on SwiftShader) boots.
+  # -no-metrics: don't send usage data to Google.
+  emulator -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics \
+    -gpu swangle_indirect -memory 4096 -cores 4 >"$shots/emulator.log" 2>&1 &
+  local emu_pid=$!
+  # shellcheck disable=SC2064  # expand the pid now; the local is gone when the trap runs
+  trap "adb emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null || true" EXIT
+  wait_for_boot "$emu_pid" "$shots/emulator.log"
+  sleep 20   # let the launcher settle
+  adb shell input keyevent KEYCODE_WAKEUP || true
+  adb shell wm dismiss-keyguard || true
+  sleep 3
+  adb exec-out screencap -p >"$shots/home.png"
+  adb shell getprop ro.lineage.version >"$shots/version.txt" 2>/dev/null || true
+  adb shell getprop ro.build.fingerprint >>"$shots/version.txt" 2>/dev/null || true
+  adb logcat -d >"$shots/logcat.txt" || true
+  log "boot test passed: screenshot $(show "$shots/home.png")"
+  cat "$shots/version.txt"
+}
+
+# Privacy check (Phase 1): boot a wiped phone with the emulator recording every packet, leave it
+# idle like a new phone (half the time in the setup wizard, half after setup), then list every
+# server it contacted and fail if any belong to Google. The report is the de-Googling to-do list.
+job_privacy() {
+  envsetup
+  command -v emulator >/dev/null || die "emulator not on PATH after breakfast"
+  command -v adb >/dev/null || die "adb not built; run the emu job"
+  local dir minutes half
+  dir="$LOGS/privacy-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dir"
+  minutes="${PRIVACY_MINUTES:-15}"; half=$((minutes * 30))
+  rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock"
+  log "starting a wiped phone"
+  emulator -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics \
+    -gpu swangle_indirect -memory 4096 -cores 4 >"$dir/emulator.log" 2>&1 &
+  local emu_pid=$!
+  # shellcheck disable=SC2064  # expand the pid now; the local is gone when the trap runs
+  trap "adb emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null || true" EXIT
+  # The emulator's own -tcpdump only sees its cellular-style link, not Wi-Fi, so record from
+  # inside the phone, on every interface, as soon as adb answers (just before boot finishes).
+  timeout 300 adb wait-for-device || die "emulator never showed up in adb; see $(show "$dir/emulator.log")"
+  adb shell "nohup tcpdump -i any -U -w /data/local/tmp/privacy.pcap >/dev/null 2>&1 &"
+  log "recording the phone's traffic"
+  wait_for_boot "$emu_pid" "$dir/emulator.log"
+  log "idle in the setup wizard for $((half / 60)) min"
+  sleep "$half"
+  log "finishing setup, then idle on the home screen for $((half / 60)) min"
+  adb shell "settings put global device_provisioned 1; settings put secure user_setup_complete 1; pm disable-user --user 0 org.lineageos.setupwizard; input keyevent KEYCODE_HOME" >/dev/null 2>&1 || true
+  sleep "$half"
+  adb shell getprop ro.build.fingerprint >"$dir/build.txt" 2>/dev/null || true
+  adb shell "pkill -INT tcpdump; sleep 2"
+  adb pull /data/local/tmp/privacy.pcap "$dir/capture.pcap" >/dev/null || die "couldn't get the capture off the phone"
+  adb emu kill >/dev/null 2>&1 || true
+  wait "$emu_pid" 2>/dev/null || true
+  trap - EXIT
+  local rc=0
+  python3 /sama/privacy-report.py "$dir/capture.pcap" "$dir/report.md" || rc=$?
+  case "$rc" in
+    0) log "privacy check PASSED: nothing Google-owned was contacted. Report: $(show "$dir/report.md")" ;;
+    1) die "privacy check FAILED: the phone contacted Google. Report: $(show "$dir/report.md")" ;;
+    *) die "couldn't read the capture; see $(show "$dir/emulator.log")" ;;
+  esac
+}
+
+# The emulator opens its window 100 pixels in from the corner and ignores
+# settings that say otherwise, so move it to the corner. Its button strip follows.
+place_window() {
+  local w t=0
+  until w=$(xdotool search --onlyvisible --name '^Android Emulator' 2>/dev/null | head -1) && [ -n "$w" ]; do
+    [ "$t" -ge 120 ] && { log "warning: couldn't find the emulator window to move it"; return 0; }
+    sleep 1; t=$((t + 1))
+  done
+  xdotool windowmove "$w" 0 0
+}
+
+# The emulator in a window on a virtual screen (TigerVNC, password from
+# $VIEW_DIR), shown as a web page by noVNC. Only the web page's port leaves the
+# container. Unlike the boot test, the phone keeps its data between runs.
+job_view() {
+  envsetup
+  command -v emulator >/dev/null || die "emulator not on PATH after breakfast"
+  command -v adb >/dev/null || die "adb not built; run the emu job"
+  [ -s "$VIEW_DIR/password" ] || die "no viewer password; start the viewer with 'sama-build start view'"
+  local dir; dir="$LOGS/view-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dir"
+  (umask 077; vncpasswd -f <"$VIEW_DIR/password" >"$VIEW_DIR/vncpasswd")
+  rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock" /tmp/.X1-lock /tmp/.X11-unix/X1
+
+  # -localhost: the screen itself is only reachable inside the container.
+  # 1141x1920 is exactly the full-size phone (1080x1920) plus the emulator's
+  # 61-pixel button strip, so the page shows no empty space around it.
+  Xvnc :1 -geometry 1141x1920 -depth 24 -localhost -rfbport 5901 -nolisten tcp \
+    -SecurityTypes VncAuth -PasswordFile "$VIEW_DIR/vncpasswd" -AlwaysShared \
+    >"$dir/xvnc.log" 2>&1 &
+  local xvnc_pid=$! t=0
+  until [ -S /tmp/.X11-unix/X1 ]; do
+    kill -0 "$xvnc_pid" 2>/dev/null || die "the virtual screen didn't start; see $dir/xvnc.log"
+    [ "$t" -ge 60 ] && die "the virtual screen didn't start in 30s; see $dir/xvnc.log"
+    sleep 0.5; t=$((t + 1))
+  done
+  export DISPLAY=:1
+
+  local wipe=(); [ -n "${WIPE:-}" ] && wipe=(-wipe-data)
+  log "starting the emulator${WIPE:+ (factory reset first)}"
+  # -fixed-scale: full-size phone (the browser scales it to fit), instead of a third.
+  # -no-nested-warnings: skip the "running in nested virtualization" pop-up.
+  emulator "${wipe[@]}" -no-audio -no-boot-anim -no-snapshot -no-metrics \
+    -gpu swangle_indirect -memory 4096 -cores 4 -fixed-scale -no-nested-warnings \
+    >"$dir/emulator.log" 2>&1 &
+  local emu_pid=$!
+  place_window &
+  websockify --web /opt/sama-viewer 0.0.0.0:6080 localhost:5901 >"$dir/websockify.log" 2>&1 &
+  local ws_pid=$!
+  # shellcheck disable=SC2064  # expand the pids now; the locals are gone when the trap runs
+  trap "adb emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null; kill $ws_pid $xvnc_pid 2>/dev/null || true" EXIT
+
+  wait_for_boot "$emu_pid" "$dir/emulator.log"
+  place_window
+  log "viewer ready; it keeps running until you stop it (sama-build stop view)"
+  local rc=0; wait "$emu_pid" || rc=$?
+  log "the emulator stopped (exit $rc)"
+}
+
+inner() {
+  local job="$1"; shift
+  start_log "$job"
+  case "$job" in
+    sync) job_sync ;;
+    apply) job_apply ;;
+    m)    job_m "$@" ;;
+    emu)  job_emu ;;
+    boot) job_boot ;;
+    view) job_view ;;
+    privacy) job_privacy ;;
+    all)  job_sync; job_emu; job_boot ;;
+    *)    die "unknown job: $job" ;;
+  esac
+  log "job '$job' finished OK"
+}
+
+# ---------------------------------------------------------------- entry point
+
+case "${1:-}" in
+  image)  podman build -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" ;;
+  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all|view|privacy>"; run_bg "$2" ;;
+  stop)   [ -n "${2:-}" ] || die "usage: $0 stop <job>"; stop_job "$2" ;;
+  export) [ -n "${2:-}" ] || die "usage: $0 export <project path>"; export_patches "$2" ;;
+  apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
+  status) status ;;
+  password) show_password ;;
+  shell)  preflight; mapfile -t args < <(podman_args)
+          exec podman run --rm -it "${args[@]}" "$IMAGE" bash ;;
+  inner)  shift; inner "$@" ;;
+  sync|apply|emu|boot|all|view|privacy|m) run_fg "$@" ;;
+  *)      sed -n '2,35p' "$0"; exit 1 ;;
+esac

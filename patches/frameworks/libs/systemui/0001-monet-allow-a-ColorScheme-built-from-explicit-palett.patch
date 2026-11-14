@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 12 Nov 2026 15:10:32 -0500
+Subject: [PATCH] monet: allow a ColorScheme built from explicit palettes
+
+SuperAwesomeMagicalAndroid's aurora theme picks its primary, secondary,
+tertiary and neutral palettes directly (purple, green, blue, slate)
+instead of deriving them from one seed colour.
+
+Change-Id: Icfe50a8c811108d0567d64e1d12b84b81fdc8519
+
+diff --git a/monet/src/com/android/systemui/monet/ColorScheme.java b/monet/src/com/android/systemui/monet/ColorScheme.java
+index bf10d8a..401a222 100644
+--- a/monet/src/com/android/systemui/monet/ColorScheme.java
++++ b/monet/src/com/android/systemui/monet/ColorScheme.java
+@@ -138,6 +138,25 @@ public class ColorScheme {
+         mError = new TonalPalette(mMaterialScheme.errorPalette);
+     }
+ 
++    /**
++     * Wraps a scheme whose palettes were chosen directly rather than derived from a seed, such as
++     * SuperAwesomeMagicalAndroid's aurora theme (purple, green and blue over slate).
++     */
++    public ColorScheme(@NonNull DynamicScheme materialScheme, @ThemeStyle.Type int style) {
++        this.mSeeds = List.of(materialScheme.sourceColorArgb);
++        this.mIsDark = materialScheme.isDark;
++        this.mStyle = style;
++        this.mContrast = materialScheme.contrastLevel;
++        this.mProposedSeedHcts = List.of(materialScheme.sourceColorHct);
++        this.mMaterialScheme = materialScheme;
++        mAccent1 = new TonalPalette(mMaterialScheme.primaryPalette);
++        mAccent2 = new TonalPalette(mMaterialScheme.secondaryPalette);
++        mAccent3 = new TonalPalette(mMaterialScheme.tertiaryPalette);
++        mNeutral1 = new TonalPalette(mMaterialScheme.neutralPalette);
++        mNeutral2 = new TonalPalette(mMaterialScheme.neutralVariantPalette);
++        mError = new TonalPalette(mMaterialScheme.errorPalette);
++    }
++
+     public ColorScheme(@ColorInt int seed, boolean isDark, @ThemeStyle.Type int style,
+             double contrastLevel) {
+         this(seed, isDark, style, contrastLevel, SpecVersion.SPEC_2026,

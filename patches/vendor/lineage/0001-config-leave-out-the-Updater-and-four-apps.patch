@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 12:06:28 -0500
+Subject: [PATCH] config: leave out the Updater and four apps
+
+SuperAwesomeMagicalAndroid changes to LineageOS's product config:
+
+- Updater: it checks download.lineageos.org for LineageOS builds, which
+  can't install over ours. It comes back, pointed at our own update
+  server, together with OTA updates.
+- Camelot (PDF viewer), Etar (calendar), Recorder and Canvas (drawing):
+  the owner doesn't want them preinstalled. The calendar storage
+  (CalendarProvider) stays, so any calendar app still works.
+
+Aperture is replaced by Open Camera through Soong overrides, not here.
+
+Change-Id: Idaa01e95bf806b1b7d5260c7a3d0c86a7707e1ec
+
+diff --git a/config/common.mk b/config/common.mk
+index c3a9eed..b1a0f5b 100644
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -151,12 +151,11 @@ PRODUCT_PACKAGES += \
+     LineageSetupWizard
+ endif
+ 
++# SuperAwesomeMagicalAndroid leaves out LineageOS's Updater: it checks
++# download.lineageos.org for LineageOS builds, which can't install over ours.
++# It comes back, pointed at our own update server, with OTA updates (Phase 2).
+ PRODUCT_PACKAGES += \
+-    LineageSettingsProvider \
+-    Updater
+-
+-PRODUCT_COPY_FILES += \
+-    vendor/lineage/prebuilt/common/etc/init/init.lineage-updater.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.lineage-updater.rc
++    LineageSettingsProvider
+ 
+ # Config
+ PRODUCT_PACKAGES += \
+diff --git a/config/common_mobile.mk b/config/common_mobile.mk
+index 83ad397..bbf9193 100644
+--- a/config/common_mobile.mk
++++ b/config/common_mobile.mk
+@@ -14,10 +14,10 @@ PRODUCT_PRODUCT_PROPERTIES += \
+     ro.config.alarm_alert=Hassium.ogg
+ 
+ # Apps
++# SuperAwesomeMagicalAndroid leaves out Canvas (drawing; owner's choice, D46).
+ PRODUCT_PACKAGES += \
+     AvatarPicker \
+     Backgrounds \
+-    Canvas \
+     Glimpse \
+     LatinIME
+ 
+diff --git a/config/common_mobile_full.mk b/config/common_mobile_full.mk
+index 4de1d42..11ccdf9 100644
+--- a/config/common_mobile_full.mk
++++ b/config/common_mobile_full.mk
+@@ -7,11 +7,10 @@ PRODUCT_SIZE := full
+ $(call inherit-product-if-exists, external/google-fonts/google-sans-flex/fonts.mk)
+ 
+ # Apps
++# SuperAwesomeMagicalAndroid leaves out Camelot (PDF viewer), Etar (calendar)
++# and Recorder (owner's choice, D46).
+ PRODUCT_PACKAGES += \
+-    Camelot \
+-    Etar \
+     Profiles \
+-    Recorder \
+     Seedvault \
+     Twelve
+ 
