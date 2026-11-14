@@ -29,6 +29,10 @@ android_app {
         "androidx.preference_preference",
         "SettingsLibCollapsingToolbarBaseActivity",
         "SettingsLibSettingsTheme",
+        "androidx.camera_camera-core",
+        "androidx.camera_camera-camera2",
+        "androidx.camera_camera-lifecycle",
+        "zxing-core",
     ],
     optimize: {
         enabled: false,

@@ -14,6 +14,12 @@
          home network (a homelab) is on the local network. Granted at first boot
          (default-permissions/sama-network.xml). -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Scanning WireGuard QR codes (asked for when you first scan). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- "Sign in to this Wi-Fi first" notices. Granted at first boot. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Each SIM's name, for per-SIM rules. -->
+    <uses-permission android:name="android.permission.READ_PRIVILEGED_PHONE_STATE" />
     <!-- Listing apps for per-app VPN, and VPN apps to choose from. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
@@ -52,5 +58,22 @@
         <activity
             android:name=".ProfileActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+
+        <service
+            android:name=".VpnTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_vpn"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

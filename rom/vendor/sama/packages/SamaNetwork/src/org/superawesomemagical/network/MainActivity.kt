@@ -37,6 +37,14 @@ class MainFragment : PreferenceFragmentCompat() {
         if (uri != null) importFile(uri)
     }
 
+    private val scanQr = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringExtra(ScanActivity.EXTRA_TEXT)?.let { askForProfile(null, it) }
+    }
+
+    private val openQrPicture = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) importQrPicture(uri)
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext())
     }
@@ -97,6 +105,14 @@ class MainFragment : PreferenceFragmentCompat() {
         val rules = PreferenceCategory(ctx).apply { title = getString(R.string.rules_category) }
         screen.addPreference(rules)
         rules.addPreference(rulePreference(ctx, Rules.MOBILE, getString(R.string.rule_mobile), null))
+        // With two or more SIMs, each can have its own rule; otherwise it follows Mobile data.
+        val sims = SamaNetworkApp.engine.sims()
+        if (sims.size >= 2) {
+            for ((id, name) in sims) {
+                rules.addPreference(rulePreference(ctx, Rules.simKey(id),
+                    getString(R.string.rule_mobile_sim, name), null))
+            }
+        }
         rules.addPreference(rulePreference(ctx, Rules.WIFI_DEFAULT,
             getString(R.string.rule_wifi_default), getString(R.string.rule_wifi_default_summary)))
         for ((key, ssid) in savedWifiNetworks(ctx)) {
@@ -123,6 +139,7 @@ class MainFragment : PreferenceFragmentCompat() {
         val engine = SamaNetworkApp.engine
         val network = engine.networkLabel ?: return getString(R.string.status_no_network)
         val vpn = when {
+            engine.signInNetwork != null -> getString(R.string.tile_paused)
             Tunnels.lastError != null -> getString(R.string.vpn_failed, Tunnels.lastError)
             Tunnels.current != null -> getString(R.string.vpn_wireguard_on, Tunnels.current)
             engine.alwaysOnPackage() != null -> appLabel(ctx, engine.alwaysOnPackage()!!)
@@ -136,8 +153,9 @@ class MainFragment : PreferenceFragmentCompat() {
         Preference(ctx).apply {
             this.title = title
             val choices = ruleChoices(ctx)
-            val current = if (key.startsWith("wifi:") && !Rules.hasOwnRule(ctx, key)) {
-                null // follows "Other Wi-Fi networks"
+            val follows = key.startsWith("wifi:") || key.startsWith("mobile:")
+            val current = if (follows && !Rules.hasOwnRule(ctx, key)) {
+                null // follows "Other Wi-Fi networks" or "Mobile data"
             } else {
                 Rules.get(ctx, key)
             }
@@ -195,13 +213,37 @@ class MainFragment : PreferenceFragmentCompat() {
 
     private fun askHowToAdd() {
         val ctx = requireContext()
-        val options = arrayOf(getString(R.string.profile_add_paste), getString(R.string.profile_add_file))
+        val options = arrayOf(
+            getString(R.string.profile_add_qr),
+            getString(R.string.profile_add_qr_picture),
+            getString(R.string.profile_add_paste),
+            getString(R.string.profile_add_file),
+        )
         AlertDialog.Builder(ctx)
             .setTitle(R.string.profile_add)
             .setItems(options) { _, which ->
-                if (which == 0) askForProfile(null, "") else openFile.launch(arrayOf("*/*"))
+                when (which) {
+                    0 -> scanQr.launch(Intent(ctx, ScanActivity::class.java))
+                    1 -> openQrPicture.launch("image/*")
+                    2 -> askForProfile(null, "")
+                    else -> openFile.launch(arrayOf("*/*"))
+                }
             }
             .show()
+    }
+
+    private fun importQrPicture(uri: Uri) {
+        val ctx = requireContext()
+        val text = try {
+            QrCodes.decode(ctx, uri)
+        } catch (e: Exception) {
+            null
+        }
+        when {
+            text == null -> toast(getString(R.string.qr_none))
+            Profiles.problem(text) != null -> toast(getString(R.string.scan_not_wireguard))
+            else -> askForProfile(null, text)
+        }
     }
 
     private fun importFile(uri: Uri) {

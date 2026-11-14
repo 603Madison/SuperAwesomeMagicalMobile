@@ -7,9 +7,9 @@ import android.content.Context
 
 /**
  * Which VPN each network uses. A rule is "none", "wg:<profile>" (a built-in WireGuard profile)
- * or "app:<package>" (any VPN app). Keys: [MOBILE], [WIFI_DEFAULT], and "wifi:<network key>" for
- * one saved Wi-Fi network (the key includes the security type, so a look-alike open network
- * with the same name doesn't match).
+ * or "app:<package>" (any VPN app). Keys: [MOBILE] (any SIM), "mobile:<subscription id>" (one
+ * SIM), [WIFI_DEFAULT], and "wifi:<network key>" for one saved Wi-Fi network (the key includes
+ * the security type, so a look-alike open network with the same name doesn't match).
  */
 object Rules {
     const val MOBILE = "mobile"
@@ -24,13 +24,21 @@ object Rules {
 
     fun wifiKey(networkKey: String) = "wifi:$networkKey"
 
+    fun simKey(subscriptionId: Int) = "mobile:$subscriptionId"
+
     fun get(context: Context, key: String): String =
         prefs(context).getString(key, null) ?: NONE
 
-    /** A Wi-Fi network's own rule if it has one, otherwise the rule for other Wi-Fi networks. */
+    /**
+     * A network's own rule if it has one; otherwise the rule for other Wi-Fi networks (Wi-Fi) or
+     * for mobile data (a SIM).
+     */
     fun forNetwork(context: Context, key: String): String =
-        prefs(context).getString(key, null)
-            ?: if (key.startsWith("wifi:")) get(context, WIFI_DEFAULT) else NONE
+        prefs(context).getString(key, null) ?: when {
+            key.startsWith("wifi:") -> get(context, WIFI_DEFAULT)
+            key.startsWith("mobile:") -> get(context, MOBILE)
+            else -> NONE
+        }
 
     fun hasOwnRule(context: Context, key: String) = prefs(context).contains(key)
 

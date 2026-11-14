@@ -12,7 +12,9 @@ SAMA_VENDOR := vendor/sama
 PRODUCT_PACKAGES += \
     Lexend-VF.ttf \
     SamaFrameworkOverlay \
-    SamaSettingsOverlay
+    SamaSettingsOverlay \
+    SamaSetupWizardOverlay \
+    SamaSystemUIOverlay
 # The system font list only loads fonts from /system/fonts. Emulator and GSI
 # products forbid product makefiles from adding to /system unless allowed.
 PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += system/fonts/Lexend-VF.ttf

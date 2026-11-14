@@ -57,6 +57,14 @@ PRIVEXT_SHA256=6261445e671bea58fd8d5b7c10140845a44a01940cc2e1ad8c52e3aa4a264e94
 # SuperAwesomeMagicalLinux, -Laundry, -WatchOS, -Music-Legacy (server), GetBetterTracker.
 # MadsNetwork-Standalone is left out on purpose (the owner doesn't want it in the ROM).
 # Health ships signed releases now, so it never falls back to a CI debug build.
+# Immich (immich-app/immich, AGPL-3.0, upstream-signed releases) is the gallery.
+
+# The LineageOS apps each of ours replaces: the build leaves those out ("overrides").
+declare -A OVERRIDES=(
+  [SamaMusic]="Twelve"
+  [SamaBrowser]="Jelly"
+  [Immich]="Glimpse"
+)
 # Music's release also has a Lite app and Weather's has Mini and Wear apps; we ship
 # neither. SuperAwesomeMagicalHealth used to be called SuperAwesomeMagicalFitness.
 MAIN_APK='^(?!.*(?i:lite|mini|wear|debug|unsigned)).*\.apk$'
@@ -69,6 +77,7 @@ APPS=(
   SamaEmail          603Madison/SuperAwesomeMagicalEmail   "$MAIN_APK"                                    SuperAwesomeMagicalEmail-debug-apk  '\.apk$'  -
   SamaBrowser        603Madison/SuperAwesomeMagicalBrowser '-android-(arm64-v8a|x86_64)\.apk$'            apk                                '-android-(arm64-v8a|x86_64)\.apk$' -
   SamaMaps           603Madison/SuperAwesomeMagical-Maps   "$MAIN_APK"                                    apks                               '(^|/)full/.*\.apk$' -
+  Immich             immich-app/immich                     '^app-(arm64-v8a|x86_64)-release\.apk$'       -                                  '\.apk$'  -
   SamaCockpitManager 603Madison/Cockpit-Manager            "$MAIN_APK"                                    '*'                                '\.apk$'  -
   SamaNetworkSwitch  603Madison/NetworkSwitch              "$MAIN_APK"                                    '*'                                '\.apk$'  -
 )
@@ -259,6 +268,10 @@ emit_module() {
       echo "    required: [\"privapp-permissions-org.fdroid.fdroid.privileged.xml\"],"
     fi
     echo "    product_specific: true,"
+    if [ -n "${OVERRIDES[$m]:-}" ]; then
+      echo "    // Replaces LineageOS's own app, which the build then leaves out."
+      echo "    overrides: [$(printf '"%s", ' ${OVERRIDES[$m]} | sed 's/, $//')],"
+    fi
     echo "    dex_preopt: {"
     echo "        enabled: false,"
     echo "    },"
@@ -408,8 +421,10 @@ fetch_github() {  # <module> <repo> <release regex> <artifact> <path regex> <key
   for c in "${cands[@]}"; do
     apk_info "$c"
     [ -z "$pkg" ] || [ "${I_PKG[$c]}" = "$pkg" ] || die "$repo: the matching APKs are different apps ($pkg, ${I_PKG[$c]})"
-    [ -z "$vc" ] || [ "${I_VC[$c]}" = "$vc" ] || die "$repo: the matching APKs are different versions"
-    pkg="${I_PKG[$c]}"; vc="${I_VC[$c]}"
+    # Per-ABI splits share a version name, but some builds (Flutter's) give each ABI its
+    # own version code, so compare names.
+    [ -z "$vc" ] || [ "${I_VN[$c]}" = "$vc" ] || die "$repo: the matching APKs are different versions"
+    pkg="${I_PKG[$c]}"; vc="${I_VN[$c]}"
   done
   if [ ${#cands[@]} -eq 1 ]; then
     all="${cands[0]}"

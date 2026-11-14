@@ -38,3 +38,14 @@
 - **"Android" in the name:** a Google trademark. The public name must avoid it (D13).
 - **GrapheneOS's name and branding:** never use them, even when borrowing their code.
 - **Google's Android Auto certificates and keys:** never ship, download, or help extract them (D25).
+
+## Preinstalled third-party apps
+
+| App | License | How it ships |
+|---|---|---|
+| F-Droid | GPL-3.0-or-later | The official APK from f-droid.org, unmodified (signature checked by `build/fetch-apps`) |
+| Immich | AGPL-3.0 | The official signed release from github.com/immich-app/immich, unmodified. Its source is at the release tag recorded in `versions.txt` |
+| WireGuard tunnel library (inside SAM Network) | Apache-2.0 (wireguard-go: MIT) | `com.wireguard.android:tunnel` from Maven Central |
+| ZXing (inside SAM Network) | Apache-2.0 | From the LineageOS tree (`external/zxing`) |
+
+These are separate programs (or Apache/MIT libraries), so shipping them doesn't change this repo's Apache-2.0 license.

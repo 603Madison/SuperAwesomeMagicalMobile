@@ -51,7 +51,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Get it booting. The classic Android Emulator boots it to the setup wizard in about a minute. Cuttlefish is deferred: the regular emulator already works, including in the browser (below).
 - [x] Write the build scripts: one command to sync, build, and boot. `build/sama-build start all`; see [`build/README.md`](build/README.md).
 - [x] Write the boot smoke test: boot, wait for the home screen, take screenshots, collect logs. `build/sama-build boot`.
-- [ ] Write the **privacy check:** boot the image, capture all network traffic, and **fail if it contacts any Google domain**. This turns "de-Googled" into a tested fact.
+- [x] Write the **privacy check:** boot the image, capture all network traffic, and **fail if it contacts any Google domain**. This turns "de-Googled" into a tested fact. `build/sama-build privacy` (D44).
 - [x] Set up remote viewing so you can poke at builds before anything touches the phone. `build/sama-build start view`, then open `http://10.151.4.123:6080` from any device at home (password protected, D30).
 
 ## Phase 2: Pixel 7 MVP, the de-Googled base
@@ -145,8 +145,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice).
 - [ ] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization.
 - [ ] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check.
-- [ ] Handle captive-portal logins, give a clear "VPN can't connect" escape hatch, and keep wireless Android Auto out of the tunnel.
-- [ ] A status bar shield and a "Trust this network" quick tile.
+- [x] Handle captive-portal logins: VPN rules pause while a Wi-Fi network waits for its sign-in page (D37).
+- [ ] A clear "VPN can't connect" escape hatch, and keep wireless Android Auto out of the tunnel.
+- [x] A VPN quick settings tile showing the network and VPN (D37). A status bar shield: later.
 
 **🔒 GrapheneOS wave 2: privacy controls**
 - [ ] Network permission: apps are allowed by default, with a toggle when installing.

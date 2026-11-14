@@ -21,6 +21,8 @@
 #   boot            headless emulator boot test: waits for boot, saves a screenshot and logcat
 #   all             sync + emu + boot   (the Phase 1 "one command")
 #   view            run the emulator so you can use it from a web browser (background only)
+#   privacy         privacy check: record a wiped phone's network traffic while it sits idle, and
+#                   fail if it contacted Google (report in logs/privacy-<time>/report.md)
 #
 # Settings (environment variables):
 #   SAMA_ROOT       where everything lives          (default: ~/projects/android)
@@ -30,6 +32,7 @@
 #   CCACHE_SIZE     ccache size cap                 (default: 30G)
 #   VIEW_PORT       browser viewer port             (default: 6080)
 #   WIPE=1          view: factory-reset the emulator before starting it
+#   PRIVACY_MINUTES privacy: how long the phone sits idle (default: 15)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
@@ -98,7 +101,8 @@ podman_args() {
     -e USE_CCACHE=1 \
     -e CCACHE_EXEC=/usr/bin/ccache \
     -e CCACHE_DIR="$CROOT/ccache" \
-    -e WIPE="${WIPE:-}"
+    -e WIPE="${WIPE:-}" \
+    -e PRIVACY_MINUTES="${PRIVACY_MINUTES:-15}"
 }
 
 # Only the viewer is reachable from the network, and only on its one port.
@@ -108,9 +112,9 @@ running() { [ "$(podman inspect -f '{{.State.Running}}' "sama-$1" 2>/dev/null)" 
 
 # One emulator at a time, and no rebuilding the images under a running one.
 check_emulator_free() {
-  case "$1" in emu|boot|all|view) ;; *) return 0 ;; esac
+  case "$1" in emu|boot|all|view|privacy) ;; *) return 0 ;; esac
   local other
-  for other in view boot all; do
+  for other in view boot all privacy; do
     [ "$other" = "$1" ] && continue
     running "$other" && die "the '$other' job is using the emulator; let it finish or stop it first: $0 stop $other"
   done
@@ -163,7 +167,7 @@ stop_job() {
   if running "$job"; then
     log "stopping '$job'"
     case "$job" in
-      view|boot|all)
+      view|boot|all|privacy)
         # Shut the emulator down properly first, so its data isn't left half-written.
         podman exec "$name" "$CROOT/lineage/out/host/linux-x86/bin/adb" emu kill >/dev/null 2>&1 || true
         timeout 60 podman wait "$name" >/dev/null 2>&1 || true ;;
@@ -375,6 +379,49 @@ job_boot() {
   cat "$shots/version.txt"
 }
 
+# Privacy check (Phase 1): boot a wiped phone with the emulator recording every packet, leave it
+# idle like a new phone (half the time in the setup wizard, half after setup), then list every
+# server it contacted and fail if any belong to Google. The report is the de-Googling to-do list.
+job_privacy() {
+  envsetup
+  command -v emulator >/dev/null || die "emulator not on PATH after breakfast"
+  command -v adb >/dev/null || die "adb not built; run the emu job"
+  local dir minutes half
+  dir="$LOGS/privacy-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dir"
+  minutes="${PRIVACY_MINUTES:-15}"; half=$((minutes * 30))
+  rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock"
+  log "starting a wiped phone"
+  emulator -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics \
+    -gpu swangle_indirect -memory 4096 -cores 4 >"$dir/emulator.log" 2>&1 &
+  local emu_pid=$!
+  # shellcheck disable=SC2064  # expand the pid now; the local is gone when the trap runs
+  trap "adb emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null || true" EXIT
+  # The emulator's own -tcpdump only sees its cellular-style link, not Wi-Fi, so record from
+  # inside the phone, on every interface, as soon as adb answers (just before boot finishes).
+  timeout 300 adb wait-for-device || die "emulator never showed up in adb; see $(show "$dir/emulator.log")"
+  adb shell "nohup tcpdump -i any -U -w /data/local/tmp/privacy.pcap >/dev/null 2>&1 &"
+  log "recording the phone's traffic"
+  wait_for_boot "$emu_pid" "$dir/emulator.log"
+  log "idle in the setup wizard for $((half / 60)) min"
+  sleep "$half"
+  log "finishing setup, then idle on the home screen for $((half / 60)) min"
+  adb shell "settings put global device_provisioned 1; settings put secure user_setup_complete 1; pm disable-user --user 0 org.lineageos.setupwizard; input keyevent KEYCODE_HOME" >/dev/null 2>&1 || true
+  sleep "$half"
+  adb shell getprop ro.build.fingerprint >"$dir/build.txt" 2>/dev/null || true
+  adb shell "pkill -INT tcpdump; sleep 2"
+  adb pull /data/local/tmp/privacy.pcap "$dir/capture.pcap" >/dev/null || die "couldn't get the capture off the phone"
+  adb emu kill >/dev/null 2>&1 || true
+  wait "$emu_pid" 2>/dev/null || true
+  trap - EXIT
+  local rc=0
+  python3 /sama/privacy-report.py "$dir/capture.pcap" "$dir/report.md" || rc=$?
+  case "$rc" in
+    0) log "privacy check PASSED: nothing Google-owned was contacted. Report: $(show "$dir/report.md")" ;;
+    1) die "privacy check FAILED: the phone contacted Google. Report: $(show "$dir/report.md")" ;;
+    *) die "couldn't read the capture; see $(show "$dir/emulator.log")" ;;
+  esac
+}
+
 # The emulator opens its window 100 pixels in from the corner and ignores
 # settings that say otherwise, so move it to the corner. Its button strip follows.
 place_window() {
@@ -443,6 +490,7 @@ inner() {
     emu)  job_emu ;;
     boot) job_boot ;;
     view) job_view ;;
+    privacy) job_privacy ;;
     all)  job_sync; job_emu; job_boot ;;
     *)    die "unknown job: $job" ;;
   esac
@@ -453,7 +501,7 @@ inner() {
 
 case "${1:-}" in
   image)  podman build -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" ;;
-  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all|view>"; run_bg "$2" ;;
+  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all|view|privacy>"; run_bg "$2" ;;
   stop)   [ -n "${2:-}" ] || die "usage: $0 stop <job>"; stop_job "$2" ;;
   export) [ -n "${2:-}" ] || die "usage: $0 export <project path>"; export_patches "$2" ;;
   apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
@@ -462,6 +510,6 @@ case "${1:-}" in
   shell)  preflight; mapfile -t args < <(podman_args)
           exec podman run --rm -it "${args[@]}" "$IMAGE" bash ;;
   inner)  shift; inner "$@" ;;
-  sync|apply|emu|boot|all|view|m) run_fg "$@" ;;
-  *)      sed -n '2,32p' "$0"; exit 1 ;;
+  sync|apply|emu|boot|all|view|privacy|m) run_fg "$@" ;;
+  *)      sed -n '2,35p' "$0"; exit 1 ;;
 esac

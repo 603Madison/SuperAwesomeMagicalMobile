@@ -3,23 +3,30 @@
 
 package org.superawesomemagical.network
 
+import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.TelephonyNetworkSpecifier
 import android.net.VpnManager
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.UserHandle
+import android.service.quicksettings.TileService
+import android.telephony.SubscriptionManager
 import android.util.Log
 
 /**
  * Watches which network the phone is on (ignoring VPNs) and applies that network's rule: no VPN,
  * a built-in WireGuard profile, or a VPN app. It drives Android's own always-on VPN setting, so
  * the kill switch is the system's lockdown mode, and Settings > VPN shows what's in force.
+ *
+ * While a Wi-Fi network needs signing in (a hotel or café login page), VPN rules pause so the
+ * login page can load, and come back by themselves once the network works.
  */
 class RuleEngine(private val context: Context) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)!!
@@ -28,12 +35,16 @@ class RuleEngine(private val context: Context) {
     private val handler = Handler(HandlerThread("SamaNetworkRules").apply { start() }.looper)
     private val user = UserHandle.myUserId()
 
-    /** The rule key of the network the phone is on ("mobile", "wifi:..."), or null. */
+    /** The rule key of the network the phone is on ("mobile:3", "wifi:..."), or null. */
     @Volatile var networkKey: String? = null
         private set
 
-    /** A name for that network to show people: a Wi-Fi name or "Mobile data". */
+    /** A name for that network to show people: a Wi-Fi name or a SIM's name. */
     @Volatile var networkLabel: String? = null
+        private set
+
+    /** The name of a Wi-Fi network waiting for its sign-in page, or null. */
+    @Volatile var signInNetwork: String? = null
         private set
 
     // FLAG_INCLUDE_LOCATION_INFO: without it Android hides the Wi-Fi network's name and id from
@@ -48,12 +59,41 @@ class RuleEngine(private val context: Context) {
         override fun onLost(network: Network) = onNetwork(null)
     }
 
+    // Wi-Fi networks, validated or not, to notice sign-in pages. The best network can be mobile
+    // data while Wi-Fi is waiting for its login, so this is a separate watch.
+    private val wifiCallback = object : ConnectivityManager.NetworkCallback(
+        FLAG_INCLUDE_LOCATION_INFO) {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            val signIn = if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) {
+                identify(caps).second
+            } else {
+                null
+            }
+            if (signIn != signInNetwork) {
+                signInNetwork = signIn
+                apply()
+            }
+        }
+
+        override fun onLost(network: Network) {
+            if (signInNetwork != null) {
+                signInNetwork = null
+                apply()
+            }
+        }
+    }
+
     fun start() {
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         connectivity.registerBestMatchingNetworkCallback(request, callback, handler)
+        val wifiRequest = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        connectivity.registerNetworkCallback(wifiRequest, wifiCallback, handler)
     }
 
     private fun onNetwork(caps: NetworkCapabilities?) {
@@ -74,29 +114,53 @@ class RuleEngine(private val context: Context) {
             val name = (config?.SSID ?: info?.ssid ?: "Wi-Fi").trim('"')
             Rules.wifiKey(config?.key ?: name) to name
         }
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ->
-            Rules.MOBILE to context.getString(R.string.rule_mobile)
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
+            val subId = (caps.networkSpecifier as? TelephonyNetworkSpecifier)?.subscriptionId
+            val sim = subId?.let { simName(it) }
+            val label = sim?.let { context.getString(R.string.rule_mobile_sim, it) }
+                ?: context.getString(R.string.rule_mobile)
+            (subId?.let { Rules.simKey(it) } ?: Rules.MOBILE) to label
+        }
         else -> null to null
     }
 
+    /** The active SIMs as (subscription id, name). */
+    fun sims(): List<Pair<Int, String>> =
+        context.getSystemService(SubscriptionManager::class.java)
+            ?.activeSubscriptionInfoList.orEmpty()
+            .map { it.subscriptionId to (it.displayName?.toString() ?: it.carrierName?.toString() ?: "SIM") }
+
+    private fun simName(subId: Int) = sims().firstOrNull { it.first == subId }?.second
+
     /** Applies the current network's rule. Call after any rule or profile change. */
     fun apply() = handler.post {
+        refreshTile()
         if (!Rules.engineEnabled(context)) return@post
         val key = networkKey ?: return@post // no network: leave things as they are
         val rule = Rules.forNetwork(context, key)
         val lockdown = Rules.killSwitch(context)
+        val signIn = signInNetwork
+        if (signIn != null && rule != Rules.NONE) {
+            // Let the login page through: pause the VPN until the network works.
+            Log.i(TAG, "$signIn needs signing in: VPN paused")
+            Tunnels.down { refreshTile() }
+            if (Rules.managed(context)) setAlwaysOn(null, false)
+            Notices.showSignIn(context, signIn)
+            return@post
+        }
+        Notices.hideSignIn(context)
         Log.i(TAG, "Network ${networkLabel ?: "?"}: rule $rule, kill switch $lockdown")
         when {
             rule.startsWith("wg:") && Profiles.exists(context, rule.removePrefix("wg:")) -> {
                 setAlwaysOn(context.packageName, lockdown)
-                Tunnels.up(context, rule.removePrefix("wg:"))
+                Tunnels.up(context, rule.removePrefix("wg:")) { refreshTile() }
             }
             rule.startsWith("app:") -> {
-                Tunnels.down()
+                Tunnels.down { refreshTile() }
                 setAlwaysOn(rule.removePrefix("app:"), lockdown)
             }
             else -> {
-                Tunnels.down()
+                Tunnels.down { refreshTile() }
                 // Only undo an always-on VPN we set; one the person set themselves stays.
                 if (Rules.managed(context)) setAlwaysOn(null, false)
             }
@@ -114,6 +178,10 @@ class RuleEngine(private val context: Context) {
             return
         }
         Rules.setManaged(context, pkg != null)
+    }
+
+    private fun refreshTile() {
+        TileService.requestListeningState(context, ComponentName(context, VpnTileService::class.java))
     }
 
     private companion object {
