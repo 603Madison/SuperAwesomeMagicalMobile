@@ -75,7 +75,8 @@ probe() {
     return 0
   fi
   case "$code" in
-    "") say "❌ $label: no answer. If you just deployed, wait a minute and run: $0 check" ;;
+    "") say "❌ $label: no answer. Right after a first deploy that's usually DNS: your"
+        say "   network can remember \"not found\" for up to 30 minutes. Wait, then run: $0 check" ;;
     301|302|307|308)
       say "❌ $label: redirected ($code). Always Use HTTPS is on for 603norton.org;"
       say "   swap it for the redirect rule in infra/connectivitycheck/README.md." ;;

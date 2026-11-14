@@ -34,7 +34,7 @@ The phone checks over **plain HTTP** as well as HTTPS. That's how login pages ar
     `(http.request.scheme eq "http") and (http.host ne "connectivitycheck.603norton.org")`
   - Then: Dynamic, expression `concat("https://", http.host, http.request.uri)`, status **301**, preserve query string.
 - **"Cloudflare challenged it":** turn off **Bot Fight Mode** (Security → Settings, filter by **Bot traffic**). On the free plan it can't be skipped for one hostname.
-- **"no answer":** a new hostname can take a few minutes. Run `infra/connectivitycheck/deploy check` again.
+- **"no answer":** right after the first deploy, this is usually DNS. If anything looked the name up before it existed, your network can keep answering "not found" for up to 30 minutes. Wait, then run `infra/connectivitycheck/deploy check` again.
 
 ## On the phone
 
