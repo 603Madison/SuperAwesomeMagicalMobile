@@ -20,7 +20,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D10 | Sandboxed Google Play: port it, **opt-in only** | ✅ |
 | D11 | Messages: GrapheneOS Messaging base if licensed, else Fossify Messages; Matrix is required | 🔀 |
 | D12 | Repo license: Apache-2.0 | ✅ |
-| D13 | Public name without "Android" | ⏳ |
+| D13 | Public name without "Android": renamed to SuperAwesomeMagicalMobile | ✅ |
 | D14 | Emulator first; nothing reaches the phone untested | ✅ |
 | D15 | The owner provides the build VM | ✅ |
 | D16 | The GrapheneOS feature borrowing plan | ✅ |
@@ -109,8 +109,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - Relicensing was clean: before the switch, the repo held only the owner's initial commit and planning docs, with no outside contributions.
 - **Consequence:** forked upstream code keeps its own license; the kernel stays GPLv2; AGPL code (e.g. Element X) must not be copied in. Details in [licensing.md](licensing.md).
 
-### D13: Public name ⏳
-- "Android" is a Google trademark, so the public release needs a name without it. "SuperAwesomeMagicalAndroid" stays as the codename and repo name.
+### D13: Public name ✅
+- "Android" is a Google trademark, so the name must not contain it. **Renamed from SuperAwesomeMagicalAndroid to SuperAwesomeMagicalMobile on 2026-11-14** (repo `603Madison/SuperAwesomeMagicalMobile`). The internal `sama` / `Sama` code prefix is kept as-is; it doesn't spell out "Android".
 
 ### D14: Emulator first ✅
 - Every build boots in the emulator and passes the privacy check before it goes near the phone. Rules in [testing-and-safety.md](testing-and-safety.md).

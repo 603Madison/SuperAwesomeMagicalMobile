@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sama-build: sync, build and boot-test SuperAwesomeMagicalAndroid (LineageOS-based)
+# sama-build: sync, build and boot-test SuperAwesomeMagicalMobile (LineageOS-based)
 # inside an Ubuntu container, so the Fedora build VM needs no extra packages.
 #
 #   sama-build image            build the container image (once, or after editing Containerfile)

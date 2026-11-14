@@ -21,12 +21,12 @@ index 0380beb6e..ef67e6ec2 100644
          ":RobotoFlex",
          ":SourceSansPro",
 diff --git a/data/fonts/fallback_order.json b/data/fonts/fallback_order.json
-index 2fc3f3e3f..d757a9f7c 100644
+index 2fc3f3e3f..01e4e1382 100644
 --- a/data/fonts/fallback_order.json
 +++ b/data/fonts/fallback_order.json
 @@ -1,4 +1,7 @@
  [
-+  // SuperAwesomeMagicalAndroid: Roboto (no longer sans-serif; Lexend is) is the
++  // SuperAwesomeMagicalMobile: Roboto (no longer sans-serif; Lexend is) is the
 +  // first fallback, so Lexend's missing letters come from the same place as before.
 +  { "id": "RobotoFallback" },
    { "lang": "und-Arab" },

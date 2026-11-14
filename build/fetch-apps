@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fetch-apps: download the apps SuperAwesomeMagicalAndroid preinstalls.
+# fetch-apps: download the apps SuperAwesomeMagicalMobile preinstalls.
 #
 #   build/fetch-apps <cache dir>       e.g. build/fetch-apps ~/projects/android/prebuilt-apps
 #

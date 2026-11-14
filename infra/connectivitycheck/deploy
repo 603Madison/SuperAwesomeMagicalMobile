@@ -103,7 +103,7 @@ check() {
     say "❌ Certificate Transparency mirror: didn't return the key file"; ok=1
   fi
   if [ "$ok" = 0 ]; then
-    say "All good. Phones running SuperAwesomeMagicalAndroid will now see \"Connected\" on Wi-Fi."
+    say "All good. Phones running SuperAwesomeMagicalMobile will now see \"Connected\" on Wi-Fi."
   fi
   return "$ok"
 }

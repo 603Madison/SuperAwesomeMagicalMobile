@@ -3,7 +3,7 @@ From: Claude <noreply@anthropic.com>
 Date: Thu, 12 Nov 2026 15:19:32 -0500
 Subject: [PATCH] Hide developer options and mock locations from chosen apps
 
-SuperAwesomeMagicalAndroid's "Hide from apps": apps listed in the
+SuperAwesomeMagicalMobile's "Hide from apps": apps listed in the
 per-user secure setting sama_hide_debug_packages see developer options,
 USB debugging, wireless debugging and the legacy mock location switch
 as off, and locations from a mock location (GPS emulator) app reach
@@ -12,7 +12,7 @@ them without the mock flag. Everyone else sees the real values.
 Change-Id: I637256e2ef114a3251502b9575380dd3b94feed8
 
 diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
-index 8ddd1673e..84a0f3ac7 100644
+index 8ddd1673e..5fecc32b0 100644
 --- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
 +++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
 @@ -475,8 +475,11 @@ public class SettingsProvider extends ContentProvider {
@@ -66,7 +66,7 @@ index 8ddd1673e..84a0f3ac7 100644
                  "get/set setting for user", null);
      }
  
-+    // SuperAwesomeMagicalAndroid "Hide from apps": the apps the user picks (the secure setting
++    // SuperAwesomeMagicalMobile "Hide from apps": the apps the user picks (the secure setting
 +    // below, package names separated by commas) see developer options, USB and wireless
 +    // debugging, and mock locations as switched off. LocationProviderManager hides the mock flag
 +    // on locations from the same apps.
@@ -125,7 +125,7 @@ index 8ddd1673e..84a0f3ac7 100644
              int deviceId, @Nullable Setting setting, boolean trackingGeneration) {
          if (!trackingGeneration) {
 diff --git a/services/core/java/com/android/server/location/provider/LocationProviderManager.java b/services/core/java/com/android/server/location/provider/LocationProviderManager.java
-index f38c03d77..1f97e69fd 100644
+index f38c03d77..59893a7cd 100644
 --- a/services/core/java/com/android/server/location/provider/LocationProviderManager.java
 +++ b/services/core/java/com/android/server/location/provider/LocationProviderManager.java
 @@ -948,8 +948,9 @@ public class LocationProviderManager extends
@@ -172,7 +172,7 @@ index f38c03d77..1f97e69fd 100644
          }
      }
  
-+    // SuperAwesomeMagicalAndroid: apps the user picked in "Hide from apps" never see that a
++    // SuperAwesomeMagicalMobile: apps the user picked in "Hide from apps" never see that a
 +    // location came from a mock location (GPS emulator) app.
 +    private @Nullable LocationResult samaUnmockIfHidden(@Nullable LocationResult result,
 +            CallerIdentity identity) {
@@ -195,12 +195,12 @@ index f38c03d77..1f97e69fd 100644
          switch (permissionLevel) {
 diff --git a/services/core/java/com/android/server/location/provider/SamaHiddenDebugApps.java b/services/core/java/com/android/server/location/provider/SamaHiddenDebugApps.java
 new file mode 100644
-index 000000000..23d7f6a91
+index 000000000..c0772c0a0
 --- /dev/null
 +++ b/services/core/java/com/android/server/location/provider/SamaHiddenDebugApps.java
 @@ -0,0 +1,109 @@
 +/*
-+ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
 + */
 +
@@ -222,7 +222,7 @@ index 000000000..23d7f6a91
 +import java.util.Set;
 +
 +/**
-+ * SuperAwesomeMagicalAndroid's "Hide from apps": the apps the user picks never learn that a
++ * SuperAwesomeMagicalMobile's "Hide from apps": the apps the user picks never learn that a
 + * location came from a mock location (GPS emulator) app. The same list also hides developer
 + * options and USB debugging from them (in SettingsProvider).
 + *

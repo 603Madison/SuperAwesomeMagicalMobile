@@ -1,4 +1,4 @@
-# SuperAwesomeMagicalAndroid product configuration.
+# SuperAwesomeMagicalMobile product configuration.
 #
 # Reaches every LineageOS product through vendor/extra/product.mk, which
 # LineageOS inherits before its own config. Each area has its own file below so

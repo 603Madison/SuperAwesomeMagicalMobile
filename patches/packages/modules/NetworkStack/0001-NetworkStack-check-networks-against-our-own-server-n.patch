@@ -4,10 +4,10 @@ Date: Sat, 14 Nov 2026 12:04:59 -0500
 Subject: [PATCH] NetworkStack: check networks against our own server, not
  Google's
 
-SuperAwesomeMagicalAndroid doesn't contact Google by default. Network
+SuperAwesomeMagicalMobile doesn't contact Google by default. Network
 validation and captive-portal detection now probe
 connectivitycheck.603norton.org (HTTP and HTTPS /generate_204), a small
-Cloudflare Worker in the SuperAwesomeMagicalAndroid repo
+Cloudflare Worker in the SuperAwesomeMagicalMobile repo
 (infra/connectivitycheck).
 
 - The defaults change, not the config_* overlay hooks: those win over
@@ -58,7 +58,7 @@ index 3c4b493..0000000
 -    </string-array>
 -</resources>
 diff --git a/res/values/config.xml b/res/values/config.xml
-index d9ee36d..f9a44bd 100644
+index d9ee36d..d5303c8 100644
 --- a/res/values/config.xml
 +++ b/res/values/config.xml
 @@ -13,7 +13,7 @@
@@ -83,7 +83,7 @@ index d9ee36d..f9a44bd 100644
           config_captive_portal_fallback_urls and *NOT* by changing or overlaying
           this resource. It will break if the enforcement of overlayable starts.
           -->
-+    <!-- SuperAwesomeMagicalAndroid: no fallbacks. Google's were the only ones,
++    <!-- SuperAwesomeMagicalMobile: no fallbacks. Google's were the only ones,
 +         and the primary URLs above are our own server. -->
      <string-array name="default_captive_portal_fallback_urls" translatable="false">
 -        <item>http://www.google.com/gen_204</item>

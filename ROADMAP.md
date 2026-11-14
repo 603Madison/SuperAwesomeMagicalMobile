@@ -31,7 +31,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** the build VM is up and every "pending" decision below is settled.
 
 - [x] Confirm the repo license: **Apache-2.0** (switched 2026-11-08); see [`docs/licensing.md`](docs/licensing.md).
-- [ ] Pick a public name. It can't contain "Android", which is a Google trademark. "SuperAwesomeMagicalAndroid" stays as the codename.
+- [x] Pick a public name without "Android" (a Google trademark): **SuperAwesomeMagicalMobile** (renamed 2026-11-14), D13.
 - [x] Provision the build VM (done 2026-11-12: 24 vCPUs, 48 GiB RAM + 32 GB swap, 500 GB disk; enough for one source tree and the emulator target, with about 210 GB to spare); requirements are in [`docs/testing-and-safety.md`](docs/testing-and-safety.md#build-vm-requirements):
   - x86_64 with nested virtualization (KVM inside the VM)
   - 1–2 TB disk

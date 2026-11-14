@@ -3,21 +3,21 @@ From: Claude <noreply@anthropic.com>
 Date: Thu, 12 Nov 2026 15:10:14 -0500
 Subject: [PATCH] Make Roboto a fallback font so Lexend can be sans-serif
 
-SuperAwesomeMagicalAndroid uses Lexend as the system font. Roboto keeps
+SuperAwesomeMagicalMobile uses Lexend as the system font. Roboto keeps
 its place as the first fallback family, for the scripts Lexend doesn't
 cover (Greek, Cyrillic and others).
 
 Change-Id: I954f9f30f23a744ae9942bd2984880ccf76ee591
 
 diff --git a/font_config.json b/font_config.json
-index 5e46ece..3bb9cc4 100644
+index 5e46ece..325e97b 100644
 --- a/font_config.json
 +++ b/font_config.json
 @@ -1,6 +1,9 @@
  [
      {
 -        "name": "sans-serif",
-+        // SuperAwesomeMagicalAndroid: Lexend is the system's sans-serif
++        // SuperAwesomeMagicalMobile: Lexend is the system's sans-serif
 +        // (vendor/sama/fonts/lexend). Roboto stays as the first fallback so
 +        // scripts Lexend doesn't cover, such as Greek and Cyrillic, still render.
 +        "id": "RobotoFallback",

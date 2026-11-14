@@ -1,4 +1,4 @@
-// SuperAwesomeMagicalAndroid's own init script (/product/etc/init).
+// SuperAwesomeMagicalMobile's own init script (/product/etc/init).
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }

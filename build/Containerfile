@@ -1,4 +1,4 @@
-# Build environment for SuperAwesomeMagicalAndroid (LineageOS-based).
+# Build environment for SuperAwesomeMagicalMobile (LineageOS-based).
 # Ubuntu 24.04 because LineageOS only tests its build on Ubuntu; this lets the
 # Fedora build VM use the upstream package list unchanged.
 FROM docker.io/library/ubuntu:24.04

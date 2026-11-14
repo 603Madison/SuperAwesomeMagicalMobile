@@ -1,4 +1,4 @@
-// SuperAwesomeMagicalAndroid's own network check, on connectivitycheck.603norton.org.
+// SuperAwesomeMagicalMobile's own network check, on connectivitycheck.603norton.org.
 //
 // Two jobs, both for the phone's built-in services:
 //

@@ -17,12 +17,12 @@ Change-Id: I3a7c3b0ddb85b6194bf791b3ce9325924c6a6296
 
 diff --git a/packages/SystemUI/src/com/android/systemui/theme/AuroraTheme.java b/packages/SystemUI/src/com/android/systemui/theme/AuroraTheme.java
 new file mode 100644
-index 000000000..1d089057a
+index 000000000..ccb2461ad
 --- /dev/null
 +++ b/packages/SystemUI/src/com/android/systemui/theme/AuroraTheme.java
 @@ -0,0 +1,146 @@
 +/*
-+ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + *
 + * Licensed under the Apache License, Version 2.0 (the "License");
 + * you may not use this file except in compliance with the License.

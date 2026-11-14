@@ -3,7 +3,7 @@ From: Claude <noreply@anthropic.com>
 Date: Fri, 13 Nov 2026 12:53:47 -0500
 Subject: [PATCH] Restart the phone after it has stayed locked for a while
 
-SuperAwesomeMagicalAndroid (an idea from GrapheneOS): after the phone
+SuperAwesomeMagicalMobile (an idea from GrapheneOS): after the phone
 has stayed locked for the hours in the global setting
 sama_auto_reboot_hours (default 72, 0 = off), it restarts, which puts
 the user's data back behind full encryption until the next unlock.
@@ -15,12 +15,12 @@ Change-Id: Ifd6449fd7c190bb1e950aeb1cb277fcf1dbbb241
 
 diff --git a/services/core/java/com/android/server/SamaAutoRebootService.java b/services/core/java/com/android/server/SamaAutoRebootService.java
 new file mode 100644
-index 000000000..1f4fb43ad
+index 000000000..b4bbb6a08
 --- /dev/null
 +++ b/services/core/java/com/android/server/SamaAutoRebootService.java
 @@ -0,0 +1,108 @@
 +/*
-+ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
 + */
 +
@@ -40,7 +40,7 @@ index 000000000..1f4fb43ad
 +import android.util.Slog;
 +
 +/**
-+ * SuperAwesomeMagicalAndroid (an idea from GrapheneOS): restart the phone when it has stayed
++ * SuperAwesomeMagicalMobile (an idea from GrapheneOS): restart the phone when it has stayed
 + * locked for a while. After a restart, the user's data is back behind full encryption until the
 + * PIN, pattern or password is entered again ("before first unlock"), which is much harder to
 + * attack than a phone that's merely locked. Google ships this on Pixels through Play services, so
@@ -128,7 +128,7 @@ index 000000000..1f4fb43ad
 +    }
 +}
 diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
-index 4bb406fc5..10a5bf976 100644
+index 4bb406fc5..976d2415d 100644
 --- a/services/java/com/android/server/SystemServer.java
 +++ b/services/java/com/android/server/SystemServer.java
 @@ -2577,6 +2577,11 @@ public final class SystemServer implements Dumpable {
@@ -136,7 +136,7 @@ index 4bb406fc5..10a5bf976 100644
                  mSystemServiceManager.startService(TwilightService.class);
                  t.traceEnd();
 +
-+                // SuperAwesomeMagicalAndroid: restart after the phone has stayed locked a while.
++                // SuperAwesomeMagicalMobile: restart after the phone has stayed locked a while.
 +                t.traceBegin("StartSamaAutoRebootService");
 +                mSystemServiceManager.startService(SamaAutoRebootService.class);
 +                t.traceEnd();

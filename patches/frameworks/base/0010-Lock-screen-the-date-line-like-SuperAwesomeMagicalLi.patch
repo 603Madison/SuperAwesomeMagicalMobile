@@ -22,14 +22,14 @@ now matches it instead of "Fri, Nov 14".
 Change-Id: Ibfe06baf58ef7eb63d7cc1b2f7f98fd8f153356c
 
 diff --git a/packages/SystemUI/res-keyguard/values/styles.xml b/packages/SystemUI/res-keyguard/values/styles.xml
-index b9754b86b..b80b997e2 100644
+index b9754b86b..ba9dbace6 100644
 --- a/packages/SystemUI/res-keyguard/values/styles.xml
 +++ b/packages/SystemUI/res-keyguard/values/styles.xml
 @@ -149,6 +149,11 @@
          <item name="android:lines">1</item>
          <item name="android:textSize">@dimen/widget_label_font_size</item>
          <item name="android:lineHeight">@dimen/widget_label_line_height</item>
-+        <!-- SuperAwesomeMagicalAndroid: capitals, semi-bold, like the date line on
++        <!-- SuperAwesomeMagicalMobile: capitals, semi-bold, like the date line on
 +             SuperAwesomeMagicalLinux's lock screen. Screen readers still get the
 +             normal text. -->
 +        <item name="android:textAllCaps">true</item>
@@ -38,7 +38,7 @@ index b9754b86b..b80b997e2 100644
  
      <style name="TextAppearance.Keyguard.BottomArea">
 diff --git a/packages/SystemUI/res/values/donottranslate.xml b/packages/SystemUI/res/values/donottranslate.xml
-index f05be066d..c100742f9 100644
+index f05be066d..08c018ff9 100644
 --- a/packages/SystemUI/res/values/donottranslate.xml
 +++ b/packages/SystemUI/res/values/donottranslate.xml
 @@ -20,6 +20,9 @@
@@ -48,13 +48,13 @@ index f05be066d..c100742f9 100644
 -    <!-- Date format for the always on display.  -->
 -    <item type="string" name="system_ui_aod_date_pattern" translatable="false">EEEMMMd</item>
 +    <!-- Date format for the lock screen and the always on display.
-+         SuperAwesomeMagicalAndroid: an exact pattern (not a skeleton) matching
++         SuperAwesomeMagicalMobile: an exact pattern (not a skeleton) matching
 +         SuperAwesomeMagicalLinux's lock screen, "Thursday • 12 Nov", shown in
 +         capitals by TextAppearance.Keyguard.Secondary. -->
 +    <item type="string" name="system_ui_aod_date_pattern" translatable="false">EEEE • d MMM</item>
  </resources>
 diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
-index 8e04eee6c..dfb3d89ac 100644
+index 8e04eee6c..5519cfc68 100644
 --- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
 +++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
 @@ -28,6 +28,7 @@ import android.graphics.Typeface;
@@ -70,7 +70,7 @@ index 8e04eee6c..dfb3d89ac 100644
          if (mDateFormat == null) {
              final Locale l = Locale.getDefault();
 -            DateFormat format = DateFormat.getInstanceForSkeleton(mDatePattern, l);
-+            // SuperAwesomeMagicalAndroid: mDatePattern is an exact pattern, so the
++            // SuperAwesomeMagicalMobile: mDatePattern is an exact pattern, so the
 +            // date line looks the same as on SuperAwesomeMagicalLinux in every
 +            // language ("Thursday • 12 Nov"); only the names are translated.
 +            DateFormat format = new SimpleDateFormat(mDatePattern, l);

@@ -1,16 +1,16 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 13 Nov 2026 12:53:47 -0500
-Subject: [PATCH 3/4] Lock screen settings: "Restart when locked"
+Subject: [PATCH] Lock screen settings: "Restart when locked"
 
-SuperAwesomeMagicalAndroid: choose how long the phone may stay locked
+SuperAwesomeMagicalMobile: choose how long the phone may stay locked
 before it restarts (off, or 8 to 72 hours; 72 by default). The system's
 SamaAutoRebootService reads the same global setting.
 
 Change-Id: Ied578ea993961ef79aabdb6878f479ebf89595e1
 
 diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
-index 3584033..d157c8a 100644
+index 15b0876..8e87405 100644
 --- a/res/values/sama_strings.xml
 +++ b/res/values/sama_strings.xml
 @@ -13,4 +13,32 @@
@@ -47,14 +47,14 @@ index 3584033..d157c8a 100644
 +    </string-array>
  </resources>
 diff --git a/res/xml/security_lockscreen_settings.xml b/res/xml/security_lockscreen_settings.xml
-index 49a5625..4d3cf77 100644
+index 49a5625..20cde28 100644
 --- a/res/xml/security_lockscreen_settings.xml
 +++ b/res/xml/security_lockscreen_settings.xml
 @@ -155,4 +155,18 @@
  
      </PreferenceCategory>
  
-+    <!-- SuperAwesomeMagicalAndroid: restart after staying locked (an idea from GrapheneOS). -->
++    <!-- SuperAwesomeMagicalMobile: restart after staying locked (an idea from GrapheneOS). -->
 +    <PreferenceCategory
 +        android:key="sama_lockscreen_security"
 +        android:title="@string/sama_lockscreen_security_title">
@@ -71,12 +71,12 @@ index 49a5625..4d3cf77 100644
  </PreferenceScreen>
 diff --git a/src/com/android/settings/security/SamaAutoRebootPreferenceController.java b/src/com/android/settings/security/SamaAutoRebootPreferenceController.java
 new file mode 100644
-index 0000000..3df106b
+index 0000000..ab36786
 --- /dev/null
 +++ b/src/com/android/settings/security/SamaAutoRebootPreferenceController.java
 @@ -0,0 +1,60 @@
 +/*
-+ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
 + */
 +
@@ -93,7 +93,7 @@ index 0000000..3df106b
 +import com.android.settings.core.BasePreferenceController;
 +
 +/**
-+ * SuperAwesomeMagicalAndroid: "Restart when locked" on the lock screen settings page. The
++ * SuperAwesomeMagicalMobile: "Restart when locked" on the lock screen settings page. The
 + * system's SamaAutoRebootService reads the hours from the same global setting.
 + */
 +public class SamaAutoRebootPreferenceController extends BasePreferenceController

@@ -4,7 +4,7 @@ Date: Thu, 12 Nov 2026 15:22:09 -0500
 Subject: [PATCH] SystemUI: private screenshots and a location indicator for
  all access
 
-Ideas from GrapheneOS, for SuperAwesomeMagicalAndroid:
+Ideas from GrapheneOS, for SuperAwesomeMagicalMobile:
 - screenshots no longer carry the build name, capture date, time or
   time zone in their metadata;
 - the status bar location indicator shows for every location access,
@@ -13,7 +13,7 @@ Ideas from GrapheneOS, for SuperAwesomeMagicalAndroid:
 Change-Id: I054cb4cfe68dc64c64cc86a7e7caead9108b68a1
 
 diff --git a/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java b/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java
-index 2d6381288..0e3639c03 100644
+index 2d6381288..0e1236056 100644
 --- a/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java
 +++ b/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java
 @@ -27,7 +27,6 @@ import android.database.Cursor;
@@ -37,7 +37,7 @@ index 2d6381288..0e3639c03 100644
          exif.setAttribute(ExifInterface.TAG_IMAGE_UNIQUE_ID, uniqueId.toString());
  
 -        exif.setAttribute(ExifInterface.TAG_SOFTWARE, "Android " + Build.DISPLAY);
-+        // SuperAwesomeMagicalAndroid (an idea from GrapheneOS): private screenshots. The build
++        // SuperAwesomeMagicalMobile (an idea from GrapheneOS): private screenshots. The build
 +        // name, capture date, time and time zone aren't written into the image, so a shared
 +        // screenshot doesn't reveal them.
          exif.setAttribute(ExifInterface.TAG_IMAGE_WIDTH, Integer.toString(width));
@@ -54,14 +54,14 @@ index 2d6381288..0e3639c03 100644
  
      static String getMimeType(CompressFormat format) {
 diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/policy/LocationControllerImpl.java b/packages/SystemUI/src/com/android/systemui/statusbar/policy/LocationControllerImpl.java
-index ff12c58e0..ef8e4baaf 100644
+index ff12c58e0..8c5c642fe 100644
 --- a/packages/SystemUI/src/com/android/systemui/statusbar/policy/LocationControllerImpl.java
 +++ b/packages/SystemUI/src/com/android/systemui/statusbar/policy/LocationControllerImpl.java
 @@ -208,8 +208,10 @@ public class LocationControllerImpl extends BroadcastReceiver implements Locatio
      }
  
      private boolean getAllAccessesSetting() {
-+        // SuperAwesomeMagicalAndroid (an idea from GrapheneOS): show the location indicator for
++        // SuperAwesomeMagicalMobile (an idea from GrapheneOS): show the location indicator for
 +        // every location access, not just GPS.
          return mDeviceConfigProxy.getBoolean(DeviceConfig.NAMESPACE_PRIVACY,
 -                SystemUiDeviceConfigFlags.PROPERTY_LOCATION_INDICATORS_SMALL_ENABLED, false);

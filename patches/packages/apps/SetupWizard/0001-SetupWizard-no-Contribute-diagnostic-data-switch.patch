@@ -3,7 +3,7 @@ From: Claude <noreply@anthropic.com>
 Date: Sat, 14 Nov 2026 12:06:08 -0500
 Subject: [PATCH] SetupWizard: no "Contribute diagnostic data" switch
 
-SuperAwesomeMagicalAndroid sends no usage statistics (LineageParts' stats
+SuperAwesomeMagicalMobile sends no usage statistics (LineageParts' stats
 upload is removed), so the switch, which was on by default, is gone,
 along with the description of LineageOS's privacy policy that went
 with it.
@@ -15,7 +15,7 @@ page entirely, the same way the recovery update page skips itself.
 Change-Id: I35fd98b35de94ab72915eb652c725c7284f0be83
 
 diff --git a/app/src/main/java/org/lineageos/setupwizard/settings/LineageSettingsActivity.kt b/app/src/main/java/org/lineageos/setupwizard/settings/LineageSettingsActivity.kt
-index 7e68e96..3d8c87c 100644
+index 7e68e96..9750426 100644
 --- a/app/src/main/java/org/lineageos/setupwizard/settings/LineageSettingsActivity.kt
 +++ b/app/src/main/java/org/lineageos/setupwizard/settings/LineageSettingsActivity.kt
 @@ -9,18 +9,18 @@ package org.lineageos.setupwizard.settings
@@ -52,7 +52,7 @@ index 7e68e96..3d8c87c 100644
 -            getString(R.string.services_metrics_label, metricsHelpImproveLineage, osName, osName)
 -        metricsItem.setOnCheckedChangeListener { isChecked ->
 -            SetupWizardApp.settingsBundle.putBoolean(KEY_SEND_METRICS, isChecked)
-+        // SuperAwesomeMagicalAndroid sends no usage statistics, so the
++        // SuperAwesomeMagicalMobile sends no usage statistics, so the
 +        // "Contribute diagnostic data" switch is gone. The on-screen
 +        // navigation keys switch is all that's left, so without hardware
 +        // keys to disable there's nothing to show.

@@ -1,4 +1,4 @@
-# SuperAwesomeMagicalAndroid kernel options for the tinkerer features.
+# SuperAwesomeMagicalMobile kernel options for the tinkerer features.
 # These are NOT in the stock GKI kernel, so they only take effect once we
 # build our own kernel (Pixel 7, Phase 5). Until then the Settings toggles
 # that depend on them say "needs the SuperAwesomeMagical kernel".

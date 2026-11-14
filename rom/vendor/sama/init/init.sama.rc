@@ -1,4 +1,4 @@
-# SuperAwesomeMagicalAndroid system settings applied at boot.
+# SuperAwesomeMagicalMobile system settings applied at boot.
 
 on post-fs-data
     # Remote key provisioning (RKP) is off (D45). It sends this phone's
