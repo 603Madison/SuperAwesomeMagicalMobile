@@ -1,0 +1,11 @@
+# SuperAwesomeMagicalAndroid system settings applied at boot.
+
+on post-fs-data
+    # Remote key provisioning (RKP) is off (D45). It sends this phone's
+    # attestation keys to Google (remoteprovisioning.googleapis.com) for
+    # certificates that only Google's own integrity checks, such as Play
+    # Integrity, look for, and those fail on custom ROMs anyway (D5).
+    # With no hostname, rkpd never contacts a server. Device configs set it
+    # in their build properties, which a product property can't override
+    # (duplicate), so it's cleared here, before any app starts.
+    setprop remote_provisioning.hostname ""

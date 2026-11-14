@@ -36,6 +36,15 @@ ifneq ($(findstring sdk_phone,$(TARGET_PRODUCT)),)
 PRODUCT_PACKAGES += SamaEmulatorWifiOverlay
 endif
 
+# ---------------------------------------------------------------- privacy
+# No Google by default (D45). The network check and the Certificate
+# Transparency log list use our own server (patches/packages/modules), network
+# time uses Cloudflare and the NTP Pool (SamaFrameworkOverlay), and init.sama.rc
+# turns off remote key provisioning. LineageOS's stats upload and Updater are
+# removed by patches (packages/apps/LineageParts, vendor/lineage).
+PRODUCT_PACKAGES += \
+    init.sama.rc
+
 # ---------------------------------------------------------------- areas
 $(call inherit-product-if-exists, $(SAMA_VENDOR)/config/apps.mk)
 $(call inherit-product-if-exists, $(SAMA_VENDOR)/config/features.mk)

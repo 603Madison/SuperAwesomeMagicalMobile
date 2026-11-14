@@ -1,5 +1,6 @@
 // The look of the whole system, matching SuperAwesomeMagicalLinux:
 // Lexend everywhere, dark by default, the aurora wallpaper.
+// Also framework settings that keep the phone off Google's servers (NTP).
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }

@@ -10,4 +10,12 @@
 
     <!-- Dark by default, like SuperAwesomeMagicalLinux. 2 = MODE_NIGHT_YES. -->
     <integer name="config_defaultNightMode">2</integer>
+
+    <!-- Network time from Cloudflare, then the NTP Pool, instead of Google's
+         time.android.com (D45). The global setting ntp_server still overrides
+         this (for a homelab server), and auto_time 0 turns it off. -->
+    <string-array translatable="false" name="config_ntpServers">
+        <item>ntp://time.cloudflare.com</item>
+        <item>ntp://pool.ntp.org</item>
+    </string-array>
 </resources>

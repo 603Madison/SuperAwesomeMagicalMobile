@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Status:** Phase 1 in progress. The first unmodified LineageOS emulator build booted on 2026-11-12, and you can use it from a browser at home. Only the privacy check is left in Phase 1. Build scripts are in [`build/`](build/). Last updated 2026-11-12.
+> **Status:** Phase 1 done; Phase 2 in progress. The emulator build has our look, apps and network features, and since 2026-11-14 it **passes the privacy check** (no Google contact). Next: deploy the network-check server, then the Pixel 7 build. Build scripts are in [`build/`](build/). Last updated 2026-11-14.
 > This file is the map. The details live in [`docs/`](docs/). Decisions live in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## The vision in one breath
@@ -42,7 +42,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Open an issue asking GrapheneOS to add a license to their Messaging app. This blocks Phase 7's preferred path; see [`docs/messaging.md`](docs/messaging.md).
 - [ ] Decide which of your other repos belong in the ROM (e.g. NetworkSwitch?).
 
-## Phase 1: Emulator bring-up
+## Phase 1: Emulator bring-up ✅
 
 **Goal:** an unmodified LineageOS emulator image builds and boots in the VM, plus the automated checks we'll run on every build after this.
 **Done when:** you can open the emulator from your browser, and `privacy-check` produces a report.
@@ -64,12 +64,16 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Set up OTA update signing and an update server. Use LineageOS's Updater, pointed at our server, with a mirror you can self-host.
 
 **De-Googling** (details in [`docs/features.md`](docs/features.md#de-googling))
-- [ ] Replace the remaining Google endpoints. Each is configurable as *ours / yours / off*:
-  - captive-portal check
-  - network time (🔒 with authenticated time)
-  - A-GPS / SUPL
-  - GNSS assistance data (PSDS)
-  - DNS fallback
+- [ ] Replace the remaining Google endpoints. Each is configurable as *ours / yours / off* (D45):
+  - [x] captive-portal check: our server, `connectivitycheck.603norton.org` (deploy: [`infra/connectivitycheck`](infra/connectivitycheck/README.md))
+  - [x] Certificate Transparency log list: through the same server
+  - [x] network time: Cloudflare, then the NTP Pool (🔒 authenticated time: later)
+  - [x] remote key provisioning: off
+  - [x] LineageOS's stats and Updater: removed
+  - [ ] A-GPS / SUPL (Pixel 7 build)
+  - [ ] GNSS assistance data (PSDS) (Pixel 7 build)
+  - [x] DNS fallback: the hotspot uses Cloudflare's DNS when the upstream gives none (was Google's)
+  - [ ] A Settings screen for *ours / yours / off* (today: `adb shell settings`)
 - [ ] Network location through BeaconDB, or a server you run.
 
 **Look and feel** (details in [`docs/features.md`](docs/features.md#design-system-and-theme))
@@ -79,7 +83,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Apps** (list in [`docs/features.md`](docs/features.md#stock-apps))
 - [x] F-Droid as the default store, with the F-Droid Privileged Extension so updates install without prompts.
 - [x] Pre-add our own F-Droid repos for the SuperAwesomeMagical apps.
-- [x] Pre-install the SuperAwesomeMagical apps from the owner's GitHub (Music, Weather, Maps, Fitness, Email, Browser, MadsNetwork). Open Camera and PDF Viewer: later.
+- [x] Pre-install the SuperAwesomeMagical apps from the owner's GitHub (Music, Weather, Maps, Fitness, Email, Browser, MadsNetwork). Open Camera replaces Aperture; Recorder, Calendar, Canvas and the PDF viewer are left out (D46).
 
 **Cellular tinkering** (details in [`docs/features.md`](docs/features.md#cellular-tinkering))
 - [x] Manual network selection is always visible, on every carrier (D32).

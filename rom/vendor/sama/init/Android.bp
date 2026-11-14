@@ -1,0 +1,11 @@
+// SuperAwesomeMagicalAndroid's own init script (/product/etc/init).
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+prebuilt_etc {
+    name: "init.sama.rc",
+    src: "init.sama.rc",
+    sub_dir: "init",
+    product_specific: true,
+}

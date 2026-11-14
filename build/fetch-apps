@@ -4,10 +4,10 @@
 #   build/fetch-apps <cache dir>       e.g. build/fetch-apps ~/projects/android/prebuilt-apps
 #
 # It fills <cache dir>, replacing what was there, with:
-#   *.apk         F-Droid and the F-Droid Privileged Extension (versions pinned below),
-#                 and each of our apps (APPS below): the newest GitHub release's APK,
-#                 or else the APK artifact of the newest successful CI run on the
-#                 repo's default branch
+#   *.apk         F-Droid, Open Camera and optionally the F-Droid Privileged Extension
+#                 (versions pinned below), and each of our apps (APPS below): the
+#                 newest GitHub release's APK, or else the APK artifact of the newest
+#                 successful CI run on the repo's default branch
 #   Android.bp    one android_app_import module per app
 #   apps.mk       adds exactly those modules to PRODUCT_PACKAGES
 #   versions.txt  what each APK is and where it came from
@@ -41,6 +41,12 @@ FDROID_SHA256=dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
 # F-Droid 1.x uses it to install and update without asking. F-Droid 2.x doesn't use it.
 PRIVEXT_VERSION_CODE=2140
 PRIVEXT_SHA256=6261445e671bea58fd8d5b7c10140845a44a01940cc2e1ad8c52e3aa4a264e94
+# Open Camera 1.56.2 (net.sourceforge.opencamera, GPL-3.0-or-later), the camera (D8),
+# added to f-droid.org 2026-06-30. F-Droid signs it with its own key for this app
+# (the "signer" in index-v2.json), not the key above, so F-Droid can update it.
+OPENCAMERA_VERSION_CODE=96
+OPENCAMERA_SHA256=ca5672ca8c7174554ca0b07b5b26e505817a05142f571cf2abe67e790c30249c
+OPENCAMERA_KEY=438991c968e8d308ca34078d37511c90c502d596baf9f0d0c5fbd1c9bf67df6d
 
 # ---------------------------------------------------------------- our apps
 # Six fields per app:
@@ -64,6 +70,7 @@ declare -A OVERRIDES=(
   [SamaMusic]="Twelve"
   [SamaBrowser]="Jelly"
   [Immich]="Glimpse"
+  [OpenCamera]="Aperture ApertureLensLauncher Camera2"
 )
 # Music's release also has a Lite app and Weather's has Mini and Wear apps; we ship
 # neither. SuperAwesomeMagicalHealth used to be called SuperAwesomeMagicalFitness.
@@ -300,8 +307,8 @@ skip() {  # <module> <repo> <reason>
 
 # ---------------------------------------------------------------- F-Droid
 
-fetch_fdroid() {  # <module> <package> <versionCode> <sha256> <privileged> [note]
-  local m="$1" pkg="$2" vc="$3" want="$4" priv="$5" note="${6:-}" name url f got
+fetch_fdroid() {  # <module> <package> <versionCode> <sha256> <privileged> <signing key> [note]
+  local m="$1" pkg="$2" vc="$3" want="$4" priv="$5" key="$6" note="${7:-}" name url f got
   name="${pkg}_${vc}.apk"; url="$FDROID_REPO/$name"; f="$WORK/fdroid/$name"
   say "==> $m: $url"
   mkdir -p "$WORK/fdroid"
@@ -311,7 +318,7 @@ fetch_fdroid() {  # <module> <package> <versionCode> <sha256> <privileged> [note
   apk_info "$f"
   [ "${I_PKG[$f]}" = "$pkg" ] && [ "${I_VC[$f]}" = "$vc" ] \
     || die "$name is ${I_PKG[$f]} versionCode ${I_VC[$f]}, expected $pkg $vc"
-  [ "${I_KEY[$f]}" = "$FDROID_KEY" ] || die "$name isn't signed with F-Droid's key (${I_KEY[$f]})"
+  [ "${I_KEY[$f]}" = "$key" ] || die "$name is signed with ${I_KEY[$f]}, but this script expects $key"
   cp "$f" "$STAGE/$m.apk"
   copy_info "$f" "$STAGE/$m.apk"
   emit_module "$m" "$priv" yes "$STAGE/$m.apk" - - "$pkg ${I_VN[$f]} from f-droid.org (signed by F-Droid)${note:+
@@ -504,13 +511,14 @@ fetch_github() {  # <module> <repo> <release regex> <artifact> <path regex> <key
 
 # ---------------------------------------------------------------- run
 
-fetch_fdroid FDroid org.fdroid.fdroid "$FDROID_VERSION_CODE" "$FDROID_SHA256" false
+fetch_fdroid FDroid org.fdroid.fdroid "$FDROID_VERSION_CODE" "$FDROID_SHA256" false "$FDROID_KEY"
+fetch_fdroid OpenCamera net.sourceforge.opencamera "$OPENCAMERA_VERSION_CODE" "$OPENCAMERA_SHA256" false "$OPENCAMERA_KEY"
 if [ "${WITH_PRIVEXT:-0}" = 0 ]; then
   say "==> FDroidPrivilegedExtension: left out (WITH_PRIVEXT=0)"
   SKIPPED+=("FDroidPrivilegedExtension	f-droid.org	left out (WITH_PRIVEXT=0)")
   echo "# not included: FDroidPrivilegedExtension (f-droid.org): WITH_PRIVEXT=0" >>"$STAGE/versions.txt"
 else
-  fetch_fdroid FDroidPrivilegedExtension org.fdroid.fdroid.privileged "$PRIVEXT_VERSION_CODE" "$PRIVEXT_SHA256" true \
+  fetch_fdroid FDroidPrivilegedExtension org.fdroid.fdroid.privileged "$PRIVEXT_VERSION_CODE" "$PRIVEXT_SHA256" true "$FDROID_KEY" \
     "Only F-Droid 1.x uses it; F-Droid 2.x installs through Android's own installer."
 fi
 

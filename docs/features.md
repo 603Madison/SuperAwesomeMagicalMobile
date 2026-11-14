@@ -95,8 +95,8 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 | Maps | **SuperAwesomeMagical-Maps** | GPL-3.0 |
 | Music | **SuperAwesomeMagicalMusic** | GPL-3.0 |
 | Browser | Firefox-based: **Fennec F-Droid** or **IronFox** | Decide in Phase 2. IronFox is more hardened but breaks more sites. |
-| Camera | **Open Camera**, later **SuperAwesomeMagical Camera** | See [Camera](#camera). |
-| PDF | GrapheneOS **PDF Viewer** (MIT) | |
+| Camera | **Open Camera**, later **SuperAwesomeMagical Camera** | Preinstalled from f-droid.org in place of LineageOS's Aperture (D46). See [Camera](#camera). |
+| PDF, calendar, sound recorder, drawing | None preinstalled | The owner left out LineageOS's (D46). Any app from F-Droid works. |
 | Messages | LineageOS default until Phase 7 | Then **SuperAwesomeMagical Messages**; see [messaging.md](messaging.md). |
 | Keyboard | Evaluate **HeliBoard** / FlorisBoard | AOSP's keyboard has no glide typing. |
 | Contacts/calendar sync | **DAVx⁵** (Phase 3) | |

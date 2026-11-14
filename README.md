@@ -4,7 +4,7 @@
 
 A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by default, easy to use out of the box for autistic and ADHD people, deeply customizable, and built for people who self-host.
 
-**Status:** 🛠️ Phase 1: an unmodified LineageOS emulator image builds and boots, and you can use it from a browser at home. Build scripts are in [`build/`](build/README.md). **Start with the [Roadmap](ROADMAP.md).**
+**Status:** 🛠️ Phase 2: the emulator build has the SuperAwesomeMagical look, apps and network features, passes the privacy check (no Google contact), and you can use it from a browser at home. Next is the Pixel 7 build. Build scripts are in [`build/`](build/README.md). **Start with the [Roadmap](ROADMAP.md).**
 
 ![Stock LineageOS on the left; SuperAwesomeMagicalAndroid's setup screen, home screen and Settings on the right: Lexend, aurora purple and green over slate, the Yellowstone aurora wallpaper](docs/screenshots/phase2-preview.png)
 

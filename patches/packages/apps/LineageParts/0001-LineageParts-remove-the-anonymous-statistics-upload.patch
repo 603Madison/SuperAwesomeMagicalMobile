@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 12:05:27 -0500
+Subject: [PATCH] LineageParts: remove the anonymous statistics upload
+
+SuperAwesomeMagicalAndroid doesn't send usage statistics anywhere.
+LineageOS's stats service reported to stats.lineageos.org after boot
+when the setup wizard's "Contribute diagnostic data" switch was left
+on (it is on by default).
+
+The receiver and services are gone from the manifest, so nothing can
+start an upload, and the Trust settings no longer list the option.
+The setup wizard's switch is removed separately.
+
+Change-Id: I79d4269a19cbeca38d2154ac8d9d67e14129f061
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 67dd1f9..33c6c25 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -325,28 +325,6 @@
+                 android:resource="@string/summary_empty" />
+         </activity-alias>
+ 
+-        <!-- Anonymous Statistics -->
+-        <receiver
+-            android:name=".lineagestats.ReportingServiceManager"
+-            android:enabled="true"
+-            android:exported="false"
+-            android:label="ReportingServiceManager">
+-            <intent-filter>
+-                <action android:name="android.intent.action.BOOT_COMPLETED" />
+-                <action android:name="org.lineageos.lineageparts.action.TRIGGER_REPORT_METRICS" />
+-            </intent-filter>
+-        </receiver>
+-
+-        <service
+-            android:name=".lineagestats.ReportingService"
+-            android:enabled="true"
+-            android:exported="false"
+-            android:label="ReportingService" />
+-
+-        <service
+-            android:name=".lineagestats.StatsUploadJobService"
+-            android:permission="android.permission.BIND_JOB_SERVICE" />
+-
+         <activity
+             android:name=".profiles.NFCProfile"
+             android:exported="true">
+diff --git a/res/xml/parts_catalog.xml b/res/xml/parts_catalog.xml
+index 8906d2f..0d370a2 100644
+--- a/res/xml/parts_catalog.xml
++++ b/res/xml/parts_catalog.xml
+@@ -64,11 +64,6 @@
+           android:fragment="org.lineageos.lineageparts.statusbar.StatusBarSettings"
+           lineage:xmlRes="@xml/status_bar_settings" />
+ 
+-    <part android:key="lineagestats"
+-          android:title="@string/anonymous_statistics_title"
+-          android:fragment="org.lineageos.lineageparts.lineagestats.AnonymousStats"
+-          lineage:xmlRes="@xml/anonymous_stats" />
+-
+     <part android:key="power_menu"
+           android:title="@string/power_menu_title"
+           android:fragment="org.lineageos.lineageparts.input.PowerMenuActions"
+diff --git a/res/xml/trust_preferences.xml b/res/xml/trust_preferences.xml
+index 045a4bd..9c1755b 100644
+--- a/res/xml/trust_preferences.xml
++++ b/res/xml/trust_preferences.xml
+@@ -36,9 +36,6 @@
+             android:entryValues="@array/trust_restrict_usb_values"
+             android:defaultValue="0" />
+ 
+-        <lineageos.preference.LineagePartsPreference
+-            android:key="lineagestats" />
+-
+         <ListPreference
+             android:key="sms_security_check_limit"
+             android:defaultValue="30"
