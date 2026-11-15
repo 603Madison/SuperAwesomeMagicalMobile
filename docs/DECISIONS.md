@@ -212,6 +212,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What:** a per-app list; apps on it see developer options, USB/wireless debugging and the legacy mock-location switch as off, and get locations without the "mock" flag even when a GPS-emulator app is feeding them.
 - **How:** reads in `SettingsProvider` return 0 for those keys to a listed caller; `LocationProviderManager` clears the mock flag on locations delivered to a listed caller. Everyone else sees the truth.
 - **Honest caveat:** this defeats casual checks. A determined app has other signals (root checks, timing, SafetyNet/Play Integrity), which we don't try to beat.
+- **Settings UI (2026-11-14):** Settings > Security & privacy > Privacy dashboard > "Hide developer options from apps" is a per-app picker that writes `sama_hide_debug_packages` (was adb-only). Mock location stays Android's built-in feature; we don't add our own location spoofing (owner's choice, 2026-11-14).
 
 ### D35: TTL rewrite and per-app root need our own kernel ✅
 - **What:** two requested features depend on kernel options the stock GKI kernel doesn't ship:
