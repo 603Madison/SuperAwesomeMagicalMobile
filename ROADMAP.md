@@ -88,11 +88,12 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Cellular tinkering** (details in [`docs/features.md`](docs/features.md#cellular-tinkering))
 - [x] Manual network selection is always visible, on every carrier (D32).
 - [x] The APN editor is fully unlocked on every carrier: add or edit any APN, including the hotspot (DUN) APN (D32).
+- [x] **Hotspot "Route as phone data"**: tethered traffic leaves at TTL 64 like the phone's own and skips the carrier's tethering checks, with no custom kernel (D47). Real TTL test on the Pixel 7.
 - [ ] 🔒 LTE-only mode.
 - [ ] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk.
 - [ ] A per-SIM carrier config override engine. The friendly toggles below are presets built on it, all logged in settings history.
 - [ ] **Force-enable backup calling and SMS** toggle. Experimental, off by default. Real test on the Pixel 7 with both lines active, checking calls, plain SMS and MMS separately.
-- [ ] **Satellite as regular LTE** toggle. Experimental, off by default. Real test on the Pixel 7 (it supports LTE band 25), compared against the owner's stock Pixel 9.
+- [x] **Satellite as regular LTE** toggle ("Bypass satellite data restrictions"): built and verified in the emulator (status bar flips to LTE, real satellite state kept for emergency/SOS), D48. Experimental, off by default. Real data test still to come on the Pixel 7.
 - [ ] Rule for every override: **emergency calling is never affected.**
 
 **Satellite networks**
@@ -229,7 +230,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] **"What does this do?"** in plain language under every toggle, especially the advanced ones.
 - [ ] **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration.
 - [ ] **Notification batching:** non-urgent notifications arrive as a digest at times you choose.
-- [ ] **Focus tools** that use friction, not hard blocks. Digital Wellbeing is Google-proprietary and isn't in AOSP, so this is our own build.
+- [~] **Digital Wellbeing** (our own; Google's is proprietary and not in AOSP), D49. Done: per-app schedules, daily limits, a screen-time dashboard, per-app block modes (hard / PIN / wait), "loosening waits", and an off-by-default "take a break" switch. To come: app groups and focus / bedtime modes.
 - [ ] **Help with time blindness:** visible countdowns, and reminders that keep nagging until dismissed.
 - [ ] **Predictable updates:** no surprise UI changes, a plain-language "what changed" screen, and the option to put off visual changes.
 

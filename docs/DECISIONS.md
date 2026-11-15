@@ -54,6 +54,9 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D44 | The privacy check records traffic inside the phone and fails on any Google contact | ✅ |
 | D45 | Google endpoints replaced: our own network-check server, Cloudflare/NTP Pool time, RKP off, no LineageOS stats or Updater | ✅ |
 | D46 | Recorder, Calendar (Etar), Canvas and the PDF viewer are left out; Open Camera replaces Aperture | ✅ |
+| D47 | Hotspot "Route as phone data": TTL/hop-limit 64 via the tethering eBPF, carrier tethering checks skipped | ✅ |
+| D48 | "Bypass satellite data restrictions": a satellite connection is treated as LTE for data and the status bar | ✅ |
+| D49 | Digital Wellbeing ("with balls"): per-app schedules, limits, block modes, dashboard; loosening waits | ✅ |
 
 ---
 
@@ -287,6 +290,26 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Replaced:** Aperture by **Open Camera** (D8), f-droid.org's own build, so F-Droid updates it silently (it's in the update-ownership list).
 - **Kept:** AudioFX (equalizer), Profiles, the wallpaper picker, Seedvault (backups) and the rest of the system apps.
 - **How:** a patch to `vendor/lineage`'s product config for the four, and Soong `overrides` on Open Camera (`build/fetch-apps`) for Aperture, its lens launcher and AOSP's Camera2.
+
+### D47: Hotspot "Route as phone data" ✅
+- **What:** a switch on Hotspot & tethering. When on, tethered traffic leaves the phone looking like the phone's own: TTL (IPv4) and hop limit (IPv6) 64, and the carrier's "tethering not supported" and entitlement checks are skipped. Off by default. Owner's request, 2026-11-14.
+- **How:** the tethering module's own eBPF programs (which already run on the hotspot's traffic) set TTL/hop limit to 65 on the way in; forwarding subtracts one, so packets leave at 64 like the phone's own. This needs **no custom kernel** — it supersedes the TTL part of D35 (the netfilter HL target the stock GKI kernel lacks). Traceroute (TTL ≤ 32), multicast, broadcast, IPv6 link-local and neighbour-discovery packets are left alone. Global setting `sama_route_as_phone_data`.
+- **Note:** this release's Tethering never uses a separate DUN APN (`checkDunRequired` returns false), so hotspot traffic already uses the phone's own APN.
+- **Limit:** the TTL rewrite can't be exercised in the emulator (no second device); it's verified to build and plumb. First real test on the Pixel 7.
+
+### D48: "Bypass satellite data restrictions" ✅
+- **What:** a per-SIM, experimental, off-by-default toggle on the mobile network screen. When on, a carrier satellite direct-to-cell connection (carrier roaming NTN, e.g. T-Mobile T-Satellite) is treated like ordinary LTE: apps can use data (not only the carrier's satellite list), the hotspot may use it, and the status bar shows LTE instead of a satellite icon. The network's own limits still apply. Owner's request, 2026-11-14.
+- **Safety (hard rule):** only the data-capability and status-bar paths read the toggle. The real satellite state (`ServiceState.isUsingNonTerrestrialNetwork`, `SatelliteController.isInSatelliteModeForCarrierRoaming`, and all emergency / SOS code) is unchanged, so **emergency calling and satellite SOS still see the true connection type**.
+- **How:** a helper `SamaSatelliteBypass` (global setting `sama_satellite_as_terrestrial_<subId>`) read in `DataNetwork` (publishes cellular transport, skips the satellite restricted/constrained block), `DataNetworkController` (`isUsingNtnForData()` gates), `CellularNetworkValidator`, `SatelliteController` (UI-notify + suppress the "connected to satellite" notice) and `DisplayInfoController`. Applied live via a settings observer in `DataNetworkController`.
+- **Verified** in the emulator with a simulated T-Satellite registration: the toggle flips the status-bar NTN state (`isNtn`, `mCarrierRoamingNtnMode`) while the real `isUsingNonTerrestrialNetwork` stays true. Full app-data use needs a real phone.
+
+### D49: Digital Wellbeing, "with balls" ✅
+- **What:** our own screen-time tool (`SamaWellbeing`), since Google's Digital Wellbeing is proprietary and not in AOSP. First slice: per-app allowed-hours schedules, per-app daily time limits, a screen-time dashboard, and a per-app choice of how a blocked app behaves — **hard block, unlock with a PIN, or unlock after a countdown**. Owner's answers, 2026-11-14.
+- **Not nagging by default:** the "take a break" friction prompts are a separate switch, **off by default**.
+- **Can't undo on impulse:** making a rule stricter applies at once; **relaxing or removing a rule only takes effect after a delay** (default 24 h).
+- **How:** a platform-signed system_ext app holding signature-level `SUSPEND_APPS`, `OBSERVE_APP_USAGE` and `PACKAGE_USAGE_STATS`. The engine blocks an app by suspending it with a custom pause dialog; it's driven by schedule-boundary alarms, daily-limit usage observers and a direct-boot `BootReceiver`, so blocks hold from boot. State is JSON in device-protected storage.
+- **Verified** in the emulator: an app opened outside its allowed window is paused at boot with "… is outside its allowed hours. Available again at …".
+- **Next slice:** app groups and focus / bedtime modes (the model and engine are built to add them cleanly).
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `http://10.151.4.123:6080`. Decided 2026-11-12.
