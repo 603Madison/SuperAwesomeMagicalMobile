@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppCompat-based (PreferenceFragmentCompat and AppCompatActivity need it). DayNight so it
+         follows the system's dark-by-default aurora look. -->
+    <style name="Theme.SamaWellbeing" parent="Theme.AppCompat.DayNight">
+        <item name="android:navigationBarColor">?android:attr/colorBackground</item>
+    </style>
+</resources>

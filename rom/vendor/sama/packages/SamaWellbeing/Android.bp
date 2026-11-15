@@ -1,0 +1,33 @@
+// SAM Wellbeing: SuperAwesomeMagicalMobile's own screen-time tool. Per-app
+// allowed-hours schedules, daily time limits, app groups, focus / bedtime
+// modes, and a screen-time dashboard, with per-app choice of how a blocked app
+// behaves (hard block, unlock with a PIN, or unlock after a wait). Loosening a
+// rule only takes effect after a delay; tightening is immediate. Replaces the
+// plan's "friction, not hard blocks" (Google's Digital Wellbeing is proprietary
+// and not in AOSP).
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "SamaWellbeing",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    static_libs: [
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+        "androidx.preference_preference",
+        "androidx.recyclerview_recyclerview",
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibSettingsTheme",
+    ],
+    optimize: {
+        enabled: false,
+    },
+    // The permissions it needs (SUSPEND_APPS, OBSERVE_APP_USAGE,
+    // PACKAGE_USAGE_STATS) are all signature-level, so platform signing grants
+    // them; no allowlist or default-permissions file is required.
+}

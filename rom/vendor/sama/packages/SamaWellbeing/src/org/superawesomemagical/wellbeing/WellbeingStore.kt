@@ -1,0 +1,237 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.superawesomemagical.wellbeing
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+/**
+ * All of Wellbeing's saved state: the per-app rules, the user settings, and the machinery for
+ * "loosening waits" — a change that grants more access is staged and only takes effect after a
+ * delay, while a change that tightens applies at once.
+ *
+ * Stored as one JSON file in device-protected storage, so the engine can run and keep apps blocked
+ * before the phone is unlocked after a reboot.
+ */
+class WellbeingStore private constructor(context: Context) {
+
+    private val file = File(
+        context.createDeviceProtectedStorageContext().filesDir, "wellbeing.json")
+
+    private val rules = HashMap<String, AppRule>()
+    private val pending = HashMap<String, Pending>()
+    private val allowUntil = HashMap<String, Long>()
+
+    /** "Take a break" friction prompts. Off by default (the owner asked for this). */
+    var frictionPrompts = false
+        private set
+    /** How long a loosening waits before it takes effect. */
+    var loosenDelayHours = 24
+        private set
+    private var pinSalt: String? = null
+    private var pinHash: String? = null
+
+    data class Pending(val rule: AppRule, val effectiveAt: Long, val remove: Boolean = false)
+
+    init { load() }
+
+    // ---------------------------------------------------------------- rules
+
+    @Synchronized
+    fun managedPackages(): Set<String> = rules.keys.toSet()
+
+    /** The rule in force for [pkg] right now (ignores a not-yet-due pending loosening). */
+    @Synchronized
+    fun effectiveRule(pkg: String): AppRule? = rules[pkg]
+
+    /** The rule the user last set (what the editor should show), pending or not. */
+    @Synchronized
+    fun displayedRule(pkg: String): AppRule? {
+        val p = pending[pkg]
+        if (p != null) return if (p.remove) null else p.rule
+        return rules[pkg]
+    }
+
+    @Synchronized
+    fun pendingEffectiveAt(pkg: String): Long? = pending[pkg]?.effectiveAt
+
+    /**
+     * Set [pkg]'s rule. If it tightens (or is new), it applies now. If it loosens, it is staged
+     * and takes effect after [loosenDelayHours]; the stricter current rule keeps running until
+     * then. Returns the time the change takes effect (now, or later).
+     */
+    @Synchronized
+    fun setRule(newRule: AppRule, now: Long = System.currentTimeMillis()): Long {
+        val current = rules[newRule.packageName]
+        if (current == null || !newRule.isLooserThan(current)) {
+            rules[newRule.packageName] = newRule
+            pending.remove(newRule.packageName)
+            save()
+            return now
+        }
+        val at = now + loosenDelayHours.toLong() * 3600_000L
+        pending[newRule.packageName] = Pending(newRule, at)
+        save()
+        return at
+    }
+
+    /** Stop managing [pkg]. Removing a rule is a loosening, so it waits too. */
+    @Synchronized
+    fun removeRule(pkg: String, now: Long = System.currentTimeMillis()): Long {
+        if (!rules.containsKey(pkg)) return now
+        // Removing all limits is a loosening, so it waits like any other.
+        val at = now + loosenDelayHours.toLong() * 3600_000L
+        pending[pkg] = Pending(AppRule(pkg), at, remove = true)
+        save()
+        return at
+    }
+
+    /** Promote any pending loosening whose time has come. Returns true if anything changed. */
+    @Synchronized
+    fun promoteDuePending(now: Long = System.currentTimeMillis()): Boolean {
+        val due = pending.filterValues { it.effectiveAt <= now }
+        if (due.isEmpty()) return false
+        for ((pkg, p) in due) {
+            if (p.remove) rules.remove(pkg) else rules[pkg] = p.rule
+            pending.remove(pkg)
+        }
+        save()
+        return true
+    }
+
+    /** The next time a pending change is due, or null. */
+    @Synchronized
+    fun nextPendingAt(): Long? = pending.values.minOfOrNull { it.effectiveAt }
+
+    // ---------------------------------------------------------------- transient allowances
+
+    /** Let [pkg] run until [until] (a PIN or wait unlock); tightening is immediate elsewhere. */
+    @Synchronized
+    fun allow(pkg: String, until: Long) { allowUntil[pkg] = until; save() }
+
+    @Synchronized
+    fun allowedUntil(pkg: String): Long = allowUntil[pkg] ?: 0L
+
+    @Synchronized
+    fun clearExpiredAllowances(now: Long = System.currentTimeMillis()) {
+        if (allowUntil.entries.removeIf { it.value <= now }) save()
+    }
+
+    // ---------------------------------------------------------------- settings
+
+    @Synchronized
+    fun setFrictionPrompts(on: Boolean) { frictionPrompts = on; save() }
+
+    @Synchronized
+    fun setLoosenDelayHours(hours: Int) { loosenDelayHours = hours.coerceIn(0, 168); save() }
+
+    @Synchronized
+    fun hasPin() = pinHash != null
+
+    @Synchronized
+    fun setPin(pin: String?) {
+        if (pin.isNullOrEmpty()) { pinSalt = null; pinHash = null }
+        else {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            pinSalt = salt.toHex()
+            pinHash = hash(pin, salt)
+        }
+        save()
+    }
+
+    @Synchronized
+    fun checkPin(pin: String): Boolean {
+        val salt = pinSalt ?: return false
+        return pinHash == hash(pin, salt.fromHex())
+    }
+
+    // ---------------------------------------------------------------- persistence
+
+    @Synchronized
+    private fun load() {
+        try {
+            if (!file.exists()) return
+            val o = JSONObject(file.readText())
+            frictionPrompts = o.optBoolean("friction", false)
+            loosenDelayHours = o.optInt("loosenHours", 24)
+            pinSalt = o.optString("pinSalt", null)
+            pinHash = o.optString("pinHash", null)
+            o.optJSONArray("rules")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val r = AppRule.fromJson(a.getJSONObject(i)); rules[r.packageName] = r
+                }
+            }
+            o.optJSONObject("pending")?.let { p ->
+                for (k in p.keys()) {
+                    val e = p.getJSONObject(k)
+                    pending[k] = Pending(AppRule.fromJson(e.getJSONObject("rule")),
+                        e.getLong("at"), e.optBoolean("remove", false))
+                }
+            }
+            o.optJSONObject("allow")?.let { al ->
+                for (k in al.keys()) allowUntil[k] = al.getLong(k)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "load failed", e)
+        }
+    }
+
+    @Synchronized
+    private fun save() {
+        try {
+            val o = JSONObject()
+            o.put("friction", frictionPrompts)
+            o.put("loosenHours", loosenDelayHours)
+            if (pinSalt != null) o.put("pinSalt", pinSalt)
+            if (pinHash != null) o.put("pinHash", pinHash)
+            o.put("rules", org.json.JSONArray().apply { rules.values.forEach { put(it.toJson()) } })
+            o.put("pending", JSONObject().apply {
+                pending.forEach { (k, p) ->
+                    put(k, JSONObject().put("rule", p.rule.toJson())
+                        .put("at", p.effectiveAt).put("remove", p.remove))
+                }
+            })
+            o.put("allow", JSONObject().apply { allowUntil.forEach { (k, v) -> put(k, v) } })
+            file.parentFile?.mkdirs()
+            file.writeText(o.toString())
+        } catch (e: Exception) {
+            Log.e(TAG, "save failed", e)
+        }
+    }
+
+    companion object {
+        private const val TAG = "SamaWellbeing"
+        @Volatile private var instance: WellbeingStore? = null
+        fun get(context: Context): WellbeingStore =
+            instance ?: synchronized(this) {
+                instance ?: WellbeingStore(context.applicationContext).also { instance = it }
+            }
+
+        private fun hash(pin: String, salt: ByteArray): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            md.update(salt)
+            return md.digest(pin.toByteArray()).toHex()
+        }
+    }
+}
+
+private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
+private fun String.fromHex() = chunked(2).map { it.toInt(16).toByte() }.toByteArray()

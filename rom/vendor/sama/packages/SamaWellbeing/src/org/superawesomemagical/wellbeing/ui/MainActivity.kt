@@ -1,0 +1,170 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.superawesomemagical.wellbeing.ui
+
+import android.content.Intent
+import android.os.Bundle
+import android.text.InputType
+import android.widget.EditText
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.preference.Preference
+import androidx.preference.PreferenceCategory
+import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceScreen
+import androidx.preference.SwitchPreferenceCompat
+import org.superawesomemagical.wellbeing.R
+import org.superawesomemagical.wellbeing.Wellbeing
+import org.superawesomemagical.wellbeing.WellbeingStore
+
+/** Wellbeing's home screen: the dashboard link, the managed apps, and the global settings. */
+class MainActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_fragment)
+        if (savedInstanceState == null) {
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.fragment_container, MainFragment()).commit()
+        }
+    }
+}
+
+class MainFragment : PreferenceFragmentCompat() {
+    private val store by lazy { WellbeingStore.get(requireContext()) }
+
+    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        preferenceScreen = preferenceManager.createPreferenceScreen(requireContext())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rebuild()
+    }
+
+    private fun rebuild() {
+        val ctx = requireContext()
+        val screen: PreferenceScreen = preferenceScreen
+        screen.removeAll()
+
+        Preference(ctx).apply {
+            title = getString(R.string.dashboard_title)
+            summary = getString(R.string.dashboard_summary)
+            setOnPreferenceClickListener {
+                startActivity(Intent(ctx, DashboardActivity::class.java)); true
+            }
+            screen.addPreference(this)
+        }
+
+        PreferenceCategory(ctx).apply {
+            title = getString(R.string.managed_apps)
+            screen.addPreference(this)
+            val managed = store.managedPackages().sorted()
+            if (managed.isEmpty()) {
+                addPreference(Preference(ctx).apply {
+                    summary = getString(R.string.no_managed_apps); isSelectable = false
+                })
+            }
+            for (pkg in managed) {
+                addPreference(Preference(ctx).apply {
+                    title = AppPicker.label(ctx, pkg)
+                    summary = ruleSummary(pkg)
+                    setOnPreferenceClickListener { openRule(pkg); true }
+                })
+            }
+            addPreference(Preference(ctx).apply {
+                title = getString(R.string.add_app)
+                setOnPreferenceClickListener { pickApp(); true }
+            })
+        }
+
+        PreferenceCategory(ctx).apply {
+            title = getString(R.string.settings)
+            screen.addPreference(this)
+            addPreference(SwitchPreferenceCompat(ctx).apply {
+                title = getString(R.string.friction_title)
+                summary = getString(R.string.friction_summary)
+                isChecked = store.frictionPrompts
+                setOnPreferenceChangeListener { _, v -> store.setFrictionPrompts(v as Boolean); true }
+            })
+            addPreference(Preference(ctx).apply {
+                title = getString(R.string.loosen_title)
+                summary = getString(R.string.loosen_summary, store.loosenDelayHours)
+                setOnPreferenceClickListener { editLoosenDelay(); true }
+            })
+            addPreference(Preference(ctx).apply {
+                title = getString(if (store.hasPin()) R.string.pin_change else R.string.pin_set)
+                summary = getString(R.string.pin_summary)
+                setOnPreferenceClickListener { editPin(); true }
+            })
+        }
+    }
+
+    private fun ruleSummary(pkg: String): String {
+        val r = store.displayedRule(pkg) ?: return ""
+        val parts = ArrayList<String>()
+        if (r.hasSchedule) parts.add(getString(R.string.summary_scheduled, r.windows.size))
+        if (r.hasLimit) parts.add(getString(R.string.summary_limit, r.dailyLimitMinutes))
+        if (parts.isEmpty()) parts.add(getString(R.string.summary_no_limits))
+        store.pendingEffectiveAt(pkg)?.let { parts.add(getString(R.string.summary_pending)) }
+        return parts.joinToString(" · ")
+    }
+
+    private fun openRule(pkg: String) {
+        startActivity(Intent(requireContext(), AppRuleActivity::class.java)
+            .putExtra(AppRuleActivity.EXTRA_PACKAGE, pkg))
+    }
+
+    private fun pickApp() {
+        val ctx = requireContext()
+        val apps = AppPicker.launchableApps(ctx).filterNot { store.managedPackages().contains(it.first) }
+        val labels = apps.map { it.second }.toTypedArray()
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.add_app)
+            .setItems(labels) { _, which -> openRule(apps[which].first) }
+            .show()
+    }
+
+    private fun editLoosenDelay() {
+        val ctx = requireContext()
+        val values = intArrayOf(0, 1, 6, 12, 24, 48, 72)
+        val labels = values.map {
+            if (it == 0) getString(R.string.loosen_immediate) else getString(R.string.n_hours, it)
+        }.toTypedArray()
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.loosen_title)
+            .setItems(labels) { _, which -> store.setLoosenDelayHours(values[which]); rebuild() }
+            .show()
+    }
+
+    private fun editPin() {
+        val ctx = requireContext()
+        val input = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = getString(R.string.pin_hint)
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(if (store.hasPin()) R.string.pin_change else R.string.pin_set)
+            .setMessage(R.string.pin_dialog_message)
+            .setView(input)
+            .setPositiveButton(R.string.save) { _, _ ->
+                store.setPin(input.text.toString().ifEmpty { null }); rebuild()
+            }
+            .setNeutralButton(R.string.pin_clear) { _, _ -> store.setPin(null); rebuild() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+}
