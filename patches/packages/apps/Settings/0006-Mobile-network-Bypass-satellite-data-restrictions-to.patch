@@ -1,0 +1,141 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 18:41:31 -0500
+Subject: [PATCH] Mobile network: "Bypass satellite data restrictions" toggle
+
+A per-SIM switch on the mobile network screen for the global setting
+sama_satellite_as_terrestrial_<subId>, which the telephony framework
+reads to treat a carrier satellite connection as ordinary LTE. Off by
+default, experimental. Placed as a standalone preference (not inside the
+satellite category, which is hidden when the carrier has no official
+satellite support) so it's usable where satellite is unofficial.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Change-Id: I1c4e98e458bfadeb9b132fdf187febeafa0e006a
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 2ffb5d6..949e7b8 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -46,4 +46,9 @@
+     <string name="sama_route_as_phone_data_title">Route as phone data</string>
+     <string name="sama_route_as_phone_data_summary">Hotspot traffic leaves the phone looking like this phone\'s own data (TTL 64), and the carrier\'s hotspot checks are skipped</string>
+     <string name="sama_route_as_phone_data_keywords" translatable="false">hotspot, tethering, ttl, carrier, data</string>
++
++    <!-- Mobile network: per-SIM "Bypass satellite data restrictions". -->
++    <string name="sama_satellite_bypass_title">Bypass satellite data restrictions</string>
++    <string name="sama_satellite_bypass_summary">Experimental. Treat this SIM\'s satellite connection (such as T-Satellite) as ordinary LTE: show LTE instead of a satellite icon, let every app use data, and allow the hotspot. The network\'s own limits still apply. Emergency calls and satellite SOS are unaffected.</string>
++    <string name="sama_satellite_bypass_keywords" translatable="false">satellite, ntn, t-satellite, lte, data, restrictions</string>
+ </resources>
+diff --git a/res/xml/mobile_network_settings.xml b/res/xml/mobile_network_settings.xml
+index 7563612..a799a79 100644
+--- a/res/xml/mobile_network_settings.xml
++++ b/res/xml/mobile_network_settings.xml
+@@ -245,6 +245,17 @@
+ 
+         </PreferenceCategory>
+ 
++        <!-- SuperAwesomeMagicalMobile: treat a carrier satellite connection as ordinary LTE. -->
++        <SwitchPreferenceCompat
++            android:key="sama_satellite_bypass_key"
++            android:order="265"
++            android:persistent="false"
++            android:title="@string/sama_satellite_bypass_title"
++            android:summary="@string/sama_satellite_bypass_summary"
++            settings:keywords="@string/sama_satellite_bypass_keywords"
++            settings:controller=
++                "com.android.settings.network.telephony.SamaSatelliteBypassPreferenceController"/>
++
+         <PreferenceCategory
+             android:key="calling_category"
+             android:order="270"
+diff --git a/src/com/android/settings/network/telephony/MobileNetworkSettings.java b/src/com/android/settings/network/telephony/MobileNetworkSettings.java
+index c3659b2..4ce8785 100644
+--- a/src/com/android/settings/network/telephony/MobileNetworkSettings.java
++++ b/src/com/android/settings/network/telephony/MobileNetworkSettings.java
+@@ -319,6 +319,7 @@ public class MobileNetworkSettings extends AbstractMobileNetworkSettings impleme
+         use(PreferredNetworkModePreferenceController.class).init(mSubId);
+         use(DataServiceSetupPreferenceController.class).init(mSubId);
+         use(Enable2gPreferenceController.class).init(this, mSubId);
++        use(SamaSatelliteBypassPreferenceController.class).init(this, mSubId);
+         use(CarrierWifiTogglePreferenceController.class).init(getLifecycle(), mSubId);
+ 
+         final CallingPreferenceCategoryController callingPreferenceCategoryController =
+diff --git a/src/com/android/settings/network/telephony/SamaSatelliteBypassPreferenceController.java b/src/com/android/settings/network/telephony/SamaSatelliteBypassPreferenceController.java
+new file mode 100644
+index 0000000..2e64770
+--- /dev/null
++++ b/src/com/android/settings/network/telephony/SamaSatelliteBypassPreferenceController.java
+@@ -0,0 +1,72 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.network.telephony;
++
++import android.content.Context;
++import android.provider.Settings;
++import android.telephony.SubscriptionManager;
++
++import androidx.annotation.NonNull;
++import androidx.fragment.app.Fragment;
++
++/**
++ * SuperAwesomeMagicalMobile: per-SIM "Bypass satellite data restrictions".
++ *
++ * <p>Writes the global setting {@code sama_satellite_as_terrestrial_&lt;subId&gt;}, which the
++ * telephony framework reads (SamaSatelliteBypass) to treat a carrier satellite connection like
++ * ordinary LTE for data and the status bar. Off by default, experimental.
++ *
++ * <p>Emergency calling and satellite SOS are not affected: the framework keeps reading the real
++ * satellite state for those.
++ */
++public class SamaSatelliteBypassPreferenceController extends TelephonyTogglePreferenceController {
++
++    // Must match SamaSatelliteBypass.SETTING_PREFIX in frameworks/opt/telephony.
++    private static final String SETTING_PREFIX = "sama_satellite_as_terrestrial_";
++
++    public SamaSatelliteBypassPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    /** Bind to a subscription id. */
++    public @NonNull SamaSatelliteBypassPreferenceController init(@NonNull Fragment host, int subId) {
++        mSubId = subId;
++        return this;
++    }
++
++    @Override
++    public int getAvailabilityStatus(int subId) {
++        return SubscriptionManager.isUsableSubscriptionId(subId)
++                ? AVAILABLE : CONDITIONALLY_UNAVAILABLE;
++    }
++
++    @Override
++    public boolean isChecked() {
++        return Settings.Global.getInt(
++                mContext.getContentResolver(), SETTING_PREFIX + mSubId, 0) == 1;
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        if (!SubscriptionManager.isUsableSubscriptionId(mSubId)) {
++            return false;
++        }
++        Settings.Global.putInt(
++                mContext.getContentResolver(), SETTING_PREFIX + mSubId, isChecked ? 1 : 0);
++        return true;
++    }
++}
