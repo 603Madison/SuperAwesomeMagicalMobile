@@ -53,7 +53,13 @@ class WellbeingEngine(private val context: Context) {
         val toBlock = ArrayList<String>()
         val toRelease = ArrayList<String>()
 
-        for (pkg in store.managedPackages()) {
+        val managed = store.managedPackages()
+        // Release anything we had suspended that is no longer managed (rule removed).
+        for (pkg in store.suspendedSet() - managed) {
+            if (releaseIfNeeded(pkg)) toRelease.add(pkg) else store.markReleased(pkg)
+        }
+
+        for (pkg in managed) {
             val rule = store.effectiveRule(pkg) ?: continue
             val reason = blockReason(rule, usedToday[pkg] ?: 0, now)
             if (reason != null && store.allowedUntil(pkg) <= now) {
@@ -87,7 +93,7 @@ class WellbeingEngine(private val context: Context) {
         return try {
             val failed = pm.setPackagesSuspended(arrayOf(pkg), true, null, null, dialog)
             val ok = failed == null || !failed.contains(pkg)
-            if (ok) suspendedByUs.add(pkg)
+            if (ok) { suspendedByUs.add(pkg); store.markSuspended(pkg) }
             ok
         } catch (e: Exception) {
             Log.e(TAG, "suspend $pkg failed", e); false
@@ -98,7 +104,7 @@ class WellbeingEngine(private val context: Context) {
         if (!isSuspendedByUs(pkg)) return false
         return try {
             pm.setPackagesSuspended(arrayOf(pkg), false, null, null, null as SuspendDialogInfo?)
-            suspendedByUs.remove(pkg); true
+            suspendedByUs.remove(pkg); store.markReleased(pkg); true
         } catch (e: Exception) {
             Log.e(TAG, "release $pkg failed", e); false
         }

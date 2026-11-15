@@ -39,6 +39,7 @@ class WellbeingStore private constructor(context: Context) {
     private val rules = HashMap<String, AppRule>()
     private val pending = HashMap<String, Pending>()
     private val allowUntil = HashMap<String, Long>()
+    private val suspended = HashSet<String>()
 
     /** "Take a break" friction prompts. Off by default (the owner asked for this). */
     var frictionPrompts = false
@@ -135,6 +136,16 @@ class WellbeingStore private constructor(context: Context) {
         if (allowUntil.entries.removeIf { it.value <= now }) save()
     }
 
+    /** The apps we have suspended, so we can release one that stops being managed. */
+    @Synchronized
+    fun suspendedSet(): Set<String> = suspended.toSet()
+
+    @Synchronized
+    fun markSuspended(pkg: String) { if (suspended.add(pkg)) save() }
+
+    @Synchronized
+    fun markReleased(pkg: String) { if (suspended.remove(pkg)) save() }
+
     // ---------------------------------------------------------------- settings
 
     @Synchronized
@@ -189,6 +200,9 @@ class WellbeingStore private constructor(context: Context) {
             o.optJSONObject("allow")?.let { al ->
                 for (k in al.keys()) allowUntil[k] = al.getLong(k)
             }
+            o.optJSONArray("suspended")?.let { a ->
+                for (i in 0 until a.length()) suspended.add(a.getString(i))
+            }
         } catch (e: Exception) {
             Log.e(TAG, "load failed", e)
         }
@@ -210,6 +224,7 @@ class WellbeingStore private constructor(context: Context) {
                 }
             })
             o.put("allow", JSONObject().apply { allowUntil.forEach { (k, v) -> put(k, v) } })
+            o.put("suspended", org.json.JSONArray().apply { suspended.forEach { put(it) } })
             file.parentFile?.mkdirs()
             file.writeText(o.toString())
         } catch (e: Exception) {
