@@ -139,16 +139,11 @@ class RuleEngine(private val context: Context) {
         val key = networkKey ?: return@post // no network: leave things as they are
         val rule = Rules.forNetwork(context, key)
         val lockdown = Rules.killSwitch(context)
+        // A Wi-Fi login page: Android's sign-in app is exempt from the VPN and the kill switch
+        // ([VpnExemptions]), so the page loads while protection stays on. Just tell the person.
         val signIn = signInNetwork
-        if (signIn != null && rule != Rules.NONE) {
-            // Let the login page through: pause the VPN until the network works.
-            Log.i(TAG, "$signIn needs signing in: VPN paused")
-            Tunnels.down { refreshTile() }
-            if (Rules.managed(context)) setAlwaysOn(null, false)
-            Notices.showSignIn(context, signIn)
-            return@post
-        }
-        Notices.hideSignIn(context)
+        if (signIn != null && rule != Rules.NONE) Notices.showSignIn(context, signIn)
+        else Notices.hideSignIn(context)
         Log.i(TAG, "Network ${networkLabel ?: "?"}: rule $rule, kill switch $lockdown")
         when {
             rule.startsWith("wg:") && Profiles.exists(context, rule.removePrefix("wg:")) -> {
@@ -171,9 +166,13 @@ class RuleEngine(private val context: Context) {
     fun alwaysOnPackage(): String? = vpn.getAlwaysOnVpnPackageForUser(user)
 
     private fun setAlwaysOn(pkg: String?, lockdown: Boolean) {
+        // [VpnExemptions] (Android Auto, the Wi-Fi sign-in app) may pass the kill switch.
+        // Android ignores the list when lockdown is off.
+        val allow = if (pkg != null && lockdown) VpnExemptions.PACKAGES else null
         if (vpn.getAlwaysOnVpnPackageForUser(user) == pkg &&
-            vpn.isVpnLockdownEnabled(user) == lockdown) return
-        if (!vpn.setAlwaysOnVpnPackageForUser(user, pkg, pkg != null && lockdown, null)) {
+            vpn.isVpnLockdownEnabled(user) == lockdown &&
+            vpn.getVpnLockdownAllowlist(user).orEmpty().toSet() == allow.orEmpty().toSet()) return
+        if (!vpn.setAlwaysOnVpnPackageForUser(user, pkg, pkg != null && lockdown, allow)) {
             Log.w(TAG, "Android refused always-on VPN $pkg")
             return
         }

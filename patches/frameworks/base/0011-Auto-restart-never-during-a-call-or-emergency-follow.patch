@@ -1,0 +1,217 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 19 Nov 2026 08:17:43 -0500
+Subject: [PATCH] Auto-restart: never during a call or emergency; follow the
+ lock screen for every user
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I61e6ca256f69d9fa1709ab217967775e07f36637
+
+diff --git a/services/core/java/com/android/server/SamaAutoRebootService.java b/services/core/java/com/android/server/SamaAutoRebootService.java
+index b4bbb6a08..dfd341d6f 100644
+--- a/services/core/java/com/android/server/SamaAutoRebootService.java
++++ b/services/core/java/com/android/server/SamaAutoRebootService.java
+@@ -5,6 +5,7 @@
+ 
+ package com.android.server;
+ 
++import android.app.ActivityManager;
+ import android.app.AlarmManager;
+ import android.app.KeyguardManager;
+ import android.app.PendingIntent;
+@@ -12,10 +13,17 @@ import android.content.BroadcastReceiver;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
++import android.content.pm.UserInfo;
++import android.os.Handler;
++import android.os.HandlerExecutor;
+ import android.os.PowerManager;
+ import android.os.SystemClock;
+ import android.os.UserManager;
+ import android.provider.Settings;
++import android.telecom.TelecomManager;
++import android.telephony.TelephonyCallback;
++import android.telephony.TelephonyManager;
++import android.telephony.emergency.EmergencyNumber;
+ import android.util.Slog;
+ 
+ /**
+@@ -25,21 +33,33 @@ import android.util.Slog;
+  * attack than a phone that's merely locked. Google ships this on Pixels through Play services, so
+  * a de-Googled phone needs its own.
+  *
+- * <p>The timer starts when the screen first turns off after an unlock and stops at the next
+- * unlock, so it measures how long the phone has been locked. The global setting {@link #SETTING}
+- * holds the hours (default {@link #DEFAULT_HOURS}; 0 turns it off). Phones without a secure lock
+- * never restart, since a restart wouldn't protect anything there.
++ * <p>The timer starts when the lock screen comes up and stops when it goes away, whichever user
++ * is active, so it measures how long the phone has been locked. The global setting
++ * {@link #SETTING} holds the hours (default {@link #DEFAULT_HOURS}; 0 turns it off). It only
++ * runs when some user with a secure lock has unlocked since boot, since otherwise a restart
++ * wouldn't protect anything.
++ *
++ * <p><b>Emergencies come first.</b> The restart never happens during a call, in emergency callback
++ * mode, in emergency SMS mode, or within {@link #EMERGENCY_GRACE_MS} of an emergency call or
++ * text: it waits {@link #RETRY_MS} and checks again, so emergency services can still call back.
+  */
+ public final class SamaAutoRebootService extends SystemService {
+     private static final String TAG = "SamaAutoReboot";
+     public static final String SETTING = "sama_auto_reboot_hours";
+     public static final int DEFAULT_HOURS = 72;
+     private static final String ACTION_REBOOT = "org.superawesomemagical.action.AUTO_REBOOT";
++    /** After an emergency call or text, don't restart for this long (callbacks can be late). */
++    private static final long EMERGENCY_GRACE_MS = 60 * 60_000L;
++    /** When the restart has to wait, check again after this long. */
++    private static final long RETRY_MS = 10 * 60_000L;
+ 
++    private Handler mHandler;
+     private AlarmManager mAlarmManager;
+     private KeyguardManager mKeyguardManager;
+     private PendingIntent mRebootIntent;
+     private boolean mScheduled;
++    /** elapsedRealtime of the last emergency call or text, or 0. */
++    private long mLastEmergencyAt;
+ 
+     public SamaAutoRebootService(Context context) {
+         super(context);
+@@ -52,27 +72,47 @@ public final class SamaAutoRebootService extends SystemService {
+     public void onBootPhase(int phase) {
+         if (phase != PHASE_BOOT_COMPLETED) return;
+         Context context = getContext();
++        mHandler = new Handler(com.android.internal.os.BackgroundThread.getHandler().getLooper());
+         mAlarmManager = context.getSystemService(AlarmManager.class);
+         mKeyguardManager = context.getSystemService(KeyguardManager.class);
+         mRebootIntent = PendingIntent.getBroadcast(context, 0,
+                 new Intent(ACTION_REBOOT).setPackage(context.getPackageName()),
+                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+-        IntentFilter filter = new IntentFilter();
+-        filter.addAction(Intent.ACTION_SCREEN_OFF);
+-        filter.addAction(Intent.ACTION_USER_PRESENT);
+-        filter.addAction(ACTION_REBOOT);
+-        context.registerReceiver(mReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
++        context.registerReceiver(mReceiver, new IntentFilter(ACTION_REBOOT), null, mHandler,
++                Context.RECEIVER_NOT_EXPORTED);
++
++        // The lock screen's state, whichever user is in front. This also covers user switches
++        // (the lock screen comes up) and Smart Lock (it goes away without a screen-off).
++        mKeyguardManager.addKeyguardLockedStateListener(new HandlerExecutor(mHandler),
++                locked -> { if (locked) schedule(); else cancel(); });
++        if (mKeyguardManager.isKeyguardLocked()) schedule();
++
++        try {
++            context.getSystemService(TelephonyManager.class).registerTelephonyCallback(
++                    new HandlerExecutor(mHandler), new EmergencyWatcher());
++        } catch (RuntimeException e) {
++            Slog.w(TAG, "No telephony; emergency guard uses call state only", e);
++        }
++    }
++
++    private final class EmergencyWatcher extends TelephonyCallback implements
++            TelephonyCallback.OutgoingEmergencyCallListener,
++            TelephonyCallback.OutgoingEmergencySmsListener {
++        @Override
++        public void onOutgoingEmergencyCall(EmergencyNumber number, int subId) {
++            mLastEmergencyAt = SystemClock.elapsedRealtime();
++        }
++
++        @Override
++        public void onOutgoingEmergencySms(EmergencyNumber number, int subId) {
++            mLastEmergencyAt = SystemClock.elapsedRealtime();
++        }
+     }
+ 
+     private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
+         @Override
+         public void onReceive(Context context, Intent intent) {
+-            switch (intent.getAction()) {
+-                case Intent.ACTION_SCREEN_OFF -> schedule();
+-                case Intent.ACTION_USER_PRESENT -> cancel();
+-                case ACTION_REBOOT -> rebootIfStillLocked();
+-                default -> { }
+-            }
++            if (ACTION_REBOOT.equals(intent.getAction())) rebootIfStillLocked();
+         }
+     };
+ 
+@@ -80,17 +120,30 @@ public final class SamaAutoRebootService extends SystemService {
+         return Settings.Global.getInt(getContext().getContentResolver(), SETTING, DEFAULT_HOURS);
+     }
+ 
++    /** Whether any user with a secure lock has unlocked since boot (so a restart protects data). */
++    private boolean anythingToProtect() {
++        UserManager um = getContext().getSystemService(UserManager.class);
++        for (UserInfo user : um.getAliveUsers()) {
++            if (um.isUserUnlocked(user.id) && mKeyguardManager.isDeviceSecure(user.id)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     private void schedule() {
+-        // Already counting since the last unlock: don't push the restart back.
++        // Already counting since the lock: don't push the restart back.
+         if (mScheduled) return;
+         int hours = hours();
+-        if (hours <= 0 || !mKeyguardManager.isDeviceSecure()) return;
+-        // Before the first unlock after a restart there's nothing more to protect.
+-        if (!getContext().getSystemService(UserManager.class).isUserUnlocked()) return;
++        if (hours <= 0 || !anythingToProtect()) return;
++        arm(hours * 3_600_000L);
++        Slog.i(TAG, "Restarting in " + hours + " h unless the phone is unlocked first");
++    }
++
++    private void arm(long delayMs) {
+         mAlarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+-                SystemClock.elapsedRealtime() + hours * 3_600_000L, mRebootIntent);
++                SystemClock.elapsedRealtime() + delayMs, mRebootIntent);
+         mScheduled = true;
+-        Slog.i(TAG, "Restarting in " + hours + " h unless the phone is unlocked first");
+     }
+ 
+     private void cancel() {
+@@ -99,9 +152,42 @@ public final class SamaAutoRebootService extends SystemService {
+         mScheduled = false;
+     }
+ 
++    /** Why the restart has to wait right now, or null if it can go ahead. */
++    private String emergencyHold() {
++        Context context = getContext();
++        long since = SystemClock.elapsedRealtime() - mLastEmergencyAt;
++        if (mLastEmergencyAt != 0 && since < EMERGENCY_GRACE_MS) return "recent emergency call";
++        try {
++            TelecomManager telecom = context.getSystemService(TelecomManager.class);
++            if (telecom != null && (telecom.isInCall() || telecom.isInEmergencyCall())) {
++                return "in a call";
++            }
++        } catch (RuntimeException e) {
++            return "call state unknown";
++        }
++        try {
++            TelephonyManager tm = context.getSystemService(TelephonyManager.class);
++            if (tm != null && tm.getEmergencyCallbackMode()) return "emergency callback mode";
++            if (tm != null && tm.isInEmergencySmsMode()) return "emergency SMS mode";
++        } catch (RuntimeException e) {
++            // No telephony (or no SIM): nothing more to check.
++        }
++        return null;
++    }
++
+     private void rebootIfStillLocked() {
+         mScheduled = false;
+-        if (hours() <= 0 || !mKeyguardManager.isDeviceLocked()) return;
++        int user = ActivityManager.getCurrentUser();
++        if (hours() <= 0 || !mKeyguardManager.isKeyguardLocked()
++                || !mKeyguardManager.isDeviceLocked(user)) {
++            return;
++        }
++        String hold = emergencyHold();
++        if (hold != null) {
++            Slog.i(TAG, "Restart waiting: " + hold);
++            arm(RETRY_MS);
++            return;
++        }
+         Slog.i(TAG, "Locked for " + hours() + " h: restarting");
+         getContext().getSystemService(PowerManager.class).reboot("sama_auto_reboot");
+     }

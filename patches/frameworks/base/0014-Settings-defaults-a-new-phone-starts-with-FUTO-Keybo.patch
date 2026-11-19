@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 19 Nov 2026 10:10:56 -0500
+Subject: [PATCH] Settings defaults: a new phone starts with FUTO Keyboard
+
+FUTO Keyboard doesn't mark itself as a default and its subtype has no
+language, so with LatinIME gone a fresh phone had no keyboard enabled.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I83b4211dd4f9e41f7d95ba866df00583943f0f87
+
+diff --git a/packages/SettingsProvider/res/values/defaults.xml b/packages/SettingsProvider/res/values/defaults.xml
+index 580dce2c6..2b01be268 100644
+--- a/packages/SettingsProvider/res/values/defaults.xml
++++ b/packages/SettingsProvider/res/values/defaults.xml
+@@ -355,4 +355,7 @@
+ 
+     <!-- Default for Settings.Global.AIRPLANE_MODE_SYNC -->
+     <bool name="def_airplane_mode_sync_enabled">true</bool>
++
++    <!-- SuperAwesomeMagicalMobile: the keyboard a new phone starts with (D50). Empty: Android picks. -->
++    <string name="def_input_method" translatable="false">org.futo.inputmethod.latin/.LatinIME</string>
+ </resources>
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/DatabaseHelper.java b/packages/SettingsProvider/src/com/android/providers/settings/DatabaseHelper.java
+index dc2285f3e..9396019d2 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/DatabaseHelper.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/DatabaseHelper.java
+@@ -2186,6 +2186,16 @@ class DatabaseHelper extends SQLiteOpenHelper {
+             loadSetting(stmt, Settings.Secure.ALLOW_MOCK_LOCATION,
+                     "1".equals(SystemProperties.get("ro.allow.mock.location")) ? 1 : 0);
+ 
++            // SuperAwesomeMagicalMobile: FUTO Keyboard is the standard keyboard (D50). It doesn't
++            // mark itself as a default and its subtype has no language, so Android's automatic
++            // pick finds nothing once LatinIME is gone. Start with it enabled and selected; if it
++            // isn't installed, the input method service falls back as usual.
++            final String defaultIme = mContext.getResources().getString(R.string.def_input_method);
++            if (!TextUtils.isEmpty(defaultIme)) {
++                loadSetting(stmt, Settings.Secure.ENABLED_INPUT_METHODS, defaultIme);
++                loadSetting(stmt, Settings.Secure.DEFAULT_INPUT_METHOD, defaultIme);
++            }
++
+             loadSecure35Settings(stmt);
+ 
+             loadBooleanSetting(stmt, Settings.Secure.MOUNT_PLAY_NOTIFICATION_SND,

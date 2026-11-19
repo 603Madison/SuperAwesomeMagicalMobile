@@ -19,7 +19,7 @@
     <string name="pin_set">Set a PIN</string>
     <string name="pin_change">Change PIN</string>
     <string name="pin_summary">Used to open apps blocked with \"unlock with a PIN\".</string>
-    <string name="pin_dialog_message">Choose a PIN of at least 4 digits. Leave empty and tap Save to keep the current one.</string>
+    <string name="pin_dialog_message">Choose a PIN of at least 4 digits.</string>
     <string name="pin_hint">PIN</string>
     <string name="pin_clear">Remove PIN</string>
 
@@ -75,4 +75,7 @@
     <string name="block_wait_prompt">Take a breath. You can open this app for a few minutes when the countdown ends.</string>
     <string name="block_open">Open</string>
     <string name="pin_wrong">Wrong PIN</string>
+    <string name="pin_locked">Too many wrong tries. Try again in %1$d seconds.</string>
+    <string name="pin_too_short">The PIN needs at least 4 digits.</string>
+    <string name="pin_current_hint">Current PIN</string>
 </resources>

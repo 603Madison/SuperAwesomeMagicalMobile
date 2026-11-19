@@ -17,6 +17,7 @@
 package org.superawesomemagical.wellbeing
 
 import android.content.Context
+import android.util.AtomicFile
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
@@ -33,8 +34,9 @@ import java.security.SecureRandom
  */
 class WellbeingStore private constructor(context: Context) {
 
-    private val file = File(
-        context.createDeviceProtectedStorageContext().filesDir, "wellbeing.json")
+    // AtomicFile: a crash mid-write keeps the previous copy, so rules and the PIN are never lost.
+    private val file = AtomicFile(File(
+        context.createDeviceProtectedStorageContext().filesDir, "wellbeing.json"))
 
     private val rules = HashMap<String, AppRule>()
     private val pending = HashMap<String, Pending>()
@@ -49,6 +51,12 @@ class WellbeingStore private constructor(context: Context) {
         private set
     private var pinSalt: String? = null
     private var pinHash: String? = null
+    /** A shorter loosen delay is itself a loosening: it waits out the current delay. */
+    private var pendingLoosenHours: Int? = null
+    private var pendingLoosenAt = 0L
+    /** Wrong-PIN back-off. */
+    private var pinFailures = 0
+    private var pinLockedUntil = 0L
 
     data class Pending(val rule: AppRule, val effectiveAt: Long, val remove: Boolean = false)
 
@@ -80,7 +88,7 @@ class WellbeingStore private constructor(context: Context) {
      * then. Returns the time the change takes effect (now, or later).
      */
     @Synchronized
-    fun setRule(newRule: AppRule, now: Long = System.currentTimeMillis()): Long {
+    fun setRule(newRule: AppRule, now: Long = TrustedClock.now()): Long {
         val current = rules[newRule.packageName]
         if (current == null || !newRule.isLooserThan(current)) {
             rules[newRule.packageName] = newRule
@@ -96,7 +104,7 @@ class WellbeingStore private constructor(context: Context) {
 
     /** Stop managing [pkg]. Removing a rule is a loosening, so it waits too. */
     @Synchronized
-    fun removeRule(pkg: String, now: Long = System.currentTimeMillis()): Long {
+    fun removeRule(pkg: String, now: Long = TrustedClock.now()): Long {
         if (!rules.containsKey(pkg)) return now
         // Removing all limits is a loosening, so it waits like any other.
         val at = now + loosenDelayHours.toLong() * 3600_000L
@@ -107,9 +115,15 @@ class WellbeingStore private constructor(context: Context) {
 
     /** Promote any pending loosening whose time has come. Returns true if anything changed. */
     @Synchronized
-    fun promoteDuePending(now: Long = System.currentTimeMillis()): Boolean {
+    fun promoteDuePending(now: Long = TrustedClock.now()): Boolean {
+        var changed = false
+        pendingLoosenHours?.let { h ->
+            if (pendingLoosenAt <= now) {
+                loosenDelayHours = h; pendingLoosenHours = null; changed = true
+            }
+        }
         val due = pending.filterValues { it.effectiveAt <= now }
-        if (due.isEmpty()) return false
+        if (due.isEmpty()) { if (changed) save(); return changed }
         for ((pkg, p) in due) {
             if (p.remove) rules.remove(pkg) else rules[pkg] = p.rule
             pending.remove(pkg)
@@ -120,7 +134,8 @@ class WellbeingStore private constructor(context: Context) {
 
     /** The next time a pending change is due, or null. */
     @Synchronized
-    fun nextPendingAt(): Long? = pending.values.minOfOrNull { it.effectiveAt }
+    fun nextPendingAt(): Long? = (pending.values.map { it.effectiveAt } +
+        listOfNotNull(pendingLoosenHours?.let { pendingLoosenAt })).minOrNull()
 
     // ---------------------------------------------------------------- transient allowances
 
@@ -132,7 +147,7 @@ class WellbeingStore private constructor(context: Context) {
     fun allowedUntil(pkg: String): Long = allowUntil[pkg] ?: 0L
 
     @Synchronized
-    fun clearExpiredAllowances(now: Long = System.currentTimeMillis()) {
+    fun clearExpiredAllowances(now: Long = TrustedClock.now()) {
         if (allowUntil.entries.removeIf { it.value <= now }) save()
     }
 
@@ -151,14 +166,33 @@ class WellbeingStore private constructor(context: Context) {
     @Synchronized
     fun setFrictionPrompts(on: Boolean) { frictionPrompts = on; save() }
 
+    /**
+     * Change the loosen delay. A longer delay applies at once; a shorter one is a loosening, so it
+     * waits out the current delay. Returns when it takes effect.
+     */
     @Synchronized
-    fun setLoosenDelayHours(hours: Int) { loosenDelayHours = hours.coerceIn(0, 168); save() }
+    fun setLoosenDelayHours(hours: Int, now: Long = TrustedClock.now()): Long {
+        val h = hours.coerceIn(0, 168)
+        if (h >= loosenDelayHours) {
+            loosenDelayHours = h; pendingLoosenHours = null; save(); return now
+        }
+        pendingLoosenHours = h
+        pendingLoosenAt = now + loosenDelayHours.toLong() * 3600_000L
+        save()
+        return pendingLoosenAt
+    }
+
+    /** A shorter delay waiting to take effect, or null. */
+    @Synchronized
+    fun pendingLoosenHours(): Int? = pendingLoosenHours
 
     @Synchronized
     fun hasPin() = pinHash != null
 
     @Synchronized
     fun setPin(pin: String?) {
+        require(pin.isNullOrEmpty() || isValidPin(pin)) { "PIN must be at least $MIN_PIN digits" }
+        pinFailures = 0; pinLockedUntil = 0
         if (pin.isNullOrEmpty()) { pinSalt = null; pinHash = null }
         else {
             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -168,10 +202,31 @@ class WellbeingStore private constructor(context: Context) {
         save()
     }
 
+    /** How long PIN entry is locked after too many wrong tries, in ms (0 = not locked). */
     @Synchronized
-    fun checkPin(pin: String): Boolean {
+    fun pinLockedFor(now: Long = TrustedClock.now()): Long = (pinLockedUntil - now).coerceAtLeast(0)
+
+    /**
+     * Check [pin]. After 5 wrong tries in a row, entry locks for 30 s, doubling with each further
+     * wrong try (up to an hour). A right PIN resets the count.
+     */
+    @Synchronized
+    fun checkPin(pin: String, now: Long = TrustedClock.now()): Boolean {
         val salt = pinSalt ?: return false
-        return pinHash == hash(pin, salt.fromHex())
+        if (pinLockedFor(now) > 0) return false
+        val ok = java.security.MessageDigest.isEqual(
+            (pinHash ?: "").toByteArray(), hash(pin, salt.fromHex()).toByteArray())
+        if (ok) {
+            pinFailures = 0; pinLockedUntil = 0
+        } else {
+            pinFailures++
+            if (pinFailures >= MAX_PIN_TRIES) {
+                val shift = (pinFailures - MAX_PIN_TRIES).coerceAtMost(7)
+                pinLockedUntil = now + (30_000L shl shift).coerceAtMost(3_600_000L)
+            }
+        }
+        save()
+        return ok
     }
 
     // ---------------------------------------------------------------- persistence
@@ -179,12 +234,18 @@ class WellbeingStore private constructor(context: Context) {
     @Synchronized
     private fun load() {
         try {
-            if (!file.exists()) return
-            val o = JSONObject(file.readText())
+            if (!file.baseFile.exists()) return
+            val o = JSONObject(String(file.readFully()))
             frictionPrompts = o.optBoolean("friction", false)
             loosenDelayHours = o.optInt("loosenHours", 24)
             pinSalt = o.optString("pinSalt", null)
             pinHash = o.optString("pinHash", null)
+            if (o.has("pendingLoosenHours")) {
+                pendingLoosenHours = o.getInt("pendingLoosenHours")
+                pendingLoosenAt = o.optLong("pendingLoosenAt", 0L)
+            }
+            pinFailures = o.optInt("pinFailures", 0)
+            pinLockedUntil = o.optLong("pinLockedUntil", 0L)
             o.optJSONArray("rules")?.let { a ->
                 for (i in 0 until a.length()) {
                     val r = AppRule.fromJson(a.getJSONObject(i)); rules[r.packageName] = r
@@ -216,6 +277,11 @@ class WellbeingStore private constructor(context: Context) {
             o.put("loosenHours", loosenDelayHours)
             if (pinSalt != null) o.put("pinSalt", pinSalt)
             if (pinHash != null) o.put("pinHash", pinHash)
+            pendingLoosenHours?.let {
+                o.put("pendingLoosenHours", it); o.put("pendingLoosenAt", pendingLoosenAt)
+            }
+            o.put("pinFailures", pinFailures)
+            o.put("pinLockedUntil", pinLockedUntil)
             o.put("rules", org.json.JSONArray().apply { rules.values.forEach { put(it.toJson()) } })
             o.put("pending", JSONObject().apply {
                 pending.forEach { (k, p) ->
@@ -225,8 +291,13 @@ class WellbeingStore private constructor(context: Context) {
             })
             o.put("allow", JSONObject().apply { allowUntil.forEach { (k, v) -> put(k, v) } })
             o.put("suspended", org.json.JSONArray().apply { suspended.forEach { put(it) } })
-            file.parentFile?.mkdirs()
-            file.writeText(o.toString())
+            file.baseFile.parentFile?.mkdirs()
+            val out = file.startWrite()
+            try {
+                out.write(o.toString().toByteArray()); file.finishWrite(out)
+            } catch (e: Exception) {
+                file.failWrite(out); throw e
+            }
         } catch (e: Exception) {
             Log.e(TAG, "save failed", e)
         }
@@ -234,6 +305,9 @@ class WellbeingStore private constructor(context: Context) {
 
     companion object {
         private const val TAG = "SamaWellbeing"
+        const val MIN_PIN = 4
+        private const val MAX_PIN_TRIES = 5
+        fun isValidPin(pin: String) = pin.length >= MIN_PIN && pin.all { it.isDigit() }
         @Volatile private var instance: WellbeingStore? = null
         fun get(context: Context): WellbeingStore =
             instance ?: synchronized(this) {

@@ -45,7 +45,7 @@ class WellbeingEngine(private val context: Context) {
 
     /** Recompute every managed app's state and apply it. Call on every event. */
     fun apply() {
-        val now = System.currentTimeMillis()
+        val now = TrustedClock.now()
         store.promoteDuePending(now)
         store.clearExpiredAllowances(now)
 
@@ -126,10 +126,12 @@ class WellbeingEngine(private val context: Context) {
             Reason.LIMIT ->
                 context.getString(R.string.block_limit, label, rule.dailyLimitMinutes)
         }
+        // Android formats the title and message again with String.format, so a "%" in an app's
+        // name (e.g. "100% Focus") would break the dialog. Escape it.
         val b = SuspendDialogInfo.Builder()
             .setIcon(R.drawable.ic_wellbeing)
-            .setTitle(context.getString(R.string.block_title, label))
-            .setMessage(message)
+            .setTitle(context.getString(R.string.block_title, label).replace("%", "%%"))
+            .setMessage(message.replace("%", "%%"))
         when (rule.blockMode) {
             BlockMode.HARD -> { /* no way in; default dismiss only */ }
             BlockMode.PIN ->
@@ -186,7 +188,8 @@ class WellbeingEngine(private val context: Context) {
             nextBoundary(rule, now)?.let { candidates.add(it) }
             if (store.allowedUntil(pkg) > now) candidates.add(store.allowedUntil(pkg))
         }
-        val at = candidates.filter { it > now }.minOrNull() ?: return
+        // Decisions use trusted (network) time; the alarm runs on the phone's clock.
+        val at = TrustedClock.toWallClock(candidates.filter { it > now }.minOrNull() ?: return)
         try {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wakePending(REQ_ALARM))
         } catch (e: Exception) {

@@ -17,6 +17,8 @@ import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
 class ProfileActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Profiles hold WireGuard private keys: keep them out of screenshots and the recents view.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val name = intent.getStringExtra(EXTRA_NAME) ?: return finish()
         title = name
         if (savedInstanceState == null) {

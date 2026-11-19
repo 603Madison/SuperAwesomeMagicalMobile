@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 19 Nov 2026 08:22:12 -0500
+Subject: [PATCH] Network selection: going back to automatic restores the
+ carrier's satellite settings
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I5115aedbf638c159a278d7b95f8f9fec81b1d83b
+
+diff --git a/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java b/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
+index 296e2ef..2afaeb1 100644
+--- a/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
++++ b/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
+@@ -23,8 +23,10 @@ import java.util.Set;
+  * shown as "T-Mobile SpaceX"), appear in manual network selection labelled "Satellite", and
+  * choosing one by hand works.
+  */
+-final class SamaSatelliteNetworks {
++public final class SamaSatelliteNetworks {
+     private static final String TAG = "SamaSatellite";
++    private static final String PREFS = "sama_satellite";
++    private static final String KEY_OVERRIDDEN = "overridden_sub_";
+ 
+     /** T-Mobile's satellite network (T-Satellite, with Starlink). */
+     static final String T_MOBILE_SATELLITE = "310830";
+@@ -73,6 +75,7 @@ final class SamaSatelliteNetworks {
+                 CarrierConfigManager.KEY_SATELLITE_ROAMING_P2P_SMS_SUPPORTED_BOOL, true);
+         try {
+             configManager.overrideConfig(subId, overrides, false /* persistent */);
++            prefs(context).edit().putBoolean(KEY_OVERRIDDEN + subId, true).apply();
+         } catch (RuntimeException e) {
+             Log.w(TAG, "Couldn't allow satellite registration for " + plmn, e);
+             return;
+@@ -87,4 +90,28 @@ final class SamaSatelliteNetworks {
+             Log.w(TAG, "Couldn't enable satellite attach for carrier", e);
+         }
+     }
++
++    /**
++     * Puts the carrier's own satellite settings back when the person goes back to choosing the
++     * network automatically, so a satellite network isn't treated as an ordinary one any longer
++     * than they asked for. Does nothing if we never changed them.
++     */
++    public static void restoreCarrierSettings(Context context, int subId) {
++        if (!prefs(context).getBoolean(KEY_OVERRIDDEN + subId, false)) return;
++        CarrierConfigManager configManager = context.getSystemService(CarrierConfigManager.class);
++        if (configManager == null) return;
++        try {
++            configManager.overrideConfig(subId, null, false /* persistent */);
++            prefs(context).edit().remove(KEY_OVERRIDDEN + subId).apply();
++            Log.i(TAG, "Restored the carrier's satellite settings for sub " + subId);
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Couldn't restore the carrier's satellite settings", e);
++        }
++    }
++
++    private static android.content.SharedPreferences prefs(Context context) {
++        // Device-protected: the overrides only last until reboot anyway.
++        return context.createDeviceProtectedStorageContext()
++                .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
++    }
+ }
+diff --git a/src/com/android/settings/network/telephony/gsm/AutoSelectPreferenceController.kt b/src/com/android/settings/network/telephony/gsm/AutoSelectPreferenceController.kt
+index 4c2fd50..c3e2ba0 100644
+--- a/src/com/android/settings/network/telephony/gsm/AutoSelectPreferenceController.kt
++++ b/src/com/android/settings/network/telephony/gsm/AutoSelectPreferenceController.kt
+@@ -218,6 +218,9 @@ constructor(
+         withContext(Dispatchers.Default) {
+             val minimumDialogTimeDeferred = async { delay(MINIMUM_DIALOG_TIME) }
+             telephonyManager.setNetworkSelectionModeAutomatic()
++            // SuperAwesomeMagicalMobile: undo the satellite overrides from manual selection.
++            com.android.settings.network.telephony.SamaSatelliteNetworks
++                .restoreCarrierSettings(mContext.applicationContext, subId)
+             minimumDialogTimeDeferred.await()
+         }
+         overrideChannel.override(true)

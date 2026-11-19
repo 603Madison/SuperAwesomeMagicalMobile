@@ -216,7 +216,7 @@ class AppRuleFragment : PreferenceFragmentCompat() {
     private fun save() {
         val at = store.setRule(rule)
         Wellbeing.apply(requireContext())
-        if (at > System.currentTimeMillis() + 60_000L) {
+        if (at > org.superawesomemagical.wellbeing.TrustedClock.now() + 60_000L) {
             Toast.makeText(requireContext(),
                 getString(R.string.loosening_delayed, store.loosenDelayHours), Toast.LENGTH_LONG).show()
         } else {
@@ -228,7 +228,7 @@ class AppRuleFragment : PreferenceFragmentCompat() {
     private fun stopManaging() {
         val at = store.removeRule(pkg)
         Wellbeing.apply(requireContext())
-        val msg = if (at > System.currentTimeMillis() + 60_000L)
+        val msg = if (at > org.superawesomemagical.wellbeing.TrustedClock.now() + 60_000L)
             getString(R.string.loosening_delayed, store.loosenDelayHours) else getString(R.string.saved)
         Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
         requireActivity().finish()

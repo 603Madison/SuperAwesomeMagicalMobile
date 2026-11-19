@@ -64,8 +64,12 @@ class BlockActivity : AppCompatActivity() {
         pin.addTextChangedListener(afterChanged = { action.isEnabled = it.length >= 4 })
         action.setText(R.string.block_open)
         action.setOnClickListener {
-            if (store.checkPin(pin.text.toString())) letIn()
-            else Toast.makeText(this, R.string.pin_wrong, Toast.LENGTH_SHORT).show()
+            if (store.checkPin(pin.text.toString())) return@setOnClickListener letIn()
+            pin.setText("")
+            val locked = store.pinLockedFor()
+            Toast.makeText(this,
+                if (locked > 0) getString(R.string.pin_locked, (locked + 999) / 1000)
+                else getString(R.string.pin_wrong), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -88,7 +92,7 @@ class BlockActivity : AppCompatActivity() {
 
     /** Let the app run for a short grace window, then recompute. */
     private fun letIn() {
-        val until = System.currentTimeMillis() + GRACE_MINUTES * 60_000L
+        val until = TrustedClock.now() + GRACE_MINUTES * 60_000L
         store.allow(pkg, until)
         try {
             packageManager.setPackagesSuspended(arrayOf(pkg), false, null, null, null as SuspendDialogInfo?)

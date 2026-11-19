@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 19 Nov 2026 08:23:36 -0500
+Subject: [PATCH] CarrierConfigLoader: emergency (and carrier-locked IMS) APNs
+ stay read-only
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I2182694e9c0bf08cb139168d30165484e66df2b3
+
+diff --git a/src/com/android/phone/CarrierConfigLoader.java b/src/com/android/phone/CarrierConfigLoader.java
+index ef9337c..caec9f8 100644
+--- a/src/com/android/phone/CarrierConfigLoader.java
++++ b/src/com/android/phone/CarrierConfigLoader.java
+@@ -61,6 +61,7 @@ import android.telephony.CarrierConfigManager;
+ import android.telephony.SubscriptionManager;
+ import android.telephony.TelephonyFrameworkInitializer;
+ import android.telephony.TelephonyManager;
++import android.telephony.data.ApnSetting;
+ import android.telephony.TelephonyRegistryManager;
+ import android.telephony.UiccAccessRule;
+ import android.text.TextUtils;
+@@ -1376,7 +1377,7 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
+      * carrier: manual network selection (including satellite networks such as T-Mobile's
+      * T-Satellite in the scan results) and a fully editable APN list, including the hotspot (DUN)
+      * APN. These keys only decide what Settings shows and allows; none of them change emergency
+-     * calling or satellite SOS.
++     * calling or satellite SOS, and the emergency (and carrier-locked IMS) APNs stay read-only.
+      */
+     private static void applySamaTinkererConfig(PersistableBundle config) {
+         config.putBoolean(CarrierConfigManager.KEY_OPERATOR_SELECTION_EXPAND_BOOL, true);
+@@ -1388,8 +1389,24 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
+                 CarrierConfigManager.KEY_REMOVE_SATELLITE_PLMN_IN_MANUAL_NETWORK_SCAN_BOOL, false);
+         config.putBoolean(CarrierConfigManager.KEY_APN_EXPAND_BOOL, true);
+         config.putBoolean(CarrierConfigManager.KEY_ALLOW_ADDING_APNS_BOOL, true);
++        // Emergency calling rides on the emergency APN (and, on many carriers, the IMS one), so
++        // "emergency" is always read-only and IMS stays read-only if the carrier made it so
++        // (directly or with "*", all types).
++        java.util.Set<String> readOnly = new java.util.LinkedHashSet<>();
++        readOnly.add(ApnSetting.TYPE_EMERGENCY_STRING);
++        String[] carrierReadOnly =
++                config.getStringArray(CarrierConfigManager.KEY_READ_ONLY_APN_TYPES_STRING_ARRAY);
++        if (carrierReadOnly != null) {
++            for (String type : carrierReadOnly) {
++                if (ApnSetting.TYPE_IMS_STRING.equals(type)
++                        || ApnSetting.TYPE_ALL_STRING.equals(type)) {
++                    readOnly.add(ApnSetting.TYPE_IMS_STRING);
++                }
++            }
++        }
+         config.putStringArray(
+-                CarrierConfigManager.KEY_READ_ONLY_APN_TYPES_STRING_ARRAY, new String[0]);
++                CarrierConfigManager.KEY_READ_ONLY_APN_TYPES_STRING_ARRAY,
++                readOnly.toArray(new String[0]));
+         config.putStringArray(
+                 CarrierConfigManager.KEY_READ_ONLY_APN_FIELDS_STRING_ARRAY, new String[0]);
+     }

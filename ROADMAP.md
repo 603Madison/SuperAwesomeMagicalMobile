@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Status:** Phase 1 done; Phase 2 in progress. The emulator build has our look, apps and network features, and since 2026-11-14 it **passes the privacy check** (no Google contact). Next: deploy the network-check server, then the Pixel 7 build. Build scripts are in [`build/`](build/). Last updated 2026-11-14.
+> **Status:** Phase 1 done; Phase 2 in progress. The emulator build has our look, apps and network features, and since 2026-11-14 it **passes the privacy check** (no Google contact). Next: deploy the network-check server, then the Pixel 7 build. Build scripts are in [`build/`](build/). Security review done 2026-11-19 ([results](docs/security-review-2026-11-19.md)). Last updated 2026-11-19.
 > This file is the map. The details live in [`docs/`](docs/). Decisions live in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## The vision in one breath
@@ -84,10 +84,11 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] F-Droid as the default store, with the F-Droid Privileged Extension so updates install without prompts.
 - [x] Pre-add our own F-Droid repos for the SuperAwesomeMagical apps.
 - [x] Pre-install the SuperAwesomeMagical apps from the owner's GitHub (Music, Weather, Maps, Fitness, Email, Browser, MadsNetwork). Open Camera replaces Aperture; Recorder, Calendar, Canvas and the PDF viewer are left out (D46).
+- [x] FUTO Keyboard is the standard keyboard, replacing LineageOS's (D50).
 
 **Cellular tinkering** (details in [`docs/features.md`](docs/features.md#cellular-tinkering))
 - [x] Manual network selection is always visible, on every carrier (D32).
-- [x] The APN editor is fully unlocked on every carrier: add or edit any APN, including the hotspot (DUN) APN (D32).
+- [x] The APN editor is fully unlocked on every carrier: add or edit any APN, including the hotspot (DUN) APN (D32). The emergency APN (and IMS, where the carrier locks it) stays read-only so emergency calls can't break.
 - [x] **Hotspot "Route as phone data"**: tethered traffic leaves at TTL 64 like the phone's own and skips the carrier's tethering checks, with no custom kernel (D47). Real TTL test on the Pixel 7.
 - [ ] 🔒 LTE-only mode.
 - [ ] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk.
@@ -155,8 +156,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice).
 - [ ] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization.
 - [ ] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check.
-- [x] Handle captive-portal logins: VPN rules pause while a Wi-Fi network waits for its sign-in page (D37).
-- [ ] A clear "VPN can't connect" escape hatch, and keep wireless Android Auto out of the tunnel.
+- [x] Handle captive-portal logins: the sign-in page skips the VPN; the kill switch stays on (D37, D51).
+- [x] Keep wireless Android Auto out of the tunnel (D51).
+- [ ] A clear "VPN can't connect" escape hatch.
 - [x] A VPN quick settings tile showing the network and VPN (D37). A status bar shield: later.
 
 **🔒 GrapheneOS wave 2: privacy controls**
@@ -174,7 +176,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** an opted-in user gets working Android Auto in your car (wired and wireless) and RCS through Google Messages, and uninstalling removes every trace.
 
 **Port**
-- [ ] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on.
+- [ ] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19:** the 64 framework commits apply on our tree (stage 1 of 6); progress in [`port/sandboxed-play/`](port/sandboxed-play/README.md).
 - [ ] 🔒 Update channel for GmsCompatConfig, shipped through our own updates.
 
 **Opt-in experience**
@@ -187,6 +189,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] 🔒 Port GrapheneOS's Android Auto support. Android Auto runs as a normal sandboxed app, with a few opt-in permission toggles: USB access for wired, and the network, Bluetooth and Wi-Fi access wireless needs.
 - [ ] If you say yes to Google apps in setup, offer Android Auto as a one-tap add.
 - [ ] Test with Google's Desktop Head Unit (DHU) in the VM first, then in your car, wired and wireless.
+- [ ] The owner's car tastes (2026-11-19): a per-app "Show in Android Auto" switch for our apps, driving mode on the phone when Android Auto connects, and wireless Android Auto that starts by itself. The Lexend look in the car only via AARE (parallel track).
 
 **🔒 GrapheneOS wave 3**
 - [ ] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone.

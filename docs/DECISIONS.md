@@ -57,6 +57,11 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D47 | Hotspot "Route as phone data": TTL/hop-limit 64 via the tethering eBPF, carrier tethering checks skipped | ✅ |
 | D48 | "Bypass satellite data restrictions": a satellite connection is treated as LTE for data and the status bar | ✅ |
 | D49 | Digital Wellbeing ("with balls"): per-app schedules, limits, block modes, dashboard; loosening waits | ✅ |
+| D50 | FUTO Keyboard is the standard keyboard (replaces LatinIME); its license is "source first", not FOSS | ✅ |
+| D51 | Android Auto and the Wi-Fi sign-in page skip the built-in VPN; the kill switch stays on during sign-in | ✅ |
+| D52 | Security review, 2026-11-19: findings and fixes in [security-review-2026-11-19.md](security-review-2026-11-19.md) | ✅ |
+| D53 | Sandboxed Play port: upstream commits staged in `port/`, internal names kept, user-visible names ours, config ships in our OTAs | ✅ |
+| D54 | Where Google's apps are installed from (our mirror, or bring your own) | ⏳ |
 
 ---
 
@@ -232,7 +237,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Kill switch** (on by default): on networks that use a VPN, nothing leaves the phone outside it.
 - **How:** a persistent, platform-signed system app (`vendor/sama/packages/SamaNetwork`). It drives Android's own always-on VPN setting, so the kill switch is the system's lockdown mode and Settings → VPN shows what's in force. Tunnels use the official WireGuard tunnel library (Apache-2.0) with its userspace backend. Wi-Fi rules match the saved network (name *and* security type), never the name alone (D26's rule).
 - **It only undoes what it did:** an always-on VPN the person set by hand stays unless a rule replaces it.
-- **Added 2026-11-14:** QR-code import (camera, or a picture of a QR code), a VPN quick settings tile (in the default layout), a rule per SIM when there are two or more, and sign-in pages: while a Wi-Fi network is waiting for its login page, VPN rules pause (with a notice saying so) and come back by themselves once it works.
+- **Added 2026-11-14:** QR-code import (camera, or a picture of a QR code), a VPN quick settings tile (in the default layout), and a rule per SIM when there are two or more.
+- **Changed 2026-11-19 (D51):** sign-in pages no longer pause the VPN. Pausing it turned the kill switch off for every network, which the security review rated High. Now only Android's sign-in page skips the VPN, and a notice points to it.
 - **Later:** the kernel WireGuard backend (faster, easier on the battery), the status-bar shield, and the smarter trust checks from D26 (router pinning, the homelab certificate check).
 
 ### D38: A custom MAC address for each saved Wi-Fi network ✅
@@ -311,10 +317,33 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **How:** a platform-signed system_ext app holding signature-level `SUSPEND_APPS`, `OBSERVE_APP_USAGE` and `PACKAGE_USAGE_STATS`. The engine blocks an app by suspending it with a custom pause dialog; it's driven by schedule-boundary alarms, daily-limit usage observers and a direct-boot `BootReceiver`, so blocks hold from boot. State is JSON in device-protected storage.
 - **Verified** in the emulator: an app opened outside its allowed window is paused at boot with "… is outside its allowed hours. Available again at …".
 - **Next slice:** app groups and focus / bedtime modes (the model and engine are built to add them cleanly).
+- **Hardened 2026-11-19 (security review):** the "Open with PIN / after a wait" button works (it never opened before); every kind of loosening waits (moving an allowed window, a shorter wait time, a weaker block mode, a shorter delay setting); time comes from the network clock, so changing the phone's clock doesn't open apps; the PIN needs 4+ digits, slows down after 5 wrong tries, and changing it needs the old one; Wellbeing's data can't be wiped with "Clear storage".
+
+### D50: FUTO Keyboard is the standard keyboard ✅
+- **What:** FUTO Keyboard (`org.futo.inputmethod.latin`) is preinstalled and replaces LineageOS's keyboard (LatinIME). It has glide typing, offline voice typing and offline predictions. Owner's request, 2026-11-19. Replaces the "evaluate HeliBoard / FlorisBoard" note in features.md.
+- **How:** `build/fetch-apps` downloads the newest `keyboard-<version>.apk` from FUTO's GitHub releases and checks its signing certificate against a pinned fingerprint. The module `overrides` LatinIME. FUTO doesn't mark itself as a default keyboard, so a SettingsProvider default (`def_input_method`) makes a new phone start with it enabled and selected; without that, a fresh phone had **no** keyboard.
+- **License note:** the FUTO Source First License 1.1 is **not open source**. It allows free, non-commercial redistribution of unmodified copies, so we ship it untouched, keep its notices and payment screens, and never charge for the ROM with it inside. If the ROM is ever sold, or the license changes, revisit this (HeliBoard is the FOSS fallback).
+
+### D51: Android Auto and the sign-in page skip the built-in VPN ✅
+- **What:** when SAM Network's VPN is on, wireless Android Auto bypasses it, so the phone can reach the car over the car's own Wi-Fi without erroring out. Android's "Sign in to network" page bypasses it too. Owner's request, 2026-11-19.
+- **How:** both apps (`com.google.android.projection.gearhead`, `com.android.captiveportallogin`) are added to every WireGuard profile's excluded apps (only if installed, since WireGuard fails the tunnel on a missing app) and to the always-on VPN's lockdown allowlist. Installing or removing Android Auto re-applies the rules.
+- **Limits:** a VPN *app* (not one of our WireGuard profiles) decides its own excluded apps; we can only add Android Auto to the lockdown allowlist for it.
+
+### D53: How the sandboxed Play port is done ✅
+- **What:** GrapheneOS's sandboxed Google Play layer and Android Auto support, ported from their Android 17 branch (same base as ours). Started 2026-11-19 ("Start the port now"). Status and stages: [port/sandboxed-play/README.md](../port/sandboxed-play/README.md).
+- **Staged, not built:** the upstream commits sit in `port/sandboxed-play/` with their authors intact, outside `patches/`, so they can't break a build until they compile and pass the tests. They move into `patches/` at stage 6.
+- **Names:** internal class names stay as upstream wrote them (simpler rebases, and it credits the source). Everything a user can see is ours: package names (`org.superawesomemagical.gmscompat`), labels and links.
+- **No upstream servers:** the compat config is built into the system image and updated with our OTAs. Their app store's update call is removed.
+- **Credit:** in [NOTICE](../NOTICE) and each commit's author line.
+
+### D54: Where Google's apps are installed from ⏳
+- **The question:** the compat layer only lets Play be installed or updated from one "first-party app source", from the shell, or by Play itself (after the first install, Play keeps itself updated).
+- **Options:** (a) our own mirror of Google's APKs in our app repo; (b) "bring your own": a small system installer screen that accepts Play, Play services and Android Auto APKs only if they're signed with Google's key. Option (b) avoids redistributing Google's apps.
+- **Needed by:** stage 6 of the port.
 
 ### D30: View the emulator in a browser on the home network ✅
-- **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `http://10.151.4.123:6080`. Decided 2026-11-12.
+- **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.
 - **Why:** the owner picked this over an SSH tunnel (safer, but awkward from a phone) and access from anywhere (more setup; can come later through the VPN).
 - **Safety:** the page asks for a password, made at random the first time and stored outside the repo in `~/projects/android/.viewer/` (only the owner can read it). Only port 6080 leaves the container; the emulator's own control ports (adb, console, gRPC) stay inside. The firewall opens just that one port.
-- **Trade-offs:** VNC passwords are at most 8 characters, and the connection isn't encrypted. That's fine on a home network, but it must not be forwarded to the internet. Off-network access should go through the VPN.
+- **Trade-offs:** VNC passwords are at most 8 characters. Since 2026-11-19 the page and its WebSocket use HTTPS (a self-signed certificate, accepted once per device), so the password and screen can't be sniffed on the network, and only one viewer can be connected at a time. It still must not be forwarded to the internet; off-network access should go through the VPN.
 - **Why not Cuttlefish's built-in web viewer:** it would need a second 4-hour build of a different target, and the regular emulator already works.

@@ -1,7 +1,8 @@
 # Build environment for SuperAwesomeMagicalMobile (LineageOS-based).
 # Ubuntu 24.04 because LineageOS only tests its build on Ubuntu; this lets the
 # Fedora build VM use the upstream package list unchanged.
-FROM docker.io/library/ubuntu:24.04
+# Pinned by digest (2026-11-19) so a changed upstream image can't slip in unnoticed.
+FROM docker.io/library/ubuntu:24.04@sha256:77eb101c607d6e3d4f5ad0c8a02c2136c689b98aba1f359e6502ba517e5c57ec
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -24,10 +25,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN cd /tmp \
  && curl -fsSLO https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb \
  && curl -fsSLO https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2_amd64.deb \
+ && printf '%s  %s\n' \
+      d2597b5aec92a930cf549e1b429ad892595813e72ec7814685ea146a9fb715e5 libtinfo5_6.3-2_amd64.deb \
+      d9b8efb37a056e01c46d93c7ef6977aa04ad2586978137d9a3954c15ad5d14c3 libncurses5_6.3-2_amd64.deb \
+    | sha256sum -c - \
  && dpkg -i libtinfo5_6.3-2_amd64.deb libncurses5_6.3-2_amd64.deb \
  && rm -f ./*.deb
 
+# repo launcher, pinned. To update: download it, check Google's signature, update the hash.
 RUN curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo \
+ && echo "05f571deafd6ed6da0d20fa707dde29aa5624dbf35553d697a40dbdd4c8d178a  /usr/local/bin/repo" | sha256sum -c - \
  && chmod a+x /usr/local/bin/repo
 
 # Browser viewer (sama-build view): TigerVNC gives the emulator a virtual screen

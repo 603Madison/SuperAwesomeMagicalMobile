@@ -38,6 +38,29 @@ object Profiles {
 
     fun parse(text: String): Config = Config.parse(text.byteInputStream())
 
+    /**
+     * The config to actually run: the saved one, with [VpnExemptions] (Android Auto, the Wi-Fi
+     * sign-in app) kept out of the tunnel. The saved file is unchanged.
+     */
+    fun runningConfig(context: Context, name: String): Config? {
+        val text = text(context, name) ?: return null
+        val config = parse(text)
+        val car = VpnExemptions.installed(context)
+        if (car.isEmpty()) return config
+        return when (appsMode(config)) {
+            // "Only these apps": just make sure a car app isn't one of them (unless it's the only
+            // one, since an empty list would mean every app).
+            AppsMode.ONLY -> {
+                val left = config.getInterface().includedApplications - car.toSet()
+                if (left.isEmpty() || left.size == config.getInterface().includedApplications.size)
+                    config
+                else parse(withApps(text, AppsMode.ONLY, left))
+            }
+            else -> parse(withApps(text, AppsMode.EXCEPT,
+                config.getInterface().excludedApplications + car))
+        }
+    }
+
     /** Null if the text is a valid config, otherwise why not, in a few words. */
     fun problem(text: String): String? =
         try {

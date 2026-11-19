@@ -103,14 +103,32 @@ data class AppRule(
     fun isLooserThan(other: AppRule): Boolean {
         val limitLooser = (dailyLimitMinutes == 0 && other.dailyLimitMinutes > 0) ||
             (dailyLimitMinutes > other.dailyLimitMinutes && other.dailyLimitMinutes > 0)
-        val scheduleLooser = (!hasSchedule && other.hasSchedule) ||
-            weeklyAllowed() > other.weeklyAllowed()
+        // Any minute of the week this rule allows that the other doesn't. (Comparing totals
+        // would let an allowed window be moved to "right now" without waiting.)
+        val scheduleLooser = other.hasSchedule &&
+            (!hasSchedule || weekMinutes().hasBitsNotIn(other.weekMinutes()))
         val blockLooser = blockMode.ordinal > other.blockMode.ordinal // HARD<PIN<WAIT
-        return limitLooser || scheduleLooser || blockLooser
+        val waitLooser = blockMode == BlockMode.WAIT && other.blockMode == BlockMode.WAIT &&
+            waitSeconds < other.waitSeconds
+        return limitLooser || scheduleLooser || blockLooser || waitLooser
     }
 
-    private fun weeklyAllowed(): Int =
-        if (!hasSchedule) Int.MAX_VALUE else windows.sumOf { it.weeklyMinutes() }
+    /** The minutes of the week (Monday 00:00 = 0) this rule's schedule allows. */
+    private fun weekMinutes(): java.util.BitSet {
+        val week = 7 * 24 * 60
+        val bits = java.util.BitSet(week)
+        for (w in windows) for (day in 0..6) {
+            if ((w.dayMask shr day) and 1 == 0) continue
+            val start = day * 24 * 60 + w.startMinute
+            val len = if (w.endMinute > w.startMinute) w.endMinute - w.startMinute
+            else 24 * 60 - w.startMinute + w.endMinute
+            for (m in start until start + len) bits.set(m % week)
+        }
+        return bits
+    }
+
+    private fun java.util.BitSet.hasBitsNotIn(other: java.util.BitSet): Boolean =
+        (clone() as java.util.BitSet).also { it.andNot(other) }.isEmpty.not()
 
     companion object {
         fun fromJson(o: JSONObject) = AppRule(

@@ -130,6 +130,60 @@ def dns_names(payload):
     return names
 
 
+def _read_name(payload, off, depth=0):
+    """A possibly compressed DNS name at off. Returns (name, offset after it)."""
+    labels, end = [], None
+    while off < len(payload) and depth < 16:
+        n = payload[off]
+        if n == 0:
+            off += 1
+            break
+        if n & 0xC0 == 0xC0:  # pointer
+            if off + 1 >= len(payload):
+                break
+            ptr = ((n & 0x3F) << 8) | payload[off + 1]
+            if end is None:
+                end = off + 2
+            off, depth = ptr, depth + 1
+            continue
+        labels.append(payload[off + 1:off + 1 + n].decode("ascii", "replace"))
+        off += 1 + n
+    return ".".join(labels), (end if end is not None else off)
+
+
+def dns_answers(payload):
+    """(names, addresses) from a DNS response: every owner and CNAME target name, and the
+    A/AAAA addresses each name resolved to, as {address: name}."""
+    names, addrs = set(), {}
+    if len(payload) < 12:
+        return names, addrs
+    flags, qd, an = struct.unpack("!HHH", payload[2:8])
+    if not flags & 0x8000:
+        return names, addrs
+    off = 12
+    try:
+        for _ in range(qd):
+            _, off = _read_name(payload, off)
+            off += 4
+        for _ in range(an):
+            owner, off = _read_name(payload, off)
+            rtype, _, _, rdlen = struct.unpack("!HHIH", payload[off:off + 10])
+            off += 10
+            rdata = payload[off:off + rdlen]
+            names.add(owner.lower())
+            if rtype == 1 and rdlen == 4:
+                addrs[str(ipaddress.IPv4Address(rdata))] = owner.lower()
+            elif rtype == 28 and rdlen == 16:
+                addrs[str(ipaddress.IPv6Address(rdata))] = owner.lower()
+            elif rtype == 5:  # CNAME: its target can be Google even when the asked name isn't
+                target, _ = _read_name(payload, off)
+                names.add(target.lower())
+            off += rdlen
+    except (IndexError, struct.error, ValueError):
+        pass
+    return names, addrs
+
+
 def tls_sni(payload):
     """The server name from a TLS ClientHello, or None."""
     try:
@@ -157,6 +211,7 @@ def main():
     pcap, out = sys.argv[1], sys.argv[2]
     lookups, tls, addresses = Counter(), Counter(), Counter()
     ports = defaultdict(set)
+    answered, resolved = set(), {}  # names seen in DNS answers, address -> name
     try:
         for linktype, frame in packets(pcap):
             parsed = ip_payload(linktype, frame)
@@ -171,7 +226,13 @@ def main():
                 if dport == 53:
                     for name in dns_names(body):
                         lookups[name.lower()] += 1
+                elif sport == 53:
+                    names, addrs = dns_answers(body)
+                    answered |= names
+                    resolved.update(addrs)
             else:
+                if len(payload) < 20:
+                    continue  # truncated TCP header: nothing to read
                 body = payload[(payload[12] >> 4) * 4:]
                 if dport in (443, 853, 8443):
                     name = tls_sni(body)
@@ -184,9 +245,13 @@ def main():
         print(f"Couldn't read the capture: {e}", file=sys.stderr)
         return 2
 
-    google = sorted({n for n in list(lookups) + list(tls) if is_google(n)})
+    google = sorted({n for n in list(lookups) + list(tls) + list(answered) if is_google(n)})
     google_ips = sorted(a for a in addresses if ipaddress.ip_address(a) in GOOGLE_IPS)
-    passed = not google and not google_ips
+    # An address the phone never looked up was hard-coded (or came from a lookup we couldn't
+    # see, such as encrypted DNS). Either way it can't be shown not to be Google: fail on it.
+    unexplained = sorted(a for a in addresses if a not in resolved and a not in google_ips)
+    quic = sorted(a for a in addresses if "udp/443" in ports[a])
+    passed = not google and not google_ips and not unexplained
 
     lines = ["# Privacy check", ""]
     lines.append("**Result: PASSED.** Nothing Google-owned was contacted." if passed else
@@ -198,16 +263,29 @@ def main():
         lines += [f"- `{n}` ({lookups.get(n, 0)} lookups, {tls.get(n, 0)} TLS connections)" for n in google]
         lines += [f"- `{a}` (Google Public DNS, {addresses[a]} packets)" for a in google_ips]
         lines.append("")
+    if unexplained:
+        lines += ["## Addresses with no DNS lookup", "",
+                  "The phone contacted these without looking them up first (a hard-coded address, "
+                  "or encrypted DNS), so the check can't tell who they belong to.", ""]
+        lines += [f"- `{a}` ({', '.join(sorted(ports[a]))}): {addresses[a]} packets"
+                  for a in unexplained]
+        lines.append("")
+    if quic:
+        lines += ["## QUIC (UDP 443) connections", "",
+                  "Encrypted HTTP/3, whose server name can't be read. Names come from DNS.", ""]
+        lines += [f"- `{a}` ({resolved.get(a, 'no lookup')})" for a in quic]
+        lines.append("")
     lines += ["## Every name looked up (DNS)", ""]
     lines += [f"- {'⚠️ ' if is_google(n) else ''}`{n}`: {c}" for n, c in sorted(lookups.items())] or ["- none"]
     lines += ["", "## Every TLS server name (SNI)", ""]
     lines += [f"- {'⚠️ ' if is_google(n) else ''}`{n}`: {c}" for n, c in sorted(tls.items())] or ["- none"]
     lines += ["", "## Every outside address", ""]
-    lines += [f"- `{a}` ({', '.join(sorted(ports[a]))}): {c} packets"
+    lines += [f"- `{a}` {('= ' + resolved[a]) if a in resolved else '(no lookup)'} "
+              f"({', '.join(sorted(ports[a]))}): {c} packets"
               for a, c in addresses.most_common()] or ["- none"]
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
-    print("\n".join(lines[:4 + len(google) + len(google_ips) + 3]))
+    print("\n".join(lines[:4 + len(google) + len(google_ips) + len(unexplained) + 6]))
     return 0 if passed else 1
 
 

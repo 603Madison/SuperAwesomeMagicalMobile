@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 19 Nov 2026 08:20:12 -0500
+Subject: [PATCH] Settings storage: only system code can read sama_* settings
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I8f3fc37598b5ea74163e6b630ae8efaa6842036f
+
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+index 5fecc32b0..5f965616a 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+@@ -2500,6 +2500,15 @@ public class SettingsProvider extends ContentProvider {
+         if (ai.isSystemApp() || ai.isSignedWithPlatformKey()) {
+             return;
+         }
++        // SuperAwesomeMagicalMobile: our own settings (sama_*) can say which apps are hidden,
++        // which Wi-Fi addresses are custom, and so on. They aren't in Settings.java, so the
++        // @Readable check below would let any app read them. Only system code may.
++        if (settingName != null && settingName.startsWith("sama_")
++                && getContext().checkCallingOrSelfPermission(
++                        Manifest.permission.WRITE_SECURE_SETTINGS)
++                        != PackageManager.PERMISSION_GRANTED) {
++            throw new SecurityException("Settings key: <" + settingName + "> is not readable");
++        }
+         if ((ai.flags & ApplicationInfo.FLAG_TEST_ONLY) == 0) {
+             // Skip checking readable annotations for test_only apps
+             checkReadableAnnotation(settingsType, settingName, ai.targetSdkVersion);

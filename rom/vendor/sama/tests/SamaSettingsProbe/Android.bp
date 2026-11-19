@@ -1,0 +1,15 @@
+// A test-only app (never shipped in the ROM): an ordinary, unprivileged app that tries to read
+// our sama_* settings, to check SettingsProvider keeps them from apps. See
+// docs/security-review-2026-11-19.md (finding 6). Install it with adb and start it:
+//   adb install -r <out>/.../SamaSettingsProbe.apk
+//   adb shell am start -n org.superawesomemagical.probe/.ProbeActivity; adb logcat -s SamaProbe
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_test_helper_app {
+    name: "SamaSettingsProbe",
+    srcs: ["src/**/*.java"],
+    sdk_version: "current",
+    manifest: "AndroidManifest.xml",
+}

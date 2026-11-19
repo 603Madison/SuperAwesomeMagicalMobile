@@ -146,11 +146,40 @@ class MainFragment : PreferenceFragmentCompat() {
         }.toTypedArray()
         AlertDialog.Builder(ctx)
             .setTitle(R.string.loosen_title)
-            .setItems(labels) { _, which -> store.setLoosenDelayHours(values[which]); rebuild() }
+            .setItems(labels) { _, which ->
+                val at = store.setLoosenDelayHours(values[which])
+                if (at > org.superawesomemagical.wellbeing.TrustedClock.now() + 60_000L) {
+                    android.widget.Toast.makeText(ctx, getString(R.string.loosening_delayed,
+                        store.loosenDelayHours), android.widget.Toast.LENGTH_LONG).show()
+                }
+                rebuild()
+            }
             .show()
     }
 
+    /** Changing or removing the PIN needs the current one, so it can't be a quick way around it. */
     private fun editPin() {
+        if (!store.hasPin()) return askNewPin()
+        val ctx = requireContext()
+        val current = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = getString(R.string.pin_current_hint)
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.pin_change)
+            .setView(current)
+            .setPositiveButton(R.string.next) { _, _ ->
+                if (store.checkPin(current.text.toString())) askNewPin()
+                else android.widget.Toast.makeText(ctx, store.pinLockedFor().let {
+                    if (it > 0) getString(R.string.pin_locked, (it + 999) / 1000)
+                    else getString(R.string.pin_wrong)
+                }, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun askNewPin() {
         val ctx = requireContext()
         val input = EditText(ctx).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
@@ -161,7 +190,14 @@ class MainFragment : PreferenceFragmentCompat() {
             .setMessage(R.string.pin_dialog_message)
             .setView(input)
             .setPositiveButton(R.string.save) { _, _ ->
-                store.setPin(input.text.toString().ifEmpty { null }); rebuild()
+                val pin = input.text.toString()
+                if (pin.isEmpty()) return@setPositiveButton
+                if (!WellbeingStore.isValidPin(pin)) {
+                    android.widget.Toast.makeText(ctx, R.string.pin_too_short,
+                        android.widget.Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                store.setPin(pin); rebuild()
             }
             .setNeutralButton(R.string.pin_clear) { _, _ -> store.setPin(null); rebuild() }
             .setNegativeButton(R.string.cancel, null)
