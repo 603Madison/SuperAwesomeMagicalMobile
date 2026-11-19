@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SuperAwesomeMagicalMobile (D55): AARE routes the phone's sound to the car through an audio
+  policy, which needs MODIFY_AUDIO_ROUTING. That's the only privileged permission it gets: no root.
+  CAPTURE_AUDIO_OUTPUT is only for AARE's Shizuku/root fallbacks, which this phone doesn't need.
+-->
+<permissions>
+    <privapp-permissions package="net.prototux.aare">
+        <permission name="android.permission.MODIFY_AUDIO_ROUTING" />
+        <deny-permission name="android.permission.CAPTURE_AUDIO_OUTPUT" />
+    </privapp-permissions>
+</permissions>

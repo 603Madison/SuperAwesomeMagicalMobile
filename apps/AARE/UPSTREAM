@@ -1,0 +1,6 @@
+# The AARE release our patches apply to. build/build-aare clones this and checks the commit.
+url=https://github.com/prototux/AARE.git
+tag=v1.5.0
+commit=2e42aee81b36dfeb2ddae54a0c0da6f151f34a01
+version_name=1.5.0
+version_code=10500

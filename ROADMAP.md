@@ -187,10 +187,11 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **Car: AARE (the plan since 2026-11-19, D55)**
 - [ ] Owner's 10-minute test: does the 2017 Volt accept AARE's own certificate (wired)?
-- [ ] Build AARE into the ROM as a privileged system app, granted `MODIFY_AUDIO_ROUTING` (full car audio including navigation voice, no root needed), with our changes: generic certificate import with the "at your own risk" warning, no Google-key download (D25).
+- [x] Build AARE into the ROM as a privileged system app, granted `MODIFY_AUDIO_ROUTING` (full car audio including navigation voice, no root needed), with our changes: generic certificate import with the "at your own risk" warning, no Google-key download, no update check (D25, D55). Done 2026-11-19: `build/sama-build aare`, source in [`apps/AARE`](apps/AARE/README.md).
 - [ ] Our design on the car screen (Lexend, our layouts), and our apps through AARE's car-app host.
 - [ ] The owner's car tastes: our apps in the car, driving mode on the phone when the car connects, and wireless that starts by itself.
-- [ ] Test with an open-source head unit (aa-proxy-rs or openauto) in the VM, then in the car, wired and wireless.
+- [x] Test in the VM with AARE's desktop head unit: connects, and the car screen shows our Maps and Music (2026-11-19).
+- [ ] Test in the car, wired and wireless.
 
 **Android Auto through sandboxed Play (paused: opt-in fallback, D55)**
 - [ ] 🔒 Port GrapheneOS's Android Auto support. Android Auto runs as a normal sandboxed app, with a few opt-in permission toggles: USB access for wired, and the network, Bluetooth and Wi-Fi access wireless needs.

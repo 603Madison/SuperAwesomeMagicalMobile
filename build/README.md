@@ -47,6 +47,8 @@ These need `sudo`. Fedora Server's installer gives root only 15 GB, so most of t
 | `sama-build password` | Shows the browser viewer's password. |
 | `sama-build shell` | Opens a shell inside the build container. |
 | `sama-build image` | Rebuilds the container image. Run it after editing `Containerfile`. |
+| `sama-build apps` | Downloads our apps' newest APKs (`fetch-apps`). The next `apply`/`emu` puts them in the ROM. |
+| `sama-build aare` | Builds our AARE (the car system) from upstream plus `apps/AARE/patches`, in a Gradle container (`aare/Containerfile`). The next `apply`/`emu` puts it in the ROM. |
 
 | Job | What it does |
 |---|---|

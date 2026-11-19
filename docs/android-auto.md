@@ -107,8 +107,20 @@ These work whatever the car does:
 
 ## Testing
 
-- **Google's Desktop Head Unit (DHU)**, from the Android SDK, emulates a car screen on a computer. It connects to the phone or emulator over adb, so we can test Android Auto and our car apps in the VM without a car.
-- **Open-source head units** (openauto, Headunit Revived) on a spare tablet can test AARE.
+![AARE's car screen on our ROM, through AARE's desktop head unit (2026-11-19)](images/aare-car-screen.png)
+
+**In the VM (works, 2026-11-19):** AARE's own desktop head unit plays the car. It runs headless and saves a screenshot of the car screen every few seconds:
+
+1. Start the viewer: `build/sama-build start view`.
+2. On the phone, AARE → Advanced → turn on **Head unit server**.
+3. Forward the port: `adb forward tcp:5277 localabstract:aare_hu` (adb inside the `sama-view` container).
+4. Build the head unit once: `./gradlew :headunit:installDist` in `~/projects/android/aare-src` (in the `localhost/sama-aare:jdk21` container, like `build/build-aare`).
+5. Run it in a container that shares the emulator's network, with ffmpeg installed and a folder kept for its certificate:
+   `podman run --network container:sama-view -v ~/projects/android/aare-src:/src:ro -v <out>:/out -v <config>:/root/.config/aare localhost/sama-aare:jdk21 bash -c "apt-get update && apt-get install -y ffmpeg && /src/headunit/build/install/aare-headunit/bin/aare-headunit --headless /out --route none"`
+6. The first time, AARE asks whether to trust this head unit: tap **Trust this head unit** on AARE's home screen. It then connects, and `<out>/latest.png` shows the car screen.
+
+**Elsewhere:**
+- **Open-source head units** (openauto, Headunit Revived) on a spare tablet accept AARE's own certificate.
 - **The real test is the owner's car**, wired and wireless.
 
 ## Sources

@@ -14,6 +14,11 @@ Third-party work this project includes or adapts:
   (Copyright 2022-2025 GrapheneOS). Commits keep their original authors.
   SuperAwesomeMagicalMobile is not affiliated with or endorsed by GrapheneOS.
 
+- AARE (https://github.com/prototux/AARE), GPL-3.0-or-later: the car system.
+  Built from upstream with our patches in apps/AARE (also GPL-3.0-or-later;
+  the full license text is apps/AARE/LICENSE). Not affiliated with the AARE
+  project. Android Auto is a trademark of Google LLC.
+
 - WireGuard tunnel library (Apache-2.0), used by SAM Network.
 
 - FUTO Keyboard (FUTO Source First License 1.1), shipped unmodified as a

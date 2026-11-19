@@ -10,6 +10,7 @@
 #   sama-build shell            interactive shell inside the build container
 #   sama-build <job>            run a job in the foreground (not 'view')
 #   sama-build apps             download our apps' newest APKs (needs gh, logged in)
+#   sama-build aare             build our AARE (car system, D55) from upstream + apps/AARE/patches
 #   sama-build export <project> save commits made in a source project (e.g. frameworks/base)
 #                               as patches in this repo's patches/ folder
 #   sama-build m <module...>    build single modules, e.g. 'm Settings SystemUI' (quick checks)
@@ -57,6 +58,7 @@ MIN_FREE_GB=300
 VIEW_PORT="${VIEW_PORT:-6080}"
 VIEW_DIR="$SAMA_ROOT/.viewer"
 APPS_CACHE="$SAMA_ROOT/prebuilt-apps"
+AARE_CACHE="$SAMA_ROOT/prebuilt-aare"
 REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
@@ -281,8 +283,12 @@ job_apply() {
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
     mkdir -p "$SRC/$rel"
-    rsync -a --delete --exclude /prebuilt/apps/ "$d" "$SRC/$rel/"
+    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ "$d" "$SRC/$rel/"
   done
+  if [ -d "$AARE_CACHE" ]; then
+    mkdir -p "$SRC/vendor/sama/prebuilt/aare"
+    rsync -a --delete "$AARE_CACHE/" "$SRC/vendor/sama/prebuilt/aare/"
+  fi
   if [ -d "$APPS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/apps"
     rsync -a --delete "$APPS_CACHE/" "$SRC/vendor/sama/prebuilt/apps/"
@@ -538,6 +544,7 @@ case "${1:-}" in
   stop)   [ -n "${2:-}" ] || die "usage: $0 stop <job>"; stop_job "$2" ;;
   export) [ -n "${2:-}" ] || die "usage: $0 export <project path>"; export_patches "$2" ;;
   apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
+  aare)   SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-aare" ;;
   status) status ;;
   password) show_password ;;
   shell)  preflight; mapfile -t args < <(podman_args)
