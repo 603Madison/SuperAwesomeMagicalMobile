@@ -29,10 +29,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D19 | Stock apps: SuperAwesomeMagical apps first, FOSS apps for the gaps | ✅ |
 | D20 | "Satellite as regular LTE" toggle | ✅ |
 | D21 | "Force-enable backup calling and SMS" toggle | ✅ |
-| D22 | Android Auto must work, through opt-in sandboxed Google Play | ✅ |
+| D22 | Android Auto must work: through AARE first (D55), opt-in sandboxed Google Play as the fallback | ✅ |
 | D23 | Sandboxed Play, Android Auto and RCS move up to Phase 4 | ✅ |
 | D24 | Lexend sets the design language for the whole OS | ✅ |
-| D25 | Car strategy: our apps in Android Auto now, AARE as the long-term redesign path | ✅ |
+| D25 | Car strategy: AARE is our car system; we never ship or point to Google's keys, but users may import their own certificate | ✅ |
 | D26 | Trusted and untrusted networks, with auto-VPN, built into the OS | ✅ |
 | D27 | Build VM: Fedora Server on the owner's EPYC 7313 host | ✅ |
 | D28 | LineageOS base branch: `lineage-24.0` (Android 17) | ✅ |
@@ -61,7 +61,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D51 | Android Auto and the Wi-Fi sign-in page skip the built-in VPN; the kill switch stays on during sign-in | ✅ |
 | D52 | Security review, 2026-11-19: findings and fixes in [security-review-2026-11-19.md](security-review-2026-11-19.md) | ✅ |
 | D53 | Sandboxed Play port: upstream commits staged in `port/`, internal names kept, user-visible names ours, config ships in our OTAs | ✅ |
-| D54 | Where Google's apps are installed from (our mirror, or bring your own) | ⏳ |
+| D54 | Where Google's apps are installed from: on hold while AARE is the plan (D55) | ⏸️ |
+| D55 | AARE, built in, replaces Google's Android Auto as the plan; the sandboxed Play port is paused as a fallback | ✅ |
 
 ---
 
@@ -155,6 +156,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Why:** the owner uses Android Auto all the time.
 - **How:** Google's Android Auto app needs Play services, so it runs on top of opt-in sandboxed Google Play (D10). We port GrapheneOS's Android Auto support, which runs Android Auto as a normal sandboxed app with a few opt-in permission toggles. Details in [android-auto.md](android-auto.md).
 - **Consequence:** users who never opt in to Google apps don't get Google's Android Auto. AARE (D25) is the long-term Google-free route.
+- **Updated 2026-11-19:** AARE is now the plan, not the long-term option (D55). Sandboxed Play with Google's Android Auto is the paused, opt-in fallback.
 
 ### D23: Sandboxed Play moves up to Phase 4 ✅
 - **Why:** Android Auto (D22) and RCS both depend on it. Leaving it near the end would mean months without Android Auto on the owner's daily driver.
@@ -174,7 +176,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D25: Car strategy ✅
 - **Now:** make Google's Android Auto more useful through our own apps, via the official Car App Library and media/messaging APIs. That covers Music, Messages, Maps, Weather and homelab controls. Google's own Android Auto screen can't be reskinned.
 - **Long term:** evaluate AARE, an open-source replacement for the phone side of Android Auto. It's the only route to a full redesign of the car screen. Contribute upstream, and build our own car UI if it matures.
-- **Hard line:** we never ship, download, or help extract Google's Android Auto certificates or keys.
+- **Hard line:** we never ship, download, or help extract Google's Android Auto certificates or keys, and our app and docs never point users to them.
+- **Clarified 2026-11-19 (owner):** our AARE has a generic **"Phone certificate → Import…"** setting, so a user can use a certificate of their own choosing (Google's or any other) for car connections. That's allowed because we don't distribute it, download it, or say where to get one. Rules for that setting:
+  - It's generic: not labelled or built as a "Google key" slot. It also serves open-source head units and self-built setups.
+  - AARE's own "download Android Auto's certificate" option is removed, and no key, extraction tool or how-to ships with the ROM or appears in our docs.
+  - An imported certificate is never updated by us; replacing an expired one is up to the user.
+  - The import screen shows a **"proceed at your own risk"** warning before anything is imported (wording in [android-auto.md](android-auto.md#aare-certificate-import)).
 
 ### D26: Trusted networks and auto-VPN ✅
 - **What:** users mark networks as trusted or untrusted. On untrusted networks, a WireGuard profile or any VPN app connects automatically, and traffic is blocked until it's up.
@@ -336,10 +343,17 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **No upstream servers:** the compat config is built into the system image and updated with our OTAs. Their app store's update call is removed.
 - **Credit:** in [NOTICE](../NOTICE) and each commit's author line.
 
-### D54: Where Google's apps are installed from ⏳
+### D54: Where Google's apps are installed from ⏸️ (on hold: D55)
 - **The question:** the compat layer only lets Play be installed or updated from one "first-party app source", from the shell, or by Play itself (after the first install, Play keeps itself updated).
 - **Options:** (a) our own mirror of Google's APKs in our app repo; (b) "bring your own": a small system installer screen that accepts Play, Play services and Android Auto APKs only if they're signed with Google's key. Option (b) avoids redistributing Google's apps.
 - **Needed by:** stage 6 of the port.
+
+### D55: AARE is our car system ✅
+- **What:** the owner doesn't want Google software on the phone (2026-11-19). So the plan is now **AARE** (open source, GPL-3.0), preinstalled as a system app, instead of Google's Android Auto. Being a system app lets it route car audio properly.
+- **Our changes to AARE:** the generic certificate import with its warning (D25), no Google-key download, our design (Lexend, D24) where AARE draws the car screen, and our apps through its car-app host. Our modified source is published, as GPL-3.0 requires; it stays a separate app from our Apache-2.0 code (D12).
+- **The catch:** most factory head units only accept Google's certificate. Reports for GM units (2022 Bolt EUV, 2025 Trax) show they reject AARE's own. The owner's **2017 Chevy Volt (MyLink)** is untested: first step is a 10-minute wired test with AARE's own certificate.
+- **The sandboxed Play port is paused**, not dropped: stage 1 stays in `port/sandboxed-play/` as an opt-in fallback for people whose cars need Google's Android Auto and who don't want to import a certificate. D54 waits until then.
+- **The owner's car tastes** carry over to AARE: our apps in the car, driving mode on the phone, starting by itself (Bluetooth bootstrap, then Wi-Fi), and the Lexend look in the car, which AARE makes possible.
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.

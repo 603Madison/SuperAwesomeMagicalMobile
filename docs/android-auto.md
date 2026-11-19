@@ -1,11 +1,12 @@
 # Android Auto and the car screen
 
 > **TL;DR:**
-> - **Android Auto will work** for people who opt in to sandboxed Google Play. We port GrapheneOS's Android Auto support in **Phase 4**, which was moved earlier because the owner uses Android Auto all the time.
-> - **We can't reskin Google's Android Auto screen,** but we *can* make it much more useful with our own apps.
-> - **A full redesign of the car screen** is only possible through **AARE**, an early open-source replacement for the phone side of Android Auto. We watch it and test it.
+> - **Since 2026-11-19 the plan is AARE (D55):** an open-source replacement for the phone side of Android Auto, built into the ROM. No Google software on the phone.
+> - **The catch is the car's certificate check.** Many factory cars only accept Google's certificate. Our AARE lets you import a certificate of your own choosing, at your own risk; we never ship one or say where to get one (D25).
+> - **Sandboxed Google Play with Google's Android Auto is paused** as an opt-in fallback (stage 1 done, in `port/sandboxed-play/`).
+> - **AARE also allows a full redesign of the car screen** (Lexend, our layouts), which Google's Android Auto never can.
 >
-> Research date: 2026-11-08.
+> Research date: 2026-11-08, updated 2026-11-19.
 
 ## Making Android Auto work
 
@@ -71,6 +72,31 @@ Styling is limited to our colors (accent and brand colors) and icons. The car's 
   1. Test it in the owner's car (parallel track).
   2. Contribute fixes upstream.
   3. If it matures, build our own car UI on top of it (backlog).
+
+## AARE certificate import
+
+Our AARE's settings have a generic **Phone certificate** screen: use the phone's own certificate (default), or import a certificate and key file. Nothing in the app or these docs says where to get one (D25).
+
+Before importing, the app shows this warning, and nothing is imported until the person agrees:
+
+> **Use your own certificate?**
+>
+> Your car checks this phone's certificate before it connects. By default the phone uses its own, which some cars don't accept.
+>
+> You can import a different certificate and key. Only use one you have the right to use. Using a certificate taken from another company's app, such as Google's Android Auto, may break that company's terms and can stop working at any time. **That's at your own risk:** SuperAwesomeMagicalMobile doesn't provide, support or update such certificates.
+>
+> [Cancel] [I understand, import]
+
+- The imported key stays in the app's private storage (Android Keystore where the format allows) and is never backed up or shared.
+- "Remove certificate" goes back to the phone's own.
+- An expired certificate shows a plain notice; the app never fetches a new one.
+
+## Testing AARE in the owner's car (2017 Chevy Volt, MyLink)
+
+1. Install the upstream AARE release on any phone (the Pixel 9 is fine) as a normal app.
+2. Connect to the Volt **with a USB cable** (simplest first test; wireless can come after).
+3. When Android asks which app should handle the car, pick **AARE**.
+4. Result: the car screen shows AARE → the Volt accepts AARE's own certificate, and no import is ever needed. An error or nothing on screen → the Volt wants Google's certificate (as the GM units reported so far do).
 
 ## The phone side of driving
 

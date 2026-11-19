@@ -1,5 +1,7 @@
 # Sandboxed Google Play and Android Auto: the port (Phase 4)
 
+> **⏸️ Paused 2026-11-19 (D55):** the owner doesn't want Google software on the phone, so the car plan is now AARE. This port stays here, at stage 1, as an opt-in fallback for cars that need Google's Android Auto.
+>
 > **TL;DR**
 > - We're porting GrapheneOS's sandboxed Google Play layer ("GmsCompat") and its Android Auto support. It lets Play and Android Auto run as **ordinary, unprivileged apps**. That's what makes Android Auto possible here (D22, D23).
 > - **Stage 1 of 6 is done:** the framework changes apply cleanly on our tree (64 commits, saved in `frameworks/base/`). They **aren't built into the ROM yet**: `build/sama-build` doesn't read this folder.

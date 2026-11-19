@@ -176,7 +176,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** an opted-in user gets working Android Auto in your car (wired and wireless) and RCS through Google Messages, and uninstalling removes every trace.
 
 **Port**
-- [ ] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19:** the 64 framework commits apply on our tree (stage 1 of 6); progress in [`port/sandboxed-play/`](port/sandboxed-play/README.md).
+- [ ] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19, then paused the same day** in favour of AARE (D55): the 64 framework commits apply on our tree (stage 1 of 6), kept in [`port/sandboxed-play/`](port/sandboxed-play/README.md) as a fallback.
 - [ ] 🔒 Update channel for GmsCompatConfig, shipped through our own updates.
 
 **Opt-in experience**
@@ -185,11 +185,17 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] An option to install into Private Space (a "Google box").
 - [ ] 🔒 Reroute Play's location requests to our network location.
 
-**Android Auto**
+**Car: AARE (the plan since 2026-11-19, D55)**
+- [ ] Owner's 10-minute test: does the 2017 Volt accept AARE's own certificate (wired)?
+- [ ] Build AARE into the ROM as a system app (car audio routing), with our changes: generic certificate import with the "at your own risk" warning, no Google-key download (D25).
+- [ ] Our design on the car screen (Lexend, our layouts), and our apps through AARE's car-app host.
+- [ ] The owner's car tastes: our apps in the car, driving mode on the phone when the car connects, and wireless that starts by itself.
+- [ ] Test with an open-source head unit (aa-proxy-rs or openauto) in the VM, then in the car, wired and wireless.
+
+**Android Auto through sandboxed Play (paused: opt-in fallback, D55)**
 - [ ] 🔒 Port GrapheneOS's Android Auto support. Android Auto runs as a normal sandboxed app, with a few opt-in permission toggles: USB access for wired, and the network, Bluetooth and Wi-Fi access wireless needs.
 - [ ] If you say yes to Google apps in setup, offer Android Auto as a one-tap add.
 - [ ] Test with Google's Desktop Head Unit (DHU) in the VM first, then in your car, wired and wireless.
-- [ ] The owner's car tastes (2026-11-19): a per-app "Show in Android Auto" switch for our apps, driving mode on the phone when Android Auto connects, and wireless Android Auto that starts by itself. The Lexend look in the car only via AARE (parallel track).
 
 **🔒 GrapheneOS wave 3**
 - [ ] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone.
@@ -301,12 +307,10 @@ These can start any time, because they don't need a custom ROM to develop or tes
   - SAM Maps: navigation
   - SAM Weather: weather
   - homelab controls (garage, lights, scenes), using the car app "IoT" template
-- **Evaluate AARE** in your car: an open-source, Google-free replacement for the phone side of Android Auto. It's early, but it's the only route to fully redesigning the car screen.
 - **Homelab profile generator:** a small web page or script on your server that makes the QR code.
 
 ## Backlog / later
 
-- **Our own car UI on top of AARE,** if it matures. This is a full redesign of the car screen, matching the phone's design system, with no Google needed.
 - **A phone-only "Drive mode"** for cars without Android Auto: a big-button dashboard launcher.
 - Revisit Vanadium (GrapheneOS's hardened browser and WebView) after Phase 5. The WebView is the biggest attack surface, but building Chromium is a big job of its own.
 - Cherry-pick tighter SELinux and seccomp sandboxing from GrapheneOS where it's cheap.
