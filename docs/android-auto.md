@@ -66,8 +66,8 @@ Styling is limited to our colors (accent and brand colors) and icons. The car's 
   - With its own self-generated certificate, AARE works with open-source head units and *some* factory units. Many factory units need a Google certificate extracted from the Android Auto app.
   - **We will never ship, download, or help extract Google's certificate or keys.** That's a legal line. Users who do it themselves are on their own.
 - **Being the ROM helps here.**
-  - Without root, AARE needs Shizuku or screen capture for car audio, and system audio routing needs root.
-  - We can preinstall it as a **privileged system app**, which solves audio routing cleanly.
+  - On other phones, AARE's best car-audio mode needs root, Shizuku or `adb root`, because it needs the privileged `MODIFY_AUDIO_ROUTING` permission. Otherwise it falls back to screen capture, which can't send navigation voice to the car.
+  - We preinstall it as a **privileged system app** with exactly that permission, so it gets full audio routing **without root** (D55).
 - **Status:** early proof of concept, and not safe to rely on while driving yet. **Plan:**
   1. Test it in the owner's car (parallel track).
   2. Contribute fixes upstream.
