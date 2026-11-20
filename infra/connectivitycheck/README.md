@@ -1,6 +1,6 @@
 # Network check server (`connectivitycheck.603norton.org`)
 
-**TL;DR:** a tiny Cloudflare Worker that tells phones "yes, this Wi-Fi reaches the internet", so SuperAwesomeMagicalAndroid never asks Google. Deploy it once and it runs for free.
+**TL;DR:** a tiny Cloudflare Worker that tells phones "yes, this Wi-Fi reaches the internet", so SuperAwesomeMagicalMobile never asks Google. Deploy it once and it runs for free.
 
 ## What it does
 

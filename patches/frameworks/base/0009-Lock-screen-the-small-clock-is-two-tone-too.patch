@@ -3,7 +3,7 @@ From: Claude <noreply@anthropic.com>
 Date: Fri, 13 Nov 2026 18:04:31 -0500
 Subject: [PATCH] Lock screen: the small clock is two-tone too
 
-SuperAwesomeMagicalAndroid: when notifications move the lock screen to
+SuperAwesomeMagicalMobile: when notifications move the lock screen to
 the small one-line clock, the hours (and colon) are still the theme's
 primary colour and the minutes its secondary colour, as on
 SuperAwesomeMagicalLinux. The text is drawn into a layer and each part
@@ -13,7 +13,7 @@ The always-on display keeps one colour.
 Change-Id: Ie68ff24e1a664f8daa7fbca8374671e7ab2bd9ca
 
 diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt
-index be7934279..d13cfd28e 100644
+index be7934279..7300a0667 100644
 --- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt
 +++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt
 @@ -16,7 +16,13 @@
@@ -34,7 +34,7 @@ index be7934279..d13cfd28e 100644
          fontVariations = buildFontVariations(lsFontAxes, aodAxes)
      }
  
-+    // SuperAwesomeMagicalAndroid: the small (one-line) clock is two-tone too, like
++    // SuperAwesomeMagicalMobile: the small (one-line) clock is two-tone too, like
 +    // SuperAwesomeMagicalLinux's lock screen: the hours (and colon) in the theme's primary colour,
 +    // the minutes in its secondary colour. The text is drawn once into a layer, then each part is
 +    // recoloured where there are glyphs (SRC_ATOP), so the font animations are untouched. The large

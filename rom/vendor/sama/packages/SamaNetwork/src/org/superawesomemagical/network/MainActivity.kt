@@ -1,4 +1,4 @@
-// Copyright (C) 2026 SuperAwesomeMagicalAndroid
+// Copyright (C) 2026 SuperAwesomeMagicalMobile
 // SPDX-License-Identifier: Apache-2.0
 
 package org.superawesomemagical.network
@@ -24,6 +24,8 @@ import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
 class MainActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Profiles hold WireGuard private keys: keep them out of screenshots and the recents view.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         if (savedInstanceState == null) {
             supportFragmentManager.beginTransaction()
                 .replace(com.android.settingslib.collapsingtoolbar.R.id.content_frame, MainFragment())
@@ -248,7 +250,15 @@ class MainFragment : PreferenceFragmentCompat() {
 
     private fun importFile(uri: Uri) {
         val ctx = requireContext()
-        val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: return
+        // A WireGuard config is a few hundred bytes. Read at most 64 KB, so a huge file can't run
+        // the persistent process (which also runs the network rules) out of memory.
+        val bytes = try {
+            ctx.contentResolver.openInputStream(uri)?.use { it.readNBytes(MAX_IMPORT + 1) } ?: return
+        } catch (e: Exception) {
+            return toast(getString(R.string.scan_not_wireguard))
+        }
+        if (bytes.size > MAX_IMPORT) return toast(getString(R.string.scan_not_wireguard))
+        val text = bytes.decodeToString()
         val suggested = (uri.lastPathSegment ?: "").substringAfterLast('/').substringAfterLast(':')
             .removeSuffix(".conf").filter { it.isLetterOrDigit() || it in "_=+.-" }.take(15)
         askForProfile(suggested, text)
@@ -299,4 +309,8 @@ class MainFragment : PreferenceFragmentCompat() {
 
     private fun toast(message: String) =
         Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+
+    private companion object {
+        const val MAX_IMPORT = 64 * 1024
+    }
 }

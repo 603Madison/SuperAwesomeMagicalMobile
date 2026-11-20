@@ -1,0 +1,1343 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 19 Nov 2026 13:03:01 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: no certificate download, a warning
+ before import
+
+- Remove the "Download certificate" action, the daily automatic
+  certificate update and every prompt or notification offering them,
+  with all strings that pointed to the certificate repository.
+- Expiry warnings cover imported certificates and never fetch anything.
+- Before every import, warn that using a certificate taken from another
+  company's app is at the user's own risk.
+- No update check: AARE is part of the system and updates with it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/build.gradle.kts                          |   2 +
+ .../java/net/prototux/aare/UpdateChecker.kt   |   2 +
+ .../prototux/aare/cert/CertificateDownload.kt | 103 ------------------
+ .../prototux/aare/cert/CertificateStore.kt    |  16 ---
+ .../prototux/aare/cert/CertificateUpdates.kt  |  64 ++---------
+ .../aare/service/ProjectionService.kt         |  60 +---------
+ .../java/net/prototux/aare/ui/MainActivity.kt |  56 +++-------
+ app/src/main/res/values-ar/strings.xml        |  14 ---
+ app/src/main/res/values-cs/strings.xml        |  14 ---
+ app/src/main/res/values-da/strings.xml        |  14 ---
+ app/src/main/res/values-de/strings.xml        |  14 ---
+ app/src/main/res/values-es/strings.xml        |  14 ---
+ app/src/main/res/values-fi/strings.xml        |  14 ---
+ app/src/main/res/values-fr/strings.xml        |  14 ---
+ app/src/main/res/values-hu/strings.xml        |  14 ---
+ app/src/main/res/values-it/strings.xml        |  14 ---
+ app/src/main/res/values-nb/strings.xml        |  14 ---
+ app/src/main/res/values-nl/strings.xml        |  14 ---
+ app/src/main/res/values-pl/strings.xml        |  14 ---
+ app/src/main/res/values-pt/strings.xml        |  14 ---
+ app/src/main/res/values-ro/strings.xml        |  14 ---
+ app/src/main/res/values-ru/strings.xml        |  14 ---
+ app/src/main/res/values-sv/strings.xml        |  14 ---
+ app/src/main/res/values-uk/strings.xml        |  14 ---
+ app/src/main/res/values-vi/strings.xml        |  14 ---
+ app/src/main/res/values-zh/strings.xml        |  14 ---
+ app/src/main/res/values/strings.xml           |  35 ++----
+ .../aare/cert/CertificateDownloadTest.kt      |  56 ----------
+ 28 files changed, 47 insertions(+), 613 deletions(-)
+ delete mode 100644 app/src/main/java/net/prototux/aare/cert/CertificateDownload.kt
+ delete mode 100644 app/src/test/java/net/prototux/aare/cert/CertificateDownloadTest.kt
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 5089f2a..9ab9dd4 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -23,6 +23,8 @@ android {
+         // The release workflow passes the tag's version (-PversionName=1.2.3 -PversionCode=10203).
+         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 10000
+         versionName = providers.gradleProperty("versionName").orNull ?: "1.0.0"
++        // SuperAwesomeMagicalMobile build: no update check, no certificate download (D25, D55).
++        buildConfigField("boolean", "SAMA_BUILD", "true")
+     }
+ 
+     signingConfigs {
+diff --git a/app/src/main/java/net/prototux/aare/UpdateChecker.kt b/app/src/main/java/net/prototux/aare/UpdateChecker.kt
+index c3915df..5c4618f 100644
+--- a/app/src/main/java/net/prototux/aare/UpdateChecker.kt
++++ b/app/src/main/java/net/prototux/aare/UpdateChecker.kt
+@@ -37,6 +37,8 @@ object UpdateChecker {
+      * asks GitHub on a background thread. Safe to call on every app open.
+      */
+     fun refresh(context: Context) {
++        // SuperAwesomeMagicalMobile: AARE is part of the system and updates with it; no network check.
++        if (BuildConfig.SAMA_BUILD) return
+         val settings = Settings(context.applicationContext)
+         if (!settings.checkUpdates || BuildConfig.DEBUG) { _available.value = null; return }
+         _available.value = cached(settings)
+diff --git a/app/src/main/java/net/prototux/aare/cert/CertificateDownload.kt b/app/src/main/java/net/prototux/aare/cert/CertificateDownload.kt
+deleted file mode 100644
+index 23f73a5..0000000
+--- a/app/src/main/java/net/prototux/aare/cert/CertificateDownload.kt
++++ /dev/null
+@@ -1,103 +0,0 @@
+-package net.prototux.aare.cert
+-
+-import org.json.JSONObject
+-import java.io.IOException
+-import java.net.HttpURLConnection
+-import java.net.URL
+-import java.security.KeyFactory
+-import java.security.MessageDigest
+-import java.security.PrivateKey
+-import java.security.Signature
+-import java.security.cert.CertificateFactory
+-import java.security.cert.X509Certificate
+-import java.security.spec.PKCS8EncodedKeySpec
+-import java.util.Base64
+-import java.util.Date
+-
+-/**
+- * Fetches the phone certificate and key extracted from the latest Android Auto app, as published
+- * by github.com/iscle/android-auto-certificates (the same ones `extract_key.py` gets from an APK).
+- *
+- * The repository is a third party, so what it serves is only accepted when the chain ends at
+- * Google's "Google Automotive Link" CA (pinned below, valid until 2044) and the key matches the
+- * certificate: anything else couldn't pass a head unit's check anyway.
+- */
+-object CertificateDownload {
+-
+-    const val SOURCE = "https://github.com/iscle/android-auto-certificates"
+-    private const val BASE = "https://raw.githubusercontent.com/iscle/android-auto-certificates/main/android-auto/latest"
+-
+-    /** SHA-256 of the Google Automotive Link CA certificate that head units trust. */
+-    internal const val GAL_CA_SHA256 = "49e52efc13ad2ed09f204c3b10698bd84bb7105f510558aa14b8119a5c4ad17f"
+-
+-    class Downloaded(val version: String, val certPem: String, val keyPem: String)
+-
+-    /** The repository or its files are gone: deleted, renamed, made private or taken down (DMCA: 451). */
+-    class Unavailable(val code: Int) : IOException("certificate repository unavailable (HTTP $code)")
+-
+-    /** The download arrived but failed [check]. */
+-    class Invalid(message: String) : Exception(message)
+-
+-    /** Blocking: call it off the main thread. Throws [Unavailable], another [IOException] or [Invalid]. */
+-    fun fetch(): Downloaded {
+-        val version = latestVersion()
+-        val cert = get("$BASE/certificate.pem")
+-        val key = get("$BASE/private-key.pem")
+-        runCatching { check(cert, key) }.onFailure { throw Invalid(it.message ?: it.toString()) }
+-        return Downloaded(version, cert, key)
+-    }
+-
+-    /** The version the repository serves now (the Android Auto build it comes from), without the files. Blocking. */
+-    fun latestVersion(): String = JSONObject(get("$BASE/metadata.json")).optString("version").ifBlank { "latest" }
+-
+-    /** When the leaf certificate of [certPem] expires. */
+-    internal fun notAfter(certPem: String): Date =
+-        (CertificateFactory.getInstance("X.509").generateCertificate(certPem.byteInputStream()) as X509Certificate).notAfter
+-
+-    /** Checks that [certPem] is issued by the CA with SHA-256 [caSha256] and that [keyPem] is its key. */
+-    internal fun check(certPem: String, keyPem: String, caSha256: String = GAL_CA_SHA256) {
+-        val chain = CertificateFactory.getInstance("X.509")
+-            .generateCertificates(certPem.byteInputStream()).map { it as X509Certificate }
+-        val leaf = chain.firstOrNull() ?: error("no certificate in the download")
+-        val ca = chain.firstOrNull { sha256(it.encoded) == caSha256 }
+-            ?: error("the downloaded certificate isn't issued by Google Automotive Link")
+-        runCatching { leaf.verify(ca.publicKey) }.getOrElse { error("the downloaded certificate isn't signed by Google Automotive Link") }
+-        val key = parseKey(keyPem)
+-        val alg = if (key.algorithm == "EC") "SHA256withECDSA" else "SHA256withRSA"
+-        val probe = "AARE".toByteArray()
+-        val sig = Signature.getInstance(alg).apply { initSign(key); update(probe) }.sign()
+-        val matches = Signature.getInstance(alg).apply { initVerify(leaf.publicKey); update(probe) }.verify(sig)
+-        require(matches) { "the downloaded key doesn't match the certificate" }
+-    }
+-
+-    // java.util.Base64 rather than CertificateStore.parsePkcs8 (android.util), so unit tests can run it.
+-    private fun parseKey(pem: String): PrivateKey {
+-        val der = Base64.getMimeDecoder().decode(pem.lines().filter { !it.startsWith("-----") }.joinToString(""))
+-        val spec = PKCS8EncodedKeySpec(der)
+-        return runCatching { KeyFactory.getInstance("RSA").generatePrivate(spec) }
+-            .getOrElse { KeyFactory.getInstance("EC").generatePrivate(spec) }
+-    }
+-
+-    internal fun sha256(der: ByteArray) =
+-        MessageDigest.getInstance("SHA-256").digest(der).joinToString("") { "%02x".format(it) }
+-
+-    /** Null for a success; 404/410/451 mean the files are gone, anything else may be temporary. */
+-    internal fun statusError(code: Int): IOException? = when (code) {
+-        HttpURLConnection.HTTP_OK -> null
+-        HttpURLConnection.HTTP_NOT_FOUND, HttpURLConnection.HTTP_GONE, 451 -> Unavailable(code)
+-        else -> IOException("HTTP $code")
+-    }
+-
+-    private fun get(url: String): String {
+-        val c = URL(url).openConnection() as HttpURLConnection
+-        c.connectTimeout = 10_000
+-        c.readTimeout = 10_000
+-        c.setRequestProperty("User-Agent", "AARE")
+-        try {
+-            statusError(c.responseCode)?.let { throw it }
+-            return c.inputStream.bufferedReader().use { it.readText() }
+-        } finally {
+-            c.disconnect()
+-        }
+-    }
+-}
+diff --git a/app/src/main/java/net/prototux/aare/cert/CertificateStore.kt b/app/src/main/java/net/prototux/aare/cert/CertificateStore.kt
+index 91eb34d..2e3db52 100644
+--- a/app/src/main/java/net/prototux/aare/cert/CertificateStore.kt
++++ b/app/src/main/java/net/prototux/aare/cert/CertificateStore.kt
+@@ -100,22 +100,6 @@ class CertificateStore(private val context: Context) {
+         return d
+     }
+ 
+-    /**
+-     * Stores a certificate from [CertificateDownload], replacing any earlier download: only the
+-     * latest is worth offering, and an older one would be tried first (entries sort by name).
+-     */
+-    fun importDownloaded(d: CertificateDownload.Downloaded): Entry {
+-        dir.listFiles().orEmpty().filter { File(it, DOWNLOADED_MARKER).exists() }.forEach { it.deleteRecursively() }
+-        val saved = savePem(DOWNLOADED_PREFIX + d.version, d.certPem, d.keyPem)
+-        File(saved, DOWNLOADED_MARKER).writeText(CertificateDownload.SOURCE)
+-        return load(saved)!!
+-    }
+-
+-    /** The repository version of the certificate [importDownloaded] saved, or null if there is none. */
+-    fun downloadedVersion(): String? = dir.listFiles().orEmpty()
+-        .firstOrNull { File(it, DOWNLOADED_MARKER).exists() }
+-        ?.name?.removePrefix(DOWNLOADED_PREFIX)
+-
+     /** Imports a PKCS#12 bundle. */
+     fun importPkcs12(name: String, uri: Uri, password: CharArray): Entry {
+         val ks = KeyStore.getInstance("PKCS12")
+diff --git a/app/src/main/java/net/prototux/aare/cert/CertificateUpdates.kt b/app/src/main/java/net/prototux/aare/cert/CertificateUpdates.kt
+index 43a795d..c068876 100644
+--- a/app/src/main/java/net/prototux/aare/cert/CertificateUpdates.kt
++++ b/app/src/main/java/net/prototux/aare/cert/CertificateUpdates.kt
+@@ -19,17 +19,11 @@ import java.util.Date
+ import kotlin.concurrent.thread
+ 
+ /**
+- * Keeps the Google-issued certificate usable, for head units that accept no other.
++ * Warns before an imported certificate expires.
+  *
+- * A downloaded certificate comes from an Android Auto build and expires a few months later. With
+- * automatic updates on (Advanced > Phone certificates; off by default, as it means a request to a
+- * third-party repository), the repository's version is checked at most once a day and never while
+- * a car is connected: a newer certificate replaces the downloaded one and is offered first.
+- *
+- * Either way, when the Google-issued certificate that lasts longest expires within [WARN_DAYS]
+- * days, the home screen warns and one notification says so, with a Download action; another comes
+- * once it has expired. Phones without a Google-issued certificate get neither: the head units they
+- * connect to don't need one.
++ * SuperAwesomeMagicalMobile: AARE never downloads or updates a certificate. When the imported
++ * certificate that lasts longest expires within [WARN_DAYS] days, the home screen warns and one
++ * notification says so; another comes once it has expired. Replacing it is up to the user.
+  */
+ object CertificateUpdates {
+     private const val TAG = "AareCertUpdate"
+@@ -49,8 +43,6 @@ object CertificateUpdates {
+     /** The home screen's warning, or null. */
+     val expiring: StateFlow<Expiring?> = _expiring.asStateFlow()
+ 
+-    @Volatile private var checking = false
+-
+     /**
+      * Updates the expiry warning and, if automatic updates are on and one is due, checks the
+      * repository on a background thread. Returns at once; safe to call on every app open and after
+@@ -60,17 +52,6 @@ object CertificateUpdates {
+         val app = context.applicationContext
+         val settings = Settings(app)
+         warn(app, settings)
+-        if (!settings.certAutoUpdate || ProjectionService.state.value.connected) return
+-        if (checking || System.currentTimeMillis() - settings.certUpdateLastCheckMs < DAY_MS) return
+-        checking = true
+-        thread(isDaemon = true, name = "aare-cert-update") {
+-            try {
+-                update(app, settings)
+-            } finally {
+-                checking = false
+-            }
+-            warn(app, settings)
+-        }
+     }
+ 
+     /** Hides the home screen's warning for the current certificate and state. */
+@@ -79,33 +60,10 @@ object CertificateUpdates {
+         _expiring.value = null
+     }
+ 
+-    private fun update(context: Context, settings: Settings) {
+-        val certs = CertificateStore(context)
+-        runCatching {
+-            val latest = CertificateDownload.latestVersion()
+-            settings.certUpdateLastCheckMs = System.currentTimeMillis()
+-            if (latest == certs.downloadedVersion()) return
+-            val download = CertificateDownload.fetch()
+-            val longest = certs.entries().filter { it.isGoogleIssued }.maxOfOrNull { it.notAfter }
+-            if (!replaces(CertificateDownload.notAfter(download.certPem), longest)) {
+-                DiagLog.add("certificate update: version ${download.version} lasts no longer than the one on the phone; kept")
+-                return
+-            }
+-            val entry = certs.importDownloaded(download)
+-            settings.certificateIndex = certs.indexOf(entry.name)
+-            DiagLog.add("certificate update: imported \"${entry.name}\", valid until ${entry.notAfter}")
+-            notify(context, context.getString(R.string.notif_cert_updated_title),
+-                context.getString(R.string.notif_cert_updated_message, DateFormat.getDateInstance().format(entry.notAfter)), download = false)
+-        }.onFailure {
+-            // Silent like the app update check: the next app open or session end tries again tomorrow.
+-            Log.i(TAG, "certificate update check failed: ${it.message}")
+-        }
+-    }
+-
+     /** Shows or clears the warning, and notifies a new one once. */
+     private fun warn(context: Context, settings: Settings) {
+-        val google = CertificateStore(context).entries().filter { it.isGoogleIssued }.associate { it.name to it.notAfter }
+-        val warning = expiryWarning(google, Date())
++        val imported = CertificateStore(context).entries().filter { it.removable }.associate { it.name to it.notAfter }
++        val warning = expiryWarning(imported, Date())
+         _expiring.value = warning?.takeIf { it.key != settings.certExpiryDismissed }
+         if (warning == null || warning.key == settings.certExpiryNotified) return
+         settings.certExpiryNotified = warning.key
+@@ -114,10 +72,10 @@ object CertificateUpdates {
+             else context.getString(R.string.notif_cert_expiring_text, warning.name, date)
+         DiagLog.add("certificate \"${warning.name}\" ${if (warning.expired) "expired" else "expires"} on $date")
+         notify(context, context.getString(if (warning.expired) R.string.notif_cert_expired_title else R.string.notif_cert_expiring_title),
+-            text, download = true)
++            text)
+     }
+ 
+-    private fun notify(context: Context, title: String, text: String, download: Boolean) {
++    private fun notify(context: Context, title: String, text: String) {
+         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+         nm.createNotificationChannel(NotificationChannel(ProjectionService.CHANNEL,
+             context.getString(R.string.notif_channel_connection), NotificationManager.IMPORTANCE_LOW))
+@@ -127,12 +85,6 @@ object CertificateUpdates {
+             .setContentText(text)
+             .setStyle(Notification.BigTextStyle().bigText(text))
+             .setAutoCancel(true)
+-        if (download) {
+-            val intent = PendingIntent.getService(context, NOTIFICATION_ID,
+-                Intent(context, ProjectionService::class.java).setAction(ProjectionService.ACTION_DOWNLOAD_CERT),
+-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+-            builder.addAction(Notification.Action.Builder(null, context.getString(R.string.notif_action_download_cert), intent).build())
+-        }
+         runCatching { nm.notify(NOTIFICATION_ID, builder.build()) }.onFailure { Log.w(TAG, "notify", it) }
+     }
+ 
+diff --git a/app/src/main/java/net/prototux/aare/service/ProjectionService.kt b/app/src/main/java/net/prototux/aare/service/ProjectionService.kt
+index 0fa41b5..9d64b5e 100644
+--- a/app/src/main/java/net/prototux/aare/service/ProjectionService.kt
++++ b/app/src/main/java/net/prototux/aare/service/ProjectionService.kt
+@@ -46,7 +46,6 @@ import net.prototux.aare.aap.Transport
+ import net.prototux.aare.aap.wireless.WirelessBootstrapException
+ import net.prototux.aare.car.CarSession
+ import net.prototux.aare.car.DrivingMode
+-import net.prototux.aare.cert.CertificateDownload
+ import net.prototux.aare.cert.CertificateStore
+ import net.prototux.aare.cert.CertificateUpdates
+ import net.prototux.aare.media.MediaHub
+@@ -132,7 +131,6 @@ class ProjectionService : Service() {
+             ACTION_WIRELESS -> intent.getStringExtra(EXTRA_DEVICE)?.let { connectWireless(it) }
+             ACTION_PROBE_WIRELESS -> probeConnectedWireless()
+             ACTION_AUDIO_CONSENT -> acceptAudioConsent(intent)
+-            ACTION_DOWNLOAD_CERT -> downloadCertificate()
+             ACTION_STOP -> { stopEverything(); return START_NOT_STICKY }
+         }
+         applyListeners()
+@@ -430,12 +428,11 @@ class ProjectionService : Service() {
+                 handshakeHangUps = 0
+                 settings.certificateIndex = settings.certificateIndex + 1
+                 log("head unit ${certificateRefusal}; next connection offers \"${certs.pick(settings.certificateIndex).name}\"")
+-                // Strict head units accept only a Google-issued certificate. If we don't have one yet,
+-                // offer to fetch it, so the user needn't open Advanced before connecting.
+-                // Not when the car refused the dates: its clock is the likelier problem, and that notice says so.
+-                if (!datesRefused && !certs.hasGoogleCertificate() && !certDownloadPrompted) {
++                // SuperAwesomeMagicalMobile: say the car refused the certificate, once. Never offers to
++                // fetch one (D25). Not when the car refused the dates: its clock is the likelier problem.
++                if (!datesRefused && !certDownloadPrompted) {
+                     certDownloadPrompted = true
+-                    certNotice(getString(R.string.notif_cert_download_title), getString(R.string.notif_cert_download_message), retry = true)
++                    certNotice(getString(R.string.notif_cert_download_title), getString(R.string.notif_cert_download_message), retry = false)
+                 }
+             }
+             pinRefusal?.let { log("head unit ${it.peerKey} showed certificate SHA-256 ${it.fingerprint}") }
+@@ -625,7 +622,7 @@ class ProjectionService : Service() {
+     }
+ 
+     /**
+-     * The certificate-download prompt and its progress/result. [retry] adds a Download action, for
++     * A notice about the phone certificate. [retry] keeps it until tapped (no action: AARE never downloads one), for
+      * the first offer and after a failed attempt; the progress and success notices are plain.
+      */
+     private fun certNotice(title: String, text: String, retry: Boolean) {
+@@ -635,55 +632,9 @@ class ProjectionService : Service() {
+             .setContentText(text)
+             .setStyle(Notification.BigTextStyle().bigText(text))
+             .setAutoCancel(!retry)
+-        if (retry) {
+-            val download = PendingIntent.getService(this, CERT_DOWNLOAD_NOTIFICATION_ID,
+-                Intent(this, ProjectionService::class.java).setAction(ACTION_DOWNLOAD_CERT),
+-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+-            builder.addAction(Notification.Action.Builder(null, getString(R.string.notif_action_download_cert), download).build())
+-        }
+         getSystemService(NotificationManager::class.java).notify(CERT_DOWNLOAD_NOTIFICATION_ID, builder.build())
+     }
+ 
+-    /**
+-     * Fetches Android Auto's certificate (the Advanced > Download certificate action, from a
+-     * notification), adds it to the store and offers it on the next connection, so the user can
+-     * just reconnect. Runs off the main thread; the notification tracks progress and the result.
+-     */
+-    private fun downloadCertificate() {
+-        certNotice(getString(R.string.app_name), getString(R.string.notif_cert_download_progress), retry = false)
+-        Thread {
+-            val result = runCatching {
+-                certs.importDownloaded(CertificateDownload.fetch())
+-            }
+-            main.post {
+-                if (destroyed) return@post
+-                result.onSuccess { entry ->
+-                    // Offer the downloaded certificate first on the next connection.
+-                    settings.certificateIndex = certs.indexOf(entry.name)
+-                    certDownloadPrompted = false
+-                    CertificateUpdates.refresh(this@ProjectionService)
+-                    val address = lastWirelessAddress
+-                    if (lastSessionWireless && address != null && session == null) {
+-                        // Wireless can reconnect itself over the still-bonded Bluetooth link.
+-                        certNotice(getString(R.string.notif_cert_download_ready_title),
+-                            getString(R.string.notif_cert_download_reconnecting), retry = false)
+-                        log("downloaded Android Auto's certificate \"${entry.name}\"; reconnecting wirelessly")
+-                        connectWireless(address)
+-                    } else {
+-                        // USB (and anything else): the user reconnects, which re-triggers the flow.
+-                        certNotice(getString(R.string.notif_cert_download_ready_title),
+-                            getString(R.string.notif_cert_download_ready_message), retry = false)
+-                        log("downloaded Android Auto's certificate \"${entry.name}\"; reconnect to use it")
+-                    }
+-                }.onFailure { e ->
+-                    certNotice(getString(R.string.notif_cert_download_title),
+-                        getString(R.string.notif_cert_download_failed, e.message ?: e.toString()), retry = true)
+-                    log("certificate download failed: ${e.message}")
+-                }
+-            }
+-        }.start()
+-    }
+-
+     private fun acquireWakeLock() {
+         if (wakeLock?.isHeld == true) return
+         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aare:projection").apply {
+@@ -729,7 +680,6 @@ class ProjectionService : Service() {
+         const val ACTION_USB_PERMISSION = "net.prototux.aare.USB_PERMISSION"
+         const val ACTION_IDLE = "net.prototux.aare.IDLE"
+         const val ACTION_STOP = "net.prototux.aare.STOP"
+-        const val ACTION_DOWNLOAD_CERT = "net.prototux.aare.DOWNLOAD_CERT"
+         const val ACTION_WIRELESS = "net.prototux.aare.WIRELESS"
+         const val ACTION_PROBE_WIRELESS = "net.prototux.aare.PROBE_WIRELESS"
+         const val EXTRA_DEVICE = "device"
+diff --git a/app/src/main/java/net/prototux/aare/ui/MainActivity.kt b/app/src/main/java/net/prototux/aare/ui/MainActivity.kt
+index 4b498ce..cf768c3 100644
+--- a/app/src/main/java/net/prototux/aare/ui/MainActivity.kt
++++ b/app/src/main/java/net/prototux/aare/ui/MainActivity.kt
+@@ -127,7 +127,6 @@ import net.prototux.aare.audio.CaptureMethod
+ import net.prototux.aare.audio.CaptureMethods
+ import net.prototux.aare.car.DrivingMode
+ import net.prototux.aare.car.PhoneLocationFeed
+-import net.prototux.aare.cert.CertificateDownload
+ import net.prototux.aare.cert.CertificateStore
+ import net.prototux.aare.cert.CertificateUpdates
+ import net.prototux.aare.host.AndroidAutoApps
+@@ -325,7 +324,7 @@ private fun UpdateBanner() {
+     }
+ }
+ 
+-/** The Google-issued certificate expires soon or has expired (see CertificateUpdates): tap to download a newer one. */
++/** An imported certificate expires soon or has expired (see CertificateUpdates). Replacing it is up to the user. */
+ @Composable
+ private fun CertificateExpiryBanner() {
+     val ctx = LocalContext.current
+@@ -334,7 +333,6 @@ private fun CertificateExpiryBanner() {
+         val date = DateFormat.getDateInstance().format(e.notAfter)
+         Row(
+             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.errorContainer)
+-                .clickable { ctx.startService(Intent(ctx, ProjectionService::class.java).setAction(ProjectionService.ACTION_DOWNLOAD_CERT)) }
+                 .padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+             verticalAlignment = Alignment.CenterVertically,
+         ) {
+@@ -496,7 +494,6 @@ private fun Context.startSafely(intent: Intent, fallback: Intent? = null) {
+ @Composable
+ private fun ConnectionSettings(settings: Settings, refresh: Int) {
+     var wireless by remember { mutableStateOf(settings.wireless) }
+-    var checkUpdates by remember { mutableStateOf(settings.checkUpdates) }
+     var fps60 by remember { mutableStateOf(settings.prefer60fps) }
+     var maxH by remember { mutableIntStateOf(settings.maxVideoHeight) }
+     var forceH264 by remember { mutableStateOf(settings.forceH264) }
+@@ -527,11 +524,6 @@ private fun ConnectionSettings(settings: Settings, refresh: Int) {
+                 supportingText = { Text(stringResource(R.string.setup_bt_address_hint)) },
+                 singleLine = true)
+         }
+-        Section(stringResource(R.string.setup_section_updates)) {
+-            Toggle(stringResource(R.string.setup_toggle_updates_title), stringResource(R.string.setup_toggle_updates_subtitle), checkUpdates) {
+-                checkUpdates = it; settings.checkUpdates = it; UpdateChecker.refresh(ctx)
+-            }
+-        }
+         Section(stringResource(R.string.setup_section_location)) {
+             Toggle(stringResource(R.string.setup_toggle_car_gps_title), stringResource(R.string.setup_toggle_car_gps_subtitle), carGps) {
+                 carGps = it; settings.carGpsForPhone = it
+@@ -1186,10 +1178,8 @@ private fun CertificatesCard(certs: CertificateStore, state: ProjectionService.S
+     var pickCert by rememberSaveable { mutableStateOf<Uri?>(null) }
+     var error by remember { mutableStateOf<String?>(null) }
+     var p12 by rememberSaveable { mutableStateOf<Uri?>(null) }
+-    var downloading by remember { mutableStateOf(false) }
+-    val settings = remember { Settings(ctx) }
+-    var autoUpdate by remember { mutableStateOf(settings.certAutoUpdate) }
+-    val scope = rememberCoroutineScope()
++    // SuperAwesomeMagicalMobile: the "at your own risk" warning shows before every import (D25).
++    var confirmImport by remember { mutableStateOf(false) }
+     val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { keyUri ->
+         val certUri = pickCert ?: return@rememberLauncherForActivityResult
+         if (keyUri == null) return@rememberLauncherForActivityResult
+@@ -1223,25 +1213,23 @@ private fun CertificatesCard(certs: CertificateStore, state: ProjectionService.S
+             }
+         }
+         Row {
+-            TextButton(onClick = { certPicker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.cert_action_import)) }
+-            TextButton(enabled = !downloading, onClick = {
+-                downloading = true
+-                error = null
+-                scope.launch {
+-                    error = runCatching {
+-                        val d = withContext(Dispatchers.IO) { CertificateDownload.fetch() }
+-                        certs.importDownloaded(d)
+-                        entries = certs.entries()
+-                        CertificateUpdates.refresh(ctx)
+-                    }.exceptionOrNull()?.let { downloadError(ctx, it) }
+-                    downloading = false
+-                }
+-            }) { Text(stringResource(if (downloading) R.string.cert_action_downloading else R.string.cert_action_download)) }
++            TextButton(onClick = { confirmImport = true }) { Text(stringResource(R.string.cert_action_import)) }
+         }
+         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+-        Toggle(stringResource(R.string.cert_auto_update_title), stringResource(R.string.cert_auto_update_subtitle), autoUpdate) {
+-            autoUpdate = it; settings.certAutoUpdate = it; CertificateUpdates.refresh(ctx)
+-        }
++    }
++    if (confirmImport) {
++        AlertDialog(
++            onDismissRequest = { confirmImport = false },
++            icon = { Icon(Icons.Rounded.Warning, null) },
++            title = { Text(stringResource(R.string.sama_cert_import_warning_title)) },
++            text = { Text(stringResource(R.string.sama_cert_import_warning_text)) },
++            confirmButton = {
++                TextButton(onClick = { confirmImport = false; certPicker.launch(arrayOf("*/*")) }) {
++                    Text(stringResource(R.string.sama_cert_import_warning_confirm))
++                }
++            },
++            dismissButton = { TextButton(onClick = { confirmImport = false }) { Text(stringResource(R.string.common_cancel)) } },
++        )
+     }
+     p12?.let { uri ->
+         var password by remember { mutableStateOf("") }
+@@ -1261,14 +1249,6 @@ private fun CertificatesCard(certs: CertificateStore, state: ProjectionService.S
+     }
+ }
+ 
+-/** What to tell the user when Download certificate fails. */
+-private fun downloadError(ctx: Context, e: Throwable): String = when (e) {
+-    is CertificateDownload.Unavailable -> ctx.getString(R.string.cert_download_unavailable, CertificateDownload.SOURCE)
+-    is CertificateDownload.Invalid -> ctx.getString(R.string.cert_download_invalid, e.message)
+-    is java.io.IOException -> ctx.getString(R.string.cert_download_network, e.message ?: e.toString())
+-    else -> e.message ?: e.toString()
+-}
+-
+ /** The picked file's name as the provider shows it, for naming an imported certificate. */
+ private fun displayName(ctx: Context, uri: Uri): String =
+     runCatching {
+diff --git a/app/src/main/res/values-ar/strings.xml b/app/src/main/res/values-ar/strings.xml
+index 79a30b1..0a34aeb 100644
+--- a/app/src/main/res/values-ar/strings.xml
++++ b/app/src/main/res/values-ar/strings.xml
+@@ -144,15 +144,9 @@
+     <string name="setup_switch_audio_next_connection">صوت الهاتف في السيارة (الاتصال التالي)</string>
+ 
+     <string name="cert_section_title">شهادات الهاتف</string>
+-    <string name="cert_hint">تتحقق وحدات التحكم من شهادة الهاتف. تقبل وحدات التحكم مفتوحة المصدر الشهادة المُولَّدة؛ أما السيارات التي تستخدم برنامج وحدة تحكم Google فلا تقبل إلا شهادة صادرة عن Google، وهو ما لا يمكن لـ AARE تضمينه. يمكنك استيراد شهادة لديك الحق في استخدامها (شهادة PEM + مفتاح PKCS#8، أو PKCS#12). يمكنك أيضًا تنزيل الشهادة المستخرجة من أحدث إصدار من تطبيق Android Auto (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · حتى %2$s</string>
+     <string name="cert_action_remove">إزالة</string>
+     <string name="cert_action_import">استيراد شهادة…</string>
+-    <string name="cert_action_download">تنزيل الشهادة</string>
+-    <string name="cert_action_downloading">جارٍ التنزيل…</string>
+-    <string name="cert_download_unavailable">مستودع الشهادات لم يعد موجودًا (حُذف أو أُزيل): %1$s. استخرج الشهادة من تطبيق Android Auto بدلًا من ذلك (راجع ملف README).</string>
+-    <string name="cert_download_network">تعذّر تنزيل الشهادة: %1$s. تحقّق من الاتصال وأعد المحاولة.</string>
+-    <string name="cert_download_invalid">رُفضت الشهادة التي جرى تنزيلها: %1$s</string>
+     <string name="cert_p12_dialog_title">كلمة مرور PKCS#12</string>
+     <string name="cert_action_import_confirm">استيراد</string>
+     <string name="cert_imported_fallback">مستوردة</string>
+@@ -227,14 +221,6 @@
+     <string name="notif_channel_connection">اتصال السيارة</string>
+     <string name="notif_action_stop">إيقاف</string>
+     <string name="notif_action_trust">وثوق</string>
+-    <string name="notif_action_download_cert">تنزيل الشهادة</string>
+-    <string name="notif_cert_download_title">رفضت وحدة التحكم شهادة AARE</string>
+-    <string name="notif_cert_download_message">تقبل وحدة التحكم هذه فقط شهادة Google. نزّل الشهادة من أحدث تطبيق Android Auto، ثم أعد الاتصال.</string>
+-    <string name="notif_cert_download_progress">جارٍ تنزيل شهادة Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">الشهادة جاهزة</string>
+-    <string name="notif_cert_download_ready_message">أُضيفت شهادة Android Auto. أعد الاتصال بوحدة التحكم لاستخدامها.</string>
+-    <string name="notif_cert_download_reconnecting">أُضيفت شهادة Android Auto. جارٍ إعادة الاتصال بوحدة التحكم…</string>
+-    <string name="notif_cert_download_failed">تعذّر تنزيل الشهادة: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">جارٍ الاتصال لاسلكيًا…</string>
+     <string name="notif_status_not_connected">غير متصل</string>
+     <string name="notif_keeping_consent_suffix">%1$s · الاحتفاظ بإذن تسجيل الشاشة لصوت السيارة (الإيقاف يُلغيه)</string>
+diff --git a/app/src/main/res/values-cs/strings.xml b/app/src/main/res/values-cs/strings.xml
+index 1914405..baf9192 100644
+--- a/app/src/main/res/values-cs/strings.xml
++++ b/app/src/main/res/values-cs/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Certifikáty telefonu</string>
+-    <string name="cert_hint">Hlavní jednotky kontrolují certifikát telefonu. Open-source hlavní jednotky přijímají vygenerovaný certifikát; auta se softwarem hlavní jednotky Google přijímají pouze certifikát vydaný Google, který AARE nemůže zahrnout. Můžete importovat certifikát, ke kterému máte právo použití (certifikát PEM + klíč PKCS#8, nebo PKCS#12). Můžete také stáhnout certifikát z nejnovější aplikace Android Auto (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · do %2$s</string>
+     <string name="cert_action_remove">Odstranit</string>
+     <string name="cert_action_import">Importovat certifikát…</string>
+-    <string name="cert_action_download">Stáhnout certifikát</string>
+-    <string name="cert_action_downloading">Stahování…</string>
+-    <string name="cert_download_unavailable">Repozitář s certifikáty už neexistuje (byl smazán nebo stažen): %1$s. Místo toho extrahujte certifikát z aplikace Android Auto (viz README).</string>
+-    <string name="cert_download_network">Certifikát se nepodařilo stáhnout: %1$s. Zkontrolujte připojení a zkuste to znovu.</string>
+-    <string name="cert_download_invalid">Stažený certifikát byl odmítnut: %1$s</string>
+     <string name="cert_p12_dialog_title">Heslo PKCS#12</string>
+     <string name="cert_action_import_confirm">Importovat</string>
+     <string name="cert_imported_fallback">importovaný</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Připojení k autu</string>
+     <string name="notif_action_stop">Zastavit</string>
+     <string name="notif_action_trust">Důvěřovat</string>
+-    <string name="notif_action_download_cert">Stáhnout certifikát</string>
+-    <string name="notif_cert_download_title">Hlavní jednotka odmítla certifikát AARE</string>
+-    <string name="notif_cert_download_message">Tato hlavní jednotka přijímá pouze certifikát Google. Stáhněte certifikát z nejnovější aplikace Android Auto a pak se znovu připojte.</string>
+-    <string name="notif_cert_download_progress">Stahuje se certifikát Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Certifikát je připraven</string>
+-    <string name="notif_cert_download_ready_message">Certifikát Android Auto byl přidán. Chcete-li ho použít, znovu se připojte k hlavní jednotce.</string>
+-    <string name="notif_cert_download_reconnecting">Certifikát Android Auto byl přidán. Znovu se připojuje k hlavní jednotce…</string>
+-    <string name="notif_cert_download_failed">Certifikát se nepodařilo stáhnout: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Bezdrátové připojování…</string>
+     <string name="notif_status_not_connected">Nepřipojeno</string>
+     <string name="notif_keeping_consent_suffix">%1$s · udržuje souhlas se snímáním obrazovky pro zvuk v autě (Zastavit ho uvolní)</string>
+diff --git a/app/src/main/res/values-da/strings.xml b/app/src/main/res/values-da/strings.xml
+index ad93bc3..5b8075e 100644
+--- a/app/src/main/res/values-da/strings.xml
++++ b/app/src/main/res/values-da/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Telefoncertifikater</string>
+-    <string name="cert_hint">Head units kontrollerer telefonens certifikat. Open source-head units accepterer det genererede; biler, der bruger Googles head unit-software, accepterer kun et certifikat udstedt af Google, som AARE ikke kan inkludere. Du kan importere et, du har ret til at bruge (PEM-certifikat + PKCS#8-nøgle, eller PKCS#12). Du kan også hente det fra den nyeste Android Auto-app (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · til %2$s</string>
+     <string name="cert_action_remove">Fjern</string>
+     <string name="cert_action_import">Importer certifikat…</string>
+-    <string name="cert_action_download">Hent certifikat</string>
+-    <string name="cert_action_downloading">Henter…</string>
+-    <string name="cert_download_unavailable">Certifikatlageret findes ikke længere (slettet eller fjernet): %1$s. Udtræk i stedet certifikatet fra Android Auto-appen (se README).</string>
+-    <string name="cert_download_network">Kunne ikke hente certifikatet: %1$s. Tjek forbindelsen, og prøv igen.</string>
+-    <string name="cert_download_invalid">Det hentede certifikat blev afvist: %1$s</string>
+     <string name="cert_p12_dialog_title">PKCS#12-adgangskode</string>
+     <string name="cert_action_import_confirm">Importer</string>
+     <string name="cert_imported_fallback">importeret</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Bilforbindelse</string>
+     <string name="notif_action_stop">Stop</string>
+     <string name="notif_action_trust">Stol på</string>
+-    <string name="notif_action_download_cert">Hent certifikat</string>
+-    <string name="notif_cert_download_title">Head unit afviste AAREs certifikat</string>
+-    <string name="notif_cert_download_message">Denne head unit accepterer kun Googles certifikat. Hent det fra den nyeste Android Auto-app, og opret derefter forbindelse igen.</string>
+-    <string name="notif_cert_download_progress">Henter Android Autos certifikat…</string>
+-    <string name="notif_cert_download_ready_title">Certifikat er klar</string>
+-    <string name="notif_cert_download_ready_message">Android Autos certifikat er blevet tilføjet. Opret forbindelse til head unit\'en igen for at bruge det.</string>
+-    <string name="notif_cert_download_reconnecting">Android Autos certifikat er blevet tilføjet. Opretter forbindelse til head unit\'en igen…</string>
+-    <string name="notif_cert_download_failed">Kunne ikke hente certifikatet: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Opretter trådløs forbindelse…</string>
+     <string name="notif_status_not_connected">Ikke forbundet</string>
+     <string name="notif_keeping_consent_suffix">%1$s · bevarer samtykket til skærmoptagelse for bilaudio (Stop frigiver det)</string>
+diff --git a/app/src/main/res/values-de/strings.xml b/app/src/main/res/values-de/strings.xml
+index 26ede0a..b31d0bb 100644
+--- a/app/src/main/res/values-de/strings.xml
++++ b/app/src/main/res/values-de/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Telefonzertifikate</string>
+-    <string name="cert_hint">Head Units prüfen das Zertifikat des Telefons. Open-Source-Head-Units akzeptieren das generierte; Autos mit Googles Head-Unit-Software akzeptieren nur ein von Google ausgestelltes Zertifikat, das AARE nicht enthalten kann. Sie können eines importieren, das Sie nutzen dürfen (PEM-Zertifikat + PKCS#8-Schlüssel, oder PKCS#12). Sie können auch das Zertifikat der neuesten Android-Auto-App herunterladen (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · bis %2$s</string>
+     <string name="cert_action_remove">Entfernen</string>
+     <string name="cert_action_import">Zertifikat importieren…</string>
+-    <string name="cert_action_download">Zertifikat herunterladen</string>
+-    <string name="cert_action_downloading">Wird heruntergeladen…</string>
+-    <string name="cert_download_unavailable">Das Zertifikat-Repository existiert nicht mehr (gelöscht oder gesperrt): %1$s. Extrahieren Sie das Zertifikat stattdessen aus der Android-Auto-App (siehe README).</string>
+-    <string name="cert_download_network">Das Zertifikat konnte nicht heruntergeladen werden: %1$s. Prüfen Sie die Verbindung und versuchen Sie es erneut.</string>
+-    <string name="cert_download_invalid">Das heruntergeladene Zertifikat wurde abgelehnt: %1$s</string>
+     <string name="cert_p12_dialog_title">PKCS#12-Passwort</string>
+     <string name="cert_action_import_confirm">Importieren</string>
+     <string name="cert_imported_fallback">importiert</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Autoverbindung</string>
+     <string name="notif_action_stop">Stopp</string>
+     <string name="notif_action_trust">Vertrauen</string>
+-    <string name="notif_action_download_cert">Zertifikat herunterladen</string>
+-    <string name="notif_cert_download_title">Head Unit hat das Zertifikat von AARE abgelehnt</string>
+-    <string name="notif_cert_download_message">Diese Head Unit akzeptiert nur das Zertifikat von Google. Laden Sie es aus der neuesten Android-Auto-App herunter und verbinden Sie sich dann erneut.</string>
+-    <string name="notif_cert_download_progress">Zertifikat von Android Auto wird heruntergeladen…</string>
+-    <string name="notif_cert_download_ready_title">Zertifikat bereit</string>
+-    <string name="notif_cert_download_ready_message">Das Zertifikat von Android Auto wurde hinzugefügt. Verbinden Sie sich erneut mit der Head Unit, um es zu verwenden.</string>
+-    <string name="notif_cert_download_reconnecting">Das Zertifikat von Android Auto wurde hinzugefügt. Verbindung mit der Head Unit wird erneut aufgebaut…</string>
+-    <string name="notif_cert_download_failed">Das Zertifikat konnte nicht heruntergeladen werden: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Kabellose Verbindung wird aufgebaut…</string>
+     <string name="notif_status_not_connected">Nicht verbunden</string>
+     <string name="notif_keeping_consent_suffix">%1$s · Zustimmung zur Bildschirmaufnahme für Autoaudio wird beibehalten (Stopp gibt sie frei)</string>
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index 73d4618..458d37e 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Certificados del teléfono</string>
+-    <string name="cert_hint">Las unidades centrales comprueban el certificado del teléfono. Las unidades centrales de código abierto aceptan el generado automáticamente; los coches que usan el software de unidad central de Google solo aceptan un certificado emitido por Google, que AARE no puede incluir. Puedes importar uno que tengas derecho a usar (certificado PEM + clave PKCS#8, o PKCS#12). También puedes descargar el de la última versión de la app Android Auto (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · hasta %2$s</string>
+     <string name="cert_action_remove">Eliminar</string>
+     <string name="cert_action_import">Importar certificado…</string>
+-    <string name="cert_action_download">Descargar certificado</string>
+-    <string name="cert_action_downloading">Descargando…</string>
+-    <string name="cert_download_unavailable">El repositorio de certificados ya no existe (eliminado o retirado): %1$s. Extrae el certificado de la app Android Auto en su lugar (consulta el README).</string>
+-    <string name="cert_download_network">No se pudo descargar el certificado: %1$s. Comprueba la conexión e inténtalo de nuevo.</string>
+-    <string name="cert_download_invalid">Se rechazó el certificado descargado: %1$s</string>
+     <string name="cert_p12_dialog_title">Contraseña de PKCS#12</string>
+     <string name="cert_action_import_confirm">Importar</string>
+     <string name="cert_imported_fallback">importado</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Conexión del coche</string>
+     <string name="notif_action_stop">Detener</string>
+     <string name="notif_action_trust">Confiar</string>
+-    <string name="notif_action_download_cert">Descargar certificado</string>
+-    <string name="notif_cert_download_title">La unidad central rechazó el certificado de AARE</string>
+-    <string name="notif_cert_download_message">Esta unidad central solo acepta el certificado de Google. Descarga el de la última app de Android Auto y vuelve a conectar.</string>
+-    <string name="notif_cert_download_progress">Descargando el certificado de Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Certificado listo</string>
+-    <string name="notif_cert_download_ready_message">Se añadió el certificado de Android Auto. Vuelve a conectar con la unidad central para usarlo.</string>
+-    <string name="notif_cert_download_reconnecting">Se añadió el certificado de Android Auto. Volviendo a conectar con la unidad central…</string>
+-    <string name="notif_cert_download_failed">No se pudo descargar el certificado: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Conectando de forma inalámbrica…</string>
+     <string name="notif_status_not_connected">No conectado</string>
+     <string name="notif_keeping_consent_suffix">%1$s · manteniendo el consentimiento de captura de pantalla para el audio del coche (Detener lo libera)</string>
+diff --git a/app/src/main/res/values-fi/strings.xml b/app/src/main/res/values-fi/strings.xml
+index 7a3706f..0b05e93 100644
+--- a/app/src/main/res/values-fi/strings.xml
++++ b/app/src/main/res/values-fi/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Puhelimen varmenteet</string>
+-    <string name="cert_hint">Soittolaitteet tarkistavat puhelimen varmenteen. Avoimen lähdekoodin soittolaitteet hyväksyvät luodun varmenteen; Googlen soittolaiteohjelmistoa käyttävät autot hyväksyvät vain Googlen myöntämän varmenteen, jota AARE ei voi sisällyttää. Voit tuoda sellaisen, jonka käyttöön sinulla on oikeus (PEM-varmenne + PKCS#8-avain, tai PKCS#12). Voit myös ladata uusimman Android Auto -sovelluksen varmenteen (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · asti %2$s</string>
+     <string name="cert_action_remove">Poista</string>
+     <string name="cert_action_import">Tuo varmenne…</string>
+-    <string name="cert_action_download">Lataa varmenne</string>
+-    <string name="cert_action_downloading">Ladataan…</string>
+-    <string name="cert_download_unavailable">Varmennevarastoa ei enää ole (poistettu tai estetty): %1$s. Pura varmenne sen sijaan Android Auto -sovelluksesta (katso README).</string>
+-    <string name="cert_download_network">Varmenteen lataus epäonnistui: %1$s. Tarkista yhteys ja yritä uudelleen.</string>
+-    <string name="cert_download_invalid">Ladattu varmenne hylättiin: %1$s</string>
+     <string name="cert_p12_dialog_title">PKCS#12-salasana</string>
+     <string name="cert_action_import_confirm">Tuo</string>
+     <string name="cert_imported_fallback">tuotu</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Autoyhteys</string>
+     <string name="notif_action_stop">Pysäytä</string>
+     <string name="notif_action_trust">Luota</string>
+-    <string name="notif_action_download_cert">Lataa varmenne</string>
+-    <string name="notif_cert_download_title">Soittolaite hylkäsi AARE:n varmenteen</string>
+-    <string name="notif_cert_download_message">Tämä soittolaite hyväksyy vain Googlen varmenteen. Lataa se uusimmasta Android Auto -sovelluksesta ja yhdistä sitten uudelleen.</string>
+-    <string name="notif_cert_download_progress">Ladataan Android Auton varmennetta…</string>
+-    <string name="notif_cert_download_ready_title">Varmenne valmis</string>
+-    <string name="notif_cert_download_ready_message">Android Auton varmenne lisättiin. Yhdistä soittolaitteeseen uudelleen käyttääksesi sitä.</string>
+-    <string name="notif_cert_download_reconnecting">Android Auton varmenne lisättiin. Yhdistetään soittolaitteeseen uudelleen…</string>
+-    <string name="notif_cert_download_failed">Varmenteen lataus epäonnistui: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Yhdistetään langattomasti…</string>
+     <string name="notif_status_not_connected">Ei yhdistetty</string>
+     <string name="notif_keeping_consent_suffix">%1$s · säilyttää näytön kaappausluvan auton äänille (Pysäytä vapauttaa sen)</string>
+diff --git a/app/src/main/res/values-fr/strings.xml b/app/src/main/res/values-fr/strings.xml
+index 081260f..8ade66f 100644
+--- a/app/src/main/res/values-fr/strings.xml
++++ b/app/src/main/res/values-fr/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Certificats du téléphone</string>
+-    <string name="cert_hint">Les autoradios vérifient le certificat du téléphone. Les autoradios open source acceptent celui généré automatiquement ; les voitures utilisant le logiciel d\'autoradio de Google n\'acceptent qu\'un certificat délivré par Google, qu\'AARE ne peut pas inclure. Vous pouvez importer un certificat que vous avez le droit d\'utiliser (certificat PEM + clé PKCS#8, ou PKCS#12). Vous pouvez aussi télécharger celui de la dernière version d\'Android Auto (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · jusqu\'au %2$s</string>
+     <string name="cert_action_remove">Supprimer</string>
+     <string name="cert_action_import">Importer un certificat…</string>
+-    <string name="cert_action_download">Télécharger le certificat</string>
+-    <string name="cert_action_downloading">Téléchargement…</string>
+-    <string name="cert_download_unavailable">Le dépôt de certificats n\'existe plus (supprimé ou retiré) : %1$s. Extrayez plutôt le certificat de l\'application Android Auto (voir le README).</string>
+-    <string name="cert_download_network">Impossible de télécharger le certificat : %1$s. Vérifiez la connexion et réessayez.</string>
+-    <string name="cert_download_invalid">Le certificat téléchargé a été refusé : %1$s</string>
+     <string name="cert_p12_dialog_title">Mot de passe PKCS#12</string>
+     <string name="cert_action_import_confirm">Importer</string>
+     <string name="cert_imported_fallback">importé</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Connexion voiture</string>
+     <string name="notif_action_stop">Arrêter</string>
+     <string name="notif_action_trust">Faire confiance</string>
+-    <string name="notif_action_download_cert">Télécharger le certificat</string>
+-    <string name="notif_cert_download_title">L\'autoradio a refusé le certificat d\'AARE</string>
+-    <string name="notif_cert_download_message">Cet autoradio n\'accepte que le certificat de Google. Téléchargez celui de la dernière application Android Auto, puis reconnectez-vous.</string>
+-    <string name="notif_cert_download_progress">Téléchargement du certificat d\'Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Certificat prêt</string>
+-    <string name="notif_cert_download_ready_message">Le certificat d\'Android Auto a été ajouté. Reconnectez-vous à l\'autoradio pour l\'utiliser.</string>
+-    <string name="notif_cert_download_reconnecting">Le certificat d\'Android Auto a été ajouté. Reconnexion à l\'autoradio…</string>
+-    <string name="notif_cert_download_failed">Impossible de télécharger le certificat : %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Connexion sans fil…</string>
+     <string name="notif_status_not_connected">Non connecté</string>
+     <string name="notif_keeping_consent_suffix">%1$s · conserve le consentement de capture d\'écran pour l\'audio voiture (Arrêter le libère)</string>
+diff --git a/app/src/main/res/values-hu/strings.xml b/app/src/main/res/values-hu/strings.xml
+index ea15a00..51b3af7 100644
+--- a/app/src/main/res/values-hu/strings.xml
++++ b/app/src/main/res/values-hu/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Telefon tanúsítványai</string>
+-    <string name="cert_hint">A fejegységek ellenőrzik a telefon tanúsítványát. A nyílt forráskódú fejegységek elfogadják a generáltat; a Google fejegység-szoftverét használó autók csak a Google által kiadott tanúsítványt fogadják el, amelyet az AARE nem tartalmazhat. Importálhatsz olyat, amelynek használatára jogosultsággal rendelkezel (PEM tanúsítvány + PKCS#8 kulcs, vagy PKCS#12). A legújabb Android Auto alkalmazás tanúsítványát is letöltheted (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · eddig: %2$s</string>
+     <string name="cert_action_remove">Eltávolítás</string>
+     <string name="cert_action_import">Tanúsítvány importálása…</string>
+-    <string name="cert_action_download">Tanúsítvány letöltése</string>
+-    <string name="cert_action_downloading">Letöltés…</string>
+-    <string name="cert_download_unavailable">A tanúsítványtároló már nem létezik (törölték vagy eltávolították): %1$s. Inkább nyerd ki a tanúsítványt az Android Auto alkalmazásból (lásd a README-t).</string>
+-    <string name="cert_download_network">Nem sikerült letölteni a tanúsítványt: %1$s. Ellenőrizd a kapcsolatot, és próbáld újra.</string>
+-    <string name="cert_download_invalid">A letöltött tanúsítvány el lett utasítva: %1$s</string>
+     <string name="cert_p12_dialog_title">PKCS#12 jelszó</string>
+     <string name="cert_action_import_confirm">Importálás</string>
+     <string name="cert_imported_fallback">importált</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Autókapcsolat</string>
+     <string name="notif_action_stop">Leállítás</string>
+     <string name="notif_action_trust">Megbízom</string>
+-    <string name="notif_action_download_cert">Tanúsítvány letöltése</string>
+-    <string name="notif_cert_download_title">A fejegység elutasította az AARE tanúsítványát</string>
+-    <string name="notif_cert_download_message">Ez a fejegység csak a Google tanúsítványát fogadja el. Töltsd le a legújabb Android Auto alkalmazásból, majd csatlakozz újra.</string>
+-    <string name="notif_cert_download_progress">Az Android Auto tanúsítványának letöltése…</string>
+-    <string name="notif_cert_download_ready_title">A tanúsítvány készen áll</string>
+-    <string name="notif_cert_download_ready_message">Az Android Auto tanúsítványa hozzáadva. Csatlakozz újra a fejegységhez a használatához.</string>
+-    <string name="notif_cert_download_reconnecting">Az Android Auto tanúsítványa hozzáadva. Újracsatlakozás a fejegységhez…</string>
+-    <string name="notif_cert_download_failed">Nem sikerült letölteni a tanúsítványt: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Vezeték nélküli csatlakozás…</string>
+     <string name="notif_status_not_connected">Nincs csatlakozva</string>
+     <string name="notif_keeping_consent_suffix">%1$s · a képernyőrögzítési hozzájárulás megtartása az autó hangjához (a Leállítás felszabadítja)</string>
+diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
+index 091de50..e5a5da8 100644
+--- a/app/src/main/res/values-it/strings.xml
++++ b/app/src/main/res/values-it/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Certificati del telefono</string>
+-    <string name="cert_hint">Le head unit controllano il certificato del telefono. Le head unit open source accettano quello generato automaticamente; le auto che usano il software head unit di Google accettano solo un certificato emesso da Google, che AARE non può includere. Puoi importare un certificato che hai il diritto di usare (certificato PEM + chiave PKCS#8, oppure PKCS#12). Puoi anche scaricare quello dell\'app Android Auto più recente (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · fino al %2$s</string>
+     <string name="cert_action_remove">Rimuovi</string>
+     <string name="cert_action_import">Importa certificato…</string>
+-    <string name="cert_action_download">Scarica certificato</string>
+-    <string name="cert_action_downloading">Download in corso…</string>
+-    <string name="cert_download_unavailable">Il repository dei certificati non esiste più (eliminato o rimosso): %1$s. Estrai invece il certificato dall\'app Android Auto (vedi il README).</string>
+-    <string name="cert_download_network">Impossibile scaricare il certificato: %1$s. Controlla la connessione e riprova.</string>
+-    <string name="cert_download_invalid">Il certificato scaricato è stato rifiutato: %1$s</string>
+     <string name="cert_p12_dialog_title">Password PKCS#12</string>
+     <string name="cert_action_import_confirm">Importa</string>
+     <string name="cert_imported_fallback">importato</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Connessione auto</string>
+     <string name="notif_action_stop">Interrompi</string>
+     <string name="notif_action_trust">Autorizza</string>
+-    <string name="notif_action_download_cert">Scarica certificato</string>
+-    <string name="notif_cert_download_title">La head unit ha rifiutato il certificato di AARE</string>
+-    <string name="notif_cert_download_message">Questa head unit accetta solo il certificato di Google. Scaricalo dall\'app Android Auto più recente, poi riconnettiti.</string>
+-    <string name="notif_cert_download_progress">Download del certificato di Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Certificato pronto</string>
+-    <string name="notif_cert_download_ready_message">Il certificato di Android Auto è stato aggiunto. Riconnettiti alla head unit per usarlo.</string>
+-    <string name="notif_cert_download_reconnecting">Il certificato di Android Auto è stato aggiunto. Riconnessione alla head unit…</string>
+-    <string name="notif_cert_download_failed">Impossibile scaricare il certificato: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Connessione wireless…</string>
+     <string name="notif_status_not_connected">Non connesso</string>
+     <string name="notif_keeping_consent_suffix">%1$s · consenso di registrazione schermo mantenuto per l\'audio auto (Interrompi lo rilascia)</string>
+diff --git a/app/src/main/res/values-nb/strings.xml b/app/src/main/res/values-nb/strings.xml
+index 8db907f..d8f67e8 100644
+--- a/app/src/main/res/values-nb/strings.xml
++++ b/app/src/main/res/values-nb/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Telefonsertifikater</string>
+-    <string name="cert_hint">Head units kontrollerer telefonens sertifikat. Head units med åpen kildekode godtar det genererte; biler som bruker Googles head unit-programvare godtar bare et sertifikat utstedt av Google, som AARE ikke kan inkludere. Du kan importere et du har rett til å bruke (PEM-sertifikat + PKCS#8-nøkkel, eller PKCS#12). Du kan også laste ned det fra den nyeste Android Auto-appen (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · til %2$s</string>
+     <string name="cert_action_remove">Fjern</string>
+     <string name="cert_action_import">Importer sertifikat…</string>
+-    <string name="cert_action_download">Last ned sertifikat</string>
+-    <string name="cert_action_downloading">Laster ned…</string>
+-    <string name="cert_download_unavailable">Sertifikatlageret finnes ikke lenger (slettet eller fjernet): %1$s. Hent i stedet ut sertifikatet fra Android Auto-appen (se README).</string>
+-    <string name="cert_download_network">Kunne ikke laste ned sertifikatet: %1$s. Sjekk tilkoblingen og prøv igjen.</string>
+-    <string name="cert_download_invalid">Det nedlastede sertifikatet ble avvist: %1$s</string>
+     <string name="cert_p12_dialog_title">PKCS#12-passord</string>
+     <string name="cert_action_import_confirm">Importer</string>
+     <string name="cert_imported_fallback">importert</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Biltilkobling</string>
+     <string name="notif_action_stop">Stopp</string>
+     <string name="notif_action_trust">Stol på</string>
+-    <string name="notif_action_download_cert">Last ned sertifikat</string>
+-    <string name="notif_cert_download_title">Head unit avslo AAREs sertifikat</string>
+-    <string name="notif_cert_download_message">Denne head unit-en godtar bare Googles sertifikat. Last det ned fra den nyeste Android Auto-appen, og koble deretter til igjen.</string>
+-    <string name="notif_cert_download_progress">Laster ned Android Autos sertifikat…</string>
+-    <string name="notif_cert_download_ready_title">Sertifikatet er klart</string>
+-    <string name="notif_cert_download_ready_message">Android Autos sertifikat er lagt til. Koble til head unit-en igjen for å bruke det.</string>
+-    <string name="notif_cert_download_reconnecting">Android Autos sertifikat er lagt til. Kobler til head unit-en igjen…</string>
+-    <string name="notif_cert_download_failed">Kunne ikke laste ned sertifikatet: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Kobler til trådløst…</string>
+     <string name="notif_status_not_connected">Ikke tilkoblet</string>
+     <string name="notif_keeping_consent_suffix">%1$s · beholder samtykket til skjermopptak for bilaudio (Stopp frigir det)</string>
+diff --git a/app/src/main/res/values-nl/strings.xml b/app/src/main/res/values-nl/strings.xml
+index 7abc4a8..c05b9df 100644
+--- a/app/src/main/res/values-nl/strings.xml
++++ b/app/src/main/res/values-nl/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Telefooncertificaten</string>
+-    <string name="cert_hint">Head units controleren het certificaat van de telefoon. Opensource head units accepteren het gegenereerde certificaat; auto\'s met Google\'s head-unit-software accepteren alleen een certificaat dat door Google is uitgegeven, dat AARE niet kan meeleveren. U kunt een certificaat importeren dat u mag gebruiken (PEM-certificaat + PKCS#8-sleutel, of PKCS#12). U kunt ook het certificaat van de nieuwste Android Auto-app downloaden (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · tot %2$s</string>
+     <string name="cert_action_remove">Verwijderen</string>
+     <string name="cert_action_import">Certificaat importeren…</string>
+-    <string name="cert_action_download">Certificaat downloaden</string>
+-    <string name="cert_action_downloading">Downloaden…</string>
+-    <string name="cert_download_unavailable">De certificaatrepository bestaat niet meer (verwijderd of offline gehaald): %1$s. Haal het certificaat in plaats daarvan uit de Android Auto-app (zie de README).</string>
+-    <string name="cert_download_network">Kan het certificaat niet downloaden: %1$s. Controleer de verbinding en probeer het opnieuw.</string>
+-    <string name="cert_download_invalid">Het gedownloade certificaat is geweigerd: %1$s</string>
+     <string name="cert_p12_dialog_title">PKCS#12-wachtwoord</string>
+     <string name="cert_action_import_confirm">Importeren</string>
+     <string name="cert_imported_fallback">geïmporteerd</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Autoverbinding</string>
+     <string name="notif_action_stop">Stoppen</string>
+     <string name="notif_action_trust">Vertrouwen</string>
+-    <string name="notif_action_download_cert">Certificaat downloaden</string>
+-    <string name="notif_cert_download_title">De head unit heeft AARE\'s certificaat geweigerd</string>
+-    <string name="notif_cert_download_message">Deze head unit accepteert alleen Google\'s certificaat. Download het certificaat van de nieuwste Android Auto-app en maak opnieuw verbinding.</string>
+-    <string name="notif_cert_download_progress">Android Auto\'s certificaat wordt gedownload…</string>
+-    <string name="notif_cert_download_ready_title">Certificaat gereed</string>
+-    <string name="notif_cert_download_ready_message">Android Auto\'s certificaat is toegevoegd. Maak opnieuw verbinding met de head unit om het te gebruiken.</string>
+-    <string name="notif_cert_download_reconnecting">Android Auto\'s certificaat is toegevoegd. Opnieuw verbinden met de head unit…</string>
+-    <string name="notif_cert_download_failed">Kon het certificaat niet downloaden: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Draadloos verbinden…</string>
+     <string name="notif_status_not_connected">Niet verbonden</string>
+     <string name="notif_keeping_consent_suffix">%1$s · schermopname-toestemming voor autoaudio wordt behouden (Stoppen trekt deze in)</string>
+diff --git a/app/src/main/res/values-pl/strings.xml b/app/src/main/res/values-pl/strings.xml
+index a8057d8..6436f6f 100644
+--- a/app/src/main/res/values-pl/strings.xml
++++ b/app/src/main/res/values-pl/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Certyfikaty telefonu</string>
+-    <string name="cert_hint">Jednostki centralne sprawdzają certyfikat telefonu. Jednostki centralne open source akceptują wygenerowany certyfikat; samochody z oprogramowaniem jednostki centralnej Google akceptują tylko certyfikat wydany przez Google, którego AARE nie może dołączyć. Możesz zaimportować taki, do którego masz prawo użycia (certyfikat PEM + klucz PKCS#8, lub PKCS#12). Możesz też pobrać certyfikat z najnowszej aplikacji Android Auto (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · do %2$s</string>
+     <string name="cert_action_remove">Usuń</string>
+     <string name="cert_action_import">Importuj certyfikat…</string>
+-    <string name="cert_action_download">Pobierz certyfikat</string>
+-    <string name="cert_action_downloading">Pobieranie…</string>
+-    <string name="cert_download_unavailable">Repozytorium certyfikatów już nie istnieje (usunięte lub zablokowane): %1$s. Zamiast tego wyodrębnij certyfikat z aplikacji Android Auto (zobacz README).</string>
+-    <string name="cert_download_network">Nie udało się pobrać certyfikatu: %1$s. Sprawdź połączenie i spróbuj ponownie.</string>
+-    <string name="cert_download_invalid">Pobrany certyfikat został odrzucony: %1$s</string>
+     <string name="cert_p12_dialog_title">Hasło PKCS#12</string>
+     <string name="cert_action_import_confirm">Importuj</string>
+     <string name="cert_imported_fallback">zaimportowany</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Połączenie z samochodem</string>
+     <string name="notif_action_stop">Zatrzymaj</string>
+     <string name="notif_action_trust">Zaufaj</string>
+-    <string name="notif_action_download_cert">Pobierz certyfikat</string>
+-    <string name="notif_cert_download_title">Jednostka centralna odrzuciła certyfikat AARE</string>
+-    <string name="notif_cert_download_message">Ta jednostka centralna akceptuje tylko certyfikat wydany przez Google. Pobierz go z najnowszej aplikacji Android Auto, a potem połącz się ponownie.</string>
+-    <string name="notif_cert_download_progress">Pobieranie certyfikatu Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Certyfikat gotowy</string>
+-    <string name="notif_cert_download_ready_message">Certyfikat Android Auto został dodany. Połącz się ponownie z jednostką centralną, aby go użyć.</string>
+-    <string name="notif_cert_download_reconnecting">Certyfikat Android Auto został dodany. Łączenie ponownie z jednostką centralną…</string>
+-    <string name="notif_cert_download_failed">Nie udało się pobrać certyfikatu: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Łączenie bezprzewodowe…</string>
+     <string name="notif_status_not_connected">Niepołączone</string>
+     <string name="notif_keeping_consent_suffix">%1$s · zachowuje zgodę na przechwytywanie ekranu dla dźwięku w samochodzie (Zatrzymaj ją zwalnia)</string>
+diff --git a/app/src/main/res/values-pt/strings.xml b/app/src/main/res/values-pt/strings.xml
+index 9377a31..7e0816b 100644
+--- a/app/src/main/res/values-pt/strings.xml
++++ b/app/src/main/res/values-pt/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Certificados do telemóvel</string>
+-    <string name="cert_hint">As unidades principais verificam o certificado do telemóvel. As unidades principais de código aberto aceitam o certificado gerado; os carros que utilizam o software de unidade principal da Google só aceitam um certificado emitido pela Google, que a AARE não pode incluir. Pode importar um que tenha o direito de utilizar (certificado PEM + chave PKCS#8, ou PKCS#12). Também pode transferir o da versão mais recente da app Android Auto (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · até %2$s</string>
+     <string name="cert_action_remove">Remover</string>
+     <string name="cert_action_import">Importar certificado…</string>
+-    <string name="cert_action_download">Transferir certificado</string>
+-    <string name="cert_action_downloading">A transferir…</string>
+-    <string name="cert_download_unavailable">O repositório de certificados já não existe (eliminado ou removido): %1$s. Em alternativa, extraia o certificado da app Android Auto (consulte o README).</string>
+-    <string name="cert_download_network">Não foi possível transferir o certificado: %1$s. Verifique a ligação e tente novamente.</string>
+-    <string name="cert_download_invalid">O certificado transferido foi rejeitado: %1$s</string>
+     <string name="cert_p12_dialog_title">Palavra-passe PKCS#12</string>
+     <string name="cert_action_import_confirm">Importar</string>
+     <string name="cert_imported_fallback">importado</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Ligação ao carro</string>
+     <string name="notif_action_stop">Parar</string>
+     <string name="notif_action_trust">Confiar</string>
+-    <string name="notif_action_download_cert">Transferir certificado</string>
+-    <string name="notif_cert_download_title">A unidade principal rejeitou o certificado da AARE</string>
+-    <string name="notif_cert_download_message">Esta unidade principal só aceita um certificado emitido pela Google. Transfira o da aplicação Android Auto mais recente e, depois, volte a ligar-se.</string>
+-    <string name="notif_cert_download_progress">A transferir o certificado do Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Certificado pronto</string>
+-    <string name="notif_cert_download_ready_message">O certificado do Android Auto foi adicionado. Volte a ligar-se à unidade principal para o utilizar.</string>
+-    <string name="notif_cert_download_reconnecting">O certificado do Android Auto foi adicionado. A voltar a ligar à unidade principal…</string>
+-    <string name="notif_cert_download_failed">Não foi possível transferir o certificado: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">A ligar sem fios…</string>
+     <string name="notif_status_not_connected">Não ligado</string>
+     <string name="notif_keeping_consent_suffix">%1$s · a manter o consentimento de captura de ecrã para o áudio do carro (Parar liberta-o)</string>
+diff --git a/app/src/main/res/values-ro/strings.xml b/app/src/main/res/values-ro/strings.xml
+index ac72485..fd42568 100644
+--- a/app/src/main/res/values-ro/strings.xml
++++ b/app/src/main/res/values-ro/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Certificate telefon</string>
+-    <string name="cert_hint">Unitățile centrale verifică certificatul telefonului. Unitățile centrale open-source acceptă certificatul generat; mașinile care folosesc software-ul Google pentru unitatea centrală acceptă doar un certificat emis de Google, pe care AARE nu îl poate include. Poți importa unul pe care ai dreptul să-l folosești (certificat PEM + cheie PKCS#8, sau PKCS#12). Poți descărca și certificatul din cea mai recentă aplicație Android Auto (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · până la %2$s</string>
+     <string name="cert_action_remove">Elimină</string>
+     <string name="cert_action_import">Importă certificat…</string>
+-    <string name="cert_action_download">Descarcă certificatul</string>
+-    <string name="cert_action_downloading">Se descarcă…</string>
+-    <string name="cert_download_unavailable">Depozitul de certificate nu mai există (șters sau eliminat): %1$s. Extrage în schimb certificatul din aplicația Android Auto (vezi README).</string>
+-    <string name="cert_download_network">Certificatul nu a putut fi descărcat: %1$s. Verifică conexiunea și încearcă din nou.</string>
+-    <string name="cert_download_invalid">Certificatul descărcat a fost respins: %1$s</string>
+     <string name="cert_p12_dialog_title">Parolă PKCS#12</string>
+     <string name="cert_action_import_confirm">Importă</string>
+     <string name="cert_imported_fallback">importat</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Conexiune mașină</string>
+     <string name="notif_action_stop">Stop</string>
+     <string name="notif_action_trust">Acceptă</string>
+-    <string name="notif_action_download_cert">Descarcă certificatul</string>
+-    <string name="notif_cert_download_title">Unitatea centrală a refuzat certificatul AARE</string>
+-    <string name="notif_cert_download_message">Această unitate centrală acceptă doar un certificat emis de Google. Descarcă-l din cea mai recentă aplicație Android Auto, apoi reconectează-te.</string>
+-    <string name="notif_cert_download_progress">Se descarcă certificatul Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Certificat pregătit</string>
+-    <string name="notif_cert_download_ready_message">Certificatul Android Auto a fost adăugat. Reconectează-te la unitatea centrală pentru a-l folosi.</string>
+-    <string name="notif_cert_download_reconnecting">Certificatul Android Auto a fost adăugat. Se reconectează la unitatea centrală…</string>
+-    <string name="notif_cert_download_failed">Certificatul nu a putut fi descărcat: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Se conectează wireless…</string>
+     <string name="notif_status_not_connected">Neconectat</string>
+     <string name="notif_keeping_consent_suffix">%1$s · se păstrează acordul de captură a ecranului pentru audio mașină (Stop îl eliberează)</string>
+diff --git a/app/src/main/res/values-ru/strings.xml b/app/src/main/res/values-ru/strings.xml
+index bbcc35b..bd65e38 100644
+--- a/app/src/main/res/values-ru/strings.xml
++++ b/app/src/main/res/values-ru/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Сертификаты телефона</string>
+-    <string name="cert_hint">Головные устройства проверяют сертификат телефона. Головные устройства с открытым кодом принимают сгенерированный сертификат; автомобили с программным обеспечением головного устройства Google принимают только сертификат, выданный Google, который AARE не может включить. Вы можете импортировать тот, на использование которого у вас есть право (сертификат PEM + ключ PKCS#8, или PKCS#12). Также можно скачать сертификат из последней версии Android Auto (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · до %2$s</string>
+     <string name="cert_action_remove">Удалить</string>
+     <string name="cert_action_import">Импортировать сертификат…</string>
+-    <string name="cert_action_download">Скачать сертификат</string>
+-    <string name="cert_action_downloading">Загрузка…</string>
+-    <string name="cert_download_unavailable">Репозиторий сертификатов больше не существует (удалён или заблокирован): %1$s. Вместо этого извлеките сертификат из приложения Android Auto (см. README).</string>
+-    <string name="cert_download_network">Не удалось скачать сертификат: %1$s. Проверьте подключение и повторите попытку.</string>
+-    <string name="cert_download_invalid">Скачанный сертификат отклонён: %1$s</string>
+     <string name="cert_p12_dialog_title">Пароль PKCS#12</string>
+     <string name="cert_action_import_confirm">Импортировать</string>
+     <string name="cert_imported_fallback">импортирован</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Соединение с автомобилем</string>
+     <string name="notif_action_stop">Остановить</string>
+     <string name="notif_action_trust">Доверять</string>
+-    <string name="notif_action_download_cert">Скачать сертификат</string>
+-    <string name="notif_cert_download_title">Головное устройство отклонило сертификат AARE</string>
+-    <string name="notif_cert_download_message">Это головное устройство принимает только сертификат, выданный Google. Скачайте его из последней версии приложения Android Auto, затем подключитесь снова.</string>
+-    <string name="notif_cert_download_progress">Скачивание сертификата Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Сертификат готов</string>
+-    <string name="notif_cert_download_ready_message">Сертификат Android Auto добавлен. Подключитесь к головному устройству повторно, чтобы использовать его.</string>
+-    <string name="notif_cert_download_reconnecting">Сертификат Android Auto добавлен. Повторное подключение к головному устройству…</string>
+-    <string name="notif_cert_download_failed">Не удалось скачать сертификат: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Беспроводное соединение…</string>
+     <string name="notif_status_not_connected">Не подключено</string>
+     <string name="notif_keeping_consent_suffix">%1$s · сохраняет согласие на захват экрана для звука в автомобиле (Остановить освободит его)</string>
+diff --git a/app/src/main/res/values-sv/strings.xml b/app/src/main/res/values-sv/strings.xml
+index ff5b86d..15b6693 100644
+--- a/app/src/main/res/values-sv/strings.xml
++++ b/app/src/main/res/values-sv/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Telefoncertifikat</string>
+-    <string name="cert_hint">Head units kontrollerar telefonens certifikat. Head units med öppen källkod accepterar det genererade; bilar som använder Googles head unit-programvara accepterar bara ett certifikat utfärdat av Google, som AARE inte kan inkludera. Du kan importera ett som du har rätt att använda (PEM-certifikat + PKCS#8-nyckel, eller PKCS#12). Du kan också ladda ner det från den senaste Android Auto-appen (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · till %2$s</string>
+     <string name="cert_action_remove">Ta bort</string>
+     <string name="cert_action_import">Importera certifikat…</string>
+-    <string name="cert_action_download">Ladda ner certifikat</string>
+-    <string name="cert_action_downloading">Laddar ner…</string>
+-    <string name="cert_download_unavailable">Certifikatarkivet finns inte längre (raderat eller borttaget): %1$s. Extrahera i stället certifikatet från Android Auto-appen (se README).</string>
+-    <string name="cert_download_network">Det gick inte att ladda ner certifikatet: %1$s. Kontrollera anslutningen och försök igen.</string>
+-    <string name="cert_download_invalid">Det nedladdade certifikatet avvisades: %1$s</string>
+     <string name="cert_p12_dialog_title">PKCS#12-lösenord</string>
+     <string name="cert_action_import_confirm">Importera</string>
+     <string name="cert_imported_fallback">importerat</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Bilanslutning</string>
+     <string name="notif_action_stop">Stopp</string>
+     <string name="notif_action_trust">Lita på</string>
+-    <string name="notif_action_download_cert">Ladda ner certifikat</string>
+-    <string name="notif_cert_download_title">Head unit avvisade AAREs certifikat</string>
+-    <string name="notif_cert_download_message">Den här head unit-enheten accepterar bara Googles certifikat. Ladda ner det från den senaste Android Auto-appen och anslut igen.</string>
+-    <string name="notif_cert_download_progress">Laddar ner Android Autos certifikat…</string>
+-    <string name="notif_cert_download_ready_title">Certifikat klart</string>
+-    <string name="notif_cert_download_ready_message">Android Autos certifikat har lagts till. Anslut till head unit-enheten igen för att använda det.</string>
+-    <string name="notif_cert_download_reconnecting">Android Autos certifikat har lagts till. Ansluter till head unit-enheten igen…</string>
+-    <string name="notif_cert_download_failed">Det gick inte att ladda ner certifikatet: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Ansluter trådlöst…</string>
+     <string name="notif_status_not_connected">Inte ansluten</string>
+     <string name="notif_keeping_consent_suffix">%1$s · behåller medgivandet för skärminspelning för billjud (Stopp släpper det)</string>
+diff --git a/app/src/main/res/values-uk/strings.xml b/app/src/main/res/values-uk/strings.xml
+index f4d95d5..3593c60 100644
+--- a/app/src/main/res/values-uk/strings.xml
++++ b/app/src/main/res/values-uk/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Сертифікати телефону</string>
+-    <string name="cert_hint">Головні пристрої перевіряють сертифікат телефону. Головні пристрої з відкритим кодом приймають згенерований сертифікат; автомобілі з програмним забезпеченням головного пристрою Google приймають лише сертифікат, виданий Google, який AARE не може включити. Ви можете імпортувати той, на використання якого маєте право (сертифікат PEM + ключ PKCS#8, або PKCS#12). Також можна завантажити сертифікат з найновішої версії Android Auto (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · до %2$s</string>
+     <string name="cert_action_remove">Видалити</string>
+     <string name="cert_action_import">Імпортувати сертифікат…</string>
+-    <string name="cert_action_download">Завантажити сертифікат</string>
+-    <string name="cert_action_downloading">Завантаження…</string>
+-    <string name="cert_download_unavailable">Репозиторію сертифікатів більше не існує (видалено або заблоковано): %1$s. Натомість витягніть сертифікат із застосунку Android Auto (див. README).</string>
+-    <string name="cert_download_network">Не вдалося завантажити сертифікат: %1$s. Перевірте з’єднання і спробуйте ще раз.</string>
+-    <string name="cert_download_invalid">Завантажений сертифікат відхилено: %1$s</string>
+     <string name="cert_p12_dialog_title">Пароль PKCS#12</string>
+     <string name="cert_action_import_confirm">Імпортувати</string>
+     <string name="cert_imported_fallback">імпортовано</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">З\'єднання з автомобілем</string>
+     <string name="notif_action_stop">Зупинити</string>
+     <string name="notif_action_trust">Довіряти</string>
+-    <string name="notif_action_download_cert">Завантажити сертифікат</string>
+-    <string name="notif_cert_download_title">Головний пристрій відхилив сертифікат AARE</string>
+-    <string name="notif_cert_download_message">Цей головний пристрій приймає лише сертифікат, виданий Google. Завантажте його з найновішої версії застосунку Android Auto, а потім підключіться знову.</string>
+-    <string name="notif_cert_download_progress">Завантаження сертифіката Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Сертифікат готовий</string>
+-    <string name="notif_cert_download_ready_message">Сертифікат Android Auto додано. Підключіться до головного пристрою знову, щоб використати його.</string>
+-    <string name="notif_cert_download_reconnecting">Сертифікат Android Auto додано. Повторне підключення до головного пристрою…</string>
+-    <string name="notif_cert_download_failed">Не вдалося завантажити сертифікат: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Бездротове з\'єднання…</string>
+     <string name="notif_status_not_connected">Не з\'єднано</string>
+     <string name="notif_keeping_consent_suffix">%1$s · зберігає згоду на захоплення екрана для звуку в автомобілі (Зупинити звільнить її)</string>
+diff --git a/app/src/main/res/values-vi/strings.xml b/app/src/main/res/values-vi/strings.xml
+index 6965160..a522928 100644
+--- a/app/src/main/res/values-vi/strings.xml
++++ b/app/src/main/res/values-vi/strings.xml
+@@ -147,15 +147,9 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Chứng chỉ điện thoại</string>
+-    <string name="cert_hint">Đầu đĩa kiểm tra chứng chỉ của điện thoại. Đầu đĩa mã nguồn mở chấp nhận chứng chỉ được tạo tự động; xe dùng phần mềm đầu đĩa của Google chỉ chấp nhận chứng chỉ do Google cấp, mà AARE không thể kèm theo. Bạn có thể nhập chứng chỉ mà bạn có quyền sử dụng (chứng chỉ PEM + khóa PKCS#8, hoặc PKCS#12). Bạn cũng có thể tải xuống chứng chỉ từ ứng dụng Android Auto mới nhất (github.com/iscle/android-auto-certificates).</string>
+     <string name="cert_entry_subtitle">%1$s · đến %2$s</string>
+     <string name="cert_action_remove">Xóa</string>
+     <string name="cert_action_import">Nhập chứng chỉ…</string>
+-    <string name="cert_action_download">Tải chứng chỉ xuống</string>
+-    <string name="cert_action_downloading">Đang tải xuống…</string>
+-    <string name="cert_download_unavailable">Kho chứng chỉ không còn tồn tại (đã bị xóa hoặc gỡ bỏ): %1$s. Thay vào đó, hãy trích xuất chứng chỉ từ ứng dụng Android Auto (xem README).</string>
+-    <string name="cert_download_network">Không tải được chứng chỉ: %1$s. Hãy kiểm tra kết nối rồi thử lại.</string>
+-    <string name="cert_download_invalid">Chứng chỉ đã tải xuống bị từ chối: %1$s</string>
+     <string name="cert_p12_dialog_title">Mật khẩu PKCS#12</string>
+     <string name="cert_action_import_confirm">Nhập</string>
+     <string name="cert_imported_fallback">đã nhập</string>
+@@ -236,14 +230,6 @@
+     <string name="notif_channel_connection">Kết nối xe</string>
+     <string name="notif_action_stop">Dừng</string>
+     <string name="notif_action_trust">Tin tưởng</string>
+-    <string name="notif_action_download_cert">Tải chứng chỉ xuống</string>
+-    <string name="notif_cert_download_title">Đầu đĩa đã từ chối chứng chỉ của AARE</string>
+-    <string name="notif_cert_download_message">Đầu đĩa này chỉ chấp nhận chứng chỉ do Google cấp. Hãy tải chứng chỉ đó từ ứng dụng Android Auto mới nhất, rồi kết nối lại.</string>
+-    <string name="notif_cert_download_progress">Đang tải chứng chỉ của Android Auto…</string>
+-    <string name="notif_cert_download_ready_title">Chứng chỉ đã sẵn sàng</string>
+-    <string name="notif_cert_download_ready_message">Chứng chỉ của Android Auto đã được thêm. Hãy kết nối lại với đầu đĩa để sử dụng.</string>
+-    <string name="notif_cert_download_reconnecting">Chứng chỉ của Android Auto đã được thêm. Đang kết nối lại với đầu đĩa…</string>
+-    <string name="notif_cert_download_failed">Không thể tải chứng chỉ: %1$s</string>
+     <string name="notif_status_connecting_wirelessly">Đang kết nối không dây…</string>
+     <string name="notif_status_not_connected">Chưa kết nối</string>
+     <string name="notif_keeping_consent_suffix">%1$s · đang giữ quyền ghi màn hình cho âm thanh xe hơi (nhấn Dừng để giải phóng)</string>
+diff --git a/app/src/main/res/values-zh/strings.xml b/app/src/main/res/values-zh/strings.xml
+index ea0da78..b83f3dc 100644
+--- a/app/src/main/res/values-zh/strings.xml
++++ b/app/src/main/res/values-zh/strings.xml
+@@ -144,15 +144,9 @@
+     <string name="setup_switch_audio_next_connection">车内手机音频（下次连接生效）</string>
+ 
+     <string name="cert_section_title">手机证书</string>
+-    <string name="cert_hint">车机会校验手机的证书。开源车机接受自动生成的证书；使用 Google 车机软件的车辆只接受 Google 签发的证书，AARE 无法内置该证书。你可以导入自己有权使用的证书（PEM 证书 + PKCS#8 密钥，或 PKCS#12）。你也可以下载从最新版 Android Auto 应用中提取的证书（github.com/iscle/android-auto-certificates）。</string>
+     <string name="cert_entry_subtitle">%1$s · 有效期至 %2$s</string>
+     <string name="cert_action_remove">移除</string>
+     <string name="cert_action_import">导入证书…</string>
+-    <string name="cert_action_download">下载证书</string>
+-    <string name="cert_action_downloading">正在下载…</string>
+-    <string name="cert_download_unavailable">证书仓库已不存在（已删除或被下架）：%1$s。请改为从 Android Auto 应用中提取证书（参见 README）。</string>
+-    <string name="cert_download_network">无法下载证书：%1$s。请检查网络连接后重试。</string>
+-    <string name="cert_download_invalid">下载的证书被拒绝：%1$s</string>
+     <string name="cert_p12_dialog_title">PKCS#12 密码</string>
+     <string name="cert_action_import_confirm">导入</string>
+     <string name="cert_imported_fallback">已导入</string>
+@@ -227,14 +221,6 @@
+     <string name="notif_channel_connection">车辆连接</string>
+     <string name="notif_action_stop">停止</string>
+     <string name="notif_action_trust">信任</string>
+-    <string name="notif_action_download_cert">下载证书</string>
+-    <string name="notif_cert_download_title">车机拒绝了 AARE 的证书</string>
+-    <string name="notif_cert_download_message">此车机只接受 Google 签发的证书。请从最新版 Android Auto 应用下载该证书，然后重新连接。</string>
+-    <string name="notif_cert_download_progress">正在下载 Android Auto 的证书…</string>
+-    <string name="notif_cert_download_ready_title">证书已就绪</string>
+-    <string name="notif_cert_download_ready_message">已添加 Android Auto 的证书。请重新连接车机以使用它。</string>
+-    <string name="notif_cert_download_reconnecting">已添加 Android Auto 的证书。正在重新连接车机…</string>
+-    <string name="notif_cert_download_failed">无法下载证书：%1$s</string>
+     <string name="notif_status_connecting_wirelessly">正在无线连接…</string>
+     <string name="notif_status_not_connected">未连接</string>
+     <string name="notif_keeping_consent_suffix">%1$s · 保留车载音频的屏幕录制授权（点击“停止”可释放）</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index fe3c6e2..56b4aae 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -244,20 +244,13 @@
+ 
+     <!-- cert: certificate management -->
+     <string name="cert_section_title">Phone certificates</string>
+-    <string name="cert_hint">Head units check the phone\'s certificate. Open-source head units accept the generated one; cars using Google\'s head unit software only accept a certificate issued by Google, which AARE cannot include. You can import one you have the right to use (PEM certificate + PKCS#8 key, or PKCS#12), or download the one from the latest Android Auto app (from github.com/iscle/android-auto-certificates).</string>
++    <string name="cert_hint">Your car checks the phone\'s certificate before it connects. Open-source head units accept the phone\'s own; some cars only accept certificates they already trust. You can import a certificate you have the right to use (PEM certificate + PKCS#8 key, or PKCS#12).</string>
+     <string name="cert_entry_subtitle">%1$s · until %2$s</string>
+     <string name="cert_action_remove">Remove</string>
+     <string name="cert_action_import">Import certificate…</string>
+-    <string name="cert_action_download">Download certificate</string>
+-    <string name="cert_auto_update_title">Update the downloaded certificate automatically</string>
+-    <string name="cert_auto_update_subtitle">Once a day, never while connected, AARE asks the same repository for a newer certificate and uses it. Either way, AARE warns two weeks before Google\'s certificate expires.</string>
+-    <string name="cert_expiring_banner_title">Google\'s certificate expires on %1$s</string>
+-    <string name="cert_expired_banner_title">Google\'s certificate expired on %1$s</string>
+-    <string name="cert_expiry_banner_subtitle">Cars that only accept it will refuse AARE. Tap to download a newer one.</string>
+-    <string name="cert_action_downloading">Downloading…</string>
+-    <string name="cert_download_unavailable">The certificate repository is gone (deleted or taken down): %1$s. Extract the certificate from the Android Auto app instead (see the README).</string>
+-    <string name="cert_download_network">Couldn\'t download the certificate: %1$s. Check the connection and try again.</string>
+-    <string name="cert_download_invalid">The downloaded certificate was rejected: %1$s</string>
++    <string name="cert_expiring_banner_title">An imported certificate expires on %1$s</string>
++    <string name="cert_expired_banner_title">An imported certificate expired on %1$s</string>
++    <string name="cert_expiry_banner_subtitle">Cars that only accept it will refuse the connection. You can import a newer one in Advanced, Phone certificates.</string>
+     <string name="cert_p12_dialog_title">PKCS#12 password</string>
+     <string name="cert_action_import_confirm">Import</string>
+     <string name="cert_imported_fallback">imported</string>
+@@ -364,20 +357,12 @@
+     <string name="notif_channel_connection">Car connection</string>
+     <string name="notif_action_stop">Stop</string>
+     <string name="notif_action_trust">Trust</string>
+-    <string name="notif_action_download_cert">Download certificate</string>
+-    <string name="notif_cert_updated_title">Certificate updated</string>
+-    <string name="notif_cert_updated_message">AARE downloaded a newer Android Auto certificate, valid until %1$s.</string>
+     <string name="notif_cert_expiring_title">Certificate expiring soon</string>
+-    <string name="notif_cert_expiring_text">%1$s expires on %2$s. Cars that only accept Google\'s certificate will refuse AARE after that: download a newer one.</string>
++    <string name="notif_cert_expiring_text">%1$s expires on %2$s. Cars that only accept it will refuse the connection after that.</string>
+     <string name="notif_cert_expired_title">Certificate expired</string>
+-    <string name="notif_cert_expired_text">%1$s expired on %2$s. Cars that only accept Google\'s certificate refuse AARE now: download a newer one.</string>
+-    <string name="notif_cert_download_title">Head unit rejected AARE\'s certificate</string>
+-    <string name="notif_cert_download_message">This head unit only accepts Google\'s certificate. Download the one from the latest Android Auto app, then reconnect.</string>
+-    <string name="notif_cert_download_progress">Downloading Android Auto\'s certificate…</string>
+-    <string name="notif_cert_download_ready_title">Certificate ready</string>
+-    <string name="notif_cert_download_ready_message">Android Auto\'s certificate was added. Reconnect to the head unit to use it.</string>
+-    <string name="notif_cert_download_reconnecting">Android Auto\'s certificate was added. Reconnecting to the head unit…</string>
+-    <string name="notif_cert_download_failed">Couldn\'t download the certificate: %1$s</string>
++    <string name="notif_cert_expired_text">%1$s expired on %2$s. Cars that only accept it refuse the connection now.</string>
++    <string name="notif_cert_download_title">The car refused the phone\'s certificate</string>
++    <string name="notif_cert_download_message">Some cars only accept certificates they already trust. You can import one in AARE: Advanced, Phone certificates.</string>
+     <string name="notif_status_connecting_wirelessly">Connecting wirelessly…</string>
+     <string name="notif_status_not_connected">Not connected</string>
+     <string name="notif_keeping_consent_suffix">%1$s · keeping the screen-capture consent for car audio (Stop releases it)</string>
+@@ -540,4 +525,8 @@
+     <string name="carapp_error_stopped">%1$s stopped</string>
+     <string name="carapp_error_google_only">%1$s only accepts Google\'s Android Auto. It needs to allow AARE (see the app list on the phone).</string>
+     <string name="carapp_error_cant_start">%1$s couldn\'t start: %2$s</string>
++    <!-- SuperAwesomeMagicalMobile (D25): shown before every certificate import. -->
++    <string name="sama_cert_import_warning_title">Use your own certificate?</string>
++    <string name="sama_cert_import_warning_text">Your car checks this phone\'s certificate before it connects. By default the phone uses its own, which some cars don\'t accept.\n\nYou can import a different certificate and key. Only use one you have the right to use. Using a certificate taken from another company\'s app, such as Google\'s Android Auto, may break that company\'s terms and can stop working at any time. That\'s at your own risk: SuperAwesomeMagicalMobile doesn\'t provide, support or update such certificates.</string>
++    <string name="sama_cert_import_warning_confirm">I understand, import</string>
+ </resources>
+diff --git a/app/src/test/java/net/prototux/aare/cert/CertificateDownloadTest.kt b/app/src/test/java/net/prototux/aare/cert/CertificateDownloadTest.kt
+deleted file mode 100644
+index cec428e..0000000
+--- a/app/src/test/java/net/prototux/aare/cert/CertificateDownloadTest.kt
++++ /dev/null
+@@ -1,56 +0,0 @@
+-package net.prototux.aare.cert
+-
+-import net.prototux.aare.aap.cert.SelfSignedCertificate
+-import org.junit.Assert.assertFalse
+-import org.junit.Assert.assertNull
+-import org.junit.Assert.assertThrows
+-import org.junit.Assert.assertTrue
+-import org.junit.Test
+-import java.util.Base64
+-
+-/**
+- * The checks on a downloaded certificate. Google's CA can't sign test certificates, so these use
+- * self-signed ones (a self-signed certificate is its own CA) and pin their fingerprint instead.
+- */
+-class CertificateDownloadTest {
+-    private val a = SelfSignedCertificate.generate("A")
+-    private val b = SelfSignedCertificate.generate("B")
+-    private val aCert = pem("CERTIFICATE", a.certificate.encoded)
+-    private val aKey = pem("PRIVATE KEY", a.keyPair.private.encoded)
+-    private val aPin = CertificateDownload.sha256(a.certificate.encoded)
+-
+-    @Test fun acceptsPinnedCaAndMatchingKey() = CertificateDownload.check(aCert, aKey, aPin)
+-
+-    @Test fun rejectsChainWithoutThePinnedCa() {
+-        assertThrows(IllegalStateException::class.java) { CertificateDownload.check(aCert, aKey) }
+-    }
+-
+-    /** The pinned CA is in the chain, but it didn't sign the leaf. */
+-    @Test fun rejectsLeafNotSignedByThePinnedCa() {
+-        val chain = aCert + pem("CERTIFICATE", b.certificate.encoded)
+-        assertThrows(IllegalStateException::class.java) {
+-            CertificateDownload.check(chain, aKey, CertificateDownload.sha256(b.certificate.encoded))
+-        }
+-    }
+-
+-    @Test fun rejectsKeyOfAnotherCertificate() {
+-        assertThrows(IllegalArgumentException::class.java) {
+-            CertificateDownload.check(aCert, pem("PRIVATE KEY", b.keyPair.private.encoded), aPin)
+-        }
+-    }
+-
+-    @Test fun okIsNoError() = assertNull(CertificateDownload.statusError(200))
+-
+-    /** Deleted, renamed or private (404) and DMCA takedowns (451) say the repository is gone. */
+-    @Test fun goneRepositoryIsUnavailable() {
+-        for (code in listOf(404, 410, 451)) assertTrue(CertificateDownload.statusError(code) is CertificateDownload.Unavailable)
+-    }
+-
+-    /** Rate limits and server errors may pass: they're reported as a network error, not a takedown. */
+-    @Test fun otherErrorsAreNotUnavailable() {
+-        for (code in listOf(403, 429, 500, 503)) assertFalse(CertificateDownload.statusError(code) is CertificateDownload.Unavailable)
+-    }
+-
+-    private fun pem(type: String, der: ByteArray) =
+-        "-----BEGIN $type-----\n" + Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(der) + "\n-----END $type-----\n"
+-}

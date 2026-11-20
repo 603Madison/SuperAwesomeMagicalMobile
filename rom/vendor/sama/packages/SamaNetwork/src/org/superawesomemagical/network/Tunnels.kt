@@ -1,4 +1,4 @@
-// Copyright (C) 2026 SuperAwesomeMagicalAndroid
+// Copyright (C) 2026 SuperAwesomeMagicalMobile
 // SPDX-License-Identifier: Apache-2.0
 
 package org.superawesomemagical.network
@@ -38,7 +38,7 @@ object Tunnels {
     /** Brings [name] up, replacing any other profile. Reloads the config if it's already up. */
     fun up(context: Context, name: String, done: () -> Unit = {}) = worker.execute {
         try {
-            val config = Profiles.config(context, name) ?: error("there's no profile $name")
+            val config = Profiles.runningConfig(context, name) ?: error("there's no profile $name")
             val old = tunnel
             if (old != null && old.getName() != name) backend.setState(old, Tunnel.State.DOWN, null)
             val t = if (old?.getName() == name) old else NamedTunnel(name)

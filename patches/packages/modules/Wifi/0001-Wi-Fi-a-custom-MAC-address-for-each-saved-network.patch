@@ -3,7 +3,7 @@ From: Claude <noreply@anthropic.com>
 Date: Fri, 13 Nov 2026 12:51:55 -0500
 Subject: [PATCH] Wi-Fi: a custom MAC address for each saved network
 
-SuperAwesomeMagicalAndroid lets the user pick the MAC address a saved
+SuperAwesomeMagicalMobile lets the user pick the MAC address a saved
 Wi-Fi network sees. Settings stores it in the global setting
 sama_wifi_custom_macs (WifiConfiguration key -> MAC). When it's set it
 wins over both the randomized and the device MAC, and unlike a
@@ -14,7 +14,7 @@ addresses are ignored.
 Change-Id: Iec761dbb54a5c360f6055628e3f7e9ef21eb8422
 
 diff --git a/service/java/com/android/server/wifi/ClientModeImpl.java b/service/java/com/android/server/wifi/ClientModeImpl.java
-index 604f05d..dd5fb28 100644
+index 604f05d..fb6ac18 100644
 --- a/service/java/com/android/server/wifi/ClientModeImpl.java
 +++ b/service/java/com/android/server/wifi/ClientModeImpl.java
 @@ -4598,6 +4598,22 @@ public class ClientModeImpl extends StateMachine implements ClientMode {
@@ -22,7 +22,7 @@ index 604f05d..dd5fb28 100644
      }
  
 +    /**
-+     * SuperAwesomeMagicalAndroid: uses the MAC address the user chose for this network.
++     * SuperAwesomeMagicalMobile: uses the MAC address the user chose for this network.
 +     */
 +    private void setCurrentMacToSamaCustomMac(WifiConfiguration config, MacAddress customMac) {
 +        String currentMacStr = mWifiNative.getMacAddress(mInterfaceName);
@@ -54,12 +54,12 @@ index 604f05d..dd5fb28 100644
              } else {
 diff --git a/service/java/com/android/server/wifi/SamaCustomMacs.java b/service/java/com/android/server/wifi/SamaCustomMacs.java
 new file mode 100644
-index 0000000..5f5dacc
+index 0000000..e2d2ea4
 --- /dev/null
 +++ b/service/java/com/android/server/wifi/SamaCustomMacs.java
 @@ -0,0 +1,57 @@
 +/*
-+ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
 + */
 +
@@ -77,7 +77,7 @@ index 0000000..5f5dacc
 +import org.json.JSONObject;
 +
 +/**
-+ * SuperAwesomeMagicalAndroid: a MAC address the user chose for one saved Wi-Fi network.
++ * SuperAwesomeMagicalMobile: a MAC address the user chose for one saved Wi-Fi network.
 + *
 + * <p>Settings stores them in the global setting {@link #SETTING} as a JSON object from
 + * {@link WifiConfiguration#getKey()} to a MAC address ("aa:bb:cc:dd:ee:ff"). A custom MAC wins

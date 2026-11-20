@@ -3,7 +3,7 @@ From: Claude <noreply@anthropic.com>
 Date: Sat, 14 Nov 2026 13:24:23 -0500
 Subject: [PATCH] overlay: usage statistics off by default
 
-SuperAwesomeMagicalAndroid sends no usage statistics. LineageParts'
+SuperAwesomeMagicalMobile sends no usage statistics. LineageParts'
 upload is removed by a separate patch, but LineageOS's overlay still
 turned the stats_collection setting on by default, so the setting
 claimed collection was on. It now matches reality.
@@ -11,7 +11,7 @@ claimed collection was on. It now matches reality.
 Change-Id: I0b39b4e233a83b5da7ba0b543fc37779e75dbf63
 
 diff --git a/overlay/common/lineage-sdk/packages/LineageSettingsProvider/res/values/defaults.xml b/overlay/common/lineage-sdk/packages/LineageSettingsProvider/res/values/defaults.xml
-index 56031b7..331b806 100644
+index 56031b7..3383df2 100644
 --- a/overlay/common/lineage-sdk/packages/LineageSettingsProvider/res/values/defaults.xml
 +++ b/overlay/common/lineage-sdk/packages/LineageSettingsProvider/res/values/defaults.xml
 @@ -17,6 +17,8 @@
@@ -21,7 +21,7 @@ index 56031b7..331b806 100644
 -    <!-- Default for LineageSettings.Secure.STATS_COLLECTION -->
 -    <bool name="def_stats_collection">true</bool>
 +    <!-- Default for LineageSettings.Secure.STATS_COLLECTION.
-+         SuperAwesomeMagicalAndroid sends no usage statistics, and the upload
++         SuperAwesomeMagicalMobile sends no usage statistics, and the upload
 +         itself is removed from LineageParts. -->
 +    <bool name="def_stats_collection">false</bool>
  </resources>

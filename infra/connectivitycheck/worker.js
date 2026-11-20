@@ -1,4 +1,4 @@
-// SuperAwesomeMagicalAndroid's own network check, on connectivitycheck.603norton.org.
+// SuperAwesomeMagicalMobile's own network check, on connectivitycheck.603norton.org.
 //
 // Two jobs, both for the phone's built-in services:
 //
@@ -39,14 +39,16 @@ export default {
     if (CT_PATH.test(url.pathname)) {
       const upstream = await fetch(CT_UPSTREAM + url.pathname, {
         method,
-        cf: { cacheEverything: true, cacheTtl: CT_CACHE_SECONDS },
+        // Cache only successful answers, so a passing upstream error isn't served for an hour.
+        cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": CT_CACHE_SECONDS, "300-599": 0 } },
       });
       const headers = new Headers();
       for (const name of ["Content-Type", "Content-Length", "Last-Modified", "ETag"]) {
         const value = upstream.headers.get(name);
         if (value) headers.set(name, value);
       }
-      headers.set("Cache-Control", `public, max-age=${CT_CACHE_SECONDS}`);
+      headers.set("Cache-Control",
+        upstream.ok ? `public, max-age=${CT_CACHE_SECONDS}` : "no-store");
       return new Response(upstream.body, { status: upstream.status, headers });
     }
 

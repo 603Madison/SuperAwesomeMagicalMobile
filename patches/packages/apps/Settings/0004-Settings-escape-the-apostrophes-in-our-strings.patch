@@ -1,19 +1,19 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 13 Nov 2026 13:01:52 -0500
-Subject: [PATCH 4/4] Settings: escape the apostrophes in our strings
+Subject: [PATCH] Settings: escape the apostrophes in our strings
 
 aapt2 rejects an unescaped apostrophe in a string resource.
 
 Change-Id: I7efa795ced8f6ecb7593b6a13f231e0775c75fdb
 
 diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
-index d157c8a..94153b5 100644
+index 8e87405..89f9af2 100644
 --- a/res/values/sama_strings.xml
 +++ b/res/values/sama_strings.xml
 @@ -1,7 +1,7 @@
  <?xml version="1.0" encoding="utf-8"?>
- <!-- SuperAwesomeMagicalAndroid additions to Settings. -->
+ <!-- SuperAwesomeMagicalMobile additions to Settings. -->
  <resources>
 -    <!-- Network selection: summary under a satellite network, such as T-Mobile's T-Satellite. -->
 +    <!-- Network selection: summary under a satellite network, such as T-Mobile\'s T-Satellite. -->

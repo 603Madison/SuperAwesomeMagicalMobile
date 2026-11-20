@@ -20,3 +20,7 @@ PRODUCT_PACKAGES += \
     sama_fdroid_additional_repos.json \
     sama_fdroid_additional_repos.xml \
     sama-fdroid-update-ownership.xml
+
+# AARE, the car system (D55): built by 'sama-build aare' into ~/projects/android/prebuilt-aare,
+# copied to vendor/sama/prebuilt/aare by 'sama-build apply'.
+-include vendor/sama/prebuilt/aare/aare.mk

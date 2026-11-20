@@ -1,0 +1,209 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 21:45:00 -0500
+Subject: [PATCH] Privacy: "Hide developer options from apps" screen
+
+A per-app picker under Security & privacy > Privacy dashboard for the
+secure setting sama_hide_debug_packages, which the framework reads (D34)
+to hide developer options, USB/wireless debugging and the mock-location
+flag from the chosen apps. Previously the list could only be set via adb.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Change-Id: I62d515fdd425d284bbfa933963ae4a1c3a71b01c
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 949e7b8..78905bb 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -51,4 +51,9 @@
+     <string name="sama_satellite_bypass_title">Bypass satellite data restrictions</string>
+     <string name="sama_satellite_bypass_summary">Experimental. Treat this SIM\'s satellite connection (such as T-Satellite) as ordinary LTE: show LTE instead of a satellite icon, let every app use data, and allow the hotspot. The network\'s own limits still apply. Emergency calls and satellite SOS are unaffected.</string>
+     <string name="sama_satellite_bypass_keywords" translatable="false">satellite, ntn, t-satellite, lte, data, restrictions</string>
++
++    <!-- Privacy: hide developer mode from chosen apps (framework feature D34). -->
++    <string name="sama_hide_from_apps_title">Hide developer options from apps</string>
++    <string name="sama_hide_from_apps_summary">Pick apps that shouldn\'t see that developer mode is on</string>
++    <string name="sama_hide_from_apps_footer">Apps you turn on here are told that developer options, USB debugging and wireless debugging are off. They also receive your location without the \"mock\" flag when you use Android\'s built-in mock location. Useful for apps that refuse to run or nag when they notice developer mode. Everything else still sees the truth, and determined apps have other ways to tell.</string>
+ </resources>
+diff --git a/res/xml/privacy_dashboard_settings.xml b/res/xml/privacy_dashboard_settings.xml
+index a430e00..c137b7c 100644
+--- a/res/xml/privacy_dashboard_settings.xml
++++ b/res/xml/privacy_dashboard_settings.xml
+@@ -72,6 +72,14 @@
+ 
+ 
+     <!-- Camera toggle -->
++    <!-- SuperAwesomeMagicalMobile: hide developer mode from chosen apps -->
++    <Preference
++        android:key="sama_hide_from_apps"
++        android:title="@string/sama_hide_from_apps_title"
++        android:summary="@string/sama_hide_from_apps_summary"
++        android:fragment="com.android.settings.security.SamaHideFromAppsSettings"
++        settings:searchable="false" />
++
+     <com.android.settingslib.RestrictedSwitchPreference
+         android:key="privacy_camera_toggle"
+         android:title="@string/camera_toggle_title"
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index 2a05a30..948d84d 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -379,6 +379,7 @@ public class SettingsGateway {
+             StylusUsiDetailsFragment.class.getName(),
+             DataUsageList.class.getName(),
+             ToggleBackupSettingFragment.class.getName(),
++            com.android.settings.security.SamaHideFromAppsSettings.class.getName(),
+             PreviouslyConnectedDeviceDashboardFragment.class.getName(),
+             BatterySaverScheduleSettings.class.getName(),
+             MobileNetworkListFragment.class.getName(),
+diff --git a/src/com/android/settings/security/SamaHideFromAppsSettings.java b/src/com/android/settings/security/SamaHideFromAppsSettings.java
+new file mode 100644
+index 0000000..1d48bfd
+--- /dev/null
++++ b/src/com/android/settings/security/SamaHideFromAppsSettings.java
+@@ -0,0 +1,145 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.security;
++
++import android.app.settings.SettingsEnums;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.PackageManager;
++import android.content.pm.ResolveInfo;
++import android.os.Bundle;
++import android.provider.Settings;
++import android.text.TextUtils;
++
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.settings.R;
++import com.android.settings.SettingsPreferenceFragment;
++import com.android.settingslib.widget.FooterPreference;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Set;
++import java.util.TreeMap;
++
++/**
++ * SuperAwesomeMagicalMobile: "Hide developer options from apps".
++ *
++ * <p>Pick apps that should not be told the phone is in developer mode. Those apps see developer
++ * options, USB debugging, wireless debugging and the legacy mock-location switch as off, and (when
++ * you use Android's built-in mock location) get locations without the "mock" flag. Useful for apps
++ * that refuse to run, or nag, when they notice developer options is on.
++ *
++ * <p>The chosen apps are stored in the per-user secure setting {@code sama_hide_debug_packages}
++ * (comma-separated), which the framework reads (D34). Everything else sees the truth.
++ */
++public class SamaHideFromAppsSettings extends SettingsPreferenceFragment {
++
++    // Must match SamaHiddenDebugApps in frameworks/base.
++    private static final String SETTING_KEY = "sama_hide_debug_packages";
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.PAGE_UNKNOWN;
++    }
++
++    @Override
++    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
++        final Context context = getPreferenceManager().getContext();
++        setPreferenceScreen(getPreferenceManager().createPreferenceScreen(context));
++        rebuild();
++    }
++
++    private void rebuild() {
++        final Context context = getPreferenceManager().getContext();
++        final PreferenceScreen screen = getPreferenceScreen();
++        screen.removeAll();
++
++        final Set<String> hidden = readHidden(context);
++
++        for (final AppEntry app : launchableApps(context)) {
++            final SwitchPreferenceCompat pref = new SwitchPreferenceCompat(context);
++            pref.setTitle(app.label);
++            pref.setIcon(app.icon);
++            pref.setKey(app.packageName);
++            pref.setChecked(hidden.contains(app.packageName));
++            pref.setOnPreferenceChangeListener((p, value) -> {
++                toggle(context, app.packageName, (Boolean) value);
++                return true;
++            });
++            screen.addPreference(pref);
++        }
++
++        final FooterPreference footer = new FooterPreference(context);
++        footer.setTitle(R.string.sama_hide_from_apps_footer);
++        footer.setSelectable(false);
++        screen.addPreference(footer);
++    }
++
++    private void toggle(Context context, String pkg, boolean hide) {
++        final Set<String> set = readHidden(context);
++        if (hide) set.add(pkg); else set.remove(pkg);
++        Settings.Secure.putString(context.getContentResolver(), SETTING_KEY,
++                TextUtils.join(",", set));
++    }
++
++    private static Set<String> readHidden(Context context) {
++        final String value = Settings.Secure.getString(
++                context.getContentResolver(), SETTING_KEY);
++        final Set<String> set = new LinkedHashSet<>();
++        if (!TextUtils.isEmpty(value)) {
++            for (String p : Arrays.asList(value.split(","))) {
++                final String t = p.trim();
++                if (!t.isEmpty()) set.add(t);
++            }
++        }
++        return set;
++    }
++
++    private static List<AppEntry> launchableApps(Context context) {
++        final PackageManager pm = context.getPackageManager();
++        final Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
++        // Sort by label, de-duplicate by package.
++        final TreeMap<String, AppEntry> byLabel = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
++        final Set<String> seen = new LinkedHashSet<>();
++        for (ResolveInfo ri : pm.queryIntentActivities(intent, 0)) {
++            if (ri.activityInfo == null) continue;
++            final String pkg = ri.activityInfo.packageName;
++            if (pkg.equals(context.getPackageName()) || !seen.add(pkg)) continue;
++            final String label = ri.loadLabel(pm).toString();
++            byLabel.put(label + "\u0000" + pkg,
++                    new AppEntry(pkg, label, ri.loadIcon(pm)));
++        }
++        return new ArrayList<>(byLabel.values());
++    }
++
++    private static final class AppEntry {
++        final String packageName;
++        final String label;
++        final android.graphics.drawable.Drawable icon;
++
++        AppEntry(String packageName, String label, android.graphics.drawable.Drawable icon) {
++            this.packageName = packageName;
++            this.label = label;
++            this.icon = icon;
++        }
++    }
++}

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 SuperAwesomeMagicalAndroid
+// Copyright (C) 2026 SuperAwesomeMagicalMobile
 // SPDX-License-Identifier: Apache-2.0
 
 package org.superawesomemagical.network
@@ -14,6 +14,8 @@ class SamaNetworkApp : Application() {
         // profile back up.
         Tunnels.init(this) { engine.apply() }
         engine.start()
+        // An exempt app (Android Auto) installed or updated later: re-apply, so it takes effect.
+        VpnExemptions.watch(this) { engine.apply() }
     }
 
     companion object {

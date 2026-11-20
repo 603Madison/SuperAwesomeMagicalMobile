@@ -1,0 +1,25 @@
+SuperAwesomeMagicalMobile
+Copyright 2026 SuperAwesomeMagicalMobile contributors
+
+This project is licensed under the Apache License, Version 2.0 (see LICENSE).
+It is based on LineageOS and the Android Open Source Project, whose code keeps
+its own licenses and headers.
+
+Third-party work this project includes or adapts:
+
+- GrapheneOS (https://grapheneos.org): ideas and code are adapted from
+  GrapheneOS, including the auto-restart feature and, in port/sandboxed-play,
+  its sandboxed Google Play compatibility layer and Android Auto support.
+  Framework changes are Apache-2.0; the GmsCompat app is MIT
+  (Copyright 2022-2025 GrapheneOS). Commits keep their original authors.
+  SuperAwesomeMagicalMobile is not affiliated with or endorsed by GrapheneOS.
+
+- AARE (https://github.com/prototux/AARE), GPL-3.0-or-later: the car system.
+  Built from upstream with our patches in apps/AARE (also GPL-3.0-or-later;
+  the full license text is apps/AARE/LICENSE). Not affiliated with the AARE
+  project. Android Auto is a trademark of Google LLC.
+
+- WireGuard tunnel library (Apache-2.0), used by SAM Network.
+
+- FUTO Keyboard (FUTO Source First License 1.1), shipped unmodified as a
+  prebuilt; see docs/DECISIONS.md D50.

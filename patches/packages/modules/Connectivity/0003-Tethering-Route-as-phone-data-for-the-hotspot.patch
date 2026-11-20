@@ -1,0 +1,311 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 16:23:59 -0500
+Subject: [PATCH] Tethering: "Route as phone data" for the hotspot
+
+SuperAwesomeMagicalMobile's "Route as phone data" makes hotspot traffic
+leave the phone looking like the phone's own:
+
+- TTL and hop limit: the tethering BPF programs on the hotspot side
+  (tether_upstream4/6, which see every packet from a client) set TTL
+  (IPv4) or hop limit (IPv6) to 65 on the way in. Forwarding, by the
+  kernel or by the BPF offload, subtracts one, so packets leave at 64,
+  the phone's own value. This needs no netfilter TTL target, which the
+  stock GKI kernel lacks. Values at or below 32 (traceroute) are left
+  alone, as are multicast, broadcast, IPv6 link-local destinations and
+  hop limit 255 (neighbour discovery needs it). The IPv4 header checksum
+  is updated; the IPv6 store recomputes skb->csum.
+- The flag is key 0 of a new GRW map, tether_sama_config_map, which
+  BpfCoordinator writes and dump shows.
+- The carrier's "tethering not supported" and entitlement checks are
+  skipped while it's on.
+
+It's the global setting sama_route_as_phone_data (1 = on, off by
+default), set from Settings and watched by Tethering, so it applies
+immediately. Tethering in this release never uses a DUN APN anyway
+(checkDunRequired returns false), so hotspot traffic already uses the
+phone's own APN.
+
+Change-Id: Ia7cdd79f98994b96552cb1c517b21fbdcab3137a
+
+diff --git a/Tethering/src/com/android/networkstack/tethering/BpfCoordinator.java b/Tethering/src/com/android/networkstack/tethering/BpfCoordinator.java
+index 415c421..a732431 100644
+--- a/Tethering/src/com/android/networkstack/tethering/BpfCoordinator.java
++++ b/Tethering/src/com/android/networkstack/tethering/BpfCoordinator.java
+@@ -139,6 +139,9 @@ public class BpfCoordinator {
+     private static final String TETHER_LIMIT_MAP_PATH = makeMapPath("limit");
+     private static final String TETHER_ERROR_MAP_PATH = makeMapPath("error");
+     private static final String TETHER_DEV_MAP_PATH = makeMapPath("dev");
++    // SuperAwesomeMagicalMobile "Route as phone data": key 0 is 1 when on (see offload.c).
++    private static final String TETHER_SAMA_CONFIG_MAP_PATH = makeMapPath("sama_config");
++    private static final S32 SAMA_ROUTE_AS_PHONE_DATA_KEY = new S32(0);
+     private static final String TEST_KERNEL_STATS_MAP_PATH =
+                 "/sys/fs/bpf/tethering/map_test_kernel_stats_map";
+     private static final String DUMPSYS_RAWMAP_ARG_STATS = "--stats";
+@@ -240,6 +243,11 @@ public class BpfCoordinator {
+     @Nullable
+     private final IBpfMap<S32, S32> mBpfDevMap;
+ 
++    // SuperAwesomeMagicalMobile "Route as phone data". Only used on the handler thread.
++    private boolean mRouteAsPhoneData = false;
++    @Nullable
++    private BpfMap<S32, S32> mBpfSamaConfigMap = null;
++
+     // Tracking IPv4 rule count while any rule is using the given upstream interfaces. Used for
+     // reducing the BPF map iteration query. The count is increased or decreased when the rule is
+     // added or removed successfully on mBpfDownstream4Map. Counting the rules on downstream4 map
+@@ -1882,10 +1890,45 @@ public class BpfCoordinator {
+      * reason is that dumpsys invokes this function on the thread of caller and the data may only
+      * be allowed to be accessed on the handler thread.
+      */
++    /**
++     * SuperAwesomeMagicalMobile: turn "Route as phone data" on or off. The tethering BPF programs
++     * then give hotspot clients' packets TTL / hop limit 65 on the way in, so they leave the phone
++     * at 64 like its own traffic. Needs BPF offload: without it the programs aren't attached.
++     */
++    public void setRouteAsPhoneData(boolean enabled) {
++        mRouteAsPhoneData = enabled;
++        if (!mIsBpfEnabled) {
++            if (enabled) mLog.w("Route as phone data needs BPF offload, which is off");
++            return;
++        }
++        try {
++            if (mBpfSamaConfigMap == null) {
++                mBpfSamaConfigMap = new BpfMap<>(TETHER_SAMA_CONFIG_MAP_PATH,
++                        BpfMap.BPF_F_RDWR, S32.class, S32.class);
++            }
++            mBpfSamaConfigMap.updateEntry(SAMA_ROUTE_AS_PHONE_DATA_KEY, new S32(enabled ? 1 : 0));
++            mLog.i("Route as phone data " + (enabled ? "on" : "off"));
++        } catch (ErrnoException | IllegalArgumentException e) {
++            mLog.e("Could not set route as phone data: " + e);
++        }
++    }
++
++    private String readRouteAsPhoneDataFlag() {
++        if (mBpfSamaConfigMap == null) return "not open";
++        try {
++            final S32 v = mBpfSamaConfigMap.getValue(SAMA_ROUTE_AS_PHONE_DATA_KEY);
++            return v == null ? "missing" : String.valueOf(v.val);
++        } catch (ErrnoException e) {
++            return "error " + e.errno;
++        }
++    }
++
+     public void dump(@NonNull IndentingPrintWriter pw) {
+         // Note that EthernetTetheringTest#isTetherConfigBpfOffloadEnabled relies on
+         // "mIsBpfEnabled" to check tethering config via dumpsys. Beware of the change if any.
+         pw.println("mIsBpfEnabled: " + mIsBpfEnabled);
++        pw.println("Route as phone data: " + mRouteAsPhoneData + " (BPF flag "
++                + readRouteAsPhoneDataFlag() + ")");
+         pw.println("Polling " + (mServedIpServers.isEmpty() ? "not started" : "started"));
+         pw.println("Stats provider " + (mStatsProvider != null
+                 ? "registered" : "not registered"));
+diff --git a/Tethering/src/com/android/networkstack/tethering/Tethering.java b/Tethering/src/com/android/networkstack/tethering/Tethering.java
+index 7114243..4292443 100644
+--- a/Tethering/src/com/android/networkstack/tethering/Tethering.java
++++ b/Tethering/src/com/android/networkstack/tethering/Tethering.java
+@@ -406,6 +406,7 @@ public class Tethering {
+                         return mConfig;
+                     }
+                 });
++        mBpfCoordinator.setRouteAsPhoneData(mConfig.samaRouteAsPhoneData);
+ 
+         if (SdkLevel.isAtLeastT() && mConfig.isWearTetheringEnabled()) {
+             mWearableConnectionManager = mDeps.makeWearableConnectionManager(mContext);
+@@ -419,6 +420,7 @@ public class Tethering {
+     private class SettingsObserver extends ContentObserver {
+         private final Uri mForceUsbFunctions;
+         private final Uri mTetherSupported;
++        private final Uri mSamaRouteAsPhoneData;
+         private final Context mContext;
+ 
+         SettingsObserver(Context ctx, Handler handler) {
+@@ -426,11 +428,15 @@ public class Tethering {
+             mContext = ctx;
+             mForceUsbFunctions = Settings.Global.getUriFor(TETHER_FORCE_USB_FUNCTIONS);
+             mTetherSupported = Settings.Global.getUriFor(Settings.Global.TETHER_SUPPORTED);
++            mSamaRouteAsPhoneData = Settings.Global.getUriFor(
++                    TetheringConfiguration.SAMA_ROUTE_AS_PHONE_DATA);
+         }
+ 
+         public void startObserve() {
+             mContext.getContentResolver().registerContentObserver(mForceUsbFunctions, false, this);
+             mContext.getContentResolver().registerContentObserver(mTetherSupported, false, this);
++            mContext.getContentResolver().registerContentObserver(
++                    mSamaRouteAsPhoneData, false, this);
+         }
+ 
+         @Override
+@@ -451,6 +457,11 @@ public class Tethering {
+             } else if (mTetherSupported.equals(uri)) {
+                 mLog.i("OBSERVED TETHER_SUPPORTED settings change");
+                 updateSupportedDownstreams(mConfig);
++            } else if (mSamaRouteAsPhoneData.equals(uri)) {
++                mLog.i("OBSERVED SAMA_ROUTE_AS_PHONE_DATA settings change");
++                updateConfiguration();
++                // The carrier checks may now be skipped (or apply again).
++                mEntitlementMgr.reevaluateSimCardProvisioning(mConfig);
+             } else {
+                 mLog.e("Unexpected settings change: " + uri);
+             }
+@@ -571,6 +582,10 @@ public class Tethering {
+         reportConfigurationChanged(mConfig.toStableParcelable());
+ 
+         updateSupportedDownstreams(mConfig);
++        // Null only during construction; the constructor sets it once BpfCoordinator exists.
++        if (mBpfCoordinator != null) {
++            mBpfCoordinator.setRouteAsPhoneData(mConfig.samaRouteAsPhoneData);
++        }
+     }
+ 
+     private void maybeDunSettingChanged() {
+diff --git a/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java b/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java
+index 0e53ee3..5c9858b 100644
+--- a/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java
++++ b/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java
+@@ -113,6 +113,12 @@ public class TetheringConfiguration {
+     public static final String TETHER_FORCE_USB_FUNCTIONS =
+             "tether_force_usb_functions";
+ 
++    /**
++     * SuperAwesomeMagicalMobile: global setting for "Route as phone data" (1 = on). Settings >
++     * Network & internet > Hotspot & tethering writes it.
++     */
++    public static final String SAMA_ROUTE_AS_PHONE_DATA = "sama_route_as_phone_data";
++
+     /**
+      * Default value that used to periodic polls tether offload stats from tethering offload HAL
+      * to make the data warnings work.
+@@ -139,6 +145,14 @@ public class TetheringConfiguration {
+     public final boolean isCarrierSupportTethering;
+     public final boolean isCarrierConfigAffirmsEntitlementCheckRequired;
+ 
++    /**
++     * SuperAwesomeMagicalMobile "Route as phone data": the hotspot's traffic leaves the phone
++     * looking like the phone's own (TTL and hop limit 64, set by the tethering BPF programs), and
++     * the carrier's "no tethering" and entitlement checks are skipped. Global setting
++     * {@link #SAMA_ROUTE_AS_PHONE_DATA}, off by default.
++     */
++    public final boolean samaRouteAsPhoneData;
++
+     public final int activeDataSubId;
+ 
+     private final Dependencies mDeps;
+@@ -236,10 +250,12 @@ public class TetheringConfiguration {
+         provisioningResponse = getResourceString(res,
+                 R.string.config_mobile_hotspot_provision_response);
+ 
++        samaRouteAsPhoneData = getSettingsIntValue(SAMA_ROUTE_AS_PHONE_DATA, 0) == 1;
+         PersistableBundle carrierConfigs = getCarrierConfig(ctx, activeDataSubId);
+-        isCarrierSupportTethering = carrierConfigAffirmsCarrierSupport(carrierConfigs);
+-        isCarrierConfigAffirmsEntitlementCheckRequired =
+-                carrierConfigAffirmsEntitlementCheckRequired(carrierConfigs);
++        isCarrierSupportTethering = samaRouteAsPhoneData
++                || carrierConfigAffirmsCarrierSupport(carrierConfigs);
++        isCarrierConfigAffirmsEntitlementCheckRequired = !samaRouteAsPhoneData
++                && carrierConfigAffirmsEntitlementCheckRequired(carrierConfigs);
+ 
+         mOffloadPollInterval = getResourceInteger(res,
+                 R.integer.config_tether_offload_poll_interval,
+@@ -370,6 +386,7 @@ public class TetheringConfiguration {
+         pw.print("provisioningAppNoUi: ");
+         pw.println(provisioningAppNoUi);
+ 
++        pw.println("samaRouteAsPhoneData: " + samaRouteAsPhoneData);
+         pw.println("isCarrierSupportTethering: " + isCarrierSupportTethering);
+         pw.println("isCarrierConfigAffirmsEntitlementCheckRequired: "
+                 + isCarrierConfigAffirmsEntitlementCheckRequired);
+@@ -409,6 +426,7 @@ public class TetheringConfiguration {
+                 toIntArray(preferredUpstreamIfaceTypes)));
+         sj.add(String.format("provisioningApp:%s", makeString(provisioningApp)));
+         sj.add(String.format("provisioningAppNoUi:%s", provisioningAppNoUi));
++        sj.add(String.format("samaRouteAsPhoneData:%s", samaRouteAsPhoneData));
+         sj.add(String.format("isCarrierSupportTethering:%s", isCarrierSupportTethering));
+         sj.add(String.format("isCarrierConfigAffirmsEntitlementCheckRequired:%s",
+                 isCarrierConfigAffirmsEntitlementCheckRequired));
+diff --git a/bpf/progs/offload.c b/bpf/progs/offload.c
+index 2afbd2b..0486abb 100644
+--- a/bpf/progs/offload.c
++++ b/bpf/progs/offload.c
+@@ -40,6 +40,25 @@ DEFINE_BPF_MAP_RO(tether_error_map, ARRAY, uint32_t, uint32_t, BPF_TETHER_ERR__M
+ #define TC_DROP(counter) COUNT_AND_RETURN(counter, TC_ACT_SHOT)
+ #define TC_PUNT(counter) COUNT_AND_RETURN(counter, TC_ACT_PIPE)
+ 
++// ----- SuperAwesomeMagicalMobile: "Route as phone data" -----
++
++// When on, packets coming in from hotspot clients get TTL (IPv4) or hop limit (IPv6) 65.
++// Forwarding (the kernel's, or the offload below) then subtracts one, so they leave the phone
++// at 64: the same as the phone's own traffic, so the carrier sees phone data, not tethering.
++// Key 0 is 1 when the global setting sama_route_as_phone_data is on; BpfCoordinator writes it.
++DEFINE_BPF_MAP_GRW(tether_sama_config_map, ARRAY, uint32_t, uint32_t, 1, AID_NETWORK_STACK)
++
++#define SAMA_PHONE_TTL 64
++// Values at or below this are left alone: traceroute probes and other deliberately short-lived
++// packets keep working.
++#define SAMA_MIN_TTL 32
++
++static inline __always_inline bool sama_route_as_phone_data(void) {
++    const uint32_t key = 0;
++    const uint32_t* v = bpf_tether_sama_config_map_lookup_elem(&key);
++    return v && *v;
++}
++
+ #define XDP_DROP(counter) COUNT_AND_RETURN(counter, XDP_DROP)
+ #define XDP_PUNT(counter) COUNT_AND_RETURN(counter, XDP_PASS)
+ 
+@@ -96,6 +115,26 @@ function int do_forward6(struct __sk_buff* skb,
+     // IP version must be 6
+     if (ip6->version != 6) TC_PUNT(INVALID_IPV6_VERSION);
+ 
++    // SuperAwesomeMagicalMobile: "Route as phone data" (see tether_sama_config_map), for
++    // packets from hotspot clients. Not for link-local or multicast destinations, or hop limit
++    // 255: neighbour discovery needs exactly 255.
++    if (!stream.down && ip6->hop_limit > SAMA_MIN_TTL && ip6->hop_limit < 255
++            && ip6->hop_limit != SAMA_PHONE_TTL + 1
++            && ip6->daddr.s6_addr[0] != 0xFF                                   // ff00::/8
++            && (ip6->daddr.s6_addr32[0] & htonl(0xFFC00000)) != htonl(0xFE800000)  // fe80::/10
++            && sama_route_as_phone_data()) {
++        const uint8_t hl = SAMA_PHONE_TTL + 1;
++        // There's no IPv6 header checksum, but skb->csum (CHECKSUM_COMPLETE) covers this byte.
++        bpf_skb_store_bytes(skb, l2_header_size + IP6_OFFSET(hop_limit), &hl, sizeof(hl),
++                            BPF_F_RECOMPUTE_CSUM);
++        // Storing invalidates every packet pointer: get them again.
++        data = (void*)(long)skb->data;
++        data_end = (void*)(long)skb->data_end;
++        eth = is_ethernet ? data : NULL;
++        ip6 = is_ethernet ? (void*)(eth + 1) : data;
++        if (data + l2_header_size + sizeof(*ip6) > data_end) return TC_ACT_PIPE;
++    }
++
+     // Cannot decrement during forward if already zero or would be zero,
+     // Let the kernel's stack handle these cases and generate appropriate ICMP errors.
+     if (ip6->hop_limit <= 1) TC_PUNT(LOW_TTL);
+@@ -572,6 +611,28 @@ function int do_forward4(struct __sk_buff* skb,
+     // IP version must be 4
+     if (ip->version != 4) TC_PUNT(INVALID_IPV4_VERSION);
+ 
++    // SuperAwesomeMagicalMobile: "Route as phone data" (see tether_sama_config_map), for
++    // packets from hotspot clients. Not for multicast or broadcast destinations.
++    if (!stream.down && ip->ttl > SAMA_MIN_TTL && ip->ttl != SAMA_PHONE_TTL + 1
++            && (ip->daddr & htonl(0xF0000000)) != htonl(0xE0000000)  // 224.0.0.0/4
++            && ip->daddr != htonl(0xFFFFFFFF)                         // 255.255.255.255
++            && sama_route_as_phone_data()) {
++        // The u8 TTL is followed by the u8 protocol: one u16 for the header checksum update.
++        // Changing both fields keeps the header's own sum at zero, so skb->csum stays valid.
++        const __be16 old_ttl_proto = *(__be16*)&ip->ttl;
++        const __be16 new_ttl_proto = htons(((SAMA_PHONE_TTL + 1) << 8) | ip->protocol);
++        bpf_l3_csum_replace(skb, l2_header_size + IP4_OFFSET(check), old_ttl_proto,
++                            new_ttl_proto, sizeof(__be16));
++        bpf_skb_store_bytes(skb, l2_header_size + IP4_OFFSET(ttl), &new_ttl_proto,
++                            sizeof(__be16), 0);
++        // Storing invalidates every packet pointer: get them again.
++        data = (void*)(long)skb->data;
++        data_end = (void*)(long)skb->data_end;
++        eth = is_ethernet ? data : NULL;
++        ip = is_ethernet ? (void*)(eth + 1) : data;
++        if (data + l2_header_size + sizeof(*ip) > data_end) return TC_ACT_PIPE;
++    }
++
+     // We cannot handle IP options, just standard 20 byte == 5 dword minimal IPv4 header
+     if (ip->ihl != 5) TC_PUNT(HAS_IP_OPTIONS);
+ 

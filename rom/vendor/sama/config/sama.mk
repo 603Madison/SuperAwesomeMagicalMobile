@@ -1,4 +1,4 @@
-# SuperAwesomeMagicalAndroid product configuration.
+# SuperAwesomeMagicalMobile product configuration.
 #
 # Reaches every LineageOS product through vendor/extra/product.mk, which
 # LineageOS inherits before its own config. Each area has its own file below so
@@ -29,6 +29,11 @@ endif
 # network (D26, D37). Shown in Settings > Network & internet.
 PRODUCT_PACKAGES += \
     SamaNetwork
+
+# SAM Wellbeing: screen-time schedules, daily limits and a dashboard (our own,
+# since Google's Digital Wellbeing is proprietary and not in AOSP).
+PRODUCT_PACKAGES += \
+    SamaWellbeing
 
 # Emulator builds only: let its Wi-Fi change MAC addresses, so custom MACs (D38)
 # can be tested before anything goes to the phone.

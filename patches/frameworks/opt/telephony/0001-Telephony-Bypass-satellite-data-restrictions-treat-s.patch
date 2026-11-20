@@ -1,0 +1,384 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 18:41:26 -0500
+Subject: [PATCH] Telephony: "Bypass satellite data restrictions" (treat
+ satellite as LTE)
+
+SuperAwesomeMagicalMobile per-SIM toggle: when on, a carrier satellite
+direct-to-cell connection (carrier roaming NTN, e.g. T-Mobile
+T-Satellite) is treated like ordinary LTE for data and for what the
+phone shows.
+
+New helper SamaSatelliteBypass reads the global setting
+sama_satellite_as_terrestrial_<subId> (off by default). It is checked
+only on the data and UI paths, never where the real satellite state is
+decided, so emergency calling and satellite SOS are untouched:
+
+- DataNetwork.updateNetworkCapabilities: publishes the network as
+  cellular (not satellite transport) and skips the satellite
+  restricted/bandwidth-constrained block, so every app can use it and
+  the hotspot can pick it up. mSatellite stays real for roaming and
+  profile selection.
+- DataNetworkController: new isUsingNtnForData() (real NTN AND not
+  bypassed) gates canConnectivityTransportSatisfyNetworkRequest and
+  isValidRestrictedRequest. Roaming keeps the real state.
+- CellularNetworkValidator: validates as cellular when bypassed, so the
+  validation request matches the now-cellular network.
+- SatelliteController.updateLastNotifiedNtnModeAndNotify: notifies the
+  UI with a bypass-aware mode, so the status bar shows LTE and the
+  "connected to satellite" notice is suppressed/dismissed. The real
+  currNtnMode still drives per-PLMN config, stats and emergency/SOS.
+- DisplayInfoController: reports terrestrial when bypassed.
+
+The per-SIM setting is observed in DataNetworkController, so toggling it
+re-evaluates data networks and refreshes the status bar without a
+reboot. AutoDataSwitchController is left on the real state so the
+satellite data-roaming exemption and "usable" state are preserved.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Change-Id: I16e3c785a39b59e538de2ee1573272cb58cfd73e
+
+diff --git a/src/java/com/android/internal/telephony/DisplayInfoController.java b/src/java/com/android/internal/telephony/DisplayInfoController.java
+index b1fe5a8..1289c8b 100644
+--- a/src/java/com/android/internal/telephony/DisplayInfoController.java
++++ b/src/java/com/android/internal/telephony/DisplayInfoController.java
+@@ -31,6 +31,7 @@ import android.util.IndentingPrintWriter;
+ import android.util.LocalLog;
+ import android.util.Pair;
+ 
++import com.android.internal.telephony.satellite.SamaSatelliteBypass;
+ import com.android.internal.telephony.flags.FeatureFlags;
+ import com.android.telephony.Rlog;
+ 
+@@ -145,7 +146,11 @@ public class DisplayInfoController extends Handler {
+                     mNetworkTypeController.getDataNetworkType(),
+                     mNetworkTypeController.getOverrideNetworkType(),
+                     isRoaming(),
+-                    mServiceState.isUsingNonTerrestrialNetwork(),
++                    // SuperAwesomeMagicalMobile: report terrestrial when the per-SIM
++                    // "Bypass satellite data restrictions" toggle is on, so apps and the status
++                    // bar see ordinary mobile data. The real ServiceState is unchanged.
++                    mServiceState.isUsingNonTerrestrialNetwork()
++                            && !SamaSatelliteBypass.isEnabled(mPhone),
+                     mNetworkTypeController.getSatelliteConstrainedData());
+             if (!newDisplayInfo.equals(mTelephonyDisplayInfo)) {
+                 logl("TelephonyDisplayInfo changed from " + mTelephonyDisplayInfo + " to "
+diff --git a/src/java/com/android/internal/telephony/data/CellularNetworkValidator.java b/src/java/com/android/internal/telephony/data/CellularNetworkValidator.java
+index 4f2490d..159bf70 100644
+--- a/src/java/com/android/internal/telephony/data/CellularNetworkValidator.java
++++ b/src/java/com/android/internal/telephony/data/CellularNetworkValidator.java
+@@ -39,6 +39,7 @@ import android.util.Log;
+ 
+ import com.android.internal.annotations.VisibleForTesting;
+ import com.android.internal.telephony.Phone;
++import com.android.internal.telephony.satellite.SamaSatelliteBypass;
+ import com.android.internal.telephony.PhoneConfigurationManager;
+ import com.android.internal.telephony.PhoneFactory;
+ import com.android.internal.telephony.flags.FeatureFlags;
+@@ -320,8 +321,11 @@ public class CellularNetworkValidator {
+ 
+         // Satellite is considered valid as long as it can serve restricted requests.
+         Phone target = PhoneFactory.getPhone(SubscriptionManager.getPhoneId(subId));
++        // SuperAwesomeMagicalMobile: with the bypass on the network is published as ordinary
++        // cellular, so validate it as cellular rather than asking for satellite transport.
+         boolean isSatellite = target != null
+-                && target.getServiceState().isUsingNonTerrestrialNetwork();
++                && target.getServiceState().isUsingNonTerrestrialNetwork()
++                && !SamaSatelliteBypass.isEnabled(target);
+         if (isSatellite) {
+             req.addTransportType(NetworkCapabilities.TRANSPORT_SATELLITE)
+                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED);
+diff --git a/src/java/com/android/internal/telephony/data/DataNetwork.java b/src/java/com/android/internal/telephony/data/DataNetwork.java
+index 4d85b5f..9070e48 100644
+--- a/src/java/com/android/internal/telephony/data/DataNetwork.java
++++ b/src/java/com/android/internal/telephony/data/DataNetwork.java
+@@ -107,6 +107,7 @@ import com.android.internal.telephony.flags.FeatureFlags;
+ import com.android.internal.telephony.metrics.DataCallSessionStats;
+ import com.android.internal.telephony.metrics.DataNetworkValidationStats;
+ import com.android.internal.telephony.satellite.SatelliteController;
++import com.android.internal.telephony.satellite.SamaSatelliteBypass;
+ import com.android.internal.util.ArrayUtils;
+ import com.android.internal.util.FunctionalUtils;
+ import com.android.internal.util.IState;
+@@ -2502,7 +2503,11 @@ public class DataNetwork extends StateMachine {
+     private void updateNetworkCapabilities() {
+         final NetworkCapabilities.Builder builder = new NetworkCapabilities.Builder();
+ 
+-        if (mSatellite && mDataConfigManager.getForcedCellularTransportCapabilities().stream()
++        // SuperAwesomeMagicalMobile: with "Bypass satellite data restrictions" on, publish the
++        // network as ordinary cellular so apps, the hotspot and the status bar treat it as LTE.
++        // mSatellite itself stays true (roaming and profile selection still use the real state).
++        if (mSatellite && !SamaSatelliteBypass.isEnabled(mPhone)
++                && mDataConfigManager.getForcedCellularTransportCapabilities().stream()
+                 .noneMatch(this::hasNetworkCapabilityInNetworkRequests)) {
+             logd("transport satellite is set");
+             builder.addTransportType(NetworkCapabilities.TRANSPORT_SATELLITE);
+@@ -2729,7 +2734,9 @@ public class DataNetwork extends StateMachine {
+         builder.setLinkUpstreamBandwidthKbps(mNetworkBandwidth.uplinkBandwidthKbps);
+ 
+         // Configure the network as restricted/constrained for unrestricted satellite network.
+-        if (mSatellite && builder.build().hasCapability(
++        // SuperAwesomeMagicalMobile: skipped when the bypass is on, so the network keeps
++        // NOT_RESTRICTED and NOT_BANDWIDTH_CONSTRAINED and every app can use it.
++        if (mSatellite && !SamaSatelliteBypass.isEnabled(mPhone) && builder.build().hasCapability(
+                 NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)) {
+ 
+             int dataPolicy;
+diff --git a/src/java/com/android/internal/telephony/data/DataNetworkController.java b/src/java/com/android/internal/telephony/data/DataNetworkController.java
+index 81f5d5a..9e4ec39 100644
+--- a/src/java/com/android/internal/telephony/data/DataNetworkController.java
++++ b/src/java/com/android/internal/telephony/data/DataNetworkController.java
+@@ -34,6 +34,7 @@ import android.net.NetworkPolicyManager;
+ import android.net.NetworkPolicyManager.SubscriptionCallback;
+ import android.net.NetworkRequest;
+ import android.net.NetworkTemplate;
++import android.database.ContentObserver;
+ import android.net.Uri;
+ import android.os.AsyncResult;
+ import android.os.Handler;
+@@ -115,6 +116,7 @@ import com.android.internal.telephony.data.LinkBandwidthEstimator.LinkBandwidthE
+ import com.android.internal.telephony.flags.FeatureFlags;
+ import com.android.internal.telephony.ims.ImsResolver;
+ import com.android.internal.telephony.satellite.SatelliteController;
++import com.android.internal.telephony.satellite.SamaSatelliteBypass;
+ import com.android.internal.telephony.subscription.SubscriptionInfoInternal;
+ import com.android.internal.telephony.subscription.SubscriptionManagerService;
+ import com.android.internal.telephony.util.TelephonyUtils;
+@@ -1043,6 +1045,38 @@ public class DataNetworkController extends Handler {
+         // Instead of calling onRegisterAllEvents directly from the constructor, send the event.
+         // The reason is that getImsPhone is null when we are still in the constructor here.
+         sendEmptyMessage(EVENT_REGISTER_ALL_EVENTS);
++
++        // SuperAwesomeMagicalMobile: apply "Bypass satellite data restrictions" live.
++        registerSamaSatelliteBypassObserver();
++    }
++
++    // SuperAwesomeMagicalMobile: observes the per-SIM "Bypass satellite data restrictions" setting
++    // so flipping it re-evaluates data networks and refreshes the status bar at once.
++    private final ContentObserver mSamaSatelliteBypassObserver = new ContentObserver(this) {
++        @Override
++        public void onChange(boolean selfChange) {
++            log("Satellite bypass setting changed; re-evaluating.");
++            sendMessage(obtainMessage(EVENT_REEVALUATE_EXISTING_DATA_NETWORKS,
++                    DataEvaluationReason.DATA_CONFIG_CHANGED));
++            sendMessage(obtainMessage(EVENT_REEVALUATE_UNSATISFIED_NETWORK_REQUESTS,
++                    DataEvaluationReason.DATA_CONFIG_CHANGED));
++            SatelliteController.getInstance().onSamaSatelliteBypassChanged(mPhone);
++            mPhone.getDisplayInfoController().updateTelephonyDisplayInfo();
++        }
++    };
++
++    private void registerSamaSatelliteBypassObserver() {
++        try {
++            mPhone.getContext().getContentResolver().unregisterContentObserver(
++                    mSamaSatelliteBypassObserver);
++            if (SubscriptionManager.isValidSubscriptionId(mSubId)) {
++                mPhone.getContext().getContentResolver().registerContentObserver(
++                        SamaSatelliteBypass.getUriForSubId(mSubId), false,
++                        mSamaSatelliteBypassObserver);
++            }
++        } catch (Exception e) {
++            loge("registerSamaSatelliteBypassObserver: " + e);
++        }
+     }
+ 
+     /**
+@@ -2385,7 +2419,7 @@ public class DataNetworkController extends Handler {
+ 
+         // When the device is on satellite, allow network request without bandwidth not constrained
+         // to enable data connection with constrained network.
+-        if (mServiceState.isUsingNonTerrestrialNetwork() && networkRequest.hasCapability(
++        if (isUsingNtnForData() && networkRequest.hasCapability(
+                 NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)) {
+ 
+             int dataPolicy;
+@@ -2426,9 +2460,9 @@ public class DataNetworkController extends Handler {
+         // If the network is cellular, then the request must specify cellular transport. Or if the
+         // the network is satellite, then the request must specify satellite transport and
+         // restricted.
+-        return (mServiceState.isUsingNonTerrestrialNetwork()
++        return (isUsingNtnForData()
+                 && networkRequest.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE))
+-                || (!mServiceState.isUsingNonTerrestrialNetwork()
++                || (!isUsingNtnForData()
+                         && networkRequest.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR));
+     }
+ 
+@@ -2453,10 +2487,22 @@ public class DataNetworkController extends Handler {
+         // Note - ping test are performed with restricted request on satellite assuming they cannot
+         // bypass any checks. If below is removed, reevaluate the ping request in
+         // CellularNetworkValidator and the getInternetEvaluation in AutoDataSwitchController
+-        return !(mServiceState.isUsingNonTerrestrialNetwork()
++        return !(isUsingNtnForData()
+                 && networkRequest.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET));
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile: the satellite state as the <em>data</em> stack should see it.
++     * Real when "Bypass satellite data restrictions" is off; false when it is on, so a satellite
++     * network is treated like ordinary cellular for app data and the hotspot. Roaming, profile
++     * selection and all emergency / SOS paths keep reading the real
++     * {@link ServiceState#isUsingNonTerrestrialNetwork()} instead.
++     */
++    private boolean isUsingNtnForData() {
++        return mServiceState.isUsingNonTerrestrialNetwork()
++                && !SamaSatelliteBypass.isEnabled(mPhone);
++    }
++
+     /**
+      * Called when needed to re-evaluate existing data networks and tear down networks if needed.
+      *
+@@ -2993,6 +3039,8 @@ public class DataNetworkController extends Handler {
+             }
+             mSubId = mPhone.getSubId();
+             updateSubscriptionPlans();
++            // SuperAwesomeMagicalMobile: the bypass setting is keyed by subId.
++            registerSamaSatelliteBypassObserver();
+         }
+     }
+ 
+diff --git a/src/java/com/android/internal/telephony/satellite/SamaSatelliteBypass.java b/src/java/com/android/internal/telephony/satellite/SamaSatelliteBypass.java
+new file mode 100644
+index 0000000..b9da6b6
+--- /dev/null
++++ b/src/java/com/android/internal/telephony/satellite/SamaSatelliteBypass.java
+@@ -0,0 +1,74 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.internal.telephony.satellite;
++
++import android.content.Context;
++import android.net.Uri;
++import android.provider.Settings;
++import android.telephony.SubscriptionManager;
++
++import com.android.internal.telephony.Phone;
++
++/**
++ * SuperAwesomeMagicalMobile: "Bypass satellite data restrictions".
++ *
++ * <p>When this per-SIM toggle is on, a carrier satellite direct-to-cell connection (carrier
++ * roaming NTN, e.g. T-Mobile T-Satellite) is treated like ordinary LTE for data and for what the
++ * phone shows: the data network is published as cellular and unrestricted, apps are no longer
++ * limited to the carrier's satellite list, the hotspot may use it, and the status bar shows LTE
++ * instead of a satellite icon.
++ *
++ * <p><b>Safety.</b> This is read only where data capabilities and the status-bar indicator are
++ * decided. The real satellite state ({@code ServiceState.isUsingNonTerrestrialNetwork()},
++ * {@code SatelliteController.isInSatelliteModeForCarrierRoaming()} and the emergency / SOS code)
++ * is never changed, so emergency calling and satellite SOS still see the true connection type.
++ *
++ * <p>The state is the global setting {@code sama_satellite_as_terrestrial_&lt;subId&gt;} (1 = on),
++ * off by default, written by Settings. It is read directly; the Settings framework caches reads
++ * per process, so this is cheap enough for the capability path. Callers that need to react when it
++ * changes observe {@link #getUriForSubId}.
++ */
++public final class SamaSatelliteBypass {
++
++    /** Global-setting key prefix; the active subscription id is appended. */
++    public static final String SETTING_PREFIX = "sama_satellite_as_terrestrial_";
++
++    private SamaSatelliteBypass() {}
++
++    /** Whether the bypass is on for {@code phone}'s current subscription. */
++    public static boolean isEnabled(Phone phone) {
++        if (phone == null) return false;
++        return isEnabled(phone.getContext(), phone.getSubId());
++    }
++
++    /** Whether the bypass is on for {@code subId}. */
++    public static boolean isEnabled(Context context, int subId) {
++        if (context == null || !SubscriptionManager.isValidSubscriptionId(subId)) return false;
++        try {
++            return Settings.Global.getInt(
++                    context.getContentResolver(), SETTING_PREFIX + subId, 0) == 1;
++        } catch (Exception e) {
++            // Never let a settings read break data or the status bar.
++            return false;
++        }
++    }
++
++    /** The settings URI to observe for {@code subId}, so a change can be applied without a reboot. */
++    public static Uri getUriForSubId(int subId) {
++        return Settings.Global.getUriFor(SETTING_PREFIX + subId);
++    }
++}
+diff --git a/src/java/com/android/internal/telephony/satellite/SatelliteController.java b/src/java/com/android/internal/telephony/satellite/SatelliteController.java
+index 63e22c9..8ee4f6c 100644
+--- a/src/java/com/android/internal/telephony/satellite/SatelliteController.java
++++ b/src/java/com/android/internal/telephony/satellite/SatelliteController.java
+@@ -8036,10 +8036,14 @@ public class SatelliteController extends Handler {
+         boolean initialized = mInitialized.computeIfAbsent(subId, k -> false);
+         boolean lastNotifiedNtnMode = mLastNotifiedNtnMode.computeIfAbsent(subId, k -> false);
+         boolean currNtnMode = isInSatelliteModeForCarrierRoaming(phone);
++        // SuperAwesomeMagicalMobile: what the status bar and Quick Settings should show. With
++        // "Bypass satellite data restrictions" on, hide the satellite indicator and show LTE.
++        // currNtnMode stays real below (per-PLMN config, emergency and SOS depend on it).
++        boolean uiNtnMode = currNtnMode && !SamaSatelliteBypass.isEnabled(mContext, subId);
+         plogd("updateLastNotifiedNtnModeAndNotify: subId=" + subId
+                 + " initialized=" + initialized
+                 + " lastNotifiedNtnMode=" + lastNotifiedNtnMode
+-                + " currNtnMode=" + currNtnMode);
++                + " currNtnMode=" + currNtnMode + " uiNtnMode=" + uiNtnMode);
+         // If not in NTN mode, we should invalidate current per plmn satellite configs.
+         if (!currNtnMode) {
+             if (mFeatureFlags.vzwAstSkyloFallback()) {
+@@ -8048,18 +8052,28 @@ public class SatelliteController extends Handler {
+                 mCurrentSatellitePerPlmnConfigurations.remove(subId);
+             }
+         }
+-        if (!initialized || lastNotifiedNtnMode != currNtnMode) {
++        if (!initialized || lastNotifiedNtnMode != uiNtnMode) {
+             if (!initialized) mInitialized.put(subId, true);
+-            mLastNotifiedNtnMode.put(subId, currNtnMode);
+-            phone.notifyCarrierRoamingNtnModeChanged(currNtnMode);
++            mLastNotifiedNtnMode.put(subId, uiNtnMode);
++            phone.notifyCarrierRoamingNtnModeChanged(uiNtnMode);
+             updateLastNotifiedCarrierRoamingNtnSignalStrengthAndNotify(phone);
+             logCarrierRoamingSatelliteSessionStats(phone, lastNotifiedNtnMode, currNtnMode);
+-            if (mIsNotificationShowing.get() && !currNtnMode) {
++            if (mIsNotificationShowing.get() && !uiNtnMode) {
+                 dismissSatelliteNotification();
+             }
+         }
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile: re-push the carrier roaming NTN mode to the UI after the per-SIM
++     * "Bypass satellite data restrictions" toggle changes, so the satellite indicator appears or
++     * disappears without a reboot. Does not touch the real satellite state.
++     */
++    public void onSamaSatelliteBypassChanged(@Nullable Phone phone) {
++        updateLastNotifiedNtnModeAndNotify(phone);
++        determineAutoConnectSystemNotification();
++    }
++
+     /**
+      * map data policy to support unknown case at metrics
+      * @param dataPolicy data support mode for the service type
+@@ -8578,6 +8592,11 @@ public class SatelliteController extends Handler {
+ 
+     private void determineAutoConnectSystemNotification() {
+         Pair<Boolean, Integer> isNtn = isUsingNonTerrestrialNetworkViaCarrier();
++        // SuperAwesomeMagicalMobile: no "connected to satellite" notice when the bypass is on;
++        // the dismiss branch below then clears it if one is showing.
++        if (isNtn.first && SamaSatelliteBypass.isEnabled(mContext, isNtn.second)) {
++            isNtn = new Pair<>(false, isNtn.second);
++        }
+         boolean suppressSatelliteNotification = mSharedPreferences.getBoolean(
+                 SATELLITE_SYSTEM_NOTIFICATION_DONE_KEY, false);
+         if (suppressSatelliteNotification) {

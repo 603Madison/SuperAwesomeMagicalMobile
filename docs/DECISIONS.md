@@ -20,7 +20,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D10 | Sandboxed Google Play: port it, **opt-in only** | ✅ |
 | D11 | Messages: GrapheneOS Messaging base if licensed, else Fossify Messages; Matrix is required | 🔀 |
 | D12 | Repo license: Apache-2.0 | ✅ |
-| D13 | Public name without "Android" | ⏳ |
+| D13 | Public name without "Android": renamed to SuperAwesomeMagicalMobile | ✅ |
 | D14 | Emulator first; nothing reaches the phone untested | ✅ |
 | D15 | The owner provides the build VM | ✅ |
 | D16 | The GrapheneOS feature borrowing plan | ✅ |
@@ -29,10 +29,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D19 | Stock apps: SuperAwesomeMagical apps first, FOSS apps for the gaps | ✅ |
 | D20 | "Satellite as regular LTE" toggle | ✅ |
 | D21 | "Force-enable backup calling and SMS" toggle | ✅ |
-| D22 | Android Auto must work, through opt-in sandboxed Google Play | ✅ |
+| D22 | Android Auto must work: through AARE first (D55), opt-in sandboxed Google Play as the fallback | ✅ |
 | D23 | Sandboxed Play, Android Auto and RCS move up to Phase 4 | ✅ |
 | D24 | Lexend sets the design language for the whole OS | ✅ |
-| D25 | Car strategy: our apps in Android Auto now, AARE as the long-term redesign path | ✅ |
+| D25 | Car strategy: AARE is our car system; we never ship or point to Google's keys, but users may import their own certificate | ✅ |
 | D26 | Trusted and untrusted networks, with auto-VPN, built into the OS | ✅ |
 | D27 | Build VM: Fedora Server on the owner's EPYC 7313 host | ✅ |
 | D28 | LineageOS base branch: `lineage-24.0` (Android 17) | ✅ |
@@ -54,6 +54,15 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D44 | The privacy check records traffic inside the phone and fails on any Google contact | ✅ |
 | D45 | Google endpoints replaced: our own network-check server, Cloudflare/NTP Pool time, RKP off, no LineageOS stats or Updater | ✅ |
 | D46 | Recorder, Calendar (Etar), Canvas and the PDF viewer are left out; Open Camera replaces Aperture | ✅ |
+| D47 | Hotspot "Route as phone data": TTL/hop-limit 64 via the tethering eBPF, carrier tethering checks skipped | ✅ |
+| D48 | "Bypass satellite data restrictions": a satellite connection is treated as LTE for data and the status bar | ✅ |
+| D49 | Digital Wellbeing ("with balls"): per-app schedules, limits, block modes, dashboard; loosening waits | ✅ |
+| D50 | FUTO Keyboard is the standard keyboard (replaces LatinIME); its license is "source first", not FOSS | ✅ |
+| D51 | Android Auto and the Wi-Fi sign-in page skip the built-in VPN; the kill switch stays on during sign-in | ✅ |
+| D52 | Security review, 2026-11-19: findings and fixes in [security-review-2026-11-19.md](security-review-2026-11-19.md) | ✅ |
+| D53 | Sandboxed Play port: upstream commits staged in `port/`, internal names kept, user-visible names ours, config ships in our OTAs | ✅ |
+| D54 | Where Google's apps are installed from: on hold while AARE is the plan (D55) | ⏸️ |
+| D55 | AARE, built in, replaces Google's Android Auto as the plan; the sandboxed Play port is paused as a fallback | ✅ |
 
 ---
 
@@ -109,8 +118,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - Relicensing was clean: before the switch, the repo held only the owner's initial commit and planning docs, with no outside contributions.
 - **Consequence:** forked upstream code keeps its own license; the kernel stays GPLv2; AGPL code (e.g. Element X) must not be copied in. Details in [licensing.md](licensing.md).
 
-### D13: Public name ⏳
-- "Android" is a Google trademark, so the public release needs a name without it. "SuperAwesomeMagicalAndroid" stays as the codename and repo name.
+### D13: Public name ✅
+- "Android" is a Google trademark, so the name must not contain it. **Renamed from SuperAwesomeMagicalAndroid to SuperAwesomeMagicalMobile on 2026-11-14** (repo `603Madison/SuperAwesomeMagicalMobile`). The internal `sama` / `Sama` code prefix is kept as-is; it doesn't spell out "Android".
 
 ### D14: Emulator first ✅
 - Every build boots in the emulator and passes the privacy check before it goes near the phone. Rules in [testing-and-safety.md](testing-and-safety.md).
@@ -147,6 +156,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Why:** the owner uses Android Auto all the time.
 - **How:** Google's Android Auto app needs Play services, so it runs on top of opt-in sandboxed Google Play (D10). We port GrapheneOS's Android Auto support, which runs Android Auto as a normal sandboxed app with a few opt-in permission toggles. Details in [android-auto.md](android-auto.md).
 - **Consequence:** users who never opt in to Google apps don't get Google's Android Auto. AARE (D25) is the long-term Google-free route.
+- **Updated 2026-11-19:** AARE is now the plan, not the long-term option (D55). Sandboxed Play with Google's Android Auto is the paused, opt-in fallback.
 
 ### D23: Sandboxed Play moves up to Phase 4 ✅
 - **Why:** Android Auto (D22) and RCS both depend on it. Leaving it near the end would mean months without Android Auto on the owner's daily driver.
@@ -166,7 +176,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D25: Car strategy ✅
 - **Now:** make Google's Android Auto more useful through our own apps, via the official Car App Library and media/messaging APIs. That covers Music, Messages, Maps, Weather and homelab controls. Google's own Android Auto screen can't be reskinned.
 - **Long term:** evaluate AARE, an open-source replacement for the phone side of Android Auto. It's the only route to a full redesign of the car screen. Contribute upstream, and build our own car UI if it matures.
-- **Hard line:** we never ship, download, or help extract Google's Android Auto certificates or keys.
+- **Hard line:** we never ship, download, or help extract Google's Android Auto certificates or keys, and our app and docs never point users to them.
+- **Clarified 2026-11-19 (owner):** our AARE has a generic **"Phone certificate → Import…"** setting, so a user can use a certificate of their own choosing (Google's or any other) for car connections. That's allowed because we don't distribute it, download it, or say where to get one. Rules for that setting:
+  - It's generic: not labelled or built as a "Google key" slot. It also serves open-source head units and self-built setups.
+  - AARE's own "download Android Auto's certificate" option is removed, and no key, extraction tool or how-to ships with the ROM or appears in our docs.
+  - An imported certificate is never updated by us; replacing an expired one is up to the user.
+  - The import screen shows a **"proceed at your own risk"** warning before anything is imported (wording in [android-auto.md](android-auto.md#aare-certificate-import)).
 
 ### D26: Trusted networks and auto-VPN ✅
 - **What:** users mark networks as trusted or untrusted. On untrusted networks, a WireGuard profile or any VPN app connects automatically, and traffic is blocked until it's up.
@@ -209,6 +224,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What:** a per-app list; apps on it see developer options, USB/wireless debugging and the legacy mock-location switch as off, and get locations without the "mock" flag even when a GPS-emulator app is feeding them.
 - **How:** reads in `SettingsProvider` return 0 for those keys to a listed caller; `LocationProviderManager` clears the mock flag on locations delivered to a listed caller. Everyone else sees the truth.
 - **Honest caveat:** this defeats casual checks. A determined app has other signals (root checks, timing, SafetyNet/Play Integrity), which we don't try to beat.
+- **Settings UI (2026-11-14):** Settings > Security & privacy > More security & privacy > (Privacy) "Hide developer options from apps" is a per-app picker that writes `sama_hide_debug_packages` (was adb-only). Mock location stays Android's built-in feature; we don't add our own location spoofing (owner's choice, 2026-11-14).
 
 ### D35: TTL rewrite and per-app root need our own kernel ✅
 - **What:** two requested features depend on kernel options the stock GKI kernel doesn't ship:
@@ -228,7 +244,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Kill switch** (on by default): on networks that use a VPN, nothing leaves the phone outside it.
 - **How:** a persistent, platform-signed system app (`vendor/sama/packages/SamaNetwork`). It drives Android's own always-on VPN setting, so the kill switch is the system's lockdown mode and Settings → VPN shows what's in force. Tunnels use the official WireGuard tunnel library (Apache-2.0) with its userspace backend. Wi-Fi rules match the saved network (name *and* security type), never the name alone (D26's rule).
 - **It only undoes what it did:** an always-on VPN the person set by hand stays unless a rule replaces it.
-- **Added 2026-11-14:** QR-code import (camera, or a picture of a QR code), a VPN quick settings tile (in the default layout), a rule per SIM when there are two or more, and sign-in pages: while a Wi-Fi network is waiting for its login page, VPN rules pause (with a notice saying so) and come back by themselves once it works.
+- **Added 2026-11-14:** QR-code import (camera, or a picture of a QR code), a VPN quick settings tile (in the default layout), and a rule per SIM when there are two or more.
+- **Changed 2026-11-19 (D51):** sign-in pages no longer pause the VPN. Pausing it turned the kill switch off for every network, which the security review rated High. Now only Android's sign-in page skips the VPN, and a notice points to it.
 - **Later:** the kernel WireGuard backend (faster, easier on the battery), the status-bar shield, and the smarter trust checks from D26 (router pinning, the homelab certificate check).
 
 ### D38: A custom MAC address for each saved Wi-Fi network ✅
@@ -288,9 +305,61 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Kept:** AudioFX (equalizer), Profiles, the wallpaper picker, Seedvault (backups) and the rest of the system apps.
 - **How:** a patch to `vendor/lineage`'s product config for the four, and Soong `overrides` on Open Camera (`build/fetch-apps`) for Aperture, its lens launcher and AOSP's Camera2.
 
+### D47: Hotspot "Route as phone data" ✅
+- **What:** a switch on Hotspot & tethering. When on, tethered traffic leaves the phone looking like the phone's own: TTL (IPv4) and hop limit (IPv6) 64, and the carrier's "tethering not supported" and entitlement checks are skipped. Off by default. Owner's request, 2026-11-14.
+- **How:** the tethering module's own eBPF programs (which already run on the hotspot's traffic) set TTL/hop limit to 65 on the way in; forwarding subtracts one, so packets leave at 64 like the phone's own. This needs **no custom kernel** — it supersedes the TTL part of D35 (the netfilter HL target the stock GKI kernel lacks). Traceroute (TTL ≤ 32), multicast, broadcast, IPv6 link-local and neighbour-discovery packets are left alone. Global setting `sama_route_as_phone_data`.
+- **Note:** this release's Tethering never uses a separate DUN APN (`checkDunRequired` returns false), so hotspot traffic already uses the phone's own APN.
+- **Limit:** the TTL rewrite can't be exercised in the emulator (no second device); it's verified to build and plumb. First real test on the Pixel 7.
+
+### D48: "Bypass satellite data restrictions" ✅
+- **What:** a per-SIM, experimental, off-by-default toggle on the mobile network screen. When on, a carrier satellite direct-to-cell connection (carrier roaming NTN, e.g. T-Mobile T-Satellite) is treated like ordinary LTE: apps can use data (not only the carrier's satellite list), the hotspot may use it, and the status bar shows LTE instead of a satellite icon. The network's own limits still apply. Owner's request, 2026-11-14.
+- **Safety (hard rule):** only the data-capability and status-bar paths read the toggle. The real satellite state (`ServiceState.isUsingNonTerrestrialNetwork`, `SatelliteController.isInSatelliteModeForCarrierRoaming`, and all emergency / SOS code) is unchanged, so **emergency calling and satellite SOS still see the true connection type**.
+- **How:** a helper `SamaSatelliteBypass` (global setting `sama_satellite_as_terrestrial_<subId>`) read in `DataNetwork` (publishes cellular transport, skips the satellite restricted/constrained block), `DataNetworkController` (`isUsingNtnForData()` gates), `CellularNetworkValidator`, `SatelliteController` (UI-notify + suppress the "connected to satellite" notice) and `DisplayInfoController`. Applied live via a settings observer in `DataNetworkController`.
+- **Verified** in the emulator with a simulated T-Satellite registration: the toggle flips the status-bar NTN state (`isNtn`, `mCarrierRoamingNtnMode`) while the real `isUsingNonTerrestrialNetwork` stays true. Full app-data use needs a real phone.
+
+### D49: Digital Wellbeing, "with balls" ✅
+- **What:** our own screen-time tool (`SamaWellbeing`), since Google's Digital Wellbeing is proprietary and not in AOSP. First slice: per-app allowed-hours schedules, per-app daily time limits, a screen-time dashboard, and a per-app choice of how a blocked app behaves — **hard block, unlock with a PIN, or unlock after a countdown**. Owner's answers, 2026-11-14.
+- **Not nagging by default:** the "take a break" friction prompts are a separate switch, **off by default**.
+- **Can't undo on impulse:** making a rule stricter applies at once; **relaxing or removing a rule only takes effect after a delay** (default 24 h).
+- **How:** a platform-signed system_ext app holding signature-level `SUSPEND_APPS`, `OBSERVE_APP_USAGE` and `PACKAGE_USAGE_STATS`. The engine blocks an app by suspending it with a custom pause dialog; it's driven by schedule-boundary alarms, daily-limit usage observers and a direct-boot `BootReceiver`, so blocks hold from boot. State is JSON in device-protected storage.
+- **Verified** in the emulator: an app opened outside its allowed window is paused at boot with "… is outside its allowed hours. Available again at …".
+- **Next slice:** app groups and focus / bedtime modes (the model and engine are built to add them cleanly).
+- **Hardened 2026-11-19 (security review):** the "Open with PIN / after a wait" button works (it never opened before); every kind of loosening waits (moving an allowed window, a shorter wait time, a weaker block mode, a shorter delay setting); time comes from the network clock, so changing the phone's clock doesn't open apps; the PIN needs 4+ digits, slows down after 5 wrong tries, and changing it needs the old one; Wellbeing's data can't be wiped with "Clear storage".
+
+### D50: FUTO Keyboard is the standard keyboard ✅
+- **What:** FUTO Keyboard (`org.futo.inputmethod.latin`) is preinstalled and replaces LineageOS's keyboard (LatinIME). It has glide typing, offline voice typing and offline predictions. Owner's request, 2026-11-19. Replaces the "evaluate HeliBoard / FlorisBoard" note in features.md.
+- **How:** `build/fetch-apps` downloads the newest `keyboard-<version>.apk` from FUTO's GitHub releases and checks its signing certificate against a pinned fingerprint. The module `overrides` LatinIME. FUTO doesn't mark itself as a default keyboard, so a SettingsProvider default (`def_input_method`) makes a new phone start with it enabled and selected; without that, a fresh phone had **no** keyboard.
+- **License note:** the FUTO Source First License 1.1 is **not open source**. It allows free, non-commercial redistribution of unmodified copies, so we ship it untouched, keep its notices and payment screens, and never charge for the ROM with it inside. If the ROM is ever sold, or the license changes, revisit this (HeliBoard is the FOSS fallback).
+
+### D51: Android Auto and the sign-in page skip the built-in VPN ✅
+- **What:** when SAM Network's VPN is on, wireless Android Auto bypasses it, so the phone can reach the car over the car's own Wi-Fi without erroring out. Android's "Sign in to network" page bypasses it too. Owner's request, 2026-11-19.
+- **How:** both apps (`com.google.android.projection.gearhead`, `com.android.captiveportallogin`) are added to every WireGuard profile's excluded apps (only if installed, since WireGuard fails the tunnel on a missing app) and to the always-on VPN's lockdown allowlist. Installing or removing Android Auto re-applies the rules.
+- **Limits:** a VPN *app* (not one of our WireGuard profiles) decides its own excluded apps; we can only add Android Auto to the lockdown allowlist for it.
+
+### D53: How the sandboxed Play port is done ✅
+- **What:** GrapheneOS's sandboxed Google Play layer and Android Auto support, ported from their Android 17 branch (same base as ours). Started 2026-11-19 ("Start the port now"). Status and stages: [port/sandboxed-play/README.md](../port/sandboxed-play/README.md).
+- **Staged, not built:** the upstream commits sit in `port/sandboxed-play/` with their authors intact, outside `patches/`, so they can't break a build until they compile and pass the tests. They move into `patches/` at stage 6.
+- **Names:** internal class names stay as upstream wrote them (simpler rebases, and it credits the source). Everything a user can see is ours: package names (`org.superawesomemagical.gmscompat`), labels and links.
+- **No upstream servers:** the compat config is built into the system image and updated with our OTAs. Their app store's update call is removed.
+- **Credit:** in [NOTICE](../NOTICE) and each commit's author line.
+
+### D54: Where Google's apps are installed from ⏸️ (on hold: D55)
+- **The question:** the compat layer only lets Play be installed or updated from one "first-party app source", from the shell, or by Play itself (after the first install, Play keeps itself updated).
+- **Options:** (a) our own mirror of Google's APKs in our app repo; (b) "bring your own": a small system installer screen that accepts Play, Play services and Android Auto APKs only if they're signed with Google's key. Option (b) avoids redistributing Google's apps.
+- **Needed by:** stage 6 of the port.
+
+### D55: AARE is our car system ✅
+- **What:** the owner doesn't want Google software on the phone (2026-11-19). So the plan is now **AARE** (open source, GPL-3.0), preinstalled as a system app, instead of Google's Android Auto.
+- **Car audio without root:** AARE's best audio mode (all phone sound to the car, including navigation voice) needs the `MODIFY_AUDIO_ROUTING` permission. On other phones that takes root (a Magisk module that moves it into `/system/priv-app`), Shizuku or `adb root`. We ship it in `/system_ext/priv-app` with a privileged-permission allowlist granting exactly that permission, so it gets the same routing with **no root**. The owner asked for root here (2026-11-19); this gives the same result with a smaller attack surface, since AARE talks to the car's head unit over USB and Wi-Fi, and per-app root (D35) only arrives with our own kernel in Phase 5.
+- **Our changes to AARE:** the generic certificate import with its warning (D25), no Google-key download, our design (Lexend, D24) where AARE draws the car screen, and our apps through its car-app host. Our modified source is published, as GPL-3.0 requires; it stays a separate app from our Apache-2.0 code (D12).
+- **The catch:** most factory head units only accept Google's certificate. Reports for GM units (2022 Bolt EUV, 2025 Trax) show they reject AARE's own. The owner's **2017 Chevy Volt (MyLink)** is untested: first step is a 10-minute wired test with AARE's own certificate.
+- **The sandboxed Play port is paused**, not dropped: stage 1 stays in `port/sandboxed-play/` as an opt-in fallback for people whose cars need Google's Android Auto and who don't want to import a certificate. D54 waits until then.
+- **Built 2026-11-19:** AARE 1.5.0 + our patches (`apps/AARE`), built by `build/sama-build aare` and installed in `/system_ext/priv-app`. Checked in the emulator: only `MODIFY_AUDIO_ROUTING` is granted (`CAPTURE_AUDIO_OUTPUT` denied); AARE reports "System audio routing (like Android Auto)"; no download button, and the warning shows before import; AARE's desktop head unit connects and shows our Maps and Music on the car screen. The owner chose to go ahead before the Volt test.
+- **The owner's car tastes** carry over to AARE: our apps in the car, driving mode on the phone, starting by itself (Bluetooth bootstrap, then Wi-Fi), and the Lexend look in the car, which AARE makes possible.
+
 ### D30: View the emulator in a browser on the home network ✅
-- **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `http://10.151.4.123:6080`. Decided 2026-11-12.
+- **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.
 - **Why:** the owner picked this over an SSH tunnel (safer, but awkward from a phone) and access from anywhere (more setup; can come later through the VPN).
 - **Safety:** the page asks for a password, made at random the first time and stored outside the repo in `~/projects/android/.viewer/` (only the owner can read it). Only port 6080 leaves the container; the emulator's own control ports (adb, console, gRPC) stay inside. The firewall opens just that one port.
-- **Trade-offs:** VNC passwords are at most 8 characters, and the connection isn't encrypted. That's fine on a home network, but it must not be forwarded to the internet. Off-network access should go through the VPN.
+- **Trade-offs:** VNC passwords are at most 8 characters. Since 2026-11-19 the page and its WebSocket use HTTPS (a self-signed certificate, accepted once per device), so the password and screen can't be sniffed on the network, and only one viewer can be connected at a time. It still must not be forwarded to the internet; off-network access should go through the VPN.
 - **Why not Cuttlefish's built-in web viewer:** it would need a second 4-hour build of a different target, and the regular emulator already works.

@@ -3,7 +3,7 @@ From: Claude <noreply@anthropic.com>
 Date: Sat, 14 Nov 2026 12:05:27 -0500
 Subject: [PATCH] LineageParts: remove the anonymous statistics upload
 
-SuperAwesomeMagicalAndroid doesn't send usage statistics anywhere.
+SuperAwesomeMagicalMobile doesn't send usage statistics anywhere.
 LineageOS's stats service reported to stats.lineageos.org after boot
 when the setup wizard's "Contribute diagnostic data" switch was left
 on (it is on by default).

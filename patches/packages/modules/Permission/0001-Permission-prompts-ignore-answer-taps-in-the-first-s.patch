@@ -3,7 +3,7 @@ From: Claude <noreply@anthropic.com>
 Date: Fri, 13 Nov 2026 12:54:26 -0500
 Subject: [PATCH] Permission prompts: ignore answer taps in the first second
 
-SuperAwesomeMagicalAndroid (an idea from GrapheneOS): for one second
+SuperAwesomeMagicalMobile (an idea from GrapheneOS): for one second
 after a permission request appears, taps on its Allow/Don't allow
 buttons are ignored, so an impulsive or accidental tap can't answer it.
 This also helps people with ADHD who tap through dialogs.
@@ -11,7 +11,7 @@ This also helps people with ADHD who tap through dialogs.
 Change-Id: I6bccf658e47cacce6f41db53e276c0423d23ce7c
 
 diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt
-index f86ab91..db487e9 100644
+index f86ab91..940bf0d 100644
 --- a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt
 +++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt
 @@ -24,6 +24,7 @@ import android.graphics.Typeface
@@ -26,7 +26,7 @@ index f86ab91..db487e9 100644
          }
      }
  
-+    // SuperAwesomeMagicalAndroid (an idea from GrapheneOS): when the current request appeared.
++    // SuperAwesomeMagicalMobile (an idea from GrapheneOS): when the current request appeared.
 +    private var samaShownAtMs = 0L
 +
      private fun updateAll() {
@@ -38,7 +38,7 @@ index f86ab91..db487e9 100644
      override fun onClick(view: View) {
          val id = view.id
  
-+        // SuperAwesomeMagicalAndroid (an idea from GrapheneOS): taps on the answer buttons in the
++        // SuperAwesomeMagicalMobile (an idea from GrapheneOS): taps on the answer buttons in the
 +        // first second after a request appears are ignored, so an impulsive or accidental tap
 +        // can't answer it. The explanation link and the location precision choice still work.
 +        if (id != R.id.permission_rationale_container &&
@@ -56,5 +56,5 @@ index f86ab91..db487e9 100644
      }
  }
 +
-+// SuperAwesomeMagicalAndroid: how long a new permission request ignores taps on its buttons.
++// SuperAwesomeMagicalMobile: how long a new permission request ignores taps on its buttons.
 +private const val SAMA_ANSWER_DELAY_MS = 1000L

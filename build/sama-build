@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sama-build: sync, build and boot-test SuperAwesomeMagicalAndroid (LineageOS-based)
+# sama-build: sync, build and boot-test SuperAwesomeMagicalMobile (LineageOS-based)
 # inside an Ubuntu container, so the Fedora build VM needs no extra packages.
 #
 #   sama-build image            build the container image (once, or after editing Containerfile)
@@ -10,6 +10,7 @@
 #   sama-build shell            interactive shell inside the build container
 #   sama-build <job>            run a job in the foreground (not 'view')
 #   sama-build apps             download our apps' newest APKs (needs gh, logged in)
+#   sama-build aare             build our AARE (car system, D55) from upstream + apps/AARE/patches
 #   sama-build export <project> save commits made in a source project (e.g. frameworks/base)
 #                               as patches in this repo's patches/ folder
 #   sama-build m <module...>    build single modules, e.g. 'm Settings SystemUI' (quick checks)
@@ -42,6 +43,9 @@ SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
 # paths, so an existing tree must always be seen at the same path, even after
 # its folder moves on this machine. The path is stored in the tree itself.
 CROOT="$(cat "$SAMA_ROOT/.container-root" 2>/dev/null || echo /srv/sama)"
+# The file lives in the tree, which the build container can write. Accept only a plain absolute
+# path, so code running in the container can't smuggle extra podman options into the next run.
+[[ $CROOT =~ ^/[A-Za-z0-9/_.-]+$ ]] || { echo "sama-build: bad path in $SAMA_ROOT/.container-root" >&2; exit 1; }
 LINEAGE_BRANCH="${LINEAGE_BRANCH:-lineage-24.0}"
 JOBS="${JOBS:-$(nproc)}"
 SYNC_JOBS="${SYNC_JOBS:-8}"
@@ -54,6 +58,7 @@ MIN_FREE_GB=300
 VIEW_PORT="${VIEW_PORT:-6080}"
 VIEW_DIR="$SAMA_ROOT/.viewer"
 APPS_CACHE="$SAMA_ROOT/prebuilt-apps"
+AARE_CACHE="$SAMA_ROOT/prebuilt-aare"
 REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
@@ -132,7 +137,7 @@ ensure_viewer_password() {
   log "made a viewer password; show it with: $0 password"
 }
 
-viewer_url() { local ip; ip=$(hostname -I 2>/dev/null | awk '{print $1}'); echo "http://${ip:-<this machine>}:$VIEW_PORT"; }
+viewer_url() { local ip; ip=$(hostname -I 2>/dev/null | awk '{print $1}'); echo "https://${ip:-<this machine>}:$VIEW_PORT"; }
 
 run_fg() {
   [ "$1" = view ] && die "the viewer only runs in the background: $0 start view"
@@ -178,25 +183,29 @@ stop_job() {
 }
 
 # The base a patched project starts from: the revision the LineageOS manifest pins.
-manifest_base() { git -C "$1" rev-parse -q --verify "m/$LINEAGE_BRANCH^{commit}"; }
+manifest_base() { hostgit -C "$1" rev-parse -q --verify "m/$LINEAGE_BRANCH^{commit}"; }
 
 # Stamp written after patches are applied, so 'apply' can skip unchanged projects
 # (rewriting files would make the build redo work for nothing).
 patch_stamp() { cat "$1"/*.patch | sha1sum | cut -c1-40; }
 
+# git on a repo the build container can write: never run its hooks or fsmonitor on this machine.
+hostgit() { git -c core.fsmonitor= -c core.hooksPath=/dev/null "$@"; }
+
 export_patches() {
   local proj="${1%/}" dir base out tree=1
+  [[ $proj =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$ && $proj != *..* ]] || die "bad project path: $proj"
   dir="$SRC/$proj"; out="$REPO_DIR/patches/$proj"
   # Work done in a side worktree (so a running build isn't disturbed) wins:
   # $SAMA_ROOT/work/<project path with / as _>, made with 'git worktree add'.
   if [ -d "$SAMA_ROOT/work/${proj//\//_}" ]; then dir="$SAMA_ROOT/work/${proj//\//_}"; tree=0; fi
   [ -e "$dir/.git" ] || die "not a source project: $proj"
   base=$(manifest_base "$dir") || die "can't find the manifest revision of $proj"
-  [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "$proj has uncommitted changes; commit them first"
+  [ -z "$(hostgit -C "$dir" status --porcelain --untracked-files=no)" ] || die "$proj has uncommitted changes; commit them first"
   rm -rf "$out"; mkdir -p "$out"
-  git -C "$dir" format-patch -q --no-numbered --zero-commit --no-signature --no-stat -o "$out" "$base..HEAD"
+  hostgit -C "$dir" format-patch -q --no-numbered --zero-commit --no-signature --no-stat -o "$out" "$base..HEAD"
   if ls "$out"/*.patch >/dev/null 2>&1; then
-    [ "$tree" = 1 ] && echo "$(patch_stamp "$out") $(git -C "$dir" rev-parse HEAD)" >"$(git -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
+    [ "$tree" = 1 ] && echo "$(patch_stamp "$out") $(hostgit -C "$dir" rev-parse HEAD)" >"$(hostgit -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
     log "exported $(ls "$out" | wc -l) patch(es) for $proj"
   else
     rmdir "$out"; log "no commits on top of the manifest revision in $proj; nothing to export"
@@ -274,8 +283,12 @@ job_apply() {
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
     mkdir -p "$SRC/$rel"
-    rsync -a --delete --exclude /prebuilt/apps/ "$d" "$SRC/$rel/"
+    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ "$d" "$SRC/$rel/"
   done
+  if [ -d "$AARE_CACHE" ]; then
+    mkdir -p "$SRC/vendor/sama/prebuilt/aare"
+    rsync -a --delete "$AARE_CACHE/" "$SRC/vendor/sama/prebuilt/aare/"
+  fi
   if [ -d "$APPS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/apps"
     rsync -a --delete "$APPS_CACHE/" "$SRC/vendor/sama/prebuilt/apps/"
@@ -443,13 +456,20 @@ job_view() {
   [ -s "$VIEW_DIR/password" ] || die "no viewer password; start the viewer with 'sama-build start view'"
   local dir; dir="$LOGS/view-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dir"
   (umask 077; vncpasswd -f <"$VIEW_DIR/password" >"$VIEW_DIR/vncpasswd")
+  # HTTPS for the page and its WebSocket, so the screen, keystrokes and the VNC login can't be
+  # read by others on the network. Self-signed, made once: the browser asks you to accept it.
+  if [ ! -s "$VIEW_DIR/viewer.pem" ]; then
+    (umask 077; openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj "/CN=sama-viewer" \
+      -keyout "$VIEW_DIR/viewer.key" -out "$VIEW_DIR/viewer.pem" >/dev/null 2>&1) \
+      || die "couldn't make the viewer's certificate"
+  fi
   rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock" /tmp/.X1-lock /tmp/.X11-unix/X1
 
   # -localhost: the screen itself is only reachable inside the container.
   # 1141x1920 is exactly the full-size phone (1080x1920) plus the emulator's
   # 61-pixel button strip, so the page shows no empty space around it.
   Xvnc :1 -geometry 1141x1920 -depth 24 -localhost -rfbport 5901 -nolisten tcp \
-    -SecurityTypes VncAuth -PasswordFile "$VIEW_DIR/vncpasswd" -AlwaysShared \
+    -SecurityTypes VncAuth -PasswordFile "$VIEW_DIR/vncpasswd" -NeverShared \
     >"$dir/xvnc.log" 2>&1 &
   local xvnc_pid=$! t=0
   until [ -S /tmp/.X11-unix/X1 ]; do
@@ -460,23 +480,42 @@ job_view() {
   export DISPLAY=:1
 
   local wipe=(); [ -n "${WIPE:-}" ] && wipe=(-wipe-data)
-  log "starting the emulator${WIPE:+ (factory reset first)}"
-  # -fixed-scale: full-size phone (the browser scales it to fit), instead of a third.
-  # -no-nested-warnings: skip the "running in nested virtualization" pop-up.
-  emulator "${wipe[@]}" -no-audio -no-boot-anim -no-snapshot -no-metrics \
-    -gpu swangle_indirect -memory 4096 -cores 4 -fixed-scale -no-nested-warnings \
-    >"$dir/emulator.log" 2>&1 &
-  local emu_pid=$!
-  place_window &
-  websockify --web /opt/sama-viewer 0.0.0.0:6080 localhost:5901 >"$dir/websockify.log" 2>&1 &
-  local ws_pid=$!
-  # shellcheck disable=SC2064  # expand the pids now; the locals are gone when the trap runs
-  trap "adb emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null; kill $ws_pid $xvnc_pid 2>/dev/null || true" EXIT
+  websockify --web /opt/sama-viewer --ssl-only --cert "$VIEW_DIR/viewer.pem" \
+    --key "$VIEW_DIR/viewer.key" 0.0.0.0:6080 localhost:5901 >"$dir/websockify.log" 2>&1 &
+  local ws_pid=$! try
+  VIEW_EMU_PID=""
+  # The emulator's own hang detector sometimes kills it while its controls window is still
+  # being drawn on the virtual screen (that can take 20-40 s; the detector allows 15). It's
+  # chance, so try up to three times before giving up.
+  # shellcheck disable=SC2064  # $ws_pid/$xvnc_pid now; the emulator pid (a global) when it runs
+  trap "adb emu kill >/dev/null 2>&1 || kill \$VIEW_EMU_PID 2>/dev/null; kill $ws_pid $xvnc_pid 2>/dev/null || true" EXIT
+  for try in 1 2 3; do
+    log "starting the emulator${WIPE:+ (factory reset first)} (try $try of 3)"
+    rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock" "$ANDROID_PRODUCT_OUT/hardware-qemu.ini.lock"
+    # -fixed-scale: full-size phone (the browser scales it to fit), instead of a third.
+    # -no-nested-warnings: skip the "running in nested virtualization" pop-up.
+    # -no-location-ui: skip the controls window's map, the slowest part to draw.
+    emulator "${wipe[@]}" -no-audio -no-boot-anim -no-snapshot -no-metrics \
+      -gpu swangle_indirect -memory 4096 -cores 4 -fixed-scale -no-nested-warnings -no-location-ui \
+      >"$dir/emulator-$try.log" 2>&1 &
+    VIEW_EMU_PID=$!
+    ln -sf "emulator-$try.log" "$dir/emulator.log"
+    place_window &
+    local t=0
+    until [ "$(adb get-state 2>/dev/null)" = device ]; do
+      kill -0 "$VIEW_EMU_PID" 2>/dev/null || break
+      [ "$t" -ge 300 ] && break
+      sleep 2; t=$((t + 2))
+    done
+    kill -0 "$VIEW_EMU_PID" 2>/dev/null && break
+    log "the emulator crashed while starting (see $dir/emulator-$try.log)"
+    [ "$try" = 3 ] && die "the emulator crashed three times while starting"
+  done
 
-  wait_for_boot "$emu_pid" "$dir/emulator.log"
+  wait_for_boot "$VIEW_EMU_PID" "$dir/emulator.log"
   place_window
   log "viewer ready; it keeps running until you stop it (sama-build stop view)"
-  local rc=0; wait "$emu_pid" || rc=$?
+  local rc=0; wait "$VIEW_EMU_PID" || rc=$?
   log "the emulator stopped (exit $rc)"
 }
 
@@ -505,6 +544,7 @@ case "${1:-}" in
   stop)   [ -n "${2:-}" ] || die "usage: $0 stop <job>"; stop_job "$2" ;;
   export) [ -n "${2:-}" ] || die "usage: $0 export <project path>"; export_patches "$2" ;;
   apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
+  aare)   SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-aare" ;;
   status) status ;;
   password) show_password ;;
   shell)  preflight; mapfile -t args < <(podman_args)

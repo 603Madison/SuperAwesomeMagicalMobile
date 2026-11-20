@@ -1,4 +1,4 @@
-// Copyright (C) 2026 SuperAwesomeMagicalAndroid
+// Copyright (C) 2026 SuperAwesomeMagicalMobile
 // SPDX-License-Identifier: Apache-2.0
 
 package org.superawesomemagical.network
@@ -17,6 +17,8 @@ import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
 class ProfileActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Profiles hold WireGuard private keys: keep them out of screenshots and the recents view.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val name = intent.getStringExtra(EXTRA_NAME) ?: return finish()
         title = name
         if (savedInstanceState == null) {

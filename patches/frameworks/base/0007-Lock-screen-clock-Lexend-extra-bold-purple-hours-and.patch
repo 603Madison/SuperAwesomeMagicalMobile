@@ -4,7 +4,7 @@ Date: Fri, 13 Nov 2026 17:12:29 -0500
 Subject: [PATCH] Lock screen clock: Lexend, extra-bold, purple hours and green
  minutes
 
-SuperAwesomeMagicalAndroid's lock screen clock matches
+SuperAwesomeMagicalMobile's lock screen clock matches
 SuperAwesomeMagicalLinux's: Lexend instead of Google Sans Flex, weight
 800 by default, the hours in the theme's primary colour (aurora purple)
 and the minutes in its secondary colour (aurora green). Over a light
@@ -14,7 +14,7 @@ its own colour.
 Change-Id: I9f9c4ecd22a265a847841d90a632f80914827843
 
 diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt
-index 379a41420..428f8df0a 100644
+index 379a41420..c199a5fd0 100644
 --- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt
 +++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt
 @@ -122,8 +122,9 @@ constructor(
@@ -23,14 +23,14 @@ index 379a41420..428f8df0a 100644
          val FLEX_TYPEFACE: Typeface by lazy {
 -            // TODO(b/364680873): Move constant to config_clockFontFamily when shipping
 -            Typeface.create("google-sans-flex-clock", Typeface.NORMAL)
-+            // SuperAwesomeMagicalAndroid: the lock screen clock is Lexend, like the rest of the
++            // SuperAwesomeMagicalMobile: the lock screen clock is Lexend, like the rest of the
 +            // system and SuperAwesomeMagicalLinux's lock screen.
 +            Typeface.create("lexend", Typeface.NORMAL)
          }
      }
  }
 diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockController.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockController.kt
-index 44b9139d2..08b5c5665 100644
+index 44b9139d2..3fa5a3919 100644
 --- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockController.kt
 +++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockController.kt
 @@ -146,7 +146,9 @@ class FlexClockController(
@@ -38,14 +38,14 @@ index 44b9139d2..08b5c5665 100644
                  GSFAxes.WEIGHT.toClockAxis(
                      type = AxisType.Float,
 -                    currentValue = 500f,
-+                    // SuperAwesomeMagicalAndroid: a big, extra-bold clock, as on
++                    // SuperAwesomeMagicalMobile: a big, extra-bold clock, as on
 +                    // SuperAwesomeMagicalLinux's lock screen.
 +                    currentValue = 800f,
                      name = "Weight",
                      description = "Glyph Weight",
                  ),
 diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockViewGroup.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockViewGroup.kt
-index cd3f16977..9d3884c25 100644
+index cd3f16977..1841acebd 100644
 --- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockViewGroup.kt
 +++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockViewGroup.kt
 @@ -18,6 +18,7 @@ package com.android.systemui.shared.clocks.view
@@ -61,7 +61,7 @@ index cd3f16977..9d3884c25 100644
  
      override fun updateColor(lockscreenColor: Int, aodColor: Int) {
 -        children.forEach { view -> view.updateColor(lockscreenColor, aodColor) }
-+        // SuperAwesomeMagicalAndroid: like SuperAwesomeMagicalLinux's lock screen, the hours are
++        // SuperAwesomeMagicalMobile: like SuperAwesomeMagicalLinux's lock screen, the hours are
 +        // the theme's primary colour (aurora purple) and the minutes its secondary colour (aurora
 +        // green). Light text means a dark wallpaper, so the dark-theme tones are used, and the
 +        // light-theme ones over a light wallpaper. The always-on display keeps its own colour.

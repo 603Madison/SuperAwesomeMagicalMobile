@@ -1,4 +1,4 @@
-// Copyright (C) 2026 SuperAwesomeMagicalAndroid
+// Copyright (C) 2026 SuperAwesomeMagicalMobile
 // SPDX-License-Identifier: Apache-2.0
 
 package org.superawesomemagical.network
@@ -24,7 +24,7 @@ object Notices {
         return nm
     }
 
-    /** "Sign in to this Wi-Fi first. Your VPN comes back on by itself after." */
+    /** "Sign in to this Wi-Fi first." The VPN stays on; the sign-in app is exempt from it. */
     fun showSignIn(context: Context, network: String) {
         val open = PendingIntent.getActivity(context, 0,
             Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)

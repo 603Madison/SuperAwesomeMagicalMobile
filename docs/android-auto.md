@@ -1,11 +1,12 @@
 # Android Auto and the car screen
 
 > **TL;DR:**
-> - **Android Auto will work** for people who opt in to sandboxed Google Play. We port GrapheneOS's Android Auto support in **Phase 4**, which was moved earlier because the owner uses Android Auto all the time.
-> - **We can't reskin Google's Android Auto screen,** but we *can* make it much more useful with our own apps.
-> - **A full redesign of the car screen** is only possible through **AARE**, an early open-source replacement for the phone side of Android Auto. We watch it and test it.
+> - **Since 2026-11-19 the plan is AARE (D55):** an open-source replacement for the phone side of Android Auto, built into the ROM. No Google software on the phone.
+> - **The catch is the car's certificate check.** Many factory cars only accept Google's certificate. Our AARE lets you import a certificate of your own choosing, at your own risk; we never ship one or say where to get one (D25).
+> - **Sandboxed Google Play with Google's Android Auto is paused** as an opt-in fallback (stage 1 done, in `port/sandboxed-play/`).
+> - **AARE also allows a full redesign of the car screen** (Lexend, our layouts), which Google's Android Auto never can.
 >
-> Research date: 2026-11-08.
+> Research date: 2026-11-08, updated 2026-11-19.
 
 ## Making Android Auto work
 
@@ -65,12 +66,37 @@ Styling is limited to our colors (accent and brand colors) and icons. The car's 
   - With its own self-generated certificate, AARE works with open-source head units and *some* factory units. Many factory units need a Google certificate extracted from the Android Auto app.
   - **We will never ship, download, or help extract Google's certificate or keys.** That's a legal line. Users who do it themselves are on their own.
 - **Being the ROM helps here.**
-  - Without root, AARE needs Shizuku or screen capture for car audio, and system audio routing needs root.
-  - We can preinstall it as a **privileged system app**, which solves audio routing cleanly.
+  - On other phones, AARE's best car-audio mode needs root, Shizuku or `adb root`, because it needs the privileged `MODIFY_AUDIO_ROUTING` permission. Otherwise it falls back to screen capture, which can't send navigation voice to the car.
+  - We preinstall it as a **privileged system app** with exactly that permission, so it gets full audio routing **without root** (D55).
 - **Status:** early proof of concept, and not safe to rely on while driving yet. **Plan:**
   1. Test it in the owner's car (parallel track).
   2. Contribute fixes upstream.
   3. If it matures, build our own car UI on top of it (backlog).
+
+## AARE certificate import
+
+Our AARE's settings have a generic **Phone certificate** screen: use the phone's own certificate (default), or import a certificate and key file. Nothing in the app or these docs says where to get one (D25).
+
+Before importing, the app shows this warning, and nothing is imported until the person agrees:
+
+> **Use your own certificate?**
+>
+> Your car checks this phone's certificate before it connects. By default the phone uses its own, which some cars don't accept.
+>
+> You can import a different certificate and key. Only use one you have the right to use. Using a certificate taken from another company's app, such as Google's Android Auto, may break that company's terms and can stop working at any time. **That's at your own risk:** SuperAwesomeMagicalMobile doesn't provide, support or update such certificates.
+>
+> [Cancel] [I understand, import]
+
+- The imported key stays in the app's private storage (Android Keystore where the format allows) and is never backed up or shared.
+- "Remove certificate" goes back to the phone's own.
+- An expired certificate shows a plain notice; the app never fetches a new one.
+
+## Testing AARE in the owner's car (2017 Chevy Volt, MyLink)
+
+1. Install the upstream AARE release on any phone (the Pixel 9 is fine) as a normal app.
+2. Connect to the Volt **with a USB cable** (simplest first test; wireless can come after).
+3. When Android asks which app should handle the car, pick **AARE**.
+4. Result: the car screen shows AARE → the Volt accepts AARE's own certificate, and no import is ever needed. An error or nothing on screen → the Volt wants Google's certificate (as the GM units reported so far do).
 
 ## The phone side of driving
 
@@ -81,8 +107,20 @@ These work whatever the car does:
 
 ## Testing
 
-- **Google's Desktop Head Unit (DHU)**, from the Android SDK, emulates a car screen on a computer. It connects to the phone or emulator over adb, so we can test Android Auto and our car apps in the VM without a car.
-- **Open-source head units** (openauto, Headunit Revived) on a spare tablet can test AARE.
+![AARE's car screen on our ROM, through AARE's desktop head unit (2026-11-19)](images/aare-car-screen.png)
+
+**In the VM (works, 2026-11-19):** AARE's own desktop head unit plays the car. It runs headless and saves a screenshot of the car screen every few seconds:
+
+1. Start the viewer: `build/sama-build start view`.
+2. On the phone, AARE → Advanced → turn on **Head unit server**.
+3. Forward the port: `adb forward tcp:5277 localabstract:aare_hu` (adb inside the `sama-view` container).
+4. Build the head unit once: `./gradlew :headunit:installDist` in `~/projects/android/aare-src` (in the `localhost/sama-aare:jdk21` container, like `build/build-aare`).
+5. Run it in a container that shares the emulator's network, with ffmpeg installed and a folder kept for its certificate:
+   `podman run --network container:sama-view -v ~/projects/android/aare-src:/src:ro -v <out>:/out -v <config>:/root/.config/aare localhost/sama-aare:jdk21 bash -c "apt-get update && apt-get install -y ffmpeg && /src/headunit/build/install/aare-headunit/bin/aare-headunit --headless /out --route none"`
+6. The first time, AARE asks whether to trust this head unit: tap **Trust this head unit** on AARE's home screen. It then connects, and `<out>/latest.png` shows the car screen.
+
+**Elsewhere:**
+- **Open-source head units** (openauto, Headunit Revived) on a spare tablet accept AARE's own certificate.
 - **The real test is the owner's car**, wired and wireless.
 
 ## Sources

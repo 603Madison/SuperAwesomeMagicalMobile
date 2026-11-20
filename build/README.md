@@ -47,6 +47,8 @@ These need `sudo`. Fedora Server's installer gives root only 15 GB, so most of t
 | `sama-build password` | Shows the browser viewer's password. |
 | `sama-build shell` | Opens a shell inside the build container. |
 | `sama-build image` | Rebuilds the container image. Run it after editing `Containerfile`. |
+| `sama-build apps` | Downloads our apps' newest APKs (`fetch-apps`). The next `apply`/`emu` puts them in the ROM. |
+| `sama-build aare` | Builds our AARE (the car system) from upstream plus `apps/AARE/patches`, in a Gradle container (`aare/Containerfile`). The next `apply`/`emu` puts it in the ROM. |
 
 | Job | What it does |
 |---|---|
@@ -66,7 +68,7 @@ If a background job has finished, starting it again just works. The old run's lo
 
 ## Viewing the emulator in your browser
 
-> **TL;DR:** run `build/sama-build start view`, wait 2 minutes, open `http://10.151.4.123:6080` on any device at home, and enter the password from `build/sama-build password`.
+> **TL;DR:** run `build/sama-build start view`, wait 2 minutes, open `https://10.151.4.123:6080` on any device at home, accept the certificate warning the first time, and enter the password from `build/sama-build password`.
 
 **One-time setup:** open the port in the build VM's firewall (needs `sudo`):
 ```bash
@@ -76,7 +78,8 @@ sudo firewall-cmd --permanent --add-port=6080/tcp && sudo firewall-cmd --reload
 **Each time:**
 - [ ] `build/sama-build start view`
 - [ ] Wait about 2 minutes for the phone to boot. Until then the page shows a black screen.
-- [ ] Open `http://10.151.4.123:6080` in a browser. A phone at home works too.
+- [ ] Open `https://10.151.4.123:6080` in a browser. A phone at home works too.
+- [ ] The first time on each device, the browser warns about the certificate (it's our own, not from a public authority). Choose to continue: "Advanced", then "Proceed" or "Accept the risk".
 - [ ] Enter the password. To see it, run `build/sama-build password`.
 - [ ] When you're done: `build/sama-build stop view`.
 
@@ -85,13 +88,15 @@ sudo firewall-cmd --permanent --add-port=6080/tcp && sudo firewall-cmd --reload
 - The strip on the right has the emulator's buttons: power, volume, rotate, screenshot, back, home and recent apps.
 - The phone keeps its apps and settings between runs. To start fresh: `WIPE=1 build/sama-build start view`. The `boot` test also resets it.
 - Typed the password wrong? Press **Connect** and try again.
+- One viewer at a time: opening it on a second device disconnects the first, so nobody can watch silently.
 
 **Want your own password?** Put up to 8 characters in `~/projects/android/.viewer/password`, then stop and start the viewer. VNC passwords can't be longer than 8 characters.
 
 **How it works and how safe it is:** see D30 in [`docs/DECISIONS.md`](../docs/DECISIONS.md). In short:
 - the page needs the password,
 - only port 6080 is reachable from your network,
-- the connection isn't encrypted, so keep it on your home network. Don't forward the port on your router. To reach it from outside your home, use your VPN instead.
+- the connection is encrypted (HTTPS, a self-signed certificate made once and kept in `~/projects/android/.viewer/`), so the screen, your typing and the login can't be read off the network,
+- still keep it on your home network. Don't forward the port on your router. To reach it from outside your home, use your VPN instead.
 
 ## What the first run looked like (2026-11-12)
 
@@ -113,5 +118,6 @@ Rebuilds after small changes are much faster.
 - **The emulator's usage reporting is off** (`-no-metrics`), so the boot test sends nothing to Google.
 - **The viewer opens the emulator window 100 pixels in from the corner,** and the emulator ignores settings that say otherwise. The viewer moves it to the corner with `xdotool`.
 - **The emulator warns about running inside a VM** ("nested virtualization") in a pop-up. The viewer turns that off with `-no-nested-warnings`. It runs fine.
+- **The viewer's emulator crashed at start-up** (from 2026-11-15): drawing the extended controls' map over the virtual screen took ~18 s, longer than the emulator's 15 s hang detector, which then killed it ("detected a hanging thread", then a segfault). The viewer now starts it with `-no-location-ui` and tries up to three times; the log says "try 2 of 3" when that happens. The headless boot test never had this problem.
 - **The viewer's rotate button cuts the phone off.** The virtual screen is sized for portrait. Rotation inside apps is fine; only the emulator's rotate button causes this.
 - **The viewer's address only works with IPv4.** Use `10.151.4.123`, not a name that resolves to IPv6. On the VM itself, use `127.0.0.1` rather than `localhost`.

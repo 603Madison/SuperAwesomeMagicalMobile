@@ -98,7 +98,7 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 | Camera | **Open Camera**, later **SuperAwesomeMagical Camera** | Preinstalled from f-droid.org in place of LineageOS's Aperture (D46). See [Camera](#camera). |
 | PDF, calendar, sound recorder, drawing | None preinstalled | The owner left out LineageOS's (D46). Any app from F-Droid works. |
 | Messages | LineageOS default until Phase 7 | Then **SuperAwesomeMagical Messages**; see [messaging.md](messaging.md). |
-| Keyboard | Evaluate **HeliBoard** / FlorisBoard | AOSP's keyboard has no glide typing. |
+| Keyboard | **FUTO Keyboard** | Replaces LineageOS's keyboard (D50). Source-first license, not FOSS; HeliBoard is the fallback. |
 | Contacts/calendar sync | **DAVx⁵** (Phase 3) | |
 | Push notifications | **ntfy** as the UnifiedPush distributor (Phase 3) | |
 | Backups | **Seedvault** (already in LineageOS) | Targets: Nextcloud, WebDAV, USB. |

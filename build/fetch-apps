@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fetch-apps: download the apps SuperAwesomeMagicalAndroid preinstalls.
+# fetch-apps: download the apps SuperAwesomeMagicalMobile preinstalls.
 #
 #   build/fetch-apps <cache dir>       e.g. build/fetch-apps ~/projects/android/prebuilt-apps
 #
@@ -57,7 +57,7 @@ OPENCAMERA_KEY=438991c968e8d308ca34078d37511c90c502d596baf9f0d0c5fbd1c9bf67df6d
 #   artifact  CI artifact to fall back on: its name, "*" (any artifact with "apk" in
 #             its name), or "-" (releases only)
 #   path      regex (grep -E) for the APK's path inside the artifact
-#   key       SHA-256 of the certificate the APK must be signed with, or "-". Set for
+#   key       SHA-256 of the certificate the APK must be signed with, or "-". Set whenever
 #             apps our F-Droid repos publish: F-Droid can only update them if it matches.
 # These are GitHub user 603Madison's Android apps. Not Android apps, so not listed:
 # SuperAwesomeMagicalLinux, -Laundry, -WatchOS, -Music-Legacy (server), GetBetterTracker.
@@ -71,20 +71,32 @@ declare -A OVERRIDES=(
   [SamaBrowser]="Jelly"
   [Immich]="Glimpse"
   [OpenCamera]="Aperture ApertureLensLauncher Camera2"
+  [FutoKeyboard]="LatinIME"
 )
 # Music's release also has a Lite app and Weather's has Mini and Wear apps; we ship
 # neither. SuperAwesomeMagicalHealth used to be called SuperAwesomeMagicalFitness.
 MAIN_APK='^(?!.*(?i:lite|mini|wear|debug|unsigned)).*\.apk$'
 MUSIC_KEY=ed2c0523bc9120f63952eae882fa4c0fbd3153967130c0a4adf1af98d07b5283
 WEATHER_KEY=959fa8d3634e3cf7409ba1d5bd1c438fd68b9fc169c47e429e16800fd076dbbf
+# Signing certs pinned 2026-11-19 from the verified releases, so a new key (a compromised
+# account or CI secret) is refused instead of becoming the preinstalled app's identity.
+# Email (CI debug builds) and Browser (unsigned CI builds) have no stable key to pin yet.
+HEALTH_KEY=0e7544d531e710f53aa540d01256556ad42a62d7abdc64cf0424339ffbebb580
+MAPS_KEY=a12cc67c186ba7fc6dd52d417eca0c8e0f100950b5402752f94e398eb7ee02d0
+IMMICH_KEY=86c5c455dfaf4985923a8f35adb31d0c9e0b957d7f94c2d2af6a2438aa960020
+# FUTO Keyboard (futo-org/android-keyboard): the standard keyboard (D50). FUTO Source First
+# License 1.1: free, non-commercial redistribution of the unmodified app is allowed, keeping
+# FUTO's notices and payment features. Their signing cert for every build except Google Play.
+FUTO_KEY=743fad5864abc426500b2dc2c47c8ad324cbcd16033f8016994841356374f995
 APPS=(
   SamaMusic          603Madison/SuperAwesomeMagicalMusic   '^SuperAwesomeMagicalMusic-v[0-9][^/]*\.apk$'   -                                  '\.apk$'  "$MUSIC_KEY"
   SamaWeather        603Madison/SuperAwesomeMagicalWeather '^SuperAwesomeMagicalWeather-v[0-9][^/]*\.apk$' -                                  '\.apk$'  "$WEATHER_KEY"
-  SamaHealth         603Madison/SuperAwesomeMagicalHealth  "$MAIN_APK"                                    -                                  '\.apk$'  -
+  SamaHealth         603Madison/SuperAwesomeMagicalHealth  "$MAIN_APK"                                    -                                  '\.apk$'  "$HEALTH_KEY"
   SamaEmail          603Madison/SuperAwesomeMagicalEmail   "$MAIN_APK"                                    SuperAwesomeMagicalEmail-debug-apk  '\.apk$'  -
   SamaBrowser        603Madison/SuperAwesomeMagicalBrowser '-android-(arm64-v8a|x86_64)\.apk$'            apk                                '-android-(arm64-v8a|x86_64)\.apk$' -
-  SamaMaps           603Madison/SuperAwesomeMagical-Maps   "$MAIN_APK"                                    apks                               '(^|/)full/.*\.apk$' -
-  Immich             immich-app/immich                     '^app-(arm64-v8a|x86_64)-release\.apk$'       -                                  '\.apk$'  -
+  SamaMaps           603Madison/SuperAwesomeMagical-Maps   "$MAIN_APK"                                    apks                               '(^|/)full/.*\.apk$' "$MAPS_KEY"
+  Immich             immich-app/immich                     '^app-(arm64-v8a|x86_64)-release\.apk$'       -                                  '\.apk$'  "$IMMICH_KEY"
+  FutoKeyboard       futo-org/android-keyboard             '^keyboard-[0-9][0-9.]*\.apk$'                -                                  '\.apk$'  "$FUTO_KEY"
   SamaCockpitManager 603Madison/Cockpit-Manager            "$MAIN_APK"                                    '*'                                '\.apk$'  -
   SamaNetworkSwitch  603Madison/NetworkSwitch              "$MAIN_APK"                                    '*'                                '\.apk$'  -
 )
@@ -349,12 +361,15 @@ find_artifact() {  # <repo> <branch> <artifact name or *>
   fi
   rows="$(gh api "$q" </dev/null | jq -r --arg name "$name" --arg br "$branch" "
     [ .artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \$br)
+      | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
       | select(.name | $filter) ] | sort_by(.created_at) | reverse | .[]
     | [ .id, .workflow_run.id, .workflow_run.head_sha, (.digest // \"-\"), .name ] | @tsv")"
   while IFS=$'\t' read -r id run sha digest aname; do
     [ -n "$id" ] || continue
-    concl="$(gh api "repos/$repo/actions/runs/$run" --jq .conclusion </dev/null)"
-    if [ "$concl" = success ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$run" "$sha" "$digest" "$aname"; return 0; fi
+    # Only a successful build of a push to the repo itself: never a pull request (a fork can
+    # name its branch "main" too, and its artifacts land in this repo).
+    concl="$(gh api "repos/$repo/actions/runs/$run" --jq '"\(.conclusion) \(.event) \(.head_repository.full_name)"' </dev/null)"
+    if [ "$concl" = "success push $repo" ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$run" "$sha" "$digest" "$aname"; return 0; fi
   done <<<"$rows"
   return 0
 }
@@ -460,7 +475,7 @@ fetch_github() {  # <module> <repo> <release regex> <artifact> <path regex> <key
     [ -z "$keys" ] || [ "${I_KEY[$c]}" = "$keys" ] || die "$repo: the APKs are signed with different keys"
     keys="${I_KEY[$c]}"
     [ "$key" = - ] || [ "${I_KEY[$c]}" = "$key" ] \
-      || die "$repo: ${c##*/} is signed with ${I_KEY[$c]}, not the expected $key (the key its F-Droid repo uses)"
+      || die "$repo: ${c##*/} is signed with ${I_KEY[$c]}, not the pinned $key (refusing a new signing key)"
   done
   local first="$all"
   if [ "$first" = - ]; then first="$arm64"; fi

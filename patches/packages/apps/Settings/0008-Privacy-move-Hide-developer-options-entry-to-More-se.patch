@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 17:45:58 -0500
+Subject: [PATCH] Privacy: move Hide-developer-options entry to More security &
+ privacy
+
+The Privacy dashboard screen it was on isn't reached by tapping
+'Privacy dashboard' in the Safety Center layout (that opens the
+permission-usage timeline). Move it under Security & privacy > More
+security & privacy > Privacy, which is reachable.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Change-Id: I0d9ca941f0c9ff60419ad233bf453c2caf10deb9
+
+diff --git a/res/xml/more_security_privacy_settings.xml b/res/xml/more_security_privacy_settings.xml
+index af3b5ec..ce46b9c 100644
+--- a/res/xml/more_security_privacy_settings.xml
++++ b/res/xml/more_security_privacy_settings.xml
+@@ -71,6 +71,14 @@
+         android:key="privacy_category"
+         android:title="@string/privacy_header">
+         <!-- Accessibility usage -->
++        <!-- SuperAwesomeMagicalMobile: hide developer mode from chosen apps (D34) -->
++        <Preference
++            android:key="sama_hide_from_apps"
++            android:title="@string/sama_hide_from_apps_title"
++            android:summary="@string/sama_hide_from_apps_summary"
++            android:fragment="com.android.settings.security.SamaHideFromAppsSettings"
++            settings:searchable="false" />
++
+         <Preference
+             android:key="privacy_accessibility_usage"
+             android:title="@string/accessibility_usage_title"
+diff --git a/res/xml/privacy_dashboard_settings.xml b/res/xml/privacy_dashboard_settings.xml
+index c137b7c..66b3e5f 100644
+--- a/res/xml/privacy_dashboard_settings.xml
++++ b/res/xml/privacy_dashboard_settings.xml
+@@ -72,13 +72,6 @@
+ 
+ 
+     <!-- Camera toggle -->
+-    <!-- SuperAwesomeMagicalMobile: hide developer mode from chosen apps -->
+-    <Preference
+-        android:key="sama_hide_from_apps"
+-        android:title="@string/sama_hide_from_apps_title"
+-        android:summary="@string/sama_hide_from_apps_summary"
+-        android:fragment="com.android.settings.security.SamaHideFromAppsSettings"
+-        settings:searchable="false" />
+ 
+     <com.android.settingslib.RestrictedSwitchPreference
+         android:key="privacy_camera_toggle"

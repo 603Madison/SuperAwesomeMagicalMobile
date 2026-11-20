@@ -3,7 +3,7 @@ From: Claude <noreply@anthropic.com>
 Date: Fri, 13 Nov 2026 17:11:24 -0500
 Subject: [PATCH] Let the preinstalled app store install without a prompt
 
-SuperAwesomeMagicalAndroid: F-Droid 2 dropped its Privileged
+SuperAwesomeMagicalMobile: F-Droid 2 dropped its Privileged
 Extension and needs "Install unknown apps" access instead. For the
 packages in ro.sama.install_sources_allowed, SamaInstallSourcesService
 switches that access on for each user while it's still at its default,
@@ -13,12 +13,12 @@ Change-Id: Ia608c14d431a1680b86e4f5455e8ca5f54a35140
 
 diff --git a/services/core/java/com/android/server/SamaInstallSourcesService.java b/services/core/java/com/android/server/SamaInstallSourcesService.java
 new file mode 100644
-index 000000000..80493e299
+index 000000000..147e424be
 --- /dev/null
 +++ b/services/core/java/com/android/server/SamaInstallSourcesService.java
 @@ -0,0 +1,60 @@
 +/*
-+ * Copyright (C) 2026 SuperAwesomeMagicalAndroid
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
 + */
 +
@@ -32,7 +32,7 @@ index 000000000..80493e299
 +import android.util.Slog;
 +
 +/**
-+ * SuperAwesomeMagicalAndroid: lets the preinstalled app store (F-Droid) install and update apps
++ * SuperAwesomeMagicalMobile: lets the preinstalled app store (F-Droid) install and update apps
 + * without first sending the person to "Install unknown apps". F-Droid 2 dropped its Privileged
 + * Extension and needs that special access instead (decision D7).
 + *
@@ -78,7 +78,7 @@ index 000000000..80493e299
 +    }
 +}
 diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
-index 10a5bf976..ec4cb9230 100644
+index 976d2415d..fa5c89fc8 100644
 --- a/services/java/com/android/server/SystemServer.java
 +++ b/services/java/com/android/server/SystemServer.java
 @@ -2582,6 +2582,11 @@ public final class SystemServer implements Dumpable {
@@ -86,7 +86,7 @@ index 10a5bf976..ec4cb9230 100644
                  mSystemServiceManager.startService(SamaAutoRebootService.class);
                  t.traceEnd();
 +
-+                // SuperAwesomeMagicalAndroid: the app store installs without "Install unknown apps".
++                // SuperAwesomeMagicalMobile: the app store installs without "Install unknown apps".
 +                t.traceBegin("StartSamaInstallSourcesService");
 +                mSystemServiceManager.startService(SamaInstallSourcesService.class);
 +                t.traceEnd();

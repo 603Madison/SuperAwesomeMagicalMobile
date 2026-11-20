@@ -65,10 +65,10 @@
     <!-- Quick settings tile -->
     <string name="tile_label">VPN</string>
     <string name="tile_on">On</string>
-    <string name="tile_paused">Paused: sign in to Wi-Fi</string>
+    <string name="tile_paused">Wi-Fi needs sign-in</string>
 
     <!-- Notifications -->
     <string name="notice_channel">VPN</string>
     <string name="notice_sign_in_title">Sign in to %1$s</string>
-    <string name="notice_sign_in_text">This Wi-Fi needs you to sign in first, so your VPN is paused. It comes back on by itself once you\'re signed in.</string>
+    <string name="notice_sign_in_text">This Wi-Fi needs you to sign in first: use Android\'s \"Sign in to network\" notification. Your VPN stays on; only the sign-in page skips it.</string>
 </resources>

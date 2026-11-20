@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 19 Nov 2026 08:23:13 -0500
+Subject: [PATCH] Satellite bypass: IMS still hears about real satellite
+ changes
+
+The bypass hides satellite mode from the status bar, which also stopped
+IMS re-applying the Wi-Fi calling mode when the phone moved on or off
+satellite. Tell IMS directly when the real mode changes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I7f00b160f1de0a73c270ba9e809aaf4ece7d8477
+
+diff --git a/src/java/com/android/internal/telephony/satellite/SatelliteController.java b/src/java/com/android/internal/telephony/satellite/SatelliteController.java
+index 8ee4f6c..f295c1d 100644
+--- a/src/java/com/android/internal/telephony/satellite/SatelliteController.java
++++ b/src/java/com/android/internal/telephony/satellite/SatelliteController.java
+@@ -679,6 +679,10 @@ public class SatelliteController extends Handler {
+      */
+     @NonNull private final ConcurrentHashMap<Integer, Boolean>
+             mWasSatelliteConnectedViaCarrier = new ConcurrentHashMap<>();
++    // SuperAwesomeMagicalMobile: the real carrier roaming NTN mode last seen per sub, kept apart
++    // from mLastNotifiedNtnMode (which the satellite bypass may hide from the UI).
++    @NonNull private final ConcurrentHashMap<Integer, Boolean> mSamaLastRealNtnMode =
++            new ConcurrentHashMap<>();
+     @NonNull private final ConcurrentHashMap<Integer, Boolean> mLastNotifiedNtnMode =
+             new ConcurrentHashMap<>();
+     @NonNull private final ConcurrentHashMap<Integer, Boolean> mInitialized =
+@@ -8062,6 +8066,27 @@ public class SatelliteController extends Handler {
+                 dismissSatelliteNotification();
+             }
+         }
++        // SuperAwesomeMagicalMobile: the bypass hides satellite from the UI, but IMS must still
++        // hear about real changes: its listener re-applies the Wi-Fi calling mode, which differs
++        // on satellite. When the UI notification above didn't go out, tell IMS directly.
++        Boolean lastReal = mSamaLastRealNtnMode.put(subId, currNtnMode);
++        if (lastReal != null && lastReal != currNtnMode && lastNotifiedNtnMode == uiNtnMode) {
++            notifyImsOfRealNtnMode(phone, currNtnMode);
++        }
++    }
++
++    /** SuperAwesomeMagicalMobile: see updateLastNotifiedNtnModeAndNotify. */
++    private void notifyImsOfRealNtnMode(@NonNull Phone phone, boolean active) {
++        Phone imsPhone = phone.getImsPhone();
++        if (!(imsPhone instanceof com.android.internal.telephony.imsphone.ImsPhone)) return;
++        if (!(imsPhone.getCallTracker()
++                instanceof com.android.internal.telephony.imsphone.ImsPhoneCallTracker ct)) {
++            return;
++        }
++        var listener = ct.getCarrierRoamingNtnListener();
++        if (listener == null) return;
++        plogd("notifyImsOfRealNtnMode: subId=" + phone.getSubId() + " active=" + active);
++        ct.post(() -> listener.onCarrierRoamingNtnModeChanged(active));
+     }
+ 
+     /**

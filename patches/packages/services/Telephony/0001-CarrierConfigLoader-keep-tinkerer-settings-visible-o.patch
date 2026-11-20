@@ -4,7 +4,7 @@ Date: Thu, 12 Nov 2026 15:13:16 -0500
 Subject: [PATCH] CarrierConfigLoader: keep tinkerer settings visible on every
  carrier
 
-SuperAwesomeMagicalAndroid shows manual network selection (including
+SuperAwesomeMagicalMobile shows manual network selection (including
 satellite networks such as T-Mobile's T-Satellite in the scan) and a
 fully editable APN list on every carrier, whatever the carrier config
 says. These keys only control what Settings shows; emergency calling
@@ -13,7 +13,7 @@ and satellite SOS are untouched. Explicit overrides still win.
 Change-Id: I0ab09deb7cec8f87cd3a2b51dce2e7de40626597
 
 diff --git a/src/com/android/phone/CarrierConfigLoader.java b/src/com/android/phone/CarrierConfigLoader.java
-index 4d77c79..90c7ca7 100644
+index 4d77c79..ef9337c 100644
 --- a/src/com/android/phone/CarrierConfigLoader.java
 +++ b/src/com/android/phone/CarrierConfigLoader.java
 @@ -1371,6 +1371,29 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
@@ -21,7 +21,7 @@ index 4d77c79..90c7ca7 100644
      }
  
 +    /**
-+     * SuperAwesomeMagicalAndroid: the settings carriers usually hide stay available on every
++     * SuperAwesomeMagicalMobile: the settings carriers usually hide stay available on every
 +     * carrier: manual network selection (including satellite networks such as T-Mobile's
 +     * T-Satellite in the scan results) and a fully editable APN list, including the hotspot (DUN)
 +     * APN. These keys only decide what Settings shows and allows; none of them change emergency

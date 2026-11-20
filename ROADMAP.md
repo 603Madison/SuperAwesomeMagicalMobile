@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Status:** Phase 1 done; Phase 2 in progress. The emulator build has our look, apps and network features, and since 2026-11-14 it **passes the privacy check** (no Google contact). Next: deploy the network-check server, then the Pixel 7 build. Build scripts are in [`build/`](build/). Last updated 2026-11-14.
+> **Status:** Phase 1 done; Phase 2 in progress. The emulator build has our look, apps and network features, and since 2026-11-14 it **passes the privacy check** (no Google contact). Next: deploy the network-check server, then the Pixel 7 build. Build scripts are in [`build/`](build/). Security review done 2026-11-19 ([results](docs/security-review-2026-11-19.md)). Last updated 2026-11-19.
 > This file is the map. The details live in [`docs/`](docs/). Decisions live in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## The vision in one breath
@@ -31,7 +31,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** the build VM is up and every "pending" decision below is settled.
 
 - [x] Confirm the repo license: **Apache-2.0** (switched 2026-11-08); see [`docs/licensing.md`](docs/licensing.md).
-- [ ] Pick a public name. It can't contain "Android", which is a Google trademark. "SuperAwesomeMagicalAndroid" stays as the codename.
+- [x] Pick a public name without "Android" (a Google trademark): **SuperAwesomeMagicalMobile** (renamed 2026-11-14), D13.
 - [x] Provision the build VM (done 2026-11-12: 24 vCPUs, 48 GiB RAM + 32 GB swap, 500 GB disk; enough for one source tree and the emulator target, with about 210 GB to spare); requirements are in [`docs/testing-and-safety.md`](docs/testing-and-safety.md#build-vm-requirements):
   - x86_64 with nested virtualization (KVM inside the VM)
   - 1–2 TB disk
@@ -84,15 +84,17 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] F-Droid as the default store, with the F-Droid Privileged Extension so updates install without prompts.
 - [x] Pre-add our own F-Droid repos for the SuperAwesomeMagical apps.
 - [x] Pre-install the SuperAwesomeMagical apps from the owner's GitHub (Music, Weather, Maps, Fitness, Email, Browser, MadsNetwork). Open Camera replaces Aperture; Recorder, Calendar, Canvas and the PDF viewer are left out (D46).
+- [x] FUTO Keyboard is the standard keyboard, replacing LineageOS's (D50).
 
 **Cellular tinkering** (details in [`docs/features.md`](docs/features.md#cellular-tinkering))
 - [x] Manual network selection is always visible, on every carrier (D32).
-- [x] The APN editor is fully unlocked on every carrier: add or edit any APN, including the hotspot (DUN) APN (D32).
+- [x] The APN editor is fully unlocked on every carrier: add or edit any APN, including the hotspot (DUN) APN (D32). The emergency APN (and IMS, where the carrier locks it) stays read-only so emergency calls can't break.
+- [x] **Hotspot "Route as phone data"**: tethered traffic leaves at TTL 64 like the phone's own and skips the carrier's tethering checks, with no custom kernel (D47). Real TTL test on the Pixel 7.
 - [ ] 🔒 LTE-only mode.
 - [ ] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk.
 - [ ] A per-SIM carrier config override engine. The friendly toggles below are presets built on it, all logged in settings history.
 - [ ] **Force-enable backup calling and SMS** toggle. Experimental, off by default. Real test on the Pixel 7 with both lines active, checking calls, plain SMS and MMS separately.
-- [ ] **Satellite as regular LTE** toggle. Experimental, off by default. Real test on the Pixel 7 (it supports LTE band 25), compared against the owner's stock Pixel 9.
+- [x] **Satellite as regular LTE** toggle ("Bypass satellite data restrictions"): built and verified in the emulator (status bar flips to LTE, real satellite state kept for emergency/SOS), D48. Experimental, off by default. Real data test still to come on the Pixel 7.
 - [ ] Rule for every override: **emergency calling is never affected.**
 
 **Satellite networks**
@@ -114,6 +116,11 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Location indicator for *all* location access.
 - [ ] Wi-Fi MAC randomization options and DHCP state flushing.
 - [ ] Full control over emergency alerts.
+
+**Battery** (owner's request, 2026-11-18; for the next release)
+- [ ] **"What's running in the background"** in Settings → Battery: every app, system service and sensor that uses battery or CPU while the screen is off, with how much, and a switch or link to stop each one. Covers what stock Android hides or lumps into "Android System", such as always-on sensors (step counting, activity recognition), always-listening features, wakelocks, alarms, jobs and network use.
+  - The two examples from the owner's Pixel 9, Now Playing ("listening for music") and step tracking, come from Google apps that this ROM doesn't ship. The screen should still catch anything similar, including from sandboxed Google Play (Phase 4) if it's installed.
+  - Plain-language names ("Step counter (motion sensor)", not `com.android.whatever`).
 
 **First flash**
 - [ ] First flash on the Pixel 7, following the [safety rules](docs/testing-and-safety.md#pixel-7-safety-rules).
@@ -149,8 +156,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice).
 - [ ] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization.
 - [ ] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check.
-- [x] Handle captive-portal logins: VPN rules pause while a Wi-Fi network waits for its sign-in page (D37).
-- [ ] A clear "VPN can't connect" escape hatch, and keep wireless Android Auto out of the tunnel.
+- [x] Handle captive-portal logins: the sign-in page skips the VPN; the kill switch stays on (D37, D51).
+- [x] Keep wireless Android Auto out of the tunnel (D51).
+- [ ] A clear "VPN can't connect" escape hatch.
 - [x] A VPN quick settings tile showing the network and VPN (D37). A status bar shield: later.
 
 **🔒 GrapheneOS wave 2: privacy controls**
@@ -168,7 +176,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** an opted-in user gets working Android Auto in your car (wired and wireless) and RCS through Google Messages, and uninstalling removes every trace.
 
 **Port**
-- [ ] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on.
+- [ ] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19, then paused the same day** in favour of AARE (D55): the 64 framework commits apply on our tree (stage 1 of 6), kept in [`port/sandboxed-play/`](port/sandboxed-play/README.md) as a fallback.
 - [ ] 🔒 Update channel for GmsCompatConfig, shipped through our own updates.
 
 **Opt-in experience**
@@ -177,7 +185,15 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] An option to install into Private Space (a "Google box").
 - [ ] 🔒 Reroute Play's location requests to our network location.
 
-**Android Auto**
+**Car: AARE (the plan since 2026-11-19, D55)**
+- [ ] Owner's 10-minute test: does the 2017 Volt accept AARE's own certificate (wired)?
+- [x] Build AARE into the ROM as a privileged system app, granted `MODIFY_AUDIO_ROUTING` (full car audio including navigation voice, no root needed), with our changes: generic certificate import with the "at your own risk" warning, no Google-key download, no update check (D25, D55). Done 2026-11-19: `build/sama-build aare`, source in [`apps/AARE`](apps/AARE/README.md).
+- [ ] Our design on the car screen (Lexend, our layouts), and our apps through AARE's car-app host.
+- [ ] The owner's car tastes: our apps in the car, driving mode on the phone when the car connects, and wireless that starts by itself.
+- [x] Test in the VM with AARE's desktop head unit: connects, and the car screen shows our Maps and Music (2026-11-19).
+- [ ] Test in the car, wired and wireless.
+
+**Android Auto through sandboxed Play (paused: opt-in fallback, D55)**
 - [ ] 🔒 Port GrapheneOS's Android Auto support. Android Auto runs as a normal sandboxed app, with a few opt-in permission toggles: USB access for wired, and the network, Bluetooth and Wi-Fi access wireless needs.
 - [ ] If you say yes to Google apps in setup, offer Android Auto as a one-tap add.
 - [ ] Test with Google's Desktop Head Unit (DHU) in the VM first, then in your car, wired and wireless.
@@ -229,7 +245,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] **"What does this do?"** in plain language under every toggle, especially the advanced ones.
 - [ ] **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration.
 - [ ] **Notification batching:** non-urgent notifications arrive as a digest at times you choose.
-- [ ] **Focus tools** that use friction, not hard blocks. Digital Wellbeing is Google-proprietary and isn't in AOSP, so this is our own build.
+- [~] **Digital Wellbeing** (our own; Google's is proprietary and not in AOSP), D49. Done: per-app schedules, daily limits, a screen-time dashboard, per-app block modes (hard / PIN / wait), "loosening waits", and an off-by-default "take a break" switch. To come: app groups and focus / bedtime modes.
 - [ ] **Help with time blindness:** visible countdowns, and reminders that keep nagging until dismissed.
 - [ ] **Predictable updates:** no surprise UI changes, a plain-language "what changed" screen, and the option to put off visual changes.
 
@@ -292,12 +308,10 @@ These can start any time, because they don't need a custom ROM to develop or tes
   - SAM Maps: navigation
   - SAM Weather: weather
   - homelab controls (garage, lights, scenes), using the car app "IoT" template
-- **Evaluate AARE** in your car: an open-source, Google-free replacement for the phone side of Android Auto. It's early, but it's the only route to fully redesigning the car screen.
 - **Homelab profile generator:** a small web page or script on your server that makes the QR code.
 
 ## Backlog / later
 
-- **Our own car UI on top of AARE,** if it matures. This is a full redesign of the car screen, matching the phone's design system, with no Google needed.
 - **A phone-only "Drive mode"** for cars without Android Auto: a big-button dashboard launcher.
 - Revisit Vanadium (GrapheneOS's hardened browser and WebView) after Phase 5. The WebView is the biggest attack surface, but building Chromium is a big job of its own.
 - Cherry-pick tighter SELinux and seccomp sandboxing from GrapheneOS where it's cheap.

@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 14 Nov 2026 16:24:57 -0500
+Subject: [PATCH] Hotspot & tethering: "Route as phone data" switch
+
+A switch for the global setting sama_route_as_phone_data, which the
+Tethering module watches: hotspot traffic leaves the phone looking like
+the phone's own data (TTL and hop limit 64), and the carrier's hotspot
+checks are skipped. Off by default.
+
+Change-Id: Ic45c4c269fbf18f981ef5d67304a65df4dd803d2
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 89f9af2..2ffb5d6 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -41,4 +41,9 @@
+         <item>48</item>
+         <item>72</item>
+     </string-array>
++
++    <!-- Hotspot & tethering: "Route as phone data" (global setting sama_route_as_phone_data). -->
++    <string name="sama_route_as_phone_data_title">Route as phone data</string>
++    <string name="sama_route_as_phone_data_summary">Hotspot traffic leaves the phone looking like this phone\'s own data (TTL 64), and the carrier\'s hotspot checks are skipped</string>
++    <string name="sama_route_as_phone_data_keywords" translatable="false">hotspot, tethering, ttl, carrier, data</string>
+ </resources>
+diff --git a/res/xml/tether_prefs.xml b/res/xml/tether_prefs.xml
+index b7d4d73..794c04f 100644
+--- a/res/xml/tether_prefs.xml
++++ b/res/xml/tether_prefs.xml
+@@ -49,6 +49,14 @@
+         android:summary="@string/ethernet_tethering_subtext"
+         settings:keywords="@string/keywords_hotspot_tethering" />
+ 
++    <!-- SuperAwesomeMagicalMobile: read by the Tethering module (TetheringConfiguration). -->
++    <lineageos.preference.GlobalSettingSwitchPreference
++        android:key="sama_route_as_phone_data"
++        android:title="@string/sama_route_as_phone_data_title"
++        android:summary="@string/sama_route_as_phone_data_summary"
++        android:defaultValue="false"
++        settings:keywords="@string/sama_route_as_phone_data_keywords" />
++
+     <lineageos.preference.SecureSettingSwitchPreference
+         android:key="tethering_allow_vpn_upstreams"
+         android:title="@string/tethering_allow_vpn_upstreams_title"
