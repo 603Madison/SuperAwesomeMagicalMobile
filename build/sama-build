@@ -22,6 +22,7 @@
 #   boot            headless emulator boot test: waits for boot, saves a screenshot and logcat
 #   all             sync + emu + boot   (the Phase 1 "one command")
 #   view            run the emulator so you can use it from a web browser (background only)
+#   pixel           the Pixel 7 (panther) release, signed with our keys (see the Pixel 7 section below)
 #   privacy         privacy check: record a wiped phone's network traffic while it sits idle, and
 #                   fail if it contacted Google (report in logs/privacy-<time>/report.md)
 #
@@ -251,6 +252,11 @@ job_sync() {
     repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" \
       --git-lfs --no-clone-bundle --depth=1
   fi
+  # The Pixel 7's device projects (what 'breakfast panther' would add), so they sync with the rest.
+  if [ ! -e .repo/local_manifests/roomservice.xml ]; then
+    mkdir -p .repo/local_manifests
+    cp /sama/local_manifests/roomservice.xml .repo/local_manifests/roomservice.xml
+  fi
   local n
   for n in 1 2 3; do
     log "repo sync attempt $n (-j$SYNC_JOBS)"
@@ -350,6 +356,94 @@ job_emu() {
   set +e; mka -j"$JOBS" adb; set -e
   log "build done: $ANDROID_PRODUCT_OUT"
   ls -lh "$ANDROID_PRODUCT_OUT"/*.img 2>/dev/null || true
+}
+
+# ---------------------------------------------------------------- Pixel 7 (panther) release
+#
+# The Pixel 7 build, signed with our own keys (not the public test keys):
+#   1. vendor blobs: extracted once from Google's factory image in $SAMA_ROOT/factory
+#      (you download it: Google's terms apply), minus the Google AI apps (device patch)
+#   2. apply our code and patches, 'breakfast panther userdebug', build the target files with
+#      every verified-boot image signed by our AVB key
+#   3. sign the apps and APEXes with our keys (each APEX gets its own key, made on first use)
+#   4. a flashable OTA zip and the boot images, with SHA-256 sums, in $SAMA_ROOT/release
+# Keys live in $SAMA_ROOT/.android-certs, outside the repo. Back them up offline.
+
+PIXEL_DEVICE="panther"
+KEYS="$SAMA_ROOT/.android-certs"
+
+pixel_blobs() {
+  [ -f "$SRC/vendor/google/$PIXEL_DEVICE/$PIXEL_DEVICE-vendor.mk" ] && return 0
+  local zip
+  zip=$(ls -t "$SAMA_ROOT"/factory/"$PIXEL_DEVICE"-*-factory-*.zip 2>/dev/null | head -1)
+  [ -n "$zip" ] || die "no vendor blobs yet: put Google's $PIXEL_DEVICE factory image zip in $SAMA_HOST_ROOT/factory first"
+  log "extracting vendor blobs from $(basename "$zip")"
+  (cd "$SRC/device/google/pantah/$PIXEL_DEVICE" && python3 ./extract-files.py "$zip") \
+    || die "blob extraction failed"
+  [ -f "$SRC/vendor/google/$PIXEL_DEVICE/$PIXEL_DEVICE-vendor.mk" ] || die "extraction made no vendor makefile"
+}
+
+# Each APEX in the build gets its own payload key and container certificate (4096-bit RSA).
+pixel_apex_args() {  # <target files zip>; prints sign_target_files_apks arguments
+  local meta name base subject
+  meta=$(unzip -p "$1" META/apexkeys.txt) || die "no apexkeys.txt in the target files"
+  while read -r name; do
+    base="${name%.apex}"; base="${base%.capex}"
+    if [ ! -s "$KEYS/$base.pk8" ]; then
+      subject="/C=US/O=SuperAwesomeMagicalMobile/OU=APEX/CN=$base"
+      # make_key always exits 1 (its cleanup trap): judge by the files it leaves.
+      (umask 077; echo | bash <(sed 's/genrsa -f4 2048/genrsa -f4 4096/' "$SRC/development/tools/make_key") \
+        "$KEYS/$base" "$subject" >/dev/null 2>&1) || true
+      [ -s "$KEYS/$base.pk8" ] || die "couldn't make a key for $base"
+    fi
+    [ -s "$KEYS/$base.pem" ] || (umask 077; openssl pkcs8 -in "$KEYS/$base.pk8" -inform DER -nocrypt -out "$KEYS/$base.pem")
+    printf '%s\n' --extra_apks "$name=$KEYS/$base" --extra_apex_payload_key "$name=$KEYS/$base.pem"
+  done < <(grep -v 'container_certificate="PRESIGNED"' <<<"$meta" | sed -n 's/^name="\([^"]*\)".*/\1/p')
+}
+
+job_pixel() {
+  [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
+  local k
+  for k in releasekey platform shared media networkstack nfc bluetooth sdk_sandbox; do
+    [ -s "$KEYS/$k.pk8" ] && [ -s "$KEYS/$k.x509.pem" ] || die "missing signing key $KEYS/$k (see build/README.md, Release keys)"
+  done
+  [ -s "$KEYS/avb.pem" ] || die "missing the verified-boot key $KEYS/avb.pem"
+  job_apply
+  pixel_blobs
+  ccache -M "$CCACHE_SIZE" >/dev/null; ccache -o compression=true
+  set +eu
+  cd "$SRC"
+  # shellcheck disable=SC1091
+  source build/envsetup.sh >/dev/null
+  # Every verified-boot image (vbmeta, boot, vendor_boot...) signed with our key, not AOSP's test key.
+  export AVB_CUSTOM_KEY_PATH="$KEYS/avb.pem" AVB_CUSTOM_ALGORITHM=SHA256_RSA4096
+  breakfast "$PIXEL_DEVICE" userdebug || die "breakfast $PIXEL_DEVICE failed"
+  set -eu
+  log "building $PIXEL_DEVICE target files with -j$JOBS"
+  set +e; mka -j"$JOBS" target-files-package otatools; local rc=$?; set -e
+  [ "$rc" -eq 0 ] || die "build failed (exit $rc); the first error is usually the first 'FAILED:' line above"
+
+  local tf_zip stamp out
+  tf_zip=$(ls -t "$ANDROID_PRODUCT_OUT"/obj/PACKAGING/target_files_intermediates/*-target_files*.zip | head -1)
+  [ -s "$tf_zip" ] || die "no target files zip in $ANDROID_PRODUCT_OUT"
+  stamp=$(date +%Y%m%d-%H%M)
+  out="$SAMA_ROOT/release/$PIXEL_DEVICE-$stamp"
+  mkdir -p "$out"
+  log "signing with the keys in $KEYS"
+  local apex_args; mapfile -t apex_args < <(pixel_apex_args "$tf_zip")
+  # The verified-boot images keep the AVB key they were built with (ours, AVB_CUSTOM_KEY_PATH):
+  # the target files' misc_info records it, and signing re-signs with it.
+  sign_target_files_apks -o -d "$KEYS" "${apex_args[@]}" \
+    "$tf_zip" "$out/signed-target_files.zip" || die "signing failed"
+  log "making the OTA package and the images"
+  ota_from_target_files -k "$KEYS/releasekey" "$out/signed-target_files.zip" \
+    "$out/SuperAwesomeMagicalMobile-$PIXEL_DEVICE-$stamp-ota.zip" || die "OTA packaging failed"
+  img_from_target_files "$out/signed-target_files.zip" "$out/images.zip" || die "image packaging failed"
+  (cd "$out" && unzip -q -o images.zip boot.img init_boot.img dtbo.img vendor_boot.img vendor_kernel_boot.img vbmeta.img 2>/dev/null || true)
+  cp "$KEYS/avb_pkmd.bin" "$out/avb_pkmd.bin"
+  (cd "$out" && sha256sum ./*.zip ./*.img avb_pkmd.bin > SHA256SUMS)
+  log "release ready: $SAMA_HOST_ROOT/release/$PIXEL_DEVICE-$stamp"
+  ls -lh "$out"
 }
 
 wait_for_boot() {
@@ -527,6 +621,7 @@ inner() {
     apply) job_apply ;;
     m)    job_m "$@" ;;
     emu)  job_emu ;;
+    pixel) job_pixel ;;
     boot) job_boot ;;
     view) job_view ;;
     privacy) job_privacy ;;
@@ -540,7 +635,7 @@ inner() {
 
 case "${1:-}" in
   image)  podman build -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" ;;
-  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all|view|privacy>"; run_bg "$2" ;;
+  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all|view|privacy|pixel>"; run_bg "$2" ;;
   stop)   [ -n "${2:-}" ] || die "usage: $0 stop <job>"; stop_job "$2" ;;
   export) [ -n "${2:-}" ] || die "usage: $0 export <project path>"; export_patches "$2" ;;
   apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
@@ -550,6 +645,6 @@ case "${1:-}" in
   shell)  preflight; mapfile -t args < <(podman_args)
           exec podman run --rm -it "${args[@]}" "$IMAGE" bash ;;
   inner)  shift; inner "$@" ;;
-  sync|apply|emu|boot|all|view|privacy|m) run_fg "$@" ;;
+  sync|apply|emu|boot|all|view|privacy|pixel|m) run_fg "$@" ;;
   *)      sed -n '2,35p' "$0"; exit 1 ;;
 esac

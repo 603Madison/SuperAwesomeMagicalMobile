@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 20 Nov 2026 12:51:37 -0500
+Subject: [PATCH] panther: leave out Google's AI, Now Playing and hotword apps
+
+SuperAwesomeMagicalMobile is de-Googled: Android System Intelligence,
+Private Compute Services, Now Playing (always-listening music detection,
+with its sound models) and the 'OK Google' hotword apps have no hardware
+role and run in the background, so they aren't extracted or installed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I1b0094c46ac5c9782852b8b665c021a509039376
+
+diff --git a/panther/proprietary-files.txt b/panther/proprietary-files.txt
+index 6c4eaa4..86c69cb 100644
+--- a/panther/proprietary-files.txt
++++ b/panther/proprietary-files.txt
+@@ -1,17 +1,14 @@
+ # All blobs are extracted from Google factory images for each new ASB
++#
++# SuperAwesomeMagicalMobile: Android System Intelligence (AiAi), Private Compute Services (Astrea),
++# Now Playing (always-listening music detection) and the "OK Google" hotword apps are left out:
++# they are Google services with no hardware role, and they run in the background.
+ 
+ # product partition
+ 
+ # AiAi
+-product/priv-app/DeviceIntelligenceNetworkPrebuiltAstrea/DeviceIntelligenceNetworkPrebuiltAstrea.apk;PRESIGNED
+-product/priv-app/DevicePersonalizationAiAiPrebuiltPixel2022/DevicePersonalizationAiAiPrebuiltPixel2022.apk;PRESIGNED
+ 
+ # Audio
+-product/etc/ambient/matcher_tah.leveldb
+-product/etc/firmware/music_detector.descriptor
+-product/etc/firmware/music_detector.sound_model
+-product/etc/firmware/music_detector.sound_model_2
+-product/etc/firmware/music_detector.sound_model_tflite
+ 
+ # Camera extensions
+ product/etc/permissions/androidx.camera.extensions.impl.xml
+@@ -31,8 +28,6 @@ product/etc/felica/mfs.cfg
+ product/framework/libhwinfo.jar
+ 
+ # Hotword
+-product/priv-app/HotwordEnrollmentOKGoogleFUSIONPro/HotwordEnrollmentOKGoogleFUSIONPro.apk;PRESIGNED
+-product/priv-app/HotwordEnrollmentXGoogleFUSIONPro/HotwordEnrollmentXGoogleFUSIONPro.apk;PRESIGNED
+ 
+ # IMS
+ product/etc/sysconfig/allowlist_com.shannon.imsservice.xml
+@@ -41,9 +36,6 @@ product/etc/sysconfig/allowlist_com.shannon.imsservice.xml
+ product/etc/libnfc-nci.conf
+ 
+ # Now Playing
+-product/app/NowPlayingPrebuilt/NowPlayingPrebuilt.apk;PRESIGNED
+-product/etc/default-permissions/default-permissions_nowplaying.xml
+-product/etc/sysconfig/nowplaying_app_26q1.xml
+ 
+ # Permissions
+ product/etc/permissions/privapp-permissions-google-p.xml:product/etc/permissions/privapp-permissions-google-p-lineage.xml
+@@ -127,8 +119,6 @@ system_ext/lib64/libhbmsvmanager_jni.so;SYMLINK=system_ext/priv-app/HbmSVManager
+ system_ext/priv-app/HbmSVManager/HbmSVManager.apk
+ 
+ # Hotword
+-system_ext/etc/permissions/com.android.hotwordenrollment.common.util.xml
+-system_ext/framework/com.android.hotwordenrollment.common.util.jar
+ 
+ # IMS
+ system_ext/etc/permissions/com.android.qns.xml

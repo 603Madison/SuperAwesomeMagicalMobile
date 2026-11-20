@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+  <!-- SuperAwesomeMagicalMobile: the Pixel 7 (panther) device projects, as LineageOS's roomservice makes them for "breakfast panther". sama-build sync installs this if .repo/local_manifests has none. -->
+<manifest>
+  <project path="device/google/panther" remote="github" name="LineageOS/android_device_google_panther" />
+  <project path="device/google/pantah" remote="github" name="LineageOS/android_device_google_pantah" />
+  <project path="device/google/gs201" remote="github" name="LineageOS/android_device_google_gs201" />
+  <project path="device/google/pantah-kernels" remote="github" name="LineageOS/android_device_google_pantah-kernels" />
+</manifest>

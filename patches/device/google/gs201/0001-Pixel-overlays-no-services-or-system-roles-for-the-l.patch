@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 20 Nov 2026 12:51:59 -0500
+Subject: [PATCH] Pixel overlays: no services or system roles for the left-out
+ Google AI app
+
+SuperAwesomeMagicalMobile leaves out Android System Intelligence
+(com.google.android.as). Clear the framework services and system roles
+that pointed at it, so nothing waits on it and no other app holding
+that package name could pick up its roles.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I2e6dc3765b4ff4e82af3618d381e66d2a84332ad
+
+diff --git a/overlay/PixelConfigOverlay2019/res/values/config.xml b/overlay/PixelConfigOverlay2019/res/values/config.xml
+index 537151c..1fbafed 100644
+--- a/overlay/PixelConfigOverlay2019/res/values/config.xml
++++ b/overlay/PixelConfigOverlay2019/res/values/config.xml
+@@ -11,11 +11,11 @@
+          This service must be trusted, as it can be activated without explicit consent of the user.
+          See android.attention.AttentionManagerService.
+     -->
+-    <string name="config_defaultAttentionService" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.attention.service.AiAiAttentionService</string>
++    <string name="config_defaultAttentionService" translatable="false"></string>
+ 
+     <!-- The component name for the default system rotation resolver service.
+         This service must be trusted, as it can be activated without explicit consent of the user.
+         See android.service.rotationresolver.RotationResolverService.
+    -->
+-    <string name="config_defaultRotationResolverService" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiRotationResolverService</string>
++    <string name="config_defaultRotationResolverService" translatable="false"></string>
+ </resources>
+diff --git a/overlay/PixelConfigOverlayCommon/res/values/config.xml b/overlay/PixelConfigOverlayCommon/res/values/config.xml
+index c32d082..2e9d6b5 100644
+--- a/overlay/PixelConfigOverlayCommon/res/values/config.xml
++++ b/overlay/PixelConfigOverlayCommon/res/values/config.xml
+@@ -14,13 +14,13 @@
+          This service must be trusted, as the system binds to it and keeps it running.
+          Example: "com.android.captions/.SystemCaptionsManagerService"
+     -->
+-    <string name="config_defaultSystemCaptionsManagerService" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.captions.SystemCaptionsManagerService</string>
++    <string name="config_defaultSystemCaptionsManagerService" translatable="false"></string>
+ 
+     <!-- The package name for the system's app prediction service.
+          This service must be trusted, as it can be activated without explicit consent of the user.
+          Example: "com.android.intelligence/.AppPredictionService"
+     -->
+-    <string name="config_defaultAppPredictionService" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiPredictionService</string>
++    <string name="config_defaultAppPredictionService" translatable="false"></string>
+ 
+     <!-- The package name for the system's content suggestions service.
+          Provides suggestions for text and image selection regions in snapshots of apps and should
+@@ -31,38 +31,38 @@
+          disabled.
+          Example: "com.android.contentsuggestions/.ContentSuggestionsService"
+     -->
+-    <string name="config_defaultContentSuggestionsService" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiContentSuggestionsService</string>
++    <string name="config_defaultContentSuggestionsService" translatable="false"></string>
+ 
+     <!-- Package name of the on-device intelligent processor for system UI
+          features. Examples include the search functionality or the app
+          predictor. -->
+-    <string name="config_systemUiIntelligence" translatable="false">com.google.android.as</string>
++    <string name="config_systemUiIntelligence" translatable="false"></string>
+ 
+     <!-- Package name of the on-device intelligent processor for ambient audio.
+          Ambient audio is the sound surrounding the device captured by the DSP
+          or the microphone. In other words, the device is continuously
+          processing audio data in background. -->
+-    <string name="config_systemAmbientAudioIntelligence" translatable="false">com.google.android.as</string>
++    <string name="config_systemAmbientAudioIntelligence" translatable="false"></string>
+ 
+     <!-- Package name of the on-device intelligent processor for audio. The
+          difference of 'ambient audio' and 'audio' is that in 'audio', the
+          user intentionally and consciously aware that the device is recording
+          or using the microphone.
+          -->
+-    <string name="config_systemAudioIntelligence" translatable="false">com.google.android.as</string>
++    <string name="config_systemAudioIntelligence" translatable="false"></string>
+ 
+     <!-- Package name of the on-device intelligent processor for notification.
+          -->
+-    <string name="config_systemNotificationIntelligence" translatable="false">com.google.android.as</string>
++    <string name="config_systemNotificationIntelligence" translatable="false"></string>
+ 
+     <!-- Package name of the on-device intelligent processor for text. Examples
+         include providing autofill functionality based on incoming text
+         messages. -->
+-    <string name="config_systemTextIntelligence" translatable="false">com.google.android.as</string>
++    <string name="config_systemTextIntelligence" translatable="false"></string>
+ 
+     <!-- Package name of the on-device intelligent processor for visual
+          features. Examples include the autorotate feature. -->
+-    <string name="config_systemVisualIntelligence" translatable="false">com.google.android.as</string>
++    <string name="config_systemVisualIntelligence" translatable="false"></string>
+ 
+     <!-- The maximum number of call log entries for each sim card that can be stored in the call log
+          provider on the device. -->
