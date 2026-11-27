@@ -72,6 +72,10 @@ declare -A OVERRIDES=(
   [Immich]="Glimpse"
   [OpenCamera]="Aperture ApertureLensLauncher Camera2"
   [FutoKeyboard]="LatinIME"
+  [FossifyClock]="DeskClock"
+  [FossifyCalculator]="ExactCalculator"
+  [FossifyContacts]="Contacts"
+  [FossifyCalendar]="Etar"
 )
 # Music's release also has a Lite app and Weather's has Mini and Wear apps; we ship
 # neither. SuperAwesomeMagicalHealth used to be called SuperAwesomeMagicalFitness.
@@ -88,15 +92,24 @@ IMMICH_KEY=86c5c455dfaf4985923a8f35adb31d0c9e0b957d7f94c2d2af6a2438aa960020
 # License 1.1: free, non-commercial redistribution of the unmodified app is allowed, keeping
 # FUTO's notices and payment features. Their signing cert for every build except Google Play.
 FUTO_KEY=743fad5864abc426500b2dc2c47c8ad324cbcd16033f8016994841356374f995
+# Fossify (FossifyOrg, GPL-3.0): the standard calendar, clock, file manager, calculator and
+# contacts (D56). Official signed GitHub releases; F-Droid ships the same developer-signed APKs,
+# so F-Droid can update them. One key for all of them (C=IN, O=Fossify), pinned 2026-11-26.
+FOSSIFY_KEY=affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292
 APPS=(
   SamaMusic          603Madison/SuperAwesomeMagicalMusic   '^SuperAwesomeMagicalMusic-v[0-9][^/]*\.apk$'   -                                  '\.apk$'  "$MUSIC_KEY"
   SamaWeather        603Madison/SuperAwesomeMagicalWeather '^SuperAwesomeMagicalWeather-v[0-9][^/]*\.apk$' -                                  '\.apk$'  "$WEATHER_KEY"
   SamaHealth         603Madison/SuperAwesomeMagicalHealth  "$MAIN_APK"                                    -                                  '\.apk$'  "$HEALTH_KEY"
   SamaEmail          603Madison/SuperAwesomeMagicalEmail   "$MAIN_APK"                                    SuperAwesomeMagicalEmail-debug-apk  '\.apk$'  -
   SamaBrowser        603Madison/SuperAwesomeMagicalBrowser '-android-(arm64-v8a|x86_64)\.apk$'            apk                                '-android-(arm64-v8a|x86_64)\.apk$' -
-  SamaMaps           603Madison/SuperAwesomeMagical-Maps   "$MAIN_APK"                                    apks                               '(^|/)full/.*\.apk$' "$MAPS_KEY"
+  SamaMaps           603Madison/SuperAwesomeMagical-Maps   '^SuperAwesomeMagicalMaps-v[0-9][^/]*\.apk$'  apks                               '(^|/)full/.*\.apk$' "$MAPS_KEY"
   Immich             immich-app/immich                     '^app-(arm64-v8a|x86_64)-release\.apk$'       -                                  '\.apk$'  "$IMMICH_KEY"
   FutoKeyboard       futo-org/android-keyboard             '^keyboard-[0-9][0-9.]*\.apk$'                -                                  '\.apk$'  "$FUTO_KEY"
+  FossifyCalendar    FossifyOrg/Calendar                   '^calendar-[0-9]+-foss-release\.apk$'         -                                  '\.apk$'  "$FOSSIFY_KEY"
+  FossifyClock       FossifyOrg/Clock                      '^clock-[0-9]+-foss-release\.apk$'            -                                  '\.apk$'  "$FOSSIFY_KEY"
+  FossifyFileManager FossifyOrg/File-Manager               '^file-manager-[0-9]+-foss-release\.apk$'     -                                  '\.apk$'  "$FOSSIFY_KEY"
+  FossifyCalculator  FossifyOrg/Calculator                 '^calculator-[0-9]+-foss-release\.apk$'       -                                  '\.apk$'  "$FOSSIFY_KEY"
+  FossifyContacts    FossifyOrg/Contacts                   '^contacts-[0-9]+-foss-release\.apk$'         -                                  '\.apk$'  "$FOSSIFY_KEY"
   SamaCockpitManager 603Madison/Cockpit-Manager            "$MAIN_APK"                                    '*'                                '\.apk$'  -
   SamaNetworkSwitch  603Madison/NetworkSwitch              "$MAIN_APK"                                    '*'                                '\.apk$'  -
 )

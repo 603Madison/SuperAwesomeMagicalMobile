@@ -13,7 +13,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
       bc bison build-essential ccache curl erofs-utils flex g++-multilib \
       gcc-multilib git git-lfs gnupg gperf imagemagick kmod protobuf-compiler \
-      python3-protobuf lib32readline-dev lib32z1-dev libdw-dev libelf-dev \
+      python3-protobuf python3-lxml python3-yaml lib32readline-dev lib32z1-dev libdw-dev libelf-dev \
       libgnutls28-dev lz4 libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop \
       pngcrush rsync schedtool squashfs-tools xsltproc xxd zip zlib1g-dev \
       python-is-python3 python3 ca-certificates unzip procps file cpio less \

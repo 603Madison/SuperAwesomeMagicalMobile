@@ -102,7 +102,8 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 | Contacts/calendar sync | **DAVx⁵** (Phase 3) | |
 | Push notifications | **ntfy** as the UnifiedPush distributor (Phase 3) | |
 | Backups | **Seedvault** (already in LineageOS) | Targets: Nextcloud, WebDAV, USB. |
-| Gallery, files, clock, notes, etc. | LineageOS defaults or Fossify apps | Choose per app. |
+| Calendar, clock, files, calculator, contacts | **Fossify** apps | D56. The phone app stays LineageOS's (private, with visual voicemail). |
+| Gallery | **Immich** | D43. |
 
 ## Cellular tinkering
 

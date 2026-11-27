@@ -63,6 +63,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D53 | Sandboxed Play port: upstream commits staged in `port/`, internal names kept, user-visible names ours, config ships in our OTAs | ✅ |
 | D54 | Where Google's apps are installed from: on hold while AARE is the plan (D55) | ⏸️ |
 | D55 | AARE, built in, replaces Google's Android Auto as the plan; the sandboxed Play port is paused as a fallback | ✅ |
+| D56 | Fossify Calendar, Clock, File Manager, Calculator and Contacts are the standard apps; LineageOS's Phone app stays | ✅ |
+| D57 | The Pixel 7 build leaves out Google's AI, Now Playing and hotword apps; release keys and our own AVB key | ✅ |
 
 ---
 
@@ -356,6 +358,18 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **The sandboxed Play port is paused**, not dropped: stage 1 stays in `port/sandboxed-play/` as an opt-in fallback for people whose cars need Google's Android Auto and who don't want to import a certificate. D54 waits until then.
 - **Built 2026-11-19:** AARE 1.5.0 + our patches (`apps/AARE`), built by `build/sama-build aare` and installed in `/system_ext/priv-app`. Checked in the emulator: only `MODIFY_AUDIO_ROUTING` is granted (`CAPTURE_AUDIO_OUTPUT` denied); AARE reports "System audio routing (like Android Auto)"; no download button, and the warning shows before import; AARE's desktop head unit connects and shows our Maps and Music on the car screen. The owner chose to go ahead before the Volt test.
 - **The owner's car tastes** carry over to AARE: our apps in the car, driving mode on the phone, starting by itself (Bluetooth bootstrap, then Wi-Fi), and the Lexend look in the car, which AARE makes possible.
+
+### D56: Fossify apps as the standard apps ✅
+- **What:** Fossify (GPL-3.0, no tracking, one consistent look) replaces LineageOS's Clock (DeskClock), Calculator (ExactCalculator) and Contacts, and adds Calendar and File Manager. Owner's request, 2026-11-26; more Fossify integration may come later.
+- **How:** `build/fetch-apps` downloads Fossify's official signed GitHub releases (all signed with one Fossify key, pinned). F-Droid ships the same developer-signed APKs, so F-Droid can update them.
+- **Kept:** Android's built-in file picker (DocumentsUI), which apps need to open and save files, and the contacts and calendar databases.
+- **Phone: LineageOS's Phone app stays, and Fossify Phone is not added.** The owner wanted exactly one phone app. LineageOS's was audited: it contacts no Google services (its only network use is fetching voicemail from the carrier), and it has visual voicemail built in (OMTP, CVVM, VVM3). Emergency calling is unchanged.
+- **Visual voicemail on the owner's carrier (US Mobile "Dark Star", AT&T network via MVNX): not confirmed yet.** Android's open carrier settings and Google's Pixel carrier files (633, checked 2026-11-26) turn on visual voicemail for only 7 carriers, none of them AT&T or AT&T resellers; stock Pixels seem to get AT&T's settings from Google's own Phone app. Next: read the working settings off the owner's stock Pixel 9 (`dumpsys carrier_config`) and add them to our carrier settings.
+
+### D57: The Pixel 7 release ✅
+- **Keys:** our own release keys (releasekey, platform, shared, media, networkstack, nfc, bluetooth, sdk_sandbox), a 4096-bit key per APEX (made on first use), and a 4096-bit AVB key for every verified-boot image. Stored outside the repo in `~/projects/android/.android-certs`; the owner backs them up offline. They make a bootloader re-lock possible later (Phase 5, rehearsed first; until then the bootloader stays unlocked).
+- **De-Googled blobs:** the vendor files come from Google's factory image (CP3A.261005.002.A1, the owner downloaded it under Google's terms), minus Android System Intelligence, Private Compute Services, Now Playing (always-listening music detection) and the "OK Google" hotword apps. The framework services and system roles that pointed at the AI app are cleared. Hardware apps (modem, IMS/VoLTE, eSIM, camera, display, carrier settings) stay; the carrier device-management apps (OMA-DM, Verizon) are a later roadmap item.
+- **How:** `build/sama-build start pixel` (see build/README.md).
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.

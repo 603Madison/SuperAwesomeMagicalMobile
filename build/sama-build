@@ -378,7 +378,7 @@ pixel_blobs() {
   zip=$(ls -t "$SAMA_ROOT"/factory/"$PIXEL_DEVICE"-*-factory-*.zip 2>/dev/null | head -1)
   [ -n "$zip" ] || die "no vendor blobs yet: put Google's $PIXEL_DEVICE factory image zip in $SAMA_HOST_ROOT/factory first"
   log "extracting vendor blobs from $(basename "$zip")"
-  (cd "$SRC/device/google/pantah/$PIXEL_DEVICE" && python3 ./extract-files.py "$zip") \
+  (cd "$SRC/device/google/pantah/$PIXEL_DEVICE" && PYTHONPATH="$SRC/tools/extract-utils" python3 ./extract-files.py "$zip") \
     || die "blob extraction failed"
   [ -f "$SRC/vendor/google/$PIXEL_DEVICE/$PIXEL_DEVICE-vendor.mk" ] || die "extraction made no vendor makefile"
 }
