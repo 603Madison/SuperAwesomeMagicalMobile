@@ -363,9 +363,9 @@ job_emu() {
 # The Pixel 7 build, signed with our own keys (not the public test keys):
 #   1. vendor blobs: extracted once from Google's factory image in $SAMA_ROOT/factory
 #      (you download it: Google's terms apply), minus the Google AI apps (device patch)
-#   2. apply our code and patches, 'breakfast panther userdebug', build the target files with
-#      every verified-boot image signed by our AVB key
-#   3. sign the apps and APEXes with our keys (each APEX gets its own key, made on first use)
+#   2. apply our code and patches, 'breakfast panther userdebug', build the target files
+#   3. sign the apps and APEXes with our keys (each APEX gets its own key, made on first use),
+#      and every verified-boot image with our AVB key
 #   4. a flashable OTA zip and the boot images, with SHA-256 sums, in $SAMA_ROOT/release
 # Keys live in $SAMA_ROOT/.android-certs, outside the repo. Back them up offline.
 
@@ -415,8 +415,6 @@ job_pixel() {
   cd "$SRC"
   # shellcheck disable=SC1091
   source build/envsetup.sh >/dev/null
-  # Every verified-boot image (vbmeta, boot, vendor_boot...) signed with our key, not AOSP's test key.
-  export AVB_CUSTOM_KEY_PATH="$KEYS/avb.pem" AVB_CUSTOM_ALGORITHM=SHA256_RSA4096
   breakfast "$PIXEL_DEVICE" userdebug || die "breakfast $PIXEL_DEVICE failed"
   set -eu
   log "building $PIXEL_DEVICE target files with -j$JOBS"
@@ -431,9 +429,14 @@ job_pixel() {
   mkdir -p "$out"
   log "signing with the keys in $KEYS"
   local apex_args; mapfile -t apex_args < <(pixel_apex_args "$tf_zip")
-  # The verified-boot images keep the AVB key they were built with (ours, AVB_CUSTOM_KEY_PATH):
-  # the target files' misc_info records it, and signing re-signs with it.
-  sign_target_files_apks -o -d "$KEYS" "${apex_args[@]}" \
+  # Verified boot: the build uses AOSP's test key (Soong only accepts a key inside the source
+  # tree, and ours stays outside it); signing replaces it with ours on every signed image:
+  # vbmeta (which covers dtbo, vendor_boot and vendor_kernel_boot) and the chained ones.
+  local avb=() part
+  for part in vbmeta boot init_boot vbmeta_system vbmeta_vendor; do
+    avb+=("--avb_${part}_key" "$KEYS/avb.pem" "--avb_${part}_algorithm" SHA256_RSA4096)
+  done
+  sign_target_files_apks -o -d "$KEYS" "${apex_args[@]}" "${avb[@]}" \
     "$tf_zip" "$out/signed-target_files.zip" || die "signing failed"
   log "making the OTA package and the images"
   ota_from_target_files -k "$KEYS/releasekey" "$out/signed-target_files.zip" \
