@@ -104,5 +104,5 @@ A Pixel is very hard to brick permanently if you follow these:
 - [ ] Stock firmware matches the version LineageOS requires.
 - [ ] Factory image downloaded and Android Flash Tool bookmarked.
 - [ ] OEM unlocking on; bootloader unlocked.
-- [ ] Flash via recovery per LineageOS's `panther` install guide, adapted for our build.
+- [ ] Flash via recovery per LineageOS's `panther` install guide, adapted for our build: **[pixel7-install.md](pixel7-install.md)**.
 - [ ] Capture `logcat` from the first boot and send it back.
