@@ -38,7 +38,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
   - 64 GB RAM
   - Fedora Server (the owner's choice) or Ubuntu LTS. The owner's VM settings are in the doc above.
 - [x] Choose the LineageOS branch: the latest stable branch that supports the Pixel 7 (`panther`) at kickoff. **`lineage-24.0` (Android 17)**, D28.
-- [ ] Generate release signing keys and verified-boot (AVB) keys. Store them offline and back them up. **Losing these keys means users can't get updates.**
+- [x] Generate release signing keys and verified-boot (AVB) keys (2026-11-20, D57). **Owner: back them up offline.** Losing these keys means users can't get updates.
 - [ ] Open an issue asking GrapheneOS to add a license to their Messaging app. This blocks Phase 7's preferred path; see [`docs/messaging.md`](docs/messaging.md).
 - [ ] Decide which of your other repos belong in the ROM (e.g. NetworkSwitch?).
 
