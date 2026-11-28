@@ -32,6 +32,12 @@ print(ids[0] if d.get("success") and len(ids) == 1 else "")' 2>/dev/null || true
 
 deploy() {
   command -v podman >/dev/null || die "podman isn't installed"
+  # A token saved once on this machine (only you can read it), so deploys can run unattended:
+  #   mkdir -p ~/.config/sama && (umask 077; cat > ~/.config/sama/cloudflare-api-token)
+  # then paste the token, press Enter and Ctrl-D.
+  if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] && [ -r "$HOME/.config/sama/cloudflare-api-token" ]; then
+    CLOUDFLARE_API_TOKEN=$(tr -d '[:space:]' < "$HOME/.config/sama/cloudflare-api-token")
+  fi
   if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
     read -rsp "Paste your Cloudflare API token (it won't show), then press Enter: " CLOUDFLARE_API_TOKEN
     say ""
