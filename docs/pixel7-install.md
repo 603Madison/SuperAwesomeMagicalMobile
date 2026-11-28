@@ -16,6 +16,30 @@ This follows LineageOS's official Pixel 7 (`panther`) install steps, with our ow
 - [ ] Bookmark **flash.android.com** (Google's Android Flash Tool). It puts stock Android back if anything goes wrong.
 - [ ] On the PC, check the tools work: `adb version` and `fastboot --version`.
 
+## Coming from LineageOS (or another custom ROM)?
+
+Your bootloader is already unlocked, but your **firmware** (bootloader and modem) is probably older than Android 17, and our recovery and kernel need Android 17 firmware. So first put stock Android 17 back with Google's factory image. It's the exact version our build is made from, and it's already on the VM. Your data is wiped either way (our build is signed with different keys from LineageOS, so it can't install over it).
+
+1. **Back up** first (see above).
+2. Copy the factory image to your PC and unpack it:
+   ```bash
+   mkdir -p ~/sama && cd ~/sama
+   scp madison@10.151.4.123:projects/android/factory/panther-cp3a.261005.002.a1-factory-857f0cec.zip .
+   sha256sum panther-cp3a.261005.002.a1-factory-857f0cec.zip
+   unzip panther-cp3a.261005.002.a1-factory-857f0cec.zip
+   ```
+   The checksum must be `857f0cec92b68893942b0dbaf44d26e43617be1ab4639b896268260f379555bf`.
+3. Put the phone in the bootloader (power off, then hold **Volume Down + Power**), plug it in, and check `fastboot devices` shows it.
+4. Flash stock Android 17 (this wipes the phone and leaves the bootloader **unlocked**):
+   ```bash
+   cd panther-cp3a.261005.002.a1
+   ./flash-all.sh
+   ```
+   It reboots several times; let it finish and boot into stock Android.
+5. In stock Android, skip through setup, then turn on **Developer options → USB debugging** again.
+   **Don't** take any system update offered: our build matches this exact version.
+6. Carry on from **step 1** below. In step 2, skip the unlock: just check `fastboot getvar unlocked` says `yes`.
+
 ## 1. Copy the files to your PC
 
 The first release is on the build VM in `~/projects/android/release/panther-20261128-0558/`. Copy just the 5 files you need (about 1.9 GB) plus the checksum list. From your PC:
