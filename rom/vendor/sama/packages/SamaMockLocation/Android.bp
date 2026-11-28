@@ -1,0 +1,22 @@
+// SAM Mock Location: a developer tool. Enter coordinates (or share a place from a maps app) and
+// the phone reports that position through Android's own mock-location feature (Developer options
+// > Select mock location app). Needs no Google services and no special permissions: Android only
+// lets it work once the user picks it as the mock location app.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "SamaMockLocation",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    sdk_version: "current",
+    system_ext_specific: true,
+    static_libs: [
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+    ],
+    optimize: {
+        enabled: false,
+    },
+}

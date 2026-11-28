@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mock Location</string>
+    <string name="coords_label">Coordinates</string>
+    <string name="coords_hint">43.0718, -70.7626</string>
+    <string name="coords_help">Type or paste coordinates, a geo: link, or a map link with coordinates in it.</string>
+    <string name="coords_invalid">Couldn\'t find coordinates in that.</string>
+    <string name="coords_ok">Latitude %1$.6f, longitude %2$.6f</string>
+    <string name="paste">Paste</string>
+    <string name="accuracy_label">Accuracy (metres)</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="status_off">Off. Apps see your real location.</string>
+    <string name="status_on">On. Apps see %1$.6f, %2$.6f.</string>
+    <string name="status_not_selected">Not set up yet.</string>
+    <string name="setup_help">Android only lets the app you choose fake the location. Open Developer options, tap \"Select mock location app\" and pick Mock Location, then come back.</string>
+    <string name="open_dev_options">Open Developer options</string>
+    <string name="channel_name">Mock location</string>
+    <string name="notif_title">Mock location is on</string>
+    <string name="footer">Uses Android\'s own mock location feature. Apps can usually tell a location is mocked, except apps on the \"Hide developer options from apps\" list (Settings, Security &amp; privacy, More security &amp; privacy).</string>
+</resources>

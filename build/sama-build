@@ -285,6 +285,7 @@ job_apply() {
   [ -d "$REPO/rom" ] || die "the repo isn't mounted at $REPO"
   [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
   git_setup
+  blobs_out
   local d rel
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
@@ -372,6 +373,26 @@ job_emu() {
 PIXEL_DEVICE="panther"
 KEYS="$SAMA_ROOT/.android-certs"
 
+# The Pixel's extracted vendor blobs break every other target (Soong reads every Android.bp in the
+# tree, and the arm64-only prebuilts fail for the x86_64 emulator), so they're kept in
+# $SAMA_ROOT/blobs and moved into the tree only while a Pixel build runs.
+BLOBS_STASH="$SAMA_ROOT/blobs"
+blobs_out() {  # move any device blobs out of the tree
+  local d
+  for d in "$SRC"/vendor/google/*/; do
+    [ -f "$d/Android.bp" ] && grep -q 'extract-utils\|extract_utils\|proprietary' "$d/Android.bp" 2>/dev/null || continue
+    mkdir -p "$BLOBS_STASH/google"
+    rm -rf "$BLOBS_STASH/google/$(basename "$d")"
+    mv "$d" "$BLOBS_STASH/google/"
+    log "moved vendor/google/$(basename "$d") out of the tree (kept in $SAMA_HOST_ROOT/blobs)"
+  done
+}
+blobs_in() {  # <device>: bring that device's blobs back for its build
+  if [ ! -d "$SRC/vendor/google/$1" ] && [ -d "$BLOBS_STASH/google/$1" ]; then
+    mv "$BLOBS_STASH/google/$1" "$SRC/vendor/google/$1"
+  fi
+}
+
 pixel_blobs() {
   [ -f "$SRC/vendor/google/$PIXEL_DEVICE/$PIXEL_DEVICE-vendor.mk" ] && return 0
   local zip
@@ -412,6 +433,8 @@ job_pixel() {
   done
   [ -s "$KEYS/avb.pem" ] || die "missing the verified-boot key $KEYS/avb.pem"
   job_apply
+  blobs_in "$PIXEL_DEVICE"
+  trap 'blobs_out' EXIT
   pixel_blobs
   ccache -M "$CCACHE_SIZE" >/dev/null; ccache -o compression=true
   set +eu

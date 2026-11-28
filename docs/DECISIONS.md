@@ -65,6 +65,9 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D55 | AARE, built in, replaces Google's Android Auto as the plan; the sandboxed Play port is paused as a fallback | ✅ |
 | D56 | Fossify Calendar, Clock, File Manager, Calculator and Contacts are the standard apps; LineageOS's Phone app stays | ✅ |
 | D57 | The Pixel 7 build leaves out Google's AI, Now Playing and hotword apps; release keys and our own AVB key | ✅ |
+| D58 | SAM Mock Location: a built-in developer tool that feeds chosen coordinates through Android's own mock-location feature | ✅ |
+| D59 | Our F-Droid repos are served through fdroid.603norton.org (works around an F-Droid 2.0.3 bug); Health and FUTO's repos are preset | ✅ |
+| D60 | Automatic monthly security updates: the VM syncs, builds, tests and publishes them to GitHub Releases; the phone's updater installs them | ✅ |
 
 ---
 
@@ -370,6 +373,21 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Keys:** our own release keys (releasekey, platform, shared, media, networkstack, nfc, bluetooth, sdk_sandbox), a 4096-bit key per APEX (made on first use), and a 4096-bit AVB key for every verified-boot image. Stored outside the repo in `~/projects/android/.android-certs`; the owner backs them up offline. They make a bootloader re-lock possible later (Phase 5, rehearsed first; until then the bootloader stays unlocked).
 - **De-Googled blobs:** the vendor files come from Google's factory image (CP3A.261005.002.A1, the owner downloaded it under Google's terms), minus Android System Intelligence, Private Compute Services, Now Playing (always-listening music detection) and the "OK Google" hotword apps. The framework services and system roles that pointed at the AI app are cleared. Hardware apps (modem, IMS/VoLTE, eSIM, camera, display, carrier settings) stay; the carrier device-management apps (OMA-DM, Verizon) are a later roadmap item.
 - **How:** `build/sama-build start pixel` (see build/README.md).
+
+### D58: SAM Mock Location ✅
+- **What:** a small built-in developer tool (owner's request, 2026-11-28): type or paste coordinates (plain numbers, a `geo:` link or a map link), or share a place to it from a maps app, and tap Start. It feeds that position to the GPS, network and fused location providers once a second until Stop, with a notification while it runs. The owner's usual app refused to run without Google Play services.
+- **How:** Android's own mock-location feature only (`LocationManager` test providers). It works only after the user picks it in Developer options → Select mock location app; the app says so and links there. No special permissions, no Google services.
+- **With D34:** apps on the "Hide developer options from apps" list don't see that the location is mocked.
+
+### D59: F-Droid repos through fdroid.603norton.org ✅
+- **Problem (2026-11-28):** F-Droid 2.0.3 (the newest) checks a repo index with a HEAD request; GitHub Pages answers with `content-encoding: gzip` and no body, and F-Droid fails unpacking it ("Not enough data available, required 10 bytes"). F-Droid's own repo and FUTO's don't compress those answers, so only GitHub Pages repos break.
+- **Fix (owner's choice):** a small Cloudflare Worker (`infra/fdroid-proxy`) serves our three repos at `fdroid.603norton.org/<repo>/…`, asking GitHub for uncompressed files and marking its answers no-transform. Only those repos, GET and HEAD only.
+- **Presets:** Music, Weather and (new) Health through the proxy, plus FUTO's own repo (`app.futo.org/fdroid/repo`, certificate SHA-256 `39d47869…fa6d6d`) so FUTO Keyboard and Immich can update. F-Droid reads presets only on its first start.
+
+### D60: Automatic security updates ✅
+- **What (owner, 2026-11-28):** Android security updates must arrive without Claude Code. Owner's choices: updates are hosted on **GitHub Releases** of the (public) SuperAwesomeMagicalMobile repo; a new build is **published automatically when its tests pass**; the VM may **download Google's Pixel factory images automatically** (the owner accepts Google's terms for this).
+- **Pipeline (to build):** a monthly timer on the VM: sync LineageOS → fetch the factory image the Pixel tree asks for (checksum checked) → re-extract blobs → build and sign → emulator boot test and privacy check → create the GitHub release with the OTA zip and update the update list.
+- **Phone:** LineageOS's Updater comes back (D45 removed it), pointed at our update list instead of LineageOS's servers; it checks on a schedule and downloads in the background, and installing is one tap.
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.

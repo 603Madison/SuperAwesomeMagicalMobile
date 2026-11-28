@@ -35,6 +35,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     SamaWellbeing
 
+# SAM Mock Location: a developer tool that feeds a chosen position through Android's own
+# mock location feature (Developer options > Select mock location app). D58.
+PRODUCT_PACKAGES += \
+    SamaMockLocation
+
 # Emulator builds only: let its Wi-Fi change MAC addresses, so custom MACs (D38)
 # can be tested before anything goes to the phone.
 ifneq ($(findstring sdk_phone,$(TARGET_PRODUCT)),)
