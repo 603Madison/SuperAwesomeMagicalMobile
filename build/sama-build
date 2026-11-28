@@ -417,6 +417,14 @@ job_pixel() {
   source build/envsetup.sh >/dev/null
   breakfast "$PIXEL_DEVICE" userdebug || die "breakfast $PIXEL_DEVICE failed"
   set -eu
+  # breakfast's roomservice refreshes the manifest, which can list projects added since the last
+  # full sync. The build records every project's revision (repo manifest -r), so fetch those.
+  local missing=() p
+  while read -r p; do [ -d "$SRC/$p" ] || missing+=("$p"); done < <(repo list -p)
+  if [ "${#missing[@]}" -gt 0 ]; then
+    log "syncing ${#missing[@]} project(s) the manifest gained since the last sync: ${missing[*]}"
+    repo sync -c --no-tags --no-clone-bundle -j"$SYNC_JOBS" "${missing[@]}" || die "repo sync of new projects failed"
+  fi
   log "building $PIXEL_DEVICE target files with -j$JOBS"
   set +e; mka -j"$JOBS" target-files-package otatools; local rc=$?; set -e
   [ "$rc" -eq 0 ] || die "build failed (exit $rc); the first error is usually the first 'FAILED:' line above"
