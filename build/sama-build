@@ -389,14 +389,17 @@ pixel_apex_args() {  # <target files zip>; prints sign_target_files_apks argumen
   meta=$(unzip -p "$1" META/apexkeys.txt) || die "no apexkeys.txt in the target files"
   while read -r name; do
     base="${name%.apex}"; base="${base%.capex}"
-    if [ ! -s "$KEYS/$base.pk8" ]; then
+    if [ ! -s "$KEYS/$base.pk8" ] || [ ! -s "$KEYS/$base.x509.pem" ] || [ ! -s "$KEYS/$base.pem" ]; then
+      # Plain openssl rather than make_key, whose named pipes can hang. One 4096-bit key per APEX:
+      # .pem (payload, PKCS#8 PEM), .pk8 (container, DER) and .x509.pem (container certificate).
       subject="/C=US/O=SuperAwesomeMagicalMobile/OU=APEX/CN=$base"
-      # make_key always exits 1 (its cleanup trap): judge by the files it leaves.
-      (umask 077; echo | bash <(sed 's/genrsa -f4 2048/genrsa -f4 4096/' "$SRC/development/tools/make_key") \
-        "$KEYS/$base" "$subject" >/dev/null 2>&1) || true
-      [ -s "$KEYS/$base.pk8" ] || die "couldn't make a key for $base"
+      (umask 077
+       openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out "$KEYS/$base.pem" 2>/dev/null &&
+       openssl pkcs8 -topk8 -nocrypt -in "$KEYS/$base.pem" -outform DER -out "$KEYS/$base.pk8" &&
+       openssl req -new -x509 -sha256 -key "$KEYS/$base.pem" -days 10000 -subj "$subject" \
+         -out "$KEYS/$base.x509.pem") </dev/null >/dev/null 2>&1 \
+        || die "couldn't make a key for $base"
     fi
-    [ -s "$KEYS/$base.pem" ] || (umask 077; openssl pkcs8 -in "$KEYS/$base.pk8" -inform DER -nocrypt -out "$KEYS/$base.pem")
     printf '%s\n' --extra_apks "$name=$KEYS/$base" --extra_apex_payload_key "$name=$KEYS/$base.pem"
   done < <(grep -v 'container_certificate="PRESIGNED"' <<<"$meta" | sed -n 's/^name="\([^"]*\)".*/\1/p')
 }
