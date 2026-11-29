@@ -394,14 +394,20 @@ blobs_in() {  # <device>: bring that device's blobs back for its build
 }
 
 pixel_blobs() {
-  [ -f "$SRC/vendor/google/$PIXEL_DEVICE/$PIXEL_DEVICE-vendor.mk" ] && return 0
-  local zip
+  local zip vendor="$SRC/vendor/google/$PIXEL_DEVICE"
   zip=$(ls -t "$SAMA_ROOT"/factory/"$PIXEL_DEVICE"-*-factory-*.zip 2>/dev/null | head -1)
+  # Up to date: extracted from the newest factory image we have.
+  if [ -f "$vendor/$PIXEL_DEVICE-vendor.mk" ] &&
+     { [ -z "$zip" ] || [ "$(cat "$vendor/.sama-extracted-from" 2>/dev/null)" = "$(basename "$zip")" ]; }; then
+    return 0
+  fi
   [ -n "$zip" ] || die "no vendor blobs yet: put Google's $PIXEL_DEVICE factory image zip in $SAMA_HOST_ROOT/factory first"
   log "extracting vendor blobs from $(basename "$zip")"
+  rm -rf "$vendor"
   (cd "$SRC/device/google/pantah/$PIXEL_DEVICE" && PYTHONPATH="$SRC/tools/extract-utils" python3 ./extract-files.py "$zip") \
     || die "blob extraction failed"
-  [ -f "$SRC/vendor/google/$PIXEL_DEVICE/$PIXEL_DEVICE-vendor.mk" ] || die "extraction made no vendor makefile"
+  [ -f "$vendor/$PIXEL_DEVICE-vendor.mk" ] || die "extraction made no vendor makefile"
+  basename "$zip" >"$vendor/.sama-extracted-from"
 }
 
 # Each APEX in the build gets its own payload key and container certificate (4096-bit RSA).

@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# auto-update: the monthly security update, with nobody at the keyboard (D60).
+#
+#   build/auto-update            check, and build + test + publish if there's something new
+#   build/auto-update --force    build + test + publish even if nothing changed
+#   build/auto-update --install  install the systemd timer that runs it (weekly check)
+#
+# Steps:
+#   1. Sync LineageOS.
+#   2. Is there anything new? A new Android security patch level in the source, or a new Pixel
+#      firmware the device tree asks for. If not, stop (a weekly check is cheap).
+#   3. Fetch that Pixel factory image from Google (the owner accepted Google's terms for this,
+#      2026-11-28) and check its SHA-256 against Google's page.
+#   4. Build the emulator image, then the boot test and the privacy check. Any failure stops here.
+#   5. Build and sign the Pixel release, then publish it (build/publish-ota). Phones' Updater
+#      offers it from then on.
+# Logs: ~/projects/android/logs/auto-update-<time>.log. Only one run at a time.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+SRC="$SAMA_ROOT/lineage"
+DEVICE=panther
+STATE="$SAMA_ROOT/release/.published-state"
+SB="$SCRIPT_DIR/sama-build"
+
+log() { echo "[$(date '+%F %T')] $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+install_timer() {
+  local units="$HOME/.config/systemd/user"
+  mkdir -p "$units"
+  cat >"$units/sama-auto-update.service" <<EOF
+[Unit]
+Description=SuperAwesomeMagicalMobile automatic security update (build/auto-update)
+
+[Service]
+Type=oneshot
+ExecStart=$REPO_DIR/build/auto-update
+Nice=10
+IOSchedulingClass=idle
+EOF
+  cat >"$units/sama-auto-update.timer" <<'EOF'
+[Unit]
+Description=Weekly check for a new SuperAwesomeMagicalMobile security update
+
+[Timer]
+# Sundays at night; LineageOS and Google publish the monthly patches early in the month.
+OnCalendar=Sun *-*-* 02:47
+Persistent=true
+RandomizedDelaySec=20m
+
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl --user daemon-reload
+  systemctl --user enable --now sama-auto-update.timer
+  loginctl show-user "$USER" -p Linger | grep -q yes || log "warning: lingering is off, so the timer only runs while you're logged in (sudo loginctl enable-linger $USER)"
+  systemctl --user list-timers sama-auto-update.timer --no-pager
+}
+
+case "${1:-}" in
+  --install) install_timer; exit 0 ;;
+  --force|"") ;;
+  *) sed -n '2,20p' "$0"; exit 1 ;;
+esac
+force="${1:-}"
+
+mkdir -p "$SAMA_ROOT/logs" "$SAMA_ROOT/release"
+exec 9>"$SAMA_ROOT/.auto-update.lock"
+flock -n 9 || die "another auto-update is running"
+logfile="$SAMA_ROOT/logs/auto-update-$(date +%Y%m%d-%H%M%S).log"
+ln -sf "$(basename "$logfile")" "$SAMA_ROOT/logs/auto-update-latest.log"
+exec > >(tee -a "$logfile") 2>&1
+log "auto-update started"
+
+# Updates the repo's own scripts and our patches first (fast-forward only; never local edits).
+if [ -z "$(git -C "$REPO_DIR" status --porcelain --untracked-files=no)" ]; then
+  git -C "$REPO_DIR" pull -q --ff-only || log "warning: couldn't fast-forward $REPO_DIR; building what's here"
+fi
+
+# The viewer and the build share the emulator and the machine.
+"$SB" stop view >/dev/null 2>&1 || true
+
+log "syncing LineageOS"
+"$SB" sync
+
+# What's new?
+patch=$(sed -n 's/.*string_value: "\([0-9-]*\)".*/\1/p' \
+  "$SRC"/vendor/lineage/release/flag_values/*/RELEASE_PLATFORM_SECURITY_PATCH.textproto 2>/dev/null | sort | tail -1)
+fw=$(sed -n 's|.*BuildFingerprint=google/[a-z]*/[a-z]*:[0-9]*/\([A-Z0-9.]*\)/.*|\1|p' \
+  "$SRC/device/google/pantah/lineage_$DEVICE.mk" | head -1)
+[ -n "$patch" ] && [ -n "$fw" ] || die "couldn't read the security patch level ($patch) or firmware ($fw)"
+want="patch=$patch fw=$fw"
+have=$(cat "$STATE" 2>/dev/null || true)
+log "source: $want; last published: ${have:-nothing yet}"
+if [ "$want" = "$have" ] && [ "$force" != --force ]; then
+  log "nothing new; done"
+  exit 0
+fi
+
+# The Pixel factory image the tree asks for.
+fw_lc=$(tr 'A-Z' 'a-z' <<<"$fw")
+if ! ls "$SAMA_ROOT"/factory/"$DEVICE-$fw_lc"-factory-*.zip >/dev/null 2>&1; then
+  log "fetching Google's $DEVICE factory image $fw"
+  page=$(mktemp)
+  curl -fsS --max-time 120 -b 'devsite_wall_acks=nexus-image-tos' -o "$page" https://developers.google.com/android/images \
+    || die "couldn't load Google's factory image page"
+  read -r url sha < <(python3 - "$page" "$DEVICE-$fw_lc" <<'EOF'
+import re, sys
+html = open(sys.argv[1], encoding="utf-8", errors="ignore").read()
+m = re.search(r'(https://dl\.google\.com/dl/android/aosp/' + re.escape(sys.argv[2]) + r'-factory-[0-9a-f]{8}\.zip)', html)
+if m:
+    h = re.search(r'\b([0-9a-f]{64})\b', html[m.end():m.end() + 600])
+    print(m.group(1), h.group(1) if h else "")
+EOF
+  ) || true
+  rm -f "$page"
+  [ -n "${url:-}" ] && [[ ${sha:-} =~ ^[0-9a-f]{64}$ ]] || die "Google's page has no $DEVICE image $fw (yet)"
+  [[ $(basename "$url") == *-factory-"${sha:0:8}".zip ]] || die "the image's name doesn't match its checksum"
+  mkdir -p "$SAMA_ROOT/factory"
+  out="$SAMA_ROOT/factory/$(basename "$url")"
+  curl -fsSL --retry 4 -o "$out.part" "$url" || die "factory image download failed"
+  echo "$sha  $out.part" | sha256sum -c --quiet - || { rm -f "$out.part"; die "factory image checksum mismatch"; }
+  mv "$out.part" "$out"
+  # Keep only the newest image (each is ~4 GB).
+  ls -t "$SAMA_ROOT"/factory/"$DEVICE"-*-factory-*.zip | tail -n +2 | xargs -r rm -f
+  log "factory image ready: $(basename "$out")"
+fi
+
+log "emulator build, boot test and privacy check"
+"$SB" emu
+"$SB" boot
+"$SB" privacy
+
+log "Pixel release"
+"$SB" pixel
+release=$(ls -td "$SAMA_ROOT"/release/"$DEVICE"-*/ | head -1)
+[ -n "$release" ] || die "the Pixel job made no release folder"
+"$SCRIPT_DIR/publish-ota" "$release"
+echo "$want" >"$STATE"
+
+# Disk: keep the two newest releases (each ~12 GB).
+ls -td "$SAMA_ROOT"/release/"$DEVICE"-*/ | tail -n +3 | xargs -r rm -rf
+log "auto-update finished: published $(basename "$release")"

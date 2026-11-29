@@ -122,7 +122,7 @@ WARNINGS=()
 SUMMARY=()
 SKIPPED=()
 MODULES=()
-JNI_MODULES=()
+JNI_APPS=()
 # Android.mk gets a header only if some app needs its native libraries copied out (extract_jni).
 
 say()  { printf '%s\n' "$*"; }
@@ -305,19 +305,31 @@ EOF
       echo "include \$(BUILD_PREBUILT)"
     } >>"$STAGE/Android.mk"
   done
-  {
-    echo
-    echo "# $m's native libraries for $arch, copied out of its APK (they're compressed in it, and"
-    echo "# Android doesn't unpack them for built-in apps). The APK itself is unchanged."
-    echo "include \$(CLEAR_VARS)"
-    echo "LOCAL_MODULE := ${m}_jni_$arch"
-    echo "LOCAL_MODULE_CLASS := FAKE"
-    echo "LOCAL_REQUIRED_MODULES := ${names[*]}"
-    echo "LOCAL_LICENSE_KINDS := legacy_by_exception_only"
-    echo "LOCAL_LICENSE_CONDITIONS := by_exception_only"
-    echo "include \$(BUILD_PHONY_PACKAGE)"
-  } >>"$STAGE/Android.mk"
-  JNI_MODULES+=("$arch:${m}_jni_$arch")
+  # The per-arch list; the ${m}_jni module (made once per app in write_jni_phony) picks
+  # the one for the arch being built. Android.mk is read after the board config, so
+  # TARGET_ARCH is known there (product makefiles like apps.mk are read before it).
+  echo "${m}_jni_libs_$arch := ${names[*]}" >>"$STAGE/Android.mk"
+  case " ${JNI_APPS[*]} " in *" $m "*) ;; *) JNI_APPS+=("$m") ;; esac
+}
+
+# One module per app that needs its native libraries copied out: <app>_jni, which pulls in
+# the libraries for the arch being built.
+write_jni_phony() {
+  local m
+  for m in "${JNI_APPS[@]}"; do
+    {
+      echo
+      echo "# $m's native libraries, copied out of its APK (they're compressed in it, and Android"
+      echo "# doesn't unpack them for built-in apps). The APK itself is unchanged."
+      echo "include \$(CLEAR_VARS)"
+      echo "LOCAL_MODULE := ${m}_jni"
+      echo "LOCAL_MODULE_CLASS := FAKE"
+      echo "LOCAL_REQUIRED_MODULES := \$(${m}_jni_libs_\$(TARGET_ARCH))"
+      echo "LOCAL_LICENSE_KINDS := legacy_by_exception_only"
+      echo "LOCAL_LICENSE_CONDITIONS := by_exception_only"
+      echo "include \$(BUILD_PHONY_PACKAGE)"
+    } >>"$STAGE/Android.mk"
+  done
 }
 
 # emit_module <module> <privileged> <signed> <apk|-> <arm64 apk|-> <x86_64 apk|-> <comment>
@@ -633,12 +645,11 @@ done
       if [ "$i" -lt $((${#MODULES[@]} - 1)) ]; then echo "    ${MODULES[$i]} \\"; else echo "    ${MODULES[$i]}"; fi
     done
   fi
-  for j in "${JNI_MODULES[@]}"; do
-    echo "ifeq (\$(TARGET_ARCH),${j%%:*})"
-    echo "PRODUCT_PACKAGES += ${j#*:}"
-    echo "endif"
+  for m in "${JNI_APPS[@]}"; do
+    echo "PRODUCT_PACKAGES += ${m}_jni"
   done
 } >"$STAGE/apps.mk"
+write_jni_phony
 
 # Swap the new set in.
 rm -rf "$WORK"

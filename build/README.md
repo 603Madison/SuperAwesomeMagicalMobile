@@ -48,6 +48,8 @@ These need `sudo`. Fedora Server's installer gives root only 15 GB, so most of t
 | `sama-build shell` | Opens a shell inside the build container. |
 | `sama-build image` | Rebuilds the container image. Run it after editing `Containerfile`. |
 | `sama-build apps` | Downloads our apps' newest APKs (`fetch-apps`). The next `apply`/`emu` puts them in the ROM. |
+| `build/auto-update` | The monthly security update, unattended (D60): sync, and if there's a new security patch or Pixel firmware, fetch the factory image, build, run the boot test and privacy check, build and sign the Pixel release, and publish it. `--force` builds even if nothing is new; `--install` sets up the weekly timer. Log: `logs/auto-update-latest.log`. |
+| `build/publish-ota <release folder>` | Publishes a signed Pixel release: a GitHub release with the OTA zip, and the update list on the repo's `ota` branch that phones' Updater reads. |
 | `sama-build aare` | Builds our AARE (the car system) from upstream plus `apps/AARE/patches`, in a Gradle container (`aare/Containerfile`). The next `apply`/`emu` puts it in the ROM. |
 
 | Job | What it does |

@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# publish-ota: publish a signed Pixel release so phones' Updater offers it (D60).
+#
+#   build/publish-ota <release folder>     e.g. ~/projects/android/release/panther-20261128-0558
+#
+# 1. Creates a GitHub release on 603Madison/SuperAwesomeMagicalMobile with the OTA zip.
+# 2. Adds the build to <device>.json on the repo's "ota" branch, the list the phone's Updater
+#    reads (lineage.updater.uri, set in rom/vendor/sama/config/sama.mk). The list has to be
+#    at a direct address (raw.githubusercontent.com): the Updater doesn't follow redirects
+#    for it. The zip itself may redirect (GitHub's file storage); the downloader follows that.
+# The list keeps the newest few builds. Runs on the build VM; needs gh, logged in.
+#
+# Settings (environment variables):
+#   SAMA_ROOT   where everything lives (default: ~/projects/android)
+#   OTA_REPO    owner/repo for releases and the list (default: 603Madison/SuperAwesomeMagicalMobile)
+#   OTA_KEEP    how many builds the list keeps (default: 3)
+set -euo pipefail
+
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+OTA_REPO="${OTA_REPO:-603Madison/SuperAwesomeMagicalMobile}"
+OTA_KEEP="${OTA_KEEP:-3}"
+OTA_BRANCH=ota
+
+log() { echo "[$(date '+%F %T')] $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+dir="${1:-}"
+[ -d "$dir" ] || die "usage: $0 <release folder>"
+dir=$(cd "$dir" && pwd)
+zip=$(ls "$dir"/SuperAwesomeMagicalMobile-*-ota.zip 2>/dev/null | head -1)
+[ -s "$zip" ] || die "no OTA zip in $dir"
+(cd "$dir" && sha256sum -c --quiet --ignore-missing SHA256SUMS) || die "checksums don't match in $dir"
+command -v gh >/dev/null || die "gh isn't installed"
+
+# What the phone needs to know, straight from the OTA's own metadata and the build's props.
+meta=$(unzip -p "$zip" META-INF/com/android/metadata)
+get() { sed -n "s/^$1=//p" <<<"$meta" | head -1; }
+timestamp=$(get post-timestamp)
+sdk=$(get post-sdk-level)
+patch=$(get post-security-patch-level)
+property_files=$(get ota-property-files)
+[ "$(get ota-type)" = AB ] || die "not an A/B OTA"
+[[ $timestamp =~ ^[0-9]+$ && $sdk =~ ^[0-9]+$ ]] || die "the OTA metadata lacks a timestamp or SDK level"
+props=$(unzip -p "$dir/signed-target_files.zip" SYSTEM/build.prop 2>/dev/null || true)
+prop() { sed -n "s/^$1=//p" <<<"$props" | head -1; }
+device=$(prop ro.lineage.device); version=$(prop ro.lineage.build.version); type=$(prop ro.lineage.releasetype)
+[ -n "$device" ] && [ -n "$version" ] && [ -n "$type" ] || die "couldn't read the device, version and type from the target files"
+size=$(stat -c %s "$zip")
+sha=$(sha256sum "$zip" | cut -d' ' -f1)
+name=$(basename "$zip")
+tag="${name%-ota.zip}"; tag="${tag#SuperAwesomeMagicalMobile-}"   # e.g. panther-20261128-0558
+url="https://github.com/$OTA_REPO/releases/download/$tag/$name"
+log "publishing $name: $device, version $version ($type), security patch $patch, $(( size / 1048576 )) MB"
+
+# 1. The release (the zip). Re-running after a failed upload resumes instead of failing.
+if ! gh release view "$tag" -R "$OTA_REPO" >/dev/null 2>&1; then
+  gh release create "$tag" -R "$OTA_REPO" --title "SuperAwesomeMagicalMobile $device $(date -u -d "@$timestamp" '+%Y-%m-%d')" \
+    --notes "Automatic build for the $device. Security patch level: $patch. Install it from Settings > System > Updates, or sideload it from recovery. SHA-256: \`$sha\`" \
+    --latest=false
+fi
+if ! gh release view "$tag" -R "$OTA_REPO" --json assets --jq '.assets[].name' | grep -qxF "$name"; then
+  log "uploading the zip (this takes a while)"
+  gh release upload "$tag" "$zip" -R "$OTA_REPO" --clobber
+fi
+# GitHub must serve exactly our file before any phone is told about it.
+remote_size=$(gh release view "$tag" -R "$OTA_REPO" --json assets --jq ".assets[] | select(.name==\"$name\") | .size")
+[ "$remote_size" = "$size" ] || die "the uploaded zip is $remote_size bytes, expected $size"
+
+# 2. The update list, on its own branch.
+work="$SAMA_ROOT/ota-list"
+if [ ! -d "$work/.git" ]; then
+  rm -rf "$work"
+  git clone -q "https://github.com/$OTA_REPO.git" "$work"
+fi
+git -C "$work" fetch -q origin
+if git -C "$work" rev-parse -q --verify "origin/$OTA_BRANCH" >/dev/null; then
+  git -C "$work" checkout -q -B "$OTA_BRANCH" "origin/$OTA_BRANCH"
+else
+  git -C "$work" checkout -q --orphan "$OTA_BRANCH"
+  git -C "$work" rm -rqf . 2>/dev/null || true
+  printf '%s\n' "# Update lists for SuperAwesomeMagicalMobile's Updater (D60)" "" \
+    "One file per device, written by build/publish-ota. Don't edit by hand." >"$work/README.md"
+fi
+python3 - "$work/$device.json" "$OTA_KEEP" <<EOF
+import json, sys, os
+path, keep = sys.argv[1], int(sys.argv[2])
+builds = json.load(open(path)) if os.path.exists(path) else []
+entry = {
+    "datetime": $timestamp,
+    "type": "$type",
+    "version": "$version",
+    "files": [{
+        "filename": "$name",
+        "sha256": "$sha",
+        "size": $size,
+        "url": "$url",
+        "os_patch_level": "$patch",
+        "os_sdk_level": $sdk,
+        "ota_property_files": "$property_files",
+    }],
+}
+builds = [b for b in builds if b["files"][0]["filename"] != entry["files"][0]["filename"]] + [entry]
+builds.sort(key=lambda b: b["datetime"], reverse=True)
+json.dump(builds[:keep], open(path, "w"), indent=2)
+open(path, "a").write("\n")
+EOF
+git -C "$work" add -A
+if git -C "$work" diff --cached --quiet; then
+  log "the update list already has $name"
+else
+  git -C "$work" -c user.name="sama-build" -c user.email="sama-build@users.noreply.github.com" \
+    commit -q -m "$device: $tag (security patch $patch)"
+  git -C "$work" push -q origin "$OTA_BRANCH"
+fi
+log "published: phones on $device will be offered $tag ($url)"

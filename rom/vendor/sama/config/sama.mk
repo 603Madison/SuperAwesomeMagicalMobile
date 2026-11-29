@@ -35,6 +35,14 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     SamaWellbeing
 
+# System updates (D60): LineageOS's Updater, which D45 left out because it checks LineageOS's
+# servers, comes back pointed at our own update list on GitHub (the zips are GitHub Releases).
+# It checks on its own schedule and downloads in the background; installing is one tap.
+PRODUCT_PACKAGES += \
+    Updater
+PRODUCT_PRODUCT_PROPERTIES += \
+    lineage.updater.uri=https://raw.githubusercontent.com/603Madison/SuperAwesomeMagicalMobile/ota/{device}.json
+
 # SAM Mock Location: a developer tool that feeds a chosen position through Android's own
 # mock location feature (Developer options > Select mock location app). D58.
 PRODUCT_PACKAGES += \
@@ -50,8 +58,9 @@ endif
 # No Google by default (D45). The network check and the Certificate
 # Transparency log list use our own server (patches/packages/modules), network
 # time uses Cloudflare and the NTP Pool (SamaFrameworkOverlay), and init.sama.rc
-# turns off remote key provisioning. LineageOS's stats upload and Updater are
-# removed by patches (packages/apps/LineageParts, vendor/lineage).
+# turns off remote key provisioning. LineageOS's stats upload is removed by a patch
+# (packages/apps/LineageParts); its Updater is left out of LineageOS's config
+# (vendor/lineage) and added back above, pointed at our own update list (D60).
 PRODUCT_PACKAGES += \
     init.sama.rc
 
