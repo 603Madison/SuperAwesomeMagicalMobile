@@ -28,8 +28,10 @@ import java.util.concurrent.TimeUnit
 /**
  * SAM live wallpapers (D66): a full-screen fragment shader, drawn on its own thread.
  *
- * Kind to the battery: drawn at a reduced resolution (the soft scenes don't need more) and frame
- * rate, and nothing at all while the wallpaper is hidden or the screen is off.
+ * Kind to the battery: the scene is drawn into a smaller offscreen image (the soft scenes don't
+ * need full resolution) and stretched to the screen, at a reduced frame rate, and nothing at all
+ * is drawn while the wallpaper is hidden or the screen is off. (A wallpaper's surface can't be
+ * given a smaller fixed size: Android refuses, so the scaling happens here.)
  *
  * Every shader gets these uniforms:
  *   uRes     the surface size in pixels
@@ -66,8 +68,13 @@ abstract class ShaderWallpaperService : WallpaperService() {
         private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
         private var config: EGLConfig? = null
         private var program = 0
+        private var blitProgram = 0
+        private var frameBuffer = 0
+        private var frameTexture = 0
         private var width = 0
         private var height = 0
+        private var sceneWidth = 0
+        private var sceneHeight = 0
         private var lastFrameNanos = 0L
         private var drawing = false
 
@@ -98,10 +105,6 @@ abstract class ShaderWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             setTouchEventsEnabled(reactsToTouch)
-            val metrics = resources.displayMetrics
-            val w = minOf(metrics.widthPixels, metrics.heightPixels)
-            val h = maxOf(metrics.widthPixels, metrics.heightPixels)
-            surfaceHolder.setFixedSize((w * renderScale).toInt(), (h * renderScale).toInt())
         }
 
         override fun onSurfaceCreated(holder: SurfaceHolder) {
@@ -114,7 +117,7 @@ abstract class ShaderWallpaperService : WallpaperService() {
             runOnRenderThread {
                 width = w
                 height = h
-                GLES20.glViewport(0, 0, w, h)
+                resizeFrame()
                 draw()
             }
         }
@@ -204,7 +207,9 @@ abstract class ShaderWallpaperService : WallpaperService() {
             surface = EGL14.eglCreateWindowSurface(display, config, holder.surface,
                 intArrayOf(EGL14.EGL_NONE), 0)
             check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "eglMakeCurrent" }
-            if (program == 0) program = buildProgram()
+            if (program == 0) program = buildProgram(VERTEX_SHADER, fragmentShader)
+            if (blitProgram == 0) blitProgram = buildProgram(BLIT_VERTEX_SHADER, BLIT_FRAGMENT_SHADER)
+            if (width > 0) resizeFrame()
             if (visible) startDrawing()
         }
 
@@ -226,10 +231,44 @@ abstract class ShaderWallpaperService : WallpaperService() {
             context = EGL14.EGL_NO_CONTEXT
             display = EGL14.EGL_NO_DISPLAY
             program = 0
+            blitProgram = 0
+            frameBuffer = 0
+            frameTexture = 0
+            sceneWidth = 0
             uniforms.clear()
         }
 
-        private fun buildProgram(): Int {
+        /** The offscreen image the scene is drawn into: renderScale of the screen's size. */
+        private fun resizeFrame() {
+            if (width == 0 || height == 0) return
+            val w = maxOf(1, (width * renderScale).toInt())
+            val h = maxOf(1, (height * renderScale).toInt())
+            if (frameBuffer != 0 && w == sceneWidth && h == sceneHeight) return
+            if (frameTexture == 0) {
+                val ids = IntArray(1)
+                GLES20.glGenTextures(1, ids, 0)
+                frameTexture = ids[0]
+                GLES20.glGenFramebuffers(1, ids, 0)
+                frameBuffer = ids[0]
+            }
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, frameTexture)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA,
+                GLES20.GL_UNSIGNED_BYTE, null)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frameBuffer)
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
+                GLES20.GL_TEXTURE_2D, frameTexture, 0)
+            val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            check(status == GLES20.GL_FRAMEBUFFER_COMPLETE) { "framebuffer status $status" }
+            sceneWidth = w
+            sceneHeight = h
+        }
+
+        private fun buildProgram(vertexSource: String, fragmentSource: String): Int {
             fun compile(type: Int, source: String): Int {
                 val shader = GLES20.glCreateShader(type)
                 GLES20.glShaderSource(shader, source)
@@ -240,8 +279,8 @@ abstract class ShaderWallpaperService : WallpaperService() {
                 return shader
             }
             val p = GLES20.glCreateProgram()
-            GLES20.glAttachShader(p, compile(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER))
-            GLES20.glAttachShader(p, compile(GLES20.GL_FRAGMENT_SHADER, fragmentShader))
+            GLES20.glAttachShader(p, compile(GLES20.GL_VERTEX_SHADER, vertexSource))
+            GLES20.glAttachShader(p, compile(GLES20.GL_FRAGMENT_SHADER, fragmentSource))
             GLES20.glBindAttribLocation(p, 0, "aPos")
             GLES20.glLinkProgram(p)
             val ok = IntArray(1)
@@ -251,10 +290,13 @@ abstract class ShaderWallpaperService : WallpaperService() {
         }
 
         private fun draw() {
-            if (surface == EGL14.EGL_NO_SURFACE || program == 0 || width == 0) return
+            if (surface == EGL14.EGL_NO_SURFACE || program == 0 || frameBuffer == 0) return
             val now = SystemClock.uptimeMillis()
+            // 1. The scene, into the small offscreen image.
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frameBuffer)
+            GLES20.glViewport(0, 0, sceneWidth, sceneHeight)
             GLES20.glUseProgram(program)
-            GLES20.glUniform2f(uniform("uRes"), width.toFloat(), height.toFloat())
+            GLES20.glUniform2f(uniform("uRes"), sceneWidth.toFloat(), sceneHeight.toFloat())
             GLES20.glUniform1f(uniform("uTime"), ((now - epoch) % 10_800_000L) / 1000f)
             val reveal = ((now - revealStart) / REVEAL_MS.toFloat()).coerceIn(0f, 1f)
             GLES20.glUniform1f(uniform("uReveal"), Easing.standard(reveal))
@@ -267,7 +309,17 @@ abstract class ShaderWallpaperService : WallpaperService() {
             GLES20.glEnableVertexAttribArray(0)
             GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, QUAD)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-            EGL14.eglSwapBuffers(display, surface)
+            // 2. Stretched to the screen, smoothly.
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GLES20.glViewport(0, 0, width, height)
+            GLES20.glUseProgram(blitProgram)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, frameTexture)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(blitProgram, "uTex"), 0)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            if (!EGL14.eglSwapBuffers(display, surface)) {
+                Log.w(TAG, "eglSwapBuffers failed: 0x" + Integer.toHexString(EGL14.eglGetError()))
+            }
         }
 
         private val uniforms = HashMap<String, Int>()
@@ -288,6 +340,22 @@ abstract class ShaderWallpaperService : WallpaperService() {
         private const val VERTEX_SHADER = """
             attribute vec2 aPos;
             void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+        """
+
+        private const val BLIT_VERTEX_SHADER = """
+            attribute vec2 aPos;
+            varying vec2 vUv;
+            void main() {
+                vUv = aPos * 0.5 + 0.5;
+                gl_Position = vec4(aPos, 0.0, 1.0);
+            }
+        """
+
+        private const val BLIT_FRAGMENT_SHADER = """
+            precision mediump float;
+            varying vec2 vUv;
+            uniform sampler2D uTex;
+            void main() { gl_FragColor = texture2D(uTex, vUv); }
         """
 
         private val QUAD = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder())

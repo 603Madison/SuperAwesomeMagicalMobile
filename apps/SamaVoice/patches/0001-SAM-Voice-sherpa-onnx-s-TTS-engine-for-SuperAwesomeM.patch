@@ -1,4 +1,4 @@
-From 8cbdbbf5dade5c4e13ecc69c2467ba6eb79d2728 Mon Sep 17 00:00:00 2001
+From 315c5d5728fe86ad8bc39a7968d2fac5ce416634 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 28 Nov 2026 22:34:49 -0500
 Subject: [PATCH] SAM Voice: sherpa-onnx's TTS engine for
@@ -24,17 +24,18 @@ list first.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  .../SherpaOnnxTtsEngine/app/build.gradle.kts  |  15 +-
+ .../sherpa/onnx/tts/engine/CheckVoiceData.kt  |   8 +-
  .../sherpa/onnx/tts/engine/GetSampleText.kt   |   3 +-
  .../sherpa/onnx/tts/engine/MainActivity.kt    |  80 +++---
  .../onnx/tts/engine/PreferencesHelper.kt      |   4 +-
- .../sherpa/onnx/tts/engine/SamaVoices.kt      | 232 ++++++++++++++++++
+ .../sherpa/onnx/tts/engine/SamaVoices.kt      | 237 ++++++++++++++++++
  .../k2fsa/sherpa/onnx/tts/engine/TtsEngine.kt |  37 +--
  .../sherpa/onnx/tts/engine/TtsService.kt      |  58 +++--
  .../app/src/main/res/values/strings.xml       |   4 +-
  .../sherpa/onnx/tts/engine/SamaVoicesTest.kt  |  59 +++++
  .../gradle/wrapper/gradle-wrapper.properties  |   2 +-
  .../SherpaOnnxTtsEngine/settings.gradle.kts   |   1 -
- 11 files changed, 396 insertions(+), 99 deletions(-)
+ 12 files changed, 408 insertions(+), 100 deletions(-)
  create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
  create mode 100644 android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoicesTest.kt
 
@@ -83,6 +84,27 @@ index f711c93..71525d5 100644
      testImplementation("junit:junit:4.13.2")
      androidTestImplementation("androidx.test.ext:junit:1.1.5")
      androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/CheckVoiceData.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/CheckVoiceData.kt
+index 78a7de9..74f2def 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/CheckVoiceData.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/CheckVoiceData.kt
+@@ -9,9 +9,15 @@ class CheckVoiceData : AppCompatActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         val intent = Intent().apply {
++            // SAM Voice: Android's TTS settings (and some apps) look for the exact language and
++            // country of the phone's locale, e.g. "eng-USA". Kokoro's English voices read any
++            // English, so list the common English locales as well as plain "eng"; otherwise
++            // Settings greys out "Play".
+             putStringArrayListExtra(
+                 TextToSpeech.Engine.EXTRA_AVAILABLE_VOICES,
+-                arrayListOf(TtsEngine.lang)
++                arrayListOf(TtsEngine.lang).plus(
++                    if (TtsEngine.lang == "eng") SamaVoices.ENGLISH_LOCALES else emptyList(),
++                ).filterNotNull().let { ArrayList(it) }
+             )
+             putStringArrayListExtra(TextToSpeech.Engine.EXTRA_UNAVAILABLE_VOICES, arrayListOf())
+         }
 diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/GetSampleText.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/GetSampleText.kt
 index 42b8d5b..3c48193 100644
 --- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/GetSampleText.kt
@@ -246,10 +268,10 @@ index 57a6e32..f63ff61 100644
 \ No newline at end of file
 diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
 new file mode 100644
-index 0000000..c27bded
+index 0000000..2955931
 --- /dev/null
 +++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
-@@ -0,0 +1,232 @@
+@@ -0,0 +1,237 @@
 +/*
 + * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
@@ -288,6 +310,11 @@ index 0000000..c27bded
 +        SamaVoice("emma", 21, "Emma", "British"),
 +        SamaVoice("michael", 16, "Michael", "American, a man's voice"),
 +        SamaVoice("george", 26, "George", "British, a man's voice"),
++    )
++
++    /** English locales in the "language-country" (ISO 639-2/3166-1 alpha-3) form Settings checks. */
++    val ENGLISH_LOCALES = listOf(
++        "eng-USA", "eng-GBR", "eng-CAN", "eng-AUS", "eng-NZL", "eng-IRL", "eng-IND", "eng-ZAF",
 +    )
 +
 +    /** The speaker id for a voice name, or null to use the voice chosen in SAM Voice. */

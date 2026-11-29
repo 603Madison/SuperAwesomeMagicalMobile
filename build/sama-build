@@ -31,7 +31,7 @@
 # Settings (environment variables):
 #   SAMA_ROOT       where everything lives          (default: ~/projects/android)
 #   LINEAGE_BRANCH  LineageOS branch                (default: lineage-24.0)
-#   JOBS            build parallelism               (default: CPUs, at most one per 3 GB of RAM)
+#   JOBS            build parallelism               (default: CPUs, at most one per 4 GB of RAM beyond 10)
 #   SYNC_JOBS       parallel repo sync downloads    (default: 8)
 #   CCACHE_SIZE     ccache size cap                 (default: 30G)
 #   VIEW_PORT       browser viewer port             (default: 6080)
@@ -50,10 +50,12 @@ CROOT="$(cat "$SAMA_ROOT/.container-root" 2>/dev/null || echo /srv/sama)"
 # path, so code running in the container can't smuggle extra podman options into the next run.
 [[ $CROOT =~ ^/[A-Za-z0-9/_.-]+$ ]] || { echo "sama-build: bad path in $SAMA_ROOT/.container-root" >&2; exit 1; }
 LINEAGE_BRANCH="${LINEAGE_BRANCH:-lineage-24.0}"
-# Default: one job per CPU, but at most one per 3 GB of memory. Android's Java and Kotlin steps
-# take ~2 GB each, so more than that swaps (a 24-CPU, 47 GB VM thrashed at -j24).
+# Default: one job per CPU, but at most one per 4 GB of memory after 10 GB for the build's own
+# scheduler. Android's Java, Kotlin and R8 steps take 2-5 GB each, so more than that swaps (a
+# 24-CPU, 47 GB VM thrashed at -j24 and still swapped at -j12).
 mem_gb=$(awk '/MemTotal/ {print int($2 / 1048576)}' /proc/meminfo)
-JOBS="${JOBS:-$(( $(nproc) < mem_gb / 3 ? $(nproc) : mem_gb / 3 ))}"
+mem_jobs=$(( mem_gb > 18 ? (mem_gb - 10) / 4 : 2 ))
+JOBS="${JOBS:-$(( $(nproc) < mem_jobs ? $(nproc) : mem_jobs ))}"
 SYNC_JOBS="${SYNC_JOBS:-8}"
 CCACHE_SIZE="${CCACHE_SIZE:-30G}"
 IMAGE="${IMAGE:-localhost/sama-build:ubuntu-24.04}"
