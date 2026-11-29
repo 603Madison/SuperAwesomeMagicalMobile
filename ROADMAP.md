@@ -253,7 +253,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **The new look**
 - [ ] **Launcher:** fork LineageOS's Trebuchet (Launcher3) rather than starting from scratch, so the recents screen and gesture animations keep working.
-- [ ] **Lock screen:** our own clock faces, plus a calm "now and next" glance (next event, running timer, weather) that helps with time blindness. *First step done: the default clock is Lexend, extra-bold, purple hours and green minutes (D41).*
+- [ ] **Lock screen:** our own clock faces, plus a calm "now and next" glance (next event, running timer, weather) that helps with time blindness. *Done so far: the default clock is Lexend, extra-bold, purple hours and green minutes (D41); the date line and a "Good morning, <name>" greeting like SAM Linux (D67). Next: "You're all caught up" when there are no notifications.*
+- [~] **Shade and menus like SAM Linux (D67):** done: the power button and Power off in red, the shade's time and date in blue, "You're all caught up" with a double tick in a soft circle. To come: the volume panel and the home screen.
+- [x] **Wallpapers (D66):** 76 wallpapers (drawn, public domain and CC0), a daily spotlight, and four live wallpapers with an unlock animation.
 - [ ] **"Wallpaper and style" picker:** palettes, fonts, icon shapes, clock faces, in one place.
 - [ ] **Driving mode:** when Android Auto connects, the phone switches to a calm driving lock screen and batches non-urgent notifications.
 

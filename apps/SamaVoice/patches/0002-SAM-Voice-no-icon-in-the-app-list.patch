@@ -1,0 +1,47 @@
+From bec83553f0a927ac4f235e8321acefb66deef846 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 29 Nov 2026 11:46:14 -0500
+Subject: [PATCH] SAM Voice: no icon in the app list
+
+The owner's meditations come from an app that uses the system voice, so a
+separate app icon isn't wanted. The voice and pace screen still opens from
+Settings, Text-to-speech output, the engine's gear (CONFIGURE_ENGINE and
+the engine's settingsActivity are unchanged). Version 2.0.3-sama2.
+---
+ android/SherpaOnnxTtsEngine/app/build.gradle.kts           | 4 ++--
+ .../SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml   | 7 ++-----
+ 2 files changed, 4 insertions(+), 7 deletions(-)
+
+diff --git a/android/SherpaOnnxTtsEngine/app/build.gradle.kts b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+index 71525d5..51149a6 100644
+--- a/android/SherpaOnnxTtsEngine/app/build.gradle.kts
++++ b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+@@ -12,8 +12,8 @@ android {
+         applicationId = "org.superawesomemagical.voice"
+         minSdk = 21
+         targetSdk = 34
+-        versionCode = 20261122
+-        versionName = "2.0.3-sama1"
++        versionCode = 20261129
++        versionName = "2.0.3-sama2"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         ndk {
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml b/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
+index 3f02c4f..4ef1334 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
++++ b/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
+@@ -73,11 +73,8 @@
+             android:exported="true"
+             android:label="@string/app_name"
+             android:theme="@style/Theme.SherpaOnnxTtsEngine">
+-            <intent-filter>
+-                <action android:name="android.intent.action.MAIN" />
+-
+-                <category android:name="android.intent.category.LAUNCHER" />
+-            </intent-filter>
++            <!-- SuperAwesomeMagicalMobile: no icon in the app list. This screen (voice and pace)
++                 opens from Settings, Text-to-speech output, the engine's gear. -->
+             <intent-filter>
+                 <action android:name="android.speech.tts.engine.CONFIGURE_ENGINE" />
+ 

@@ -1,5 +1,5 @@
 {
-  "_comment": "Photos and artwork in SAM Wallpapers (D66). Public domain or CC0 only. Each file is read from ~/projects/android/wallpaper-sources and checked against its SHA-256 by build/build-wallpapers (tools/make-wallpaper-pack.py). name: collection prefix + short name, lowercase. fit: 'pad' keeps the whole image (a planet on black) instead of cropping.",
+  "_comment": "Photos and artwork in SAM Wallpapers (D66). Public domain or CC0 only (CC0 Unsplash photos only if Unsplash published them before its June 2017 licence change; check an archived copy of the photo page). Each file is read from ~/projects/android/wallpaper-sources and checked against its SHA-256 by build/build-wallpapers (tools/make-wallpaper-pack.py). name: collection prefix + short name, lowercase. fit: 'pad' keeps the whole image (a planet on black) instead of cropping.",
   "wallpapers": [
     {
       "name": "nature_arctic_refuge_brooks_range",
@@ -108,6 +108,24 @@
       "creator": "US National Park Service",
       "license": "Public domain: a work of the US National Park Service",
       "source": "https://commons.wikimedia.org/wiki/File:Tidepool_scenic_sunset_ruby_beach_coast_r_mckenna_march_04_2015_(17313558615).jpg"
+    },
+    {
+      "name": "nature_thorsmork_aurora_reflection",
+      "file": "nature/nature-thorsmork-aurora-reflection.jpg",
+      "sha256": "1ceb06afdc0e4b1d970ff03cc5b5ebf7f36e290972dbc0efd24f7d0efc687074",
+      "title": "On the edge of reflection (aurora over Þórsmörk, Iceland)",
+      "creator": "Jonatan Pie",
+      "license": "CC0 1.0: released by the photographer on Unsplash in March 2017, while every Unsplash photo was CC0 (unsplash.com/license, archived 2 May 2017)",
+      "source": "https://commons.wikimedia.org/wiki/File:On_the_edge_of_reflection_(Unsplash).jpg"
+    },
+    {
+      "name": "nature_thorsmork_aurora_ridge",
+      "file": "nature/nature-thorsmork-aurora-ridge.jpg",
+      "sha256": "c7d98ea57ce73012bc544b1cb851f68a2d91d1bf0037c96627c0919d8f7502d6",
+      "title": "Green stripes behind the rock (aurora over Þórsmörk, Iceland)",
+      "creator": "Jonatan Pie",
+      "license": "CC0 1.0: released by the photographer on Unsplash in March 2017, while every Unsplash photo was CC0 (unsplash.com/license, archived 2 May 2017)",
+      "source": "https://commons.wikimedia.org/wiki/File:Green_stripes_behind_the_rock_(Unsplash).jpg"
     },
     {
       "name": "nature_white_sands_sky_and_sand",

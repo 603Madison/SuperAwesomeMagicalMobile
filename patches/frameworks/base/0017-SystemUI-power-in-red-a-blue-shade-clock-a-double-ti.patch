@@ -1,0 +1,231 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 29 Nov 2026 11:43:30 -0500
+Subject: [PATCH] SystemUI: power in red, a blue shade clock, a double tick
+ when caught up
+
+Like SuperAwesomeMagicalLinux's shell (D67):
+- Power is red: the quick settings power button is filled red, and the
+  power menu's Power off has a red icon. Emergency stays the only filled
+  red button there, so the two can't be mistaken for each other.
+- The time and date at the top of the shade are blue (the tertiary
+  colour), like the clock in the Linux bar.
+- "You're all caught up" shows a double tick in the theme's purple in a
+  soft circle, like the Linux lock screen, instead of a trophy. Other
+  empty-shade icons (a mode, the lock) sit in the same circle.
+
+Change-Id: I5a4d0c7e3b2f1a9e8d7c6b5a4f3e2d1c0b9a8f71
+
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/footer/ui/compose/FooterActions.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/footer/ui/compose/FooterActions.kt
+index f6bf90e80..10259117f 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/footer/ui/compose/FooterActions.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/footer/ui/compose/FooterActions.kt
+@@ -646,6 +646,13 @@ private fun numberButtonColors(): TextButtonColors {
+ @Composable
+ @ReadOnlyComposable
+ private fun buttonColorsForModel(footerAction: FooterActionsButtonViewModel): ButtonColors {
++    // SuperAwesomeMagicalMobile (D67): power is red, like SuperAwesomeMagicalLinux's.
++    if (footerAction is FooterActionsButtonViewModel.PowerActionViewModel) {
++        return ButtonColors(
++            icon = MaterialTheme.colorScheme.onError,
++            background = MaterialTheme.colorScheme.error,
++        )
++    }
+     return if (notificationShadeBlur()) {
+         when (footerAction) {
+             is FooterActionsButtonViewModel.PowerActionViewModel ->
+diff --git a/packages/SystemUI/res/drawable/ic_sama_caught_up.xml b/packages/SystemUI/res/drawable/ic_sama_caught_up.xml
+new file mode 100644
+index 000000000..da698e9ef
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_sama_caught_up.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  Copyright (C) 2026 SuperAwesomeMagicalMobile
++  SPDX-License-Identifier: Apache-2.0
++-->
++<!-- SuperAwesomeMagicalMobile (D67): "You're all caught up". A double tick in round strokes, like
++     the done_all mark on SuperAwesomeMagicalLinux's lock screen. Tinted by EmptyShadeIconView. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960">
++  <path
++      android:strokeColor="@android:color/white"
++      android:strokeWidth="88"
++      android:strokeLineCap="round"
++      android:strokeLineJoin="round"
++      android:pathData="M120,500L270,650L300,620M450,470L630,290M330,500L480,650L840,290"/>
++</vector>
+diff --git a/packages/SystemUI/res/drawable/sama_empty_shade_circle.xml b/packages/SystemUI/res/drawable/sama_empty_shade_circle.xml
+new file mode 100644
+index 000000000..b48adcf43
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/sama_empty_shade_circle.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  Copyright (C) 2026 SuperAwesomeMagicalMobile
++  SPDX-License-Identifier: Apache-2.0
++-->
++<!-- SuperAwesomeMagicalMobile (D67): the soft circle behind the empty shade's icon. -->
++<shape xmlns:android="http://schemas.android.com/apk/res/android"
++    android:shape="oval">
++  <solid android:color="@color/materialColorSurfaceContainerHigh"/>
++</shape>
+diff --git a/packages/SystemUI/res/layout/empty_shade_view.xml b/packages/SystemUI/res/layout/empty_shade_view.xml
+index cf7b5b983..2b73d7641 100644
+--- a/packages/SystemUI/res/layout/empty_shade_view.xml
++++ b/packages/SystemUI/res/layout/empty_shade_view.xml
+@@ -34,15 +34,19 @@
+         android:paddingVertical="@dimen/empty_shade_vertical_padding"
+         android:paddingHorizontal="@dimen/empty_shade_horizontal_padding">
+ 
++        <!-- SuperAwesomeMagicalMobile (D67): the icon sits in a soft circle, like the mark on
++             SuperAwesomeMagicalLinux's lock screen. -->
+         <ImageView
+             android:id="@id/icon"
+-            android:layout_width="@dimen/empty_shade_icon_size"
+-            android:layout_height="@dimen/empty_shade_icon_size"
++            android:layout_width="@dimen/sama_empty_shade_circle_size"
++            android:layout_height="@dimen/sama_empty_shade_circle_size"
+             android:layout_marginBottom="@dimen/empty_shade_icon_bottom_margin"
++            android:padding="@dimen/sama_empty_shade_circle_padding"
++            android:background="@drawable/sama_empty_shade_circle"
+             android:scaleType="fitCenter"
+             android:tint="@color/materialColorOnSurface"
+             android:importantForAccessibility="no"
+-            android:src="@drawable/ic_trophy"></ImageView>
++            android:src="@drawable/ic_sama_caught_up"></ImageView>
+ 
+         <TextView
+             android:id="@+id/text"
+diff --git a/packages/SystemUI/res/values/dimens.xml b/packages/SystemUI/res/values/dimens.xml
+index 937b1a03c..ca38bd72a 100644
+--- a/packages/SystemUI/res/values/dimens.xml
++++ b/packages/SystemUI/res/values/dimens.xml
+@@ -576,6 +576,9 @@
+ 
+     <!-- The size of the icon shown in the shade when there are no notifications -->
+     <dimen name="empty_shade_icon_size">32dp</dimen>
++    <!-- SuperAwesomeMagicalMobile (D67): the circle around the empty shade's icon. -->
++    <dimen name="sama_empty_shade_circle_size">72dp</dimen>
++    <dimen name="sama_empty_shade_circle_padding">12dp</dimen>
+     <!-- The spacing between the icon and the text shown in the shade when there are no
+          notifications. -->
+     <dimen name="empty_shade_icon_bottom_margin">16dp</dimen>
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
+index 8ef6345cf..311c4b15f 100644
+--- a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
+@@ -1079,6 +1079,21 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+                     R.string.global_action_power_off);
+         }
+ 
++        /**
++         * SuperAwesomeMagicalMobile (D67): power is red, like SuperAwesomeMagicalLinux's power
++         * button. Only the icon: Emergency stays the one filled red button, so the two can't be
++         * mistaken for each other.
++         */
++        @Override
++        public View create(
++                Context context, View convertView, ViewGroup parent, LayoutInflater inflater) {
++            View v = super.create(context, convertView, parent, inflater);
++            ImageView icon = v.findViewById(R.id.icon);
++            icon.setImageTintList(
++                    ColorStateList.valueOf(context.getColor(R.color.materialColorError)));
++            return v;
++        }
++
+         @Override
+         public boolean onLongPress() {
+             // don't actually trigger the reboot if we are running stability
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/toolbar/Toolbar.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/toolbar/Toolbar.kt
+index fbf0df10d..ec4bb8955 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/toolbar/Toolbar.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/toolbar/Toolbar.kt
+@@ -131,6 +131,8 @@ fun Toolbar(
+             IconButton(
+                 model = viewModel.powerButtonViewModel,
+                 modifier = Modifier.sysuiResTag("pm_lite"),
++                // SuperAwesomeMagicalMobile (D67): power is red, like SuperAwesomeMagicalLinux's.
++                iconColor = MaterialTheme.colorScheme.error,
+             )
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt b/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
+index 15bb93fad..8a3407935 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
++++ b/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
+@@ -498,6 +498,11 @@ constructor(
+     private fun updateColors() {
+         clock.setTextAppearance(R.style.TextAppearance_QS_Status)
+         date.setTextAppearance(R.style.TextAppearance_QS_Status)
++        // SuperAwesomeMagicalMobile (D67): the time and date are blue, like the clock in
++        // SuperAwesomeMagicalLinux's bar (the theme's tertiary colour).
++        val samaClockColor = context.getColor(com.android.internal.R.color.materialColorTertiary)
++        clock.setTextColor(samaClockColor)
++        date.setTextColor(samaClockColor)
+         mShadeCarrierGroup.updateTextAppearanceAndTint(
+             R.style.TextAppearance_QS_Status,
+             getFgColor(),
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/emptyshade/ui/view/EmptyShadeIconView.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/emptyshade/ui/view/EmptyShadeIconView.kt
+index 146a66289..5cf7b203f 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/emptyshade/ui/view/EmptyShadeIconView.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/emptyshade/ui/view/EmptyShadeIconView.kt
+@@ -74,19 +74,38 @@ class EmptyShadeIconView @JvmOverloads constructor(context: Context, attrs: Attr
+         textView.text = text
+     }
+ 
++    // SuperAwesomeMagicalMobile (D67): "You're all caught up" has its tick in the theme's purple
++    // (primary), like SuperAwesomeMagicalLinux's lock screen; other icons (a mode, the lock) stay
++    // in the text's colour.
++    private var samaCaughtUp = false
++    @ColorInt private var samaContentColor: Int? = null
++
+     fun setIcon(icon: Icon) {
+         val drawable =
+             when (icon) {
+                 is Icon.Loaded -> icon.drawable.mutate()
+                 is Icon.Resource -> context.getDrawable(icon.resId)
+             }
++        samaCaughtUp = icon is Icon.Resource && icon.resId == R.drawable.ic_sama_caught_up
+         iconView.setImageDrawable(drawable)
++        samaApplyIconColor()
+     }
+ 
+     /** Update view color. */
+     fun setContentColor(@ColorInt color: Int) {
+         textView.setTextColor(color)
+-        iconView.setColorFilter(color)
++        samaContentColor = color
++        samaApplyIconColor()
++    }
++
++    private fun samaApplyIconColor() {
++        if (samaCaughtUp) {
++            iconView.setColorFilter(
++                context.getColor(com.android.internal.R.color.materialColorPrimary)
++            )
++        } else {
++            samaContentColor?.let { iconView.setColorFilter(it) } ?: iconView.clearColorFilter()
++        }
+     }
+ 
+     public override fun createExpandableViewState(): ExpandableViewState {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/emptyshade/ui/viewmodel/EmptyShadeViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/emptyshade/ui/viewmodel/EmptyShadeViewModel.kt
+index 88fba871b..2b3420905 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/emptyshade/ui/viewmodel/EmptyShadeViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/emptyshade/ui/viewmodel/EmptyShadeViewModel.kt
+@@ -108,7 +108,8 @@ constructor(
+                         modes.main == null ->
+                             IconMessageModel(
+                                 message = context.getString(R.string.caught_up_shade_text),
+-                                icon = Icon.Resource(R.drawable.ic_trophy, null),
++                                // SuperAwesomeMagicalMobile (D67): a double tick, not a trophy.
++                                icon = Icon.Resource(R.drawable.ic_sama_caught_up, null),
+                             )
+                         else ->
+                             IconMessageModel(

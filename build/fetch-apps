@@ -84,7 +84,9 @@ MUSIC_KEY=ed2c0523bc9120f63952eae882fa4c0fbd3153967130c0a4adf1af98d07b5283
 WEATHER_KEY=959fa8d3634e3cf7409ba1d5bd1c438fd68b9fc169c47e429e16800fd076dbbf
 # Signing certs pinned 2026-11-19 from the verified releases, so a new key (a compromised
 # account or CI secret) is refused instead of becoming the preinstalled app's identity.
-# Email (CI debug builds) and Browser (unsigned CI builds) have no stable key to pin yet.
+# Email (CI debug builds) has no stable key to pin yet. Browser: its Android releases
+# (android-v*) are signed by its CI with the owner's key; pinned 2026-11-29 from 161.0-4.
+BROWSER_KEY=215a4df420606a46faa87918aad5fdda16878c5318af2acbbcce89d5b1b75022
 HEALTH_KEY=0e7544d531e710f53aa540d01256556ad42a62d7abdc64cf0424339ffbebb580
 MAPS_KEY=a12cc67c186ba7fc6dd52d417eca0c8e0f100950b5402752f94e398eb7ee02d0
 IMMICH_KEY=86c5c455dfaf4985923a8f35adb31d0c9e0b957d7f94c2d2af6a2438aa960020
@@ -101,7 +103,7 @@ APPS=(
   SamaWeather        603Madison/SuperAwesomeMagicalWeather '^SuperAwesomeMagicalWeather-v[0-9][^/]*\.apk$' -                                  '\.apk$'  "$WEATHER_KEY"
   SamaHealth         603Madison/SuperAwesomeMagicalHealth  "$MAIN_APK"                                    -                                  '\.apk$'  "$HEALTH_KEY"
   SamaEmail          603Madison/SuperAwesomeMagicalEmail   "$MAIN_APK"                                    SuperAwesomeMagicalEmail-debug-apk  '\.apk$'  -
-  SamaBrowser        603Madison/SuperAwesomeMagicalBrowser '-android-(arm64-v8a|x86_64)\.apk$'            apk                                '-android-(arm64-v8a|x86_64)\.apk$' -
+  SamaBrowser        603Madison/SuperAwesomeMagicalBrowser '-android-(arm64-v8a|x86_64)\.apk$'            -                                  '-android-(arm64-v8a|x86_64)\.apk$' "$BROWSER_KEY"
   SamaMaps           603Madison/SuperAwesomeMagical-Maps   '^SuperAwesomeMagicalMaps-v[0-9][^/]*\.apk$'  apks                               '(^|/)full/.*\.apk$' "$MAPS_KEY"
   Immich             immich-app/immich                     '^app-(arm64-v8a|x86_64)-release\.apk$'       -                                  '\.apk$'  "$IMMICH_KEY"
   FutoKeyboard       futo-org/android-keyboard             '^keyboard-[0-9][0-9.]*\.apk$'                -                                  '\.apk$'  "$FUTO_KEY"
