@@ -1,0 +1,262 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 22:04:47 -0500
+Subject: [PATCH] Hotspot: "Connected devices" with name, IP and MAC address
+
+SuperAwesomeMagicalMobile (D63): a category at the bottom of the Wi-Fi
+hotspot screen listing every device using the phone's connection
+(Wi-Fi hotspot, USB, Bluetooth or Ethernet tethering), live from
+TetheringManager's client list: the name the device gave over DHCP, its
+IP address, its MAC address and how it's connected. Tapping a device
+copies its details. A note explains private (randomized) MAC addresses.
+Settings holds NETWORK_SETTINGS, so Tethering includes the MACs.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I6ec9e97e15491d4fded9036e6f476e693de11ec8
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index cdc335a..8760157 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -111,6 +111,21 @@
+     <string name="sama_satellite_only_connected">Connected to a satellite network. Pick another type to go back.</string>
+     <string name="sama_satellite_only_failed">Couldn\'t connect to a satellite network, so your phone went back to choosing networks automatically. Try again outside with a clear view of the sky.</string>
+ 
++    <!-- Hotspot: connected devices (D63). -->
++    <string name="sama_hotspot_clients_title">Connected devices</string>
++    <string name="sama_hotspot_clients_none">No devices connected</string>
++    <string name="sama_hotspot_clients_unnamed">Unnamed device</string>
++    <string name="sama_hotspot_clients_mac">MAC %1$s</string>
++    <string name="sama_hotspot_clients_ip">IP %1$s</string>
++    <string name="sama_hotspot_clients_via">Connected by %1$s</string>
++    <string name="sama_hotspot_clients_type_wifi">Wi-Fi</string>
++    <string name="sama_hotspot_clients_type_usb">USB</string>
++    <string name="sama_hotspot_clients_type_bluetooth">Bluetooth</string>
++    <string name="sama_hotspot_clients_type_ethernet">Ethernet</string>
++    <string name="sama_hotspot_clients_type_wifi_direct">Wi-Fi Direct</string>
++    <string name="sama_hotspot_clients_type_other">another connection</string>
++    <string name="sama_hotspot_clients_private_mac">Tap a device to copy its details. Phones and laptops often use a private MAC address for each Wi-Fi network, so it may not match the one printed on the device.</string>
++
+     <!-- Privacy: hide developer mode from chosen apps (framework feature D34). -->
+     <string name="sama_hide_from_apps_title">Hide developer options from apps</string>
+     <string name="sama_hide_from_apps_summary">Pick apps that shouldn\'t see that developer mode is on</string>
+diff --git a/res/xml/wifi_tether_settings.xml b/res/xml/wifi_tether_settings.xml
+index 4924bf9..60e8e23 100644
+--- a/res/xml/wifi_tether_settings.xml
++++ b/res/xml/wifi_tether_settings.xml
+@@ -65,4 +65,10 @@
+         android:title="@string/wifi_hotspot_instant_title"
+         android:summary="@string/summary_placeholder"
+         settings:isPreferenceVisible="false"/>
++
++    <!-- SuperAwesomeMagicalMobile: who's using the hotspot, with MAC addresses (D63). -->
++    <PreferenceCategory
++        android:key="sama_hotspot_clients"
++        android:title="@string/sama_hotspot_clients_title"
++        settings:controller="com.android.settings.wifi.tether.SamaHotspotClientsPreferenceController"/>
+ </PreferenceScreen>
+diff --git a/src/com/android/settings/wifi/tether/SamaHotspotClientsPreferenceController.java b/src/com/android/settings/wifi/tether/SamaHotspotClientsPreferenceController.java
+new file mode 100644
+index 0000000..7e7b941
+--- /dev/null
++++ b/src/com/android/settings/wifi/tether/SamaHotspotClientsPreferenceController.java
+@@ -0,0 +1,199 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.wifi.tether;
++
++import android.content.ClipData;
++import android.content.ClipboardManager;
++import android.content.Context;
++import android.net.LinkAddress;
++import android.net.TetheredClient;
++import android.net.TetheringManager;
++import android.text.TextUtils;
++import android.util.Log;
++
++import androidx.annotation.NonNull;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceCategory;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++import com.android.settingslib.core.lifecycle.LifecycleObserver;
++import com.android.settingslib.core.lifecycle.events.OnStart;
++import com.android.settingslib.core.lifecycle.events.OnStop;
++
++import java.net.Inet4Address;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Locale;
++
++/**
++ * SuperAwesomeMagicalMobile: "Connected devices" on the hotspot screen (D63). Lists every device
++ * using the phone's connection (Wi-Fi hotspot, USB, Bluetooth or Ethernet tethering) with its
++ * name, IP address and MAC address, live, from Tethering's own client list. Tapping a device
++ * copies its details.
++ */
++public class SamaHotspotClientsPreferenceController extends BasePreferenceController
++        implements LifecycleObserver, OnStart, OnStop {
++    private static final String TAG = "SamaHotspotClients";
++
++    private final TetheringManager mTetheringManager;
++    private PreferenceCategory mCategory;
++    private boolean mRegistered;
++
++    private final TetheringManager.TetheringEventCallback mCallback =
++            new TetheringManager.TetheringEventCallback() {
++                @Override
++                public void onClientsChanged(@NonNull Collection<TetheredClient> clients) {
++                    show(clients);
++                }
++            };
++
++    public SamaHotspotClientsPreferenceController(Context context, String key) {
++        super(context, key);
++        mTetheringManager = context.getSystemService(TetheringManager.class);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return mTetheringManager != null ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public void displayPreference(@NonNull PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mCategory = screen.findPreference(getPreferenceKey());
++        show(List.of());
++    }
++
++    @Override
++    public void onStart() {
++        if (mTetheringManager == null || mRegistered) return;
++        try {
++            mTetheringManager.registerTetheringEventCallback(mContext.getMainExecutor(), mCallback);
++            mRegistered = true;
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Couldn't listen for tethering clients", e);
++        }
++    }
++
++    @Override
++    public void onStop() {
++        if (!mRegistered) return;
++        try {
++            mTetheringManager.unregisterTetheringEventCallback(mCallback);
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Couldn't stop listening for tethering clients", e);
++        }
++        mRegistered = false;
++    }
++
++    private void show(Collection<TetheredClient> clients) {
++        if (mCategory == null) return;
++        final Context context = mCategory.getContext();
++        mCategory.removeAll();
++
++        if (clients.isEmpty()) {
++            final Preference none = new Preference(context);
++            none.setKey("sama_hotspot_no_clients");
++            none.setTitle(R.string.sama_hotspot_clients_none);
++            none.setSelectable(false);
++            mCategory.addPreference(none);
++            return;
++        }
++
++        final List<TetheredClient> sorted = new ArrayList<>(clients);
++        sorted.sort(Comparator.comparing((TetheredClient c) -> name(context, c),
++                String.CASE_INSENSITIVE_ORDER).thenComparing(c -> c.getMacAddress().toString()));
++        boolean anyWifi = false;
++        int order = 0;
++        for (TetheredClient client : sorted) {
++            final String name = name(context, client);
++            final String details = details(context, client);
++            final Preference device = new Preference(context);
++            device.setKey("sama_hotspot_client_" + client.getMacAddress());
++            device.setOrder(order++);
++            device.setTitle(name);
++            device.setSummary(details);
++            device.setOnPreferenceClickListener(p -> {
++                copy(context, name + "\n" + details);
++                return true;
++            });
++            mCategory.addPreference(device);
++            anyWifi |= client.getTetheringType() == TetheringManager.TETHERING_WIFI;
++        }
++        if (anyWifi) {
++            final Preference note = new Preference(context);
++            note.setKey("sama_hotspot_private_mac_note");
++            note.setOrder(order);
++            note.setSummary(R.string.sama_hotspot_clients_private_mac);
++            note.setSelectable(false);
++            mCategory.addPreference(note);
++        }
++    }
++
++    /** The name the device gave when it asked for an address, or "Unnamed device". */
++    private static String name(Context context, TetheredClient client) {
++        for (TetheredClient.AddressInfo info : client.getAddresses()) {
++            if (!TextUtils.isEmpty(info.getHostname())) return info.getHostname();
++        }
++        return context.getString(R.string.sama_hotspot_clients_unnamed);
++    }
++
++    /** "MAC aa:bb:…", "IP 192.168.…", "Connected by Wi-Fi", one per line. */
++    private static String details(Context context, TetheredClient client) {
++        final StringBuilder text = new StringBuilder();
++        text.append(context.getString(R.string.sama_hotspot_clients_mac,
++                client.getMacAddress().toString().toUpperCase(Locale.ROOT)));
++        String ipv4 = null;
++        String ipv6 = null;
++        for (TetheredClient.AddressInfo info : client.getAddresses()) {
++            final LinkAddress address = info.getAddress();
++            if (address == null) continue;
++            if (address.getAddress() instanceof Inet4Address) {
++                if (ipv4 == null) ipv4 = address.getAddress().getHostAddress();
++            } else if (ipv6 == null && !address.getAddress().isLinkLocalAddress()) {
++                ipv6 = address.getAddress().getHostAddress();
++            }
++        }
++        if (ipv4 != null || ipv6 != null) {
++            text.append('\n').append(context.getString(R.string.sama_hotspot_clients_ip,
++                    ipv4 != null ? ipv4 : ipv6));
++        }
++        text.append('\n').append(context.getString(R.string.sama_hotspot_clients_via,
++                context.getString(typeName(client.getTetheringType()))));
++        return text.toString();
++    }
++
++    private static int typeName(int type) {
++        switch (type) {
++            case TetheringManager.TETHERING_WIFI:
++                return R.string.sama_hotspot_clients_type_wifi;
++            case TetheringManager.TETHERING_USB:
++            case TetheringManager.TETHERING_NCM:
++                return R.string.sama_hotspot_clients_type_usb;
++            case TetheringManager.TETHERING_BLUETOOTH:
++                return R.string.sama_hotspot_clients_type_bluetooth;
++            case TetheringManager.TETHERING_ETHERNET:
++                return R.string.sama_hotspot_clients_type_ethernet;
++            case TetheringManager.TETHERING_WIFI_P2P:
++                return R.string.sama_hotspot_clients_type_wifi_direct;
++            default:
++                return R.string.sama_hotspot_clients_type_other;
++        }
++    }
++
++    private static void copy(Context context, String text) {
++        final ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
++        if (clipboard != null) {
++            // Android shows its own "Copied" confirmation.
++            clipboard.setPrimaryClip(ClipData.newPlainText(
++                    context.getString(R.string.sama_hotspot_clients_title), text));
++        }
++    }
++}

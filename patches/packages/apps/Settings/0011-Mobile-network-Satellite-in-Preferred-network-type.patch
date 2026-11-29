@@ -1,0 +1,330 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 21:05:33 -0500
+Subject: [PATCH] Mobile network: "Satellite" in Preferred network type
+
+SuperAwesomeMagicalMobile: a "Satellite" choice at the bottom of the
+list (D62). After a confirmation that says what it means, it selects
+the carrier's satellite network by hand (or T-Mobile's T-Satellite,
+310830), with the same temporary carrier-config overrides as picking it
+in Network selection (D33). The selection isn't saved, so a restart
+ends it, like the overrides. Picking another type, or automatic
+network selection, turns it off. If no satellite network answers, the
+phone goes back to automatic. Emergency-call code is untouched; in
+manual selection the modem still uses any network in range for an
+emergency call.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Iec8609b1183fa33bf01ef34514ac4e43c8696e05
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 396576e..cdc335a 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -100,6 +100,17 @@
+         <item>custom</item>
+     </string-array>
+ 
++    <!-- Preferred network type: "Satellite" (D62). -->
++    <string name="sama_network_mode_satellite">Satellite</string>
++    <string name="sama_network_mode_satellite_summary">Satellite only, until you restart or pick another type</string>
++    <string name="sama_satellite_only_title">Use satellite only?</string>
++    <string name="sama_satellite_only_message">Your phone connects only to a satellite network, such as T-Mobile\'s T-Satellite, until you restart it or pick another type.\n\n• You need a clear view of the sky.\n• Texts work. Calls and data depend on your carrier and plan.\n• With no satellite in view, you have no service.\n• Emergency calls still use any network in range.</string>
++    <string name="sama_satellite_only_confirm">Use satellite only</string>
++    <string name="sama_satellite_only_connecting">Connecting to a satellite network… This can take a minute. You can hide this; it keeps going.</string>
++    <string name="sama_satellite_only_hide">Hide</string>
++    <string name="sama_satellite_only_connected">Connected to a satellite network. Pick another type to go back.</string>
++    <string name="sama_satellite_only_failed">Couldn\'t connect to a satellite network, so your phone went back to choosing networks automatically. Try again outside with a clear view of the sky.</string>
++
+     <!-- Privacy: hide developer mode from chosen apps (framework feature D34). -->
+     <string name="sama_hide_from_apps_title">Hide developer options from apps</string>
+     <string name="sama_hide_from_apps_summary">Pick apps that shouldn\'t see that developer mode is on</string>
+diff --git a/src/com/android/settings/network/telephony/EnabledNetworkModePreference.kt b/src/com/android/settings/network/telephony/EnabledNetworkModePreference.kt
+index 95d7792..f730127 100644
+--- a/src/com/android/settings/network/telephony/EnabledNetworkModePreference.kt
++++ b/src/com/android/settings/network/telephony/EnabledNetworkModePreference.kt
+@@ -125,6 +125,15 @@ class EnabledNetworkModePreference(
+         val newPreferredNetworkMode = (newValue as String).toInt()
+         val listPreference = preference as ListPreference
+         val builder = data.enabledNetworkModeEntriesBuilder
++        // SuperAwesomeMagicalMobile: "Satellite" isn't a network mode (D62); see
++        // SamaSatelliteNetworks. Any other choice turns it off and carries on as usual.
++        if (SamaSatelliteNetworks.onNetworkModeChosen(
++                preference.context, data.subId, newPreferredNetworkMode) {
++                data.refresh()
++                builder.updateListPreference(listPreference)
++            }) {
++            return false
++        }
+         builder.setPreferenceValueAndSummary(newPreferredNetworkMode)
+         listPreference.value = builder.selectedEntryValue.toString()
+         listPreference.summary = builder.summary
+diff --git a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
+index 58962bb..1717b05 100644
+--- a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
++++ b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
+@@ -240,6 +240,15 @@ public class EnabledNetworkModePreferenceController extends
+     @Override
+     public boolean onPreferenceChange(@NonNull Preference preference, Object object) {
+         final int newPreferredNetworkMode = Integer.parseInt((String) object);
++        // SuperAwesomeMagicalMobile: "Satellite" isn't a network mode. It asks first, then picks a
++        // satellite network by hand (D62). Any other choice turns it off again.
++        if (SamaSatelliteNetworks.onNetworkModeChosen(preference.getContext(), mSubId,
++                newPreferredNetworkMode, () -> {
++                    if (mBuilder != null) mBuilder.updateConfig();
++                    updatePreference();
++                })) {
++            return false;
++        }
+         final ListPreference listPreference = (ListPreference) preference;
+         mBuilder.setPreferenceValueAndSummary(newPreferredNetworkMode);
+         listPreference.setValue(Integer.toString(mBuilder.getSelectedEntryValue()));
+@@ -581,6 +590,9 @@ public class EnabledNetworkModePreferenceController extends
+                         throw new IllegalArgumentException("Not supported ui options format.");
+                 }
+             });
++            // SuperAwesomeMagicalMobile: "Satellite", at the bottom (D62).
++            addCustomEntry(mContext.getString(R.string.sama_network_mode_satellite),
++                    SamaSatelliteNetworks.SATELLITE_ONLY);
+         }
+ 
+         private int getPreferredNetworkMode() {
+@@ -822,6 +834,12 @@ public class EnabledNetworkModePreferenceController extends
+         }
+ 
+         private void setPreferenceValueAndSummary() {
++            // SuperAwesomeMagicalMobile: while "Satellite" is on, the list says so (D62).
++            if (SamaSatelliteNetworks.isSatelliteOnly(mContext, mSubId)) {
++                mSelectedEntry = SamaSatelliteNetworks.SATELLITE_ONLY;
++                setSummary(mContext.getString(R.string.sama_network_mode_satellite_summary));
++                return;
++            }
+             setPreferenceValueAndSummary(getPreferredNetworkMode());
+         }
+ 
+diff --git a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceControllerHelper.kt b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceControllerHelper.kt
+index 9af6437..b7d4971 100644
+--- a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceControllerHelper.kt
++++ b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceControllerHelper.kt
+@@ -33,6 +33,9 @@ fun TelephonyManager.setAllowedNetworkTypes(
+     viewLifecycleOwner: LifecycleOwner,
+     newPreferredNetworkMode: Int,
+ ) {
++    // SuperAwesomeMagicalMobile: our list choices that aren't network modes (D62's "Satellite")
++    // are negative. They must never reach the radio: RAF 0 would allow no network type at all.
++    if (newPreferredNetworkMode < 0) return
+     viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Default) {
+         setAllowedNetworkTypesForReason(
+             TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER,
+diff --git a/src/com/android/settings/network/telephony/NetworkSelectSettings.java b/src/com/android/settings/network/telephony/NetworkSelectSettings.java
+index b6662b9..7fbdf49 100644
+--- a/src/com/android/settings/network/telephony/NetworkSelectSettings.java
++++ b/src/com/android/settings/network/telephony/NetworkSelectSettings.java
+@@ -279,6 +279,8 @@ public class NetworkSelectSettings extends DashboardFragment {
+         final String plmn = operator.getOperatorNumeric();
+         final boolean satellite = plmn != null && mSatellitePlmns.contains(plmn);
+         ThreadUtils.postOnBackgroundThread(() -> {
++            // A network picked by hand replaces "Satellite" in Preferred network type.
++            SamaSatelliteNetworks.clearSatelliteOnly(appContext, mSubId);
+             if (satellite) {
+                 SamaSatelliteNetworks.allowManualSelection(appContext, mSubId, plmn);
+             }
+diff --git a/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java b/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
+index 2afaeb1..685c62e 100644
+--- a/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
++++ b/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
+@@ -7,13 +7,20 @@ package com.android.settings.network.telephony;
+ 
+ import android.content.Context;
+ import android.os.PersistableBundle;
++import android.telephony.AccessNetworkConstants;
+ import android.telephony.CarrierConfigManager;
+ import android.telephony.NetworkRegistrationInfo;
++import android.telephony.TelephonyManager;
+ import android.telephony.satellite.SatelliteManager;
+ import android.util.ArraySet;
+ import android.util.Log;
++import android.widget.Toast;
+ 
+ import androidx.annotation.Nullable;
++import androidx.appcompat.app.AlertDialog;
++
++import com.android.settings.R;
++import com.android.settingslib.utils.ThreadUtils;
+ 
+ import java.util.List;
+ import java.util.Set;
+@@ -27,6 +34,13 @@ public final class SamaSatelliteNetworks {
+     private static final String TAG = "SamaSatellite";
+     private static final String PREFS = "sama_satellite";
+     private static final String KEY_OVERRIDDEN = "overridden_sub_";
++    private static final String KEY_SATELLITE_ONLY = "satellite_only_sub_";
++
++    /**
++     * The "Satellite" choice at the bottom of Preferred network type (D62). It isn't one of
++     * Android's network modes: choosing it selects a satellite network by hand instead.
++     */
++    public static final int SATELLITE_ONLY = -1000;
+ 
+     /** T-Mobile's satellite network (T-Satellite, with Starlink). */
+     static final String T_MOBILE_SATELLITE = "310830";
+@@ -97,6 +111,7 @@ public final class SamaSatelliteNetworks {
+      * than they asked for. Does nothing if we never changed them.
+      */
+     public static void restoreCarrierSettings(Context context, int subId) {
++        clearSatelliteOnly(context, subId);
+         if (!prefs(context).getBoolean(KEY_OVERRIDDEN + subId, false)) return;
+         CarrierConfigManager configManager = context.getSystemService(CarrierConfigManager.class);
+         if (configManager == null) return;
+@@ -109,6 +124,151 @@ public final class SamaSatelliteNetworks {
+         }
+     }
+ 
++    /**
++     * A choice in Preferred network type (both the classic controller and the newer preference
++     * call this). "Satellite" asks first and then turns it on, and returns true: the caller must
++     * not apply it as a network mode. Any other choice turns "Satellite" off if it was on and
++     * returns false, so the caller applies it as usual.
++     *
++     * @param onChanged runs on the main thread once "Satellite" has been turned on (or failed).
++     */
++    public static boolean onNetworkModeChosen(Context uiContext, int subId, int mode,
++            Runnable onChanged) {
++        final Context app = uiContext.getApplicationContext();
++        if (mode == SATELLITE_ONLY) {
++            if (!isSatelliteOnly(app, subId)) confirmSatelliteOnly(uiContext, subId, onChanged);
++            return true;
++        }
++        if (isSatelliteOnly(app, subId)) {
++            clearSatelliteOnly(app, subId); // so the list stops saying "Satellite" right away
++            ThreadUtils.postOnBackgroundThread(() -> stopSatelliteOnly(app, subId));
++        }
++        return false;
++    }
++
++    /** What "Satellite" means, before it happens. */
++    private static void confirmSatelliteOnly(Context uiContext, int subId, Runnable onChanged) {
++        new AlertDialog.Builder(uiContext)
++                .setTitle(R.string.sama_satellite_only_title)
++                .setMessage(R.string.sama_satellite_only_message)
++                .setPositiveButton(R.string.sama_satellite_only_confirm,
++                        (dialog, which) -> startSatelliteOnly(uiContext, subId, onChanged))
++                .setNegativeButton(android.R.string.cancel, null)
++                .show();
++    }
++
++    private static void startSatelliteOnly(Context uiContext, int subId, Runnable onChanged) {
++        final AlertDialog progress = new AlertDialog.Builder(uiContext)
++                .setMessage(R.string.sama_satellite_only_connecting)
++                .setPositiveButton(R.string.sama_satellite_only_hide, null)
++                .show();
++        final Context app = uiContext.getApplicationContext();
++        ThreadUtils.postOnBackgroundThread(() -> {
++            final boolean ok = useSatelliteOnly(app, subId);
++            ThreadUtils.postOnMainThread(() -> {
++                try {
++                    if (progress.isShowing()) progress.dismiss();
++                } catch (IllegalArgumentException e) {
++                    // The screen was closed meanwhile.
++                }
++                Toast.makeText(app, ok ? R.string.sama_satellite_only_connected
++                        : R.string.sama_satellite_only_failed, Toast.LENGTH_LONG).show();
++                if (onChanged != null) onChanged.run();
++            });
++        });
++    }
++
++    /** The network "Satellite" uses: the carrier's own satellite network if it names one, else T-Satellite. */
++    static String preferredPlmn(Context context, int subId) {
++        SatelliteManager satelliteManager = context.getSystemService(SatelliteManager.class);
++        if (satelliteManager != null) {
++            try {
++                List<String> plmns = satelliteManager.getSatellitePlmnsForCarrier(subId);
++                if (plmns != null && !plmns.isEmpty()) return plmns.get(0);
++            } catch (RuntimeException e) {
++                Log.w(TAG, "Couldn't read the carrier's satellite networks", e);
++            }
++        }
++        return T_MOBILE_SATELLITE;
++    }
++
++    /**
++     * Whether "Satellite" is on for this SIM: we turned it on, and the phone is still on a network
++     * chosen by hand. A restart, or choosing automatically elsewhere, ends it.
++     */
++    public static boolean isSatelliteOnly(Context context, int subId) {
++        if (!prefs(context).getBoolean(KEY_SATELLITE_ONLY + subId, false)) return false;
++        TelephonyManager tm = context.getSystemService(TelephonyManager.class);
++        if (tm == null) return true;
++        try {
++            if (tm.createForSubscriptionId(subId).getNetworkSelectionMode()
++                    != TelephonyManager.NETWORK_SELECTION_MODE_AUTO) {
++                return true;
++            }
++        } catch (RuntimeException e) {
++            return true; // can't tell; trust what we saved
++        }
++        clearSatelliteOnly(context, subId);
++        return false;
++    }
++
++    /** Forgets that "Satellite" is on, e.g. when the person picks a network by hand. */
++    public static void clearSatelliteOnly(Context context, int subId) {
++        prefs(context).edit().remove(KEY_SATELLITE_ONLY + subId).apply();
++    }
++
++    /**
++     * Turns "Satellite" on: the phone uses only a satellite network until it restarts (the
++     * selection isn't saved, and our carrier-config overrides end at restart too) or the person
++     * picks another type. If no satellite network can be reached, the phone goes back to choosing
++     * networks automatically. Emergency calling isn't touched: in manual selection the modem
++     * still uses any network in range for an emergency call. Blocks; call it off the main thread.
++     *
++     * @return whether the phone connected to the satellite network.
++     */
++    public static boolean useSatelliteOnly(Context context, int subId) {
++        String plmn = preferredPlmn(context, subId);
++        TelephonyManager tm = context.getSystemService(TelephonyManager.class);
++        if (tm == null) return false;
++        tm = tm.createForSubscriptionId(subId);
++        allowManualSelection(context, subId, plmn);
++        boolean ok;
++        try {
++            ok = tm.setNetworkSelectionModeManual(plmn, false /* until restart */,
++                    AccessNetworkConstants.AccessNetworkType.EUTRAN);
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Couldn't select satellite network " + plmn, e);
++            ok = false;
++        }
++        Log.i(TAG, "Satellite only on sub " + subId + " (" + plmn + "): " + (ok ? "on" : "failed"));
++        if (ok) {
++            prefs(context).edit().putBoolean(KEY_SATELLITE_ONLY + subId, true).apply();
++        } else {
++            try {
++                tm.setNetworkSelectionModeAutomatic();
++            } catch (RuntimeException e) {
++                Log.w(TAG, "Couldn't go back to automatic network selection", e);
++            }
++            restoreCarrierSettings(context, subId);
++        }
++        return ok;
++    }
++
++    /** Turns "Satellite" off: automatic network selection and the carrier's own settings. */
++    public static void stopSatelliteOnly(Context context, int subId) {
++        clearSatelliteOnly(context, subId);
++        TelephonyManager tm = context.getSystemService(TelephonyManager.class);
++        if (tm != null) {
++            try {
++                tm.createForSubscriptionId(subId).setNetworkSelectionModeAutomatic();
++            } catch (RuntimeException e) {
++                Log.w(TAG, "Couldn't go back to automatic network selection", e);
++            }
++        }
++        restoreCarrierSettings(context, subId);
++        Log.i(TAG, "Satellite only off on sub " + subId);
++    }
++
+     private static android.content.SharedPreferences prefs(Context context) {
+         // Device-protected: the overrides only last until reboot anyway.
+         return context.createDeviceProtectedStorageContext()
