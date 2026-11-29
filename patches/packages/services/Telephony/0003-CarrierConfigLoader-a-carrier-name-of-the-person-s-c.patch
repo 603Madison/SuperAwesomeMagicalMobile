@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 23:14:35 -0500
+Subject: [PATCH] CarrierConfigLoader: a carrier name of the person's choosing
+
+SuperAwesomeMagicalMobile (D68): Settings.Global
+sama_carrier_name_<subId>, when set, becomes the carrier's display name
+(KEY_CARRIER_NAME_OVERRIDE_BOOL / KEY_CARRIER_NAME_STRING) on the lock
+screen, in the shade and on the mobile data tile. Applied after the
+carrier's values and before explicit overrides. Display only: the
+network, calls and emergency calling don't change.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Iea1d65079a37b79c95a065f0b881235a026a1bb2
+
+diff --git a/src/com/android/phone/CarrierConfigLoader.java b/src/com/android/phone/CarrierConfigLoader.java
+index caec9f8..493eaeb 100644
+--- a/src/com/android/phone/CarrierConfigLoader.java
++++ b/src/com/android/phone/CarrierConfigLoader.java
+@@ -1411,6 +1411,21 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
+                 CarrierConfigManager.KEY_READ_ONLY_APN_FIELDS_STRING_ARRAY, new String[0]);
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile: a carrier name of the person's choosing (Settings, the SIM's page,
++     * "Carrier name"), shown wherever Android shows the carrier's name: the lock screen, the
++     * shade and the mobile data tile. Settings.Global sama_carrier_name_<subId>; unset or empty
++     * means the carrier's own. Display only: the network, calls and emergency calling don't change.
++     */
++    private void applySamaCarrierName(PersistableBundle config, int subId) {
++        if (!SubscriptionManager.isValidSubscriptionId(subId)) return;
++        final String name = android.provider.Settings.Global.getString(
++                mContext.getContentResolver(), "sama_carrier_name_" + subId);
++        if (name == null || name.trim().isEmpty()) return;
++        config.putBoolean(CarrierConfigManager.KEY_CARRIER_NAME_OVERRIDE_BOOL, true);
++        config.putString(CarrierConfigManager.KEY_CARRIER_NAME_STRING, name.trim());
++    }
++
+     @Override
+     @NonNull
+     public PersistableBundle getConfigForSubIdWithFeature(int subscriptionId,
+@@ -1440,6 +1455,7 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
+             }
+             // After the carrier's values, before explicit overrides (which still win).
+             applySamaTinkererConfig(retConfig);
++            applySamaCarrierName(retConfig, subscriptionId);
+             config = mPersistentOverrideConfigs[phoneId];
+             if (config != null) {
+                 retConfig.putAll(config);

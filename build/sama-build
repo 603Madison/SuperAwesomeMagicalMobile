@@ -12,6 +12,7 @@
 #   sama-build apps             download our apps' newest APKs (needs gh, logged in)
 #   sama-build aare             build our AARE (car system, D55) from upstream + apps/AARE/patches
 #   sama-build voice            build SAM Voice (text-to-speech, D64) from upstream + apps/SamaVoice
+#   sama-build wallpapers       build SAM Wallpapers (the pack and daily spotlight, D66)
 #   sama-build export <project> save commits made in a source project (e.g. frameworks/base)
 #                               as patches in this repo's patches/ folder
 #   sama-build m <module...>    build single modules, e.g. 'm Settings SystemUI' (quick checks)
@@ -62,6 +63,7 @@ VIEW_DIR="$SAMA_ROOT/.viewer"
 APPS_CACHE="$SAMA_ROOT/prebuilt-apps"
 AARE_CACHE="$SAMA_ROOT/prebuilt-aare"
 VOICE_CACHE="$SAMA_ROOT/prebuilt-voice"
+WALLPAPERS_CACHE="$SAMA_ROOT/prebuilt-wallpapers"
 REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
@@ -292,7 +294,7 @@ job_apply() {
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
     mkdir -p "$SRC/$rel"
-    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ "$d" "$SRC/$rel/"
+    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ "$d" "$SRC/$rel/"
   done
   if [ -d "$AARE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/aare"
@@ -301,6 +303,10 @@ job_apply() {
   if [ -d "$VOICE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/voice"
     rsync -a --delete "$VOICE_CACHE/" "$SRC/vendor/sama/prebuilt/voice/"
+  fi
+  if [ -d "$WALLPAPERS_CACHE" ]; then
+    mkdir -p "$SRC/vendor/sama/prebuilt/wallpapers"
+    rsync -a --delete "$WALLPAPERS_CACHE/" "$SRC/vendor/sama/prebuilt/wallpapers/"
   fi
   if [ -d "$APPS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/apps"
@@ -690,6 +696,7 @@ case "${1:-}" in
   apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
   aare)   SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-aare" ;;
   voice)  SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-voice" ;;
+  wallpapers) SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-wallpapers" ;;
   status) status ;;
   password) show_password ;;
   shell)  preflight; mapfile -t args < <(podman_args)

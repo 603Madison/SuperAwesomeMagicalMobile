@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SAM Wallpapers (D66): the wallpaper pack and the daily spotlight.
+  - The system wallpaper picker reads the pack from this package (PARTNER_CUSTOMIZATION, like
+    LineageOS's Backgrounds, which it replaces).
+  - "New wallpaper every day" picks a different one from the pack each day, offline.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.superawesomemagical.wallpapers">
+
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- Keeps the daily job across restarts (JobInfo.setPersisted). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:icon="@drawable/ic_wallpapers"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.SamaWallpapers">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".CreditsActivity"
+            android:exported="false"
+            android:label="@string/credits_title" />
+
+        <service
+            android:name=".DailyWallpaperJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Live wallpapers (D66): drawn by shaders, with an unlock animation. -->
+        <service
+            android:name=".live.AuroraMountainsWallpaper"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="@string/live_aurora_mountains"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/live_aurora_mountains" />
+        </service>
+
+        <service
+            android:name=".live.AuroraRibbonsWallpaper"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="@string/live_aurora_ribbons"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/live_aurora_ribbons" />
+        </service>
+
+        <service
+            android:name=".live.OrbsDriftWallpaper"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="@string/live_orbs_drift"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/live_orbs_drift" />
+        </service>
+
+        <service
+            android:name=".live.FluidWallpaper"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="@string/live_fluid"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/live_fluid" />
+        </service>
+
+        <!-- The system wallpaper picker finds the pack through this. -->
+        <receiver
+            android:name=".PartnerReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.launcher3.action.PARTNER_CUSTOMIZATION" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

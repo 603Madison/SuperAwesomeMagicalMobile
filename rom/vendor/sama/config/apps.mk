@@ -28,3 +28,7 @@ PRODUCT_PACKAGES += \
 # SAM Voice, the text-to-speech engine with Kokoro's voices (D64): built by 'sama-build voice'
 # into ~/projects/android/prebuilt-voice, copied to vendor/sama/prebuilt/voice by 'sama-build apply'.
 -include vendor/sama/prebuilt/voice/voice.mk
+
+# SAM Wallpapers, the wallpaper pack and daily spotlight (D66): built by 'sama-build wallpapers'
+# into ~/projects/android/prebuilt-wallpapers, copied to vendor/sama/prebuilt/wallpapers by apply.
+-include vendor/sama/prebuilt/wallpapers/wallpapers.mk

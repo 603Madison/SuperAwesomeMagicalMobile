@@ -1,0 +1,227 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 23:15:13 -0500
+Subject: [PATCH] Mobile network: "Carrier name", any name for the status bar
+
+SuperAwesomeMagicalMobile (D68): a row on each SIM's page. Type a name
+(up to 24 characters) and it's shown as that SIM's carrier on the lock
+screen, in the shade and on the mobile data tile; "Use carrier's name"
+goes back. Writes sama_carrier_name_<subId> and asks telephony to reload
+the SIM's carrier settings. Display only.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Ib21c371808e4aaab37b478d20322f662579b193b
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 8760157..c564cfb 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <!-- SuperAwesomeMagicalMobile additions to Settings. -->
+-<resources>
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+     <!-- Network selection: summary under a satellite network, such as T-Mobile\'s T-Satellite. -->
+     <string name="sama_network_satellite">Satellite</string>
+     <!-- Network selection: summary under the satellite network the phone is connected to. -->
+@@ -111,6 +111,15 @@
+     <string name="sama_satellite_only_connected">Connected to a satellite network. Pick another type to go back.</string>
+     <string name="sama_satellite_only_failed">Couldn\'t connect to a satellite network, so your phone went back to choosing networks automatically. Try again outside with a clear view of the sky.</string>
+ 
++    <!-- Carrier name of the person's choosing (D68). -->
++    <string name="sama_carrier_name_title">Carrier name</string>
++    <string name="sama_carrier_name_default_summary">Shows your carrier\'s own name. Tap to show any name you like on the lock screen and in the status bar.</string>
++    <string name="sama_carrier_name_custom_summary">Showing \"<xliff:g id="name" example="Cingular">%1$s</xliff:g>\" instead of your carrier\'s name</string>
++    <string name="sama_carrier_name_message">Type the name to show on the lock screen, in the status bar and on the mobile data tile. Only the name changes: your network, calls and emergency calls stay the same.</string>
++    <string name="sama_carrier_name_save">Save</string>
++    <string name="sama_carrier_name_reset">Use carrier\'s name</string>
++    <string name="sama_carrier_name_keywords" translatable="false">carrier, name, operator, status bar, lock screen, rename, cingular</string>
++
+     <!-- Hotspot: connected devices (D63). -->
+     <string name="sama_hotspot_clients_title">Connected devices</string>
+     <string name="sama_hotspot_clients_none">No devices connected</string>
+diff --git a/res/xml/mobile_network_settings.xml b/res/xml/mobile_network_settings.xml
+index ed3ec8e..098025f 100644
+--- a/res/xml/mobile_network_settings.xml
++++ b/res/xml/mobile_network_settings.xml
+@@ -256,6 +256,16 @@
+             settings:controller=
+                 "com.android.settings.network.telephony.SamaSatelliteBypassPreferenceController"/>
+ 
++        <!-- SuperAwesomeMagicalMobile: the carrier name shown for this SIM (D68). -->
++        <Preference
++            android:key="sama_carrier_name_key"
++            android:order="265"
++            android:persistent="false"
++            android:title="@string/sama_carrier_name_title"
++            settings:keywords="@string/sama_carrier_name_keywords"
++            settings:controller=
++                "com.android.settings.network.telephony.SamaCarrierNamePreferenceController"/>
++
+         <!-- SuperAwesomeMagicalMobile: cap download and upload speed on mobile data (all SIMs). -->
+         <ListPreference
+             android:key="sama_data_speed_limit_key"
+diff --git a/src/com/android/settings/network/telephony/MobileNetworkSettings.java b/src/com/android/settings/network/telephony/MobileNetworkSettings.java
+index 4ce8785..e933172 100644
+--- a/src/com/android/settings/network/telephony/MobileNetworkSettings.java
++++ b/src/com/android/settings/network/telephony/MobileNetworkSettings.java
+@@ -320,6 +320,7 @@ public class MobileNetworkSettings extends AbstractMobileNetworkSettings impleme
+         use(DataServiceSetupPreferenceController.class).init(mSubId);
+         use(Enable2gPreferenceController.class).init(this, mSubId);
+         use(SamaSatelliteBypassPreferenceController.class).init(this, mSubId);
++        use(SamaCarrierNamePreferenceController.class).init(this, mSubId);
+         use(CarrierWifiTogglePreferenceController.class).init(getLifecycle(), mSubId);
+ 
+         final CallingPreferenceCategoryController callingPreferenceCategoryController =
+diff --git a/src/com/android/settings/network/telephony/SamaCarrierNamePreferenceController.java b/src/com/android/settings/network/telephony/SamaCarrierNamePreferenceController.java
+new file mode 100644
+index 0000000..927a2b8
+--- /dev/null
++++ b/src/com/android/settings/network/telephony/SamaCarrierNamePreferenceController.java
+@@ -0,0 +1,146 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.network.telephony;
++
++import android.content.Context;
++import android.provider.Settings;
++import android.telephony.CarrierConfigManager;
++import android.telephony.SubscriptionInfo;
++import android.telephony.SubscriptionManager;
++import android.text.InputFilter;
++import android.text.InputType;
++import android.text.TextUtils;
++import android.util.Log;
++import android.util.TypedValue;
++import android.widget.EditText;
++import android.widget.FrameLayout;
++
++import androidx.annotation.NonNull;
++import androidx.appcompat.app.AlertDialog;
++import androidx.fragment.app.Fragment;
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settingslib.utils.ThreadUtils;
++
++/**
++ * SuperAwesomeMagicalMobile (D68): "Carrier name". Whatever the person types is shown as this
++ * SIM's carrier on the lock screen, in the shade and on the mobile data tile ("Cingular", say).
++ * Writes Settings.Global sama_carrier_name_&lt;subId&gt;, which CarrierConfigLoader applies as
++ * the carrier's display name, then asks telephony to reload this SIM's carrier settings.
++ * Display only: the network, calls and emergency calling don't change.
++ */
++public class SamaCarrierNamePreferenceController extends TelephonyBasePreferenceController {
++    private static final String TAG = "SamaCarrierName";
++    // Must match CarrierConfigLoader.applySamaCarrierName in packages/services/Telephony.
++    private static final String SETTING_PREFIX = "sama_carrier_name_";
++    private static final int MAX_LENGTH = 24;
++
++    private Preference mPreference;
++
++    public SamaCarrierNamePreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    /** Bind to a subscription id. */
++    public @NonNull SamaCarrierNamePreferenceController init(@NonNull Fragment host, int subId) {
++        mSubId = subId;
++        return this;
++    }
++
++    @Override
++    public int getAvailabilityStatus(int subId) {
++        return SubscriptionManager.isUsableSubscriptionId(subId)
++                ? AVAILABLE : CONDITIONALLY_UNAVAILABLE;
++    }
++
++    private String customName() {
++        final String name = Settings.Global.getString(mContext.getContentResolver(),
++                SETTING_PREFIX + mSubId);
++        return name == null || name.trim().isEmpty() ? null : name.trim();
++    }
++
++    /** The carrier's own name, from the SIM and network. */
++    private CharSequence carrierName() {
++        final SubscriptionManager subscriptions =
++                mContext.getSystemService(SubscriptionManager.class);
++        final SubscriptionInfo info = subscriptions == null ? null
++                : subscriptions.getActiveSubscriptionInfo(mSubId);
++        return info == null ? null : info.getCarrierName();
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        mPreference = preference;
++        preference.setSummary(getSummary());
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        final String custom = customName();
++        if (custom != null) {
++            return mContext.getString(R.string.sama_carrier_name_custom_summary, custom);
++        }
++        return mContext.getString(R.string.sama_carrier_name_default_summary);
++    }
++
++    @Override
++    public boolean handlePreferenceTreeClick(Preference preference) {
++        if (!TextUtils.equals(preference.getKey(), getPreferenceKey())) return false;
++        showDialog(preference.getContext());
++        return true;
++    }
++
++    private void showDialog(Context context) {
++        final EditText input = new EditText(context);
++        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
++        input.setSingleLine(true);
++        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(MAX_LENGTH)});
++        final CharSequence carrier = carrierName();
++        if (!TextUtils.isEmpty(carrier)) input.setHint(carrier);
++        final String custom = customName();
++        if (custom != null) {
++            input.setText(custom);
++            input.setSelection(custom.length());
++        }
++        final int pad = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 24,
++                context.getResources().getDisplayMetrics());
++        final FrameLayout frame = new FrameLayout(context);
++        frame.setPadding(pad, pad / 2, pad, 0);
++        frame.addView(input);
++
++        new AlertDialog.Builder(context)
++                .setTitle(R.string.sama_carrier_name_title)
++                .setMessage(R.string.sama_carrier_name_message)
++                .setView(frame)
++                .setPositiveButton(R.string.sama_carrier_name_save,
++                        (dialog, which) -> save(input.getText().toString()))
++                .setNeutralButton(R.string.sama_carrier_name_reset, (dialog, which) -> save(""))
++                .setNegativeButton(android.R.string.cancel, null)
++                .show();
++    }
++
++    private void save(String name) {
++        final String value = name.trim();
++        if (value.isEmpty()) {
++            Settings.Global.putString(mContext.getContentResolver(), SETTING_PREFIX + mSubId, null);
++        } else {
++            Settings.Global.putString(mContext.getContentResolver(), SETTING_PREFIX + mSubId, value);
++        }
++        if (mPreference != null) mPreference.setSummary(getSummary());
++        final Context app = mContext.getApplicationContext();
++        final int subId = mSubId;
++        ThreadUtils.postOnBackgroundThread(() -> {
++            final CarrierConfigManager configs = app.getSystemService(CarrierConfigManager.class);
++            try {
++                if (configs != null) configs.notifyConfigChangedForSubId(subId);
++            } catch (RuntimeException e) {
++                Log.w(TAG, "Couldn't reload the carrier settings", e);
++            }
++        });
++    }
++}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="app_name">Wallpapers</string>
+    <string name="daily_title">New wallpaper every day</string>
+    <string name="daily_summary">Picks a different one from the collections below each day. Works offline: everything is already on your phone.</string>
+    <string name="show_on">Show it on</string>
+    <string name="target_both">Home and lock screen</string>
+    <string name="target_home">Home screen</string>
+    <string name="target_lock">Lock screen</string>
+    <string name="pick_from">Pick from</string>
+    <!-- A collection and how many wallpapers are in it, e.g. "Nature photos (15)". -->
+    <string name="collection_count"><xliff:g id="name" example="Nature photos">%1$s</xliff:g> (<xliff:g id="count" example="15">%2$d</xliff:g>)</string>
+    <string name="change_now">Change now</string>
+    <string name="browse_all">Browse all wallpapers</string>
+    <string name="credits_title">Image credits</string>
+    <string name="changed">New wallpaper set</string>
+    <string name="pick_one_collection">Pick at least one collection</string>
+    <string name="collection_orbs">SAM orbs</string>
+    <string name="collection_gradient">Calm gradients</string>
+    <string name="collection_nature">Nature photos</string>
+    <string name="collection_space">Space</string>
+    <string name="collection_art">Classic art</string>
+    <string name="collection_lineage">LineageOS designs</string>
+    <string name="collection_other">More</string>
+    <string name="live_author">SuperAwesomeMagicalMobile</string>
+    <string name="live_aurora_mountains">Aurora over the mountains</string>
+    <string name="live_aurora_mountains_description">Northern lights ripple over a mountain and its reflection on a wet beach. Brightens when you unlock.</string>
+    <string name="live_aurora_ribbons">Aurora ribbons</string>
+    <string name="live_aurora_ribbons_description">Ribbons of purple, green and blue light flowing slowly. Brightens when you unlock.</string>
+    <string name="live_orbs_drift">Drifting orbs</string>
+    <string name="live_orbs_drift_description">The SAM orbs, moving very slowly. Easy on the battery.</string>
+    <string name="live_fluid">Fluid</string>
+    <string name="live_fluid_description">Coloured ink swirling slowly. Touch the home screen to stir it.</string>
+</resources>

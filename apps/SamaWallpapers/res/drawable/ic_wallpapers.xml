@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A picture frame with mountains and a sparkle, in Aurora purple and green. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#0B1220" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#5B3FD1"
+        android:pathData="M30,32h48a6,6 0 0 1 6,6v32a6,6 0 0 1 -6,6h-48a6,6 0 0 1 -6,-6v-32a6,6 0 0 1 6,-6z" />
+    <path android:fillColor="#6EF2B0" android:pathData="M30,76l16,-20 10,12 8,-8 20,16z" />
+    <path android:fillColor="#CFBDFF"
+        android:pathData="M70,40l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2z" />
+</vector>

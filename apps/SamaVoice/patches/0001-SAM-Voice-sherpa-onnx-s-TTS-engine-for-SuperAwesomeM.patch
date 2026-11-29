@@ -1,4 +1,4 @@
-From 5ca1c93bf80777b35d683886c43df2b4e53ecf3a Mon Sep 17 00:00:00 2001
+From 8cbdbbf5dade5c4e13ecc69c2467ba6eb79d2728 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 28 Nov 2026 22:34:49 -0500
 Subject: [PATCH] SAM Voice: sherpa-onnx's TTS engine for
@@ -246,7 +246,7 @@ index 57a6e32..f63ff61 100644
 \ No newline at end of file
 diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
 new file mode 100644
-index 0000000..a721612
+index 0000000..c27bded
 --- /dev/null
 +++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
 @@ -0,0 +1,232 @@
@@ -430,7 +430,7 @@ index 0000000..a721612
 +
 +        // Percentages and degrees.
 +        s = Regex("""(\d+(?:\.\d+)?)\s*%""").replace(s) { it.groupValues[1] + " percent" }
-+        s = Regex("""(\d+(?:\.\d+)?)\s*°\s*([CF])?\b""").replace(s) {
++        s = Regex("""(\d+(?:\.\d+)?)\s*°\s*([CF](?![A-Za-z]))?""").replace(s) {
 +            it.groupValues[1] + " degrees" + when (it.groupValues[2]) {
 +                "C" -> " Celsius"; "F" -> " Fahrenheit"; else -> ""
 +            }

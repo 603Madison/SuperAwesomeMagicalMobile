@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker thumbnail for the "aurora_mountains" live wallpaper (the picker also shows it running). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#0B1446" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#3DF2A0" android:fillAlpha="0.55" android:pathData="M8,58C18,30 30,20 40,46C46,24 58,18 66,44C74,26 88,22 100,52L100,60L8,60z" />
+    <path android:fillColor="#8E5CF2" android:fillAlpha="0.45" android:pathData="M10,40C26,14 50,10 60,34C70,16 90,12 100,36L100,46L10,46z" />
+    <path android:fillColor="#3A2E5E" android:pathData="M0,72L22,62 34,48 42,56 52,40 60,52 70,44 84,60 108,70L108,74L0,74z" />
+    <path android:fillColor="#6B4FB8" android:fillAlpha="0.7" android:pathData="M0,74h108v34h-108z" />
+    <path android:fillColor="#3A2E5E" android:fillAlpha="0.5" android:pathData="M0,76L22,82 34,92 42,88 52,98 60,90 70,94 84,82 108,78L108,74L0,74z" />
+</vector>

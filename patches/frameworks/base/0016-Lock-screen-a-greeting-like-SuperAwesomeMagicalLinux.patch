@@ -1,0 +1,181 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 22:56:59 -0500
+Subject: [PATCH] Lock screen: a greeting like SuperAwesomeMagicalLinux's
+
+SuperAwesomeMagicalMobile (D67): above the date, "Good morning" (5 to
+12), "Good afternoon" (12 to 17) or "Good evening", then the person's
+first name in bold, in the theme's purple (the light one on dark
+wallpapers, the deep one on light ones), as on SuperAwesomeMagicalLinux's
+lock screen. Just the greeting if the user still has the default
+"Owner" name; hidden on the always-on display and while music shows;
+Settings.Secure sama_lockscreen_greeting=0 turns it off. It refreshes
+with the clock, so it changes at the right times.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I5a994b6d2f6cb1cb73f3a9191138117d6ab48d1f
+
+diff --git a/packages/SystemUI/res/values/sama_strings.xml b/packages/SystemUI/res/values/sama_strings.xml
+new file mode 100644
+index 000000000..daf463403
+--- /dev/null
++++ b/packages/SystemUI/res/values/sama_strings.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalMobile: SystemUI strings. -->
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
++    <!-- Lock screen greeting (D67), like SuperAwesomeMagicalLinux's lock screen. -->
++    <string name="sama_greeting_morning">Good morning</string>
++    <string name="sama_greeting_afternoon">Good afternoon</string>
++    <string name="sama_greeting_evening">Good evening</string>
++    <!-- "Good evening, Madison": the greeting, then the person's first name. -->
++    <string name="sama_greeting_with_name"><xliff:g id="greeting" example="Good evening">%1$s</xliff:g>, <xliff:g id="name" example="Madison">%2$s</xliff:g></string>
++</resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
+index 5519cfc68..d10a16b22 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
+@@ -37,6 +37,8 @@ import android.os.Trace;
+ import android.provider.Settings;
+ import android.service.notification.ZenModeConfig;
+ import android.text.TextUtils;
++import android.text.SpannableStringBuilder;
++import android.text.style.ForegroundColorSpan;
+ import android.text.style.StyleSpan;
+ import android.util.Log;
+ 
+@@ -52,6 +54,7 @@ import com.android.keyguard.KeyguardUpdateMonitor;
+ import com.android.keyguard.KeyguardUpdateMonitorCallback;
+ import com.android.systemui.application.ContentProviderContextAvailableCallback;
+ import com.android.systemui.application.ContentProviderContextInitializer;
++import com.android.systemui.colorextraction.SysuiColorExtractor;
+ import com.android.systemui.dagger.qualifiers.Background;
+ import com.android.systemui.media.NotificationMediaManager;
+ import com.android.systemui.plugins.statusbar.StatusBarStateController;
+@@ -66,6 +69,7 @@ import com.android.systemui.util.wakelock.SettableWakeLock;
+ import com.android.systemui.util.wakelock.WakeLock;
+ import com.android.systemui.util.wakelock.WakeLockLogger;
+ 
++import java.util.Calendar;
+ import java.util.Date;
+ import java.util.Locale;
+ import java.util.TimeZone;
+@@ -155,6 +159,17 @@ public class KeyguardSliceProvider extends SliceProvider implements
+     private ContentProviderContextAvailableCallback mContextAvailableCallback;
+     @Inject
+     WakeLockLogger mWakeLockLogger;
++
++    // SuperAwesomeMagicalMobile (D67): "Good evening, Madison" above the date, like the greeting on
++    // SuperAwesomeMagicalLinux's lock screen. Settings.Secure sama_lockscreen_greeting=0 turns it off.
++    public static final String KEYGUARD_SAMA_GREETING_URI =
++            "content://com.android.systemui.keyguard/sama_greeting";
++    private static final String SAMA_GREETING_SETTING = "sama_lockscreen_greeting";
++    private final Uri mSamaGreetingUri = Uri.parse(KEYGUARD_SAMA_GREETING_URI);
++    // What the last slice showed: the text and the name's colour (it follows the wallpaper).
++    private String mSamaLastGreeting = "";
++    @Inject
++    public SysuiColorExtractor mSamaColorExtractor;
+     @Inject
+     @Background
+     Handler mBgHandler;
+@@ -224,6 +239,12 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                 if (needsMediaLocked()) {
+                     addMediaLocked(builder);
+                 } else {
++                    final CharSequence greeting = getSamaGreetingLocked();
++                    mSamaLastGreeting = samaGreetingKey(greeting);
++                    if (greeting != null) {
++                        builder.setHeader(new ListBuilder.HeaderBuilder(mSamaGreetingUri)
++                                .setTitle(greeting));
++                    }
+                     builder.addRow(new RowBuilder(mDateUri).setTitle(mLastText));
+                 }
+                 addNextAlarmLocked(builder);
+@@ -429,12 +450,75 @@ public class KeyguardSliceProvider extends SliceProvider implements
+ 
+     protected void updateClockLocked() {
+         final String text = getFormattedDateLocked();
+-        if (!text.equals(mLastText)) {
++        // SuperAwesomeMagicalMobile: the greeting changes at 5:00, 12:00 and 17:00 too.
++        final boolean greetingChanged =
++                !samaGreetingKey(getSamaGreetingLocked()).equals(mSamaLastGreeting);
++        if (!text.equals(mLastText) || greetingChanged) {
+             mLastText = text;
+             notifyChange();
+         }
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile: "Good morning," (5 to 12), "Good afternoon," (12 to 17) or
++     * "Good evening," and the person's first name in the theme's purple, bold. Just the greeting
++     * if the user has no name of their own yet ("Owner"); nothing on the always-on display.
++     */
++    private CharSequence getSamaGreetingLocked() {
++        final Context context = getContext();
++        if (context == null || mDozing || mUserTracker == null) return null;
++        final int userId = mUserTracker.getUserId();
++        if (Settings.Secure.getIntForUser(context.getContentResolver(), SAMA_GREETING_SETTING, 1,
++                userId) == 0) {
++            return null;
++        }
++        final int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
++        final String part = context.getString(hour >= 5 && hour < 12
++                ? R.string.sama_greeting_morning
++                : hour >= 12 && hour < 17
++                        ? R.string.sama_greeting_afternoon
++                        : R.string.sama_greeting_evening);
++        final String name = samaFirstName(context);
++        if (name == null) return part;
++        final SpannableStringBuilder text = new SpannableStringBuilder(
++                context.getString(R.string.sama_greeting_with_name, part, name));
++        final int start = text.toString().lastIndexOf(name);
++        if (start < 0) return text;
++        final int end = start + name.length();
++        text.setSpan(new StyleSpan(Typeface.BOLD), start, end, 0);
++        text.setSpan(new ForegroundColorSpan(samaNameColor(context)), start, end, 0);
++        return text;
++    }
++
++    private String samaFirstName(Context context) {
++        final android.content.pm.UserInfo info = mUserTracker.getUserInfo();
++        if (info == null || TextUtils.isEmpty(info.name)) return null;
++        final String name = info.name.trim();
++        if (name.isEmpty()
++                || name.equals(context.getString(com.android.internal.R.string.owner_name))) {
++            return null;
++        }
++        final int space = name.indexOf(' ');
++        return space > 0 ? name.substring(0, space) : name;
++    }
++
++    /** The theme's purple: the light one on dark wallpapers, the deep one on light ones. */
++    private int samaNameColor(Context context) {
++        final boolean lightWallpaper = mSamaColorExtractor != null
++                && mSamaColorExtractor.getNeutralColors().supportsDarkText();
++        return context.getColor(lightWallpaper
++                ? android.R.color.system_primary_light : android.R.color.system_primary_dark);
++    }
++
++    private String samaGreetingKey(CharSequence greeting) {
++        if (greeting == null) return "";
++        final ForegroundColorSpan[] colors = greeting instanceof SpannableStringBuilder
++                ? ((SpannableStringBuilder) greeting).getSpans(0, greeting.length(),
++                        ForegroundColorSpan.class)
++                : new ForegroundColorSpan[0];
++        return greeting + (colors.length > 0 ? "#" + colors[0].getForegroundColor() : "");
++    }
++
+     protected String getFormattedDateLocked() {
+         if (mDateFormat == null) {
+             final Locale l = Locale.getDefault();
+@@ -540,7 +624,9 @@ public class KeyguardSliceProvider extends SliceProvider implements
+         synchronized (this) {
+             boolean neededMedia = needsMediaLocked();
+             mDozing = isDozing;
+-            notify = neededMedia != needsMediaLocked();
++            // SuperAwesomeMagicalMobile: the greeting hides on the always-on display.
++            notify = neededMedia != needsMediaLocked()
++                    || !samaGreetingKey(getSamaGreetingLocked()).equals(mSamaLastGreeting);
+         }
+         if (notify) {
+             notifyChange();

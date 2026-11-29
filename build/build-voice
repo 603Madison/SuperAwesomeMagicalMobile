@@ -78,10 +78,13 @@ git -C "$SRC" -c user.name=sama-build -c user.email=sama-build@localhost -c core
 mkdir -p "$SRC/ort"
 unzip -q -o "$CACHE/onnxruntime-android-$ort_version.aar" 'jni/*' 'headers/*' -d "$SRC/ort"
 
-build_image() {  # build_image <image> <Containerfile in build/voice>
-  podman image exists "$1" && return 0
-  log "building the $1 image (once)"
-  podman build -t "$1" -f "$SCRIPT_DIR/voice/$2" "$SCRIPT_DIR/voice"
+build_image() {  # build_image <image> <Containerfile in build/voice>: rebuilt when the file changes
+  local sum have
+  sum=$(sha256sum "$SCRIPT_DIR/voice/$2" | cut -d' ' -f1)
+  have=$(podman image inspect -f '{{index .Labels "sama.containerfile"}}' "$1" 2>/dev/null || true)
+  [ "$have" = "$sum" ] && return 0
+  log "building the $1 image"
+  podman build -q --label "sama.containerfile=$sum" -t "$1" -f "$SCRIPT_DIR/voice/$2" "$SCRIPT_DIR/voice" >/dev/null
 }
 build_image "$IMAGE" Containerfile
 build_image "$LEX_IMAGE" Containerfile.lexicon
@@ -122,7 +125,17 @@ apk="$SRC/android/SherpaOnnxTtsEngine/app/build/outputs/apk/release/app-release-
 
 stage="$OUT.new"
 rm -rf "$stage"; mkdir -p "$stage/kokoro-v1.0"
-cp "$apk" "$stage/SamaVoice.apk"
+# One APK per chip: each carries only its own native libraries (half the size).
+python3 - "$apk" "$stage" <<'PYEOF'
+import sys, zipfile
+src, stage = sys.argv[1], sys.argv[2]
+for abi, other in (("arm64-v8a", "x86_64"), ("x86_64", "arm64-v8a")):
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(f"{stage}/SamaVoice-{abi}.apk", "w") as zout:
+        for item in zin.infolist():
+            if item.filename.startswith(f"lib/{other}/"):
+                continue
+            zout.writestr(item, zin.read(item.filename))
+PYEOF
 log "unpacking Kokoro"
 tar -xjf "$CACHE/$(basename "$kokoro_url")" -C "$stage" \
   kokoro-multi-lang-v1_0/model.onnx kokoro-multi-lang-v1_0/voices.bin kokoro-multi-lang-v1_0/tokens.txt \
@@ -145,7 +158,10 @@ model_files=(model.onnx voices.bin tokens.txt lexicon-us-en.txt lexicon-extra-us
   echo
   echo "android_app_import {"
   echo "    name: \"SamaVoice\","
-  echo "    apk: \"SamaVoice.apk\","
+  echo "    arch: {"
+  echo "        arm64: { apk: \"SamaVoice-arm64-v8a.apk\" },"
+  echo "        x86_64: { apk: \"SamaVoice-x86_64.apk\" },"
+  echo "    },"
   echo "    // Unsigned from Gradle: signed with the ROM's key."
   echo "    default_dev_cert: true,"
   echo "    product_specific: true,"
@@ -172,4 +188,4 @@ PRODUCT_PACKAGES += SamaVoice
 EOF
 echo "SAM Voice $version_name ($version_code) from $url $tag ($commit) + $(ls "$APP_DIR"/patches | wc -l) patch(es), ONNX Runtime $ort_version, built $(date -u '+%F %H:%M') UTC" >"$stage/version.txt"
 rm -rf "$OUT"; mv "$stage" "$OUT"
-log "done: $OUT/SamaVoice.apk ($(du -h "$OUT/SamaVoice.apk" | cut -f1)), model $(du -sh "$OUT/kokoro-v1.0" | cut -f1)"
+log "done: $OUT/SamaVoice-arm64-v8a.apk ($(du -h "$OUT/SamaVoice-arm64-v8a.apk" | cut -f1)), model $(du -sh "$OUT/kokoro-v1.0" | cut -f1)"

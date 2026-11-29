@@ -73,8 +73,9 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D63 | Hotspot "Connected devices": each device's name, IP and MAC address | ✅ |
 | D64 | SAM Voice: an offline text-to-speech engine (sherpa-onnx + Kokoro), Heart and Nicole voices | ✅ |
 | D65 | Fossify Clock starts with notifications allowed and battery Unrestricted (both changeable) | ✅ |
-| D66 | A much bigger wallpaper pack (public domain/CC0 only) and an offline "daily spotlight" | ✅ |
+| D66 | A much bigger wallpaper pack (public domain/CC0 only), an offline "daily spotlight", and animated aurora and fluid wallpapers with an unlock animation | ✅ |
 | D67 | UI overhaul toward SuperAwesomeMagicalLinux: lock screen first, Linux's gentle-overshoot motion | ✅ |
+| D68 | "Carrier name": show any name for a SIM's carrier (e.g. "Cingular") | ✅ |
 
 ---
 
@@ -427,12 +428,19 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D66: Wallpapers and daily spotlight ✅
 - **What (owner, 2026-11-28):** many more wallpapers: SAM "orbs" in many colourways, calm gradients, nature photos, space photos and classic artwork. Plus a **daily spotlight** that picks a new one from the pack each day, **offline** (the owner chose no internet for it).
 - **Licence rule:** only public domain or CC0 images (US federal agencies such as NPS, NOAA and NASA; museum open-access collections such as The Met, Art Institute of Chicago and Rijksmuseum), or images we make. "Royalty-free" stock sites forbid repackaging, so none of theirs. Every image is credited.
-- **How:** a SamaWallpapers package that the system wallpaper picker reads (like LineageOS's Backgrounds), with the daily rotation in the same package.
+- **How:** a SamaWallpapers package that the system wallpaper picker reads (it replaces LineageOS's Backgrounds and carries its designs). The images stay out of git: `build/build-wallpapers` draws the orbs and gradients (`tools/make-wallpaper-pack.py`, our own code) and fits the photos and art listed in `apps/SamaWallpapers/pack.json` (checked by SHA-256). The daily rotation is a job in the same app ("Wallpapers" in the app list), offline, with a choice of collections and home/lock screen.
+- **Live wallpapers (owner, 2026-11-28):** four animated ones, drawn by shaders (no images): **Aurora over the mountains** (inspired by the owner's Vestrahorn photo: aurora curtains, a jagged ridge with mist, a pink horizon glow, wet sand reflecting it), **Aurora ribbons**, **Drifting orbs** and **Fluid** (coloured ink that swirls where you touch). Each has an **unlock animation**: the light brightens and the scene settles with SAM Linux's gentle overshoot (650 ms), and it fades in as the screen wakes.
+- **Battery:** drawn at a third to half of the screen's resolution and 20 to 30 frames a second, and not at all while hidden or with the screen off. Nothing animates on the always-on display.
 
 ### D67: UI overhaul toward SuperAwesomeMagicalLinux ✅
 - **What (owner, 2026-11-28):** the phone should feel unique and like SuperAwesomeMagicalLinux. **Lock screen first**, then the shade and quick settings, home screen, and power/volume menus.
 - **Motion:** the owner chose **Linux's gentle overshoot** (500 ms, cubic-bezier 0.38, 1.21, 0.22, 1) over "no bounce"; reduce-motion scales it to 0.3×. This replaces the earlier "no bouncy animations" rule.
 - **Design source:** the Linux shell's colour grammar (purple for names and active things, green for icons and fills, blue for the clock, red for power), Lexend Bold headings and Medium body text, and its signature pieces (greeting card, "You're all caught up", SAM shapes). Brand data is carried over; the Linux shell's GPL code is not copied.
+
+### D68: Carrier name of your choosing ✅
+- **What (owner, 2026-11-28):** each SIM's page gets **Carrier name**: type anything (the owner's example: "Cingular") and it shows as that SIM's carrier on the lock screen, in the shade and on the mobile data tile. "Use carrier's name" goes back.
+- **How:** Settings writes `sama_carrier_name_<subId>`; our CarrierConfigLoader patch applies it as the carrier's display name (`KEY_CARRIER_NAME_OVERRIDE_BOOL`/`KEY_CARRIER_NAME_STRING`) after the carrier's values, then telephony reloads that SIM's settings.
+- **Rule:** display only. The network, calls and emergency calling don't change.
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.
