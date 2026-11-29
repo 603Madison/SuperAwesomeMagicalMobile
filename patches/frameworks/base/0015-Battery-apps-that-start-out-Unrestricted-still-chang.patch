@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 22:25:28 -0500
+Subject: [PATCH] Battery: apps that start out Unrestricted, still changeable
+
+SuperAwesomeMagicalMobile: config_samaDefaultUnrestrictedBatteryApps
+(Fossify Clock for now) is added to DeviceIdleController's *user*
+power-save allowlist, so Settings shows the app as Unrestricted and the
+person can still restrict it (a sysconfig allow-in-power-save entry
+would lock it). Each app is added once, ever: deviceidle.xml remembers
+it as <sama-default n=".."/>, so a later choice sticks, and an app
+added to the list in an update (or installed later) still gets it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I79e1bdbedb0ad8e05e90e0bf23b5dcd1fcf8ba95
+
+diff --git a/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java b/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java
+index 88e91bd75..8ee365e78 100644
+--- a/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java
++++ b/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java
+@@ -4631,10 +4631,12 @@ public class DeviceIdleController extends SystemService
+     void readConfigFileLocked() {
+         if (DEBUG) Slog.d(TAG, "Reading config from " + mConfigFile.getBaseFile());
+         mPowerSaveWhitelistUserApps.clear();
++        mSamaDefaultsApplied.clear();
+         FileInputStream stream;
+         try {
+             stream = mConfigFile.openRead();
+         } catch (FileNotFoundException e) {
++            samaApplyDefaultUnrestrictedLocked();
+             return;
+         }
+         try {
+@@ -4648,6 +4650,36 @@ public class DeviceIdleController extends SystemService
+             } catch (IOException e) {
+             }
+         }
++        samaApplyDefaultUnrestrictedLocked();
++    }
++
++    // SuperAwesomeMagicalMobile: apps that start out "Unrestricted" for battery
++    // (config_samaDefaultUnrestrictedBatteryApps). They go on the *user* allowlist, so the person
++    // can still change it in Settings. Each is added once, ever: the config file remembers it
++    // (<sama-default n=".."/>), so a later choice to restrict it sticks, and an app added to the
++    // list in an update still gets it.
++    @GuardedBy("this")
++    private final ArraySet<String> mSamaDefaultsApplied = new ArraySet<>();
++
++    @GuardedBy("this")
++    private void samaApplyDefaultUnrestrictedLocked() {
++        final String[] defaults = getContext().getResources().getStringArray(
++                com.android.internal.R.array.config_samaDefaultUnrestrictedBatteryApps);
++        final PackageManager pm = getContext().getPackageManager();
++        boolean changed = false;
++        for (String name : defaults) {
++            if (mSamaDefaultsApplied.contains(name)) continue;
++            try {
++                ApplicationInfo ai = pm.getApplicationInfo(name, PackageManager.MATCH_ANY_USER);
++                mPowerSaveWhitelistUserApps.put(ai.packageName, UserHandle.getAppId(ai.uid));
++                mSamaDefaultsApplied.add(name);
++                changed = true;
++                Slog.i(TAG, "Unrestricted battery by default: " + name);
++            } catch (PackageManager.NameNotFoundException e) {
++                // Not installed (yet); try again at the next boot.
++            }
++        }
++        if (changed) writeConfigFileLocked();
+     }
+ 
+     @GuardedBy("this")
+@@ -4686,6 +4718,10 @@ public class DeviceIdleController extends SystemService
+                             }
+                         }
+                         break;
++                    case "sama-default":
++                        final String applied = parser.getAttributeValue(null, "n");
++                        if (applied != null) mSamaDefaultsApplied.add(applied);
++                        break;
+                     case "un-wl":
+                         final String packageName = parser.getAttributeValue(null, "n");
+                         if (mPowerSaveWhitelistApps.containsKey(packageName)) {
+@@ -4760,6 +4796,11 @@ public class DeviceIdleController extends SystemService
+             out.attribute(null, "n", mRemovedFromSystemWhitelistApps.keyAt(i));
+             out.endTag(null, "un-wl");
+         }
++        for (int i = 0; i < mSamaDefaultsApplied.size(); i++) {
++            out.startTag(null, "sama-default");
++            out.attribute(null, "n", mSamaDefaultsApplied.valueAt(i));
++            out.endTag(null, "sama-default");
++        }
+         out.endTag(null, "config");
+         out.endDocument();
+     }
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+index a19202ff1..926777c19 100644
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -8074,4 +8074,10 @@
+ 
+     <!-- Whether to explicitly disable the Video capability over IWLAN when Wi-Fi Calling is turned off. -->
+     <bool name="config_disable_video_capability_when_wfc_off">false</bool>
++
++    <!-- SuperAwesomeMagicalMobile: apps that start out "Unrestricted" for battery use (added to
++         the user's power-save allowlist once, so the person can still change it). -->
++    <string-array name="config_samaDefaultUnrestrictedBatteryApps" translatable="false">
++        <item>org.fossify.clock</item>
++    </string-array>
+ </resources>
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index f20a2b6a0..48dac26bb 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -6626,4 +6626,7 @@
+   <java-symbol type="drawable" name="ic_cross_device_sync_airplane" />
+   <!-- Disable the Video Capability over IWLAN when Wi-Fi Calling is turned off  -->
+   <java-symbol type="bool" name="config_disable_video_capability_when_wfc_off" />
+-  </resources>
++  
++  <!-- SuperAwesomeMagicalMobile -->
++  <java-symbol type="array" name="config_samaDefaultUnrestrictedBatteryApps" />
++</resources>

@@ -1,0 +1,9 @@
+// Default runtime permissions for our preinstalled apps (not fixed: people can change them).
+// Added to PRODUCT_PACKAGES by config/sama.mk.
+prebuilt_etc {
+    name: "sama_default_permissions.xml",
+    src: "default-permissions-sama.xml",
+    filename: "default-permissions-sama.xml",
+    sub_dir: "default-permissions",
+    product_specific: true,
+}

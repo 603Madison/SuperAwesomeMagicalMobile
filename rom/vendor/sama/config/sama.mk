@@ -64,6 +64,12 @@ endif
 PRODUCT_PACKAGES += \
     init.sama.rc
 
+# Default runtime permissions for our preinstalled apps, e.g. notifications for Fossify Clock.
+# Not fixed, so people can change them. (Clock also starts out "Unrestricted" for battery:
+# config_samaDefaultUnrestrictedBatteryApps, a frameworks/base patch.)
+PRODUCT_PACKAGES += \
+    sama_default_permissions.xml
+
 # ---------------------------------------------------------------- areas
 $(call inherit-product-if-exists, $(SAMA_VENDOR)/config/apps.mk)
 $(call inherit-product-if-exists, $(SAMA_VENDOR)/config/features.mk)

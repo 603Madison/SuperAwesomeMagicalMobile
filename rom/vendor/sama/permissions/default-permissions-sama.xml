@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SuperAwesomeMagicalMobile: runtime permissions our preinstalled apps start out with. Not fixed,
+  so the person can still turn each one off in Settings. Read by Android's
+  DefaultPermissionGrantPolicy from /product/etc/default-permissions/.
+-->
+<exceptions>
+    <!-- Fossify Clock: alarms and timers need to show notifications. -->
+    <exception package="org.fossify.clock">
+        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false"/>
+    </exception>
+</exceptions>
