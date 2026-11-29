@@ -163,6 +163,18 @@ def fit_photo(img):
     return img
 
 
+def pad_to_phone(img):
+    """Keeps the whole image (a planet on black) by extending its background to a phone's shape."""
+    w, h = img.size
+    target_h = max(h, round(w * H / W))
+    if target_h == h:
+        return img
+    corner = img.getpixel((0, 0))
+    canvas = Image.new("RGB", (w, target_h), corner)
+    canvas.paste(img, (0, (target_h - h) // 2))
+    return canvas
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -197,7 +209,10 @@ def main():
         if sha256(src) != item["sha256"]:
             sys.exit(f"{src} doesn't match its SHA-256 in {pack_json}")
         with Image.open(src) as img:
-            save(fit_photo(img.convert("RGB")), out, item["name"])
+            img = img.convert("RGB")
+            if item.get("fit") == "pad":
+                img = pad_to_phone(img)
+            save(fit_photo(img), out, item["name"])
         names.append(item["name"])
         credits.append(f"{item['title']}\n{item['creator']}. {item['license']}.\n{item['source']}")
 

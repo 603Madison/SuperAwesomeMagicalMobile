@@ -1,4 +1,368 @@
 {
-  "_comment": "Photos and artwork in SAM Wallpapers (D66). Public domain or CC0 only. Each file is read from ~/projects/android/wallpaper-sources and checked against its SHA-256 by build/build-wallpapers (tools/make-wallpaper-pack.py). name: collection prefix + short name, lowercase.",
-  "wallpapers": []
+  "_comment": "Photos and artwork in SAM Wallpapers (D66). Public domain or CC0 only. Each file is read from ~/projects/android/wallpaper-sources and checked against its SHA-256 by build/build-wallpapers (tools/make-wallpaper-pack.py). name: collection prefix + short name, lowercase. fit: 'pad' keeps the whole image (a planet on black) instead of cropping.",
+  "wallpapers": [
+    {
+      "name": "nature_arctic_refuge_brooks_range",
+      "file": "nature/nature-arctic-refuge-brooks-range.jpg",
+      "sha256": "9a949e8ff5af8b9c16e2f8782c2d9671b0ada33e2ee0f44ea34f71ce750da7f4",
+      "title": "View of the Brooks Range on Arctic National Wildlife Refuge",
+      "creator": "Danielle Brigida / USFWS",
+      "license": "Public domain: a work of the US Fish and Wildlife Service",
+      "source": "https://commons.wikimedia.org/wiki/File:View_of_the_Brooks_Range_on_Arctic_National_Wildlife_Refuge_(45254408185).jpg"
+    },
+    {
+      "name": "nature_crater_lake_winter",
+      "file": "nature/nature-crater-lake-winter.jpg",
+      "sha256": "ecf9db39e59f30924643fc9dfcba4e6145434745df035faf4a354a7fe9eed163",
+      "title": "Crater Lake in Winter 1 (Wizard Island, Crater Lake National Park)",
+      "creator": "US National Park Service",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Crater_Lake_in_Winter_1,_Crater_Lake_National_Park.jpg"
+    },
+    {
+      "name": "nature_death_valley_mesquite_dunes",
+      "file": "nature/nature-death-valley-mesquite-dunes.jpg",
+      "sha256": "0c54efdb9d4619075ebbf2bd210f4ced2e08de177216495eb7867e25653a4f4f",
+      "title": "Mesquite Flat Sand Dunes (Death Valley National Park)",
+      "creator": "NPS / D. Pate",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Death_Valley_National_Park_(29911042692).jpg"
+    },
+    {
+      "name": "nature_denali_wonder_lake_alpenglow",
+      "file": "nature/nature-denali-wonder-lake-alpenglow.jpg",
+      "sha256": "bebf65ef2f9c5226fc1d552d6f8466a63e522582c1ac489a042be678ba1e6485",
+      "title": "Denali and Wonder Lake at alpenglow (Denali National Park and Preserve)",
+      "creator": "NPS / E. Mesner",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Denali,_Denali_National_Park_and_Preserve.jpg"
+    },
+    {
+      "name": "nature_denali_wonder_lake_night",
+      "file": "nature/nature-denali-wonder-lake-night.jpg",
+      "sha256": "2b0352aff28c94c3dc56e376926f6e5b2b2a5806462a4dbb8ff63e7792b6e02f",
+      "title": "Denali, seen from Wonder Lake, around 2:30 am (Denali National Park and Preserve)",
+      "creator": "NPS / M. Lewandowski",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Denali,_seen_from_Wonder_Lake,_around_2-30_am._(2701cb23-1071-4701-a4b6-09ffe990e291).jpg"
+    },
+    {
+      "name": "nature_glacier_lake_mcdonald_milky_way",
+      "file": "nature/nature-glacier-lake-mcdonald-milky-way.jpg",
+      "sha256": "c62cf14be3d7aba28c84c5cafd4139bedf218c5166a9c234bf5f3a4494afa7f4",
+      "title": "Milky Way over Lake McDonald (Glacier National Park)",
+      "creator": "NPS / Jacob W. Frank",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Milky_Way_over_Lake_McDonald_(17178666872).jpg"
+    },
+    {
+      "name": "nature_glacier_magic_hour_milky_way",
+      "file": "nature/nature-glacier-magic-hour-milky-way.jpg",
+      "sha256": "04417da89cb658d39d2deaed7363631c92aca4f4946cac049c1992c06994910b",
+      "title": "Magic Hour Milky Way (Glacier National Park)",
+      "creator": "NPS / Jacob W. Frank",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Magic_Hour_Milky_Way_(20555427831).jpg"
+    },
+    {
+      "name": "nature_glacier_oldman_lake_sunrise",
+      "file": "nature/nature-glacier-oldman-lake-sunrise.jpg",
+      "sha256": "eda2cdae4930111253cd49e267afa3592dd7bf24f81943b918ba95cb38d0008e",
+      "title": "Sunrise Reflections at Oldman Lake (Glacier National Park)",
+      "creator": "US National Park Service",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Sunrise_Reflections_at_Oldman_Lake_(29401926236).jpg"
+    },
+    {
+      "name": "nature_grand_teton_aurora",
+      "file": "nature/nature-grand-teton-aurora.jpg",
+      "sha256": "aafab3d37b80944f05456eb30f83532b5a0beb009ad3c2fcf865b41fc430c35b",
+      "title": "Northern Lights Over the Tetons - 2 (Grand Teton National Park)",
+      "creator": "NPS / C. Adams",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Northern_Lights_Over_the_Tetons_-_2_(52843456914).jpg"
+    },
+    {
+      "name": "nature_great_sand_dunes_milky_way",
+      "file": "nature/nature-great-sand-dunes-milky-way.jpg",
+      "sha256": "ba154a89c3e113b5e8ac2cb46eed969f706bc745ecf4ff3e2c9a5bce751152e0",
+      "title": "Milky Way over dunes (Great Sand Dunes National Park)",
+      "creator": "NPS / P. Myers",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Milky_Way_over_dunes_in_Great_Sand_Dunes_National_Park,_Colorado,_United_States.jpg"
+    },
+    {
+      "name": "nature_olympic_foggy_forest",
+      "file": "nature/nature-olympic-foggy-forest.jpg",
+      "sha256": "9d5f2ce4f30e9777ffaa30dfab7a05c3d14897063cf8667fdd974353dbfa6c70",
+      "title": "Foggy Forest: towering tree trunks rise into the fog (Olympic National Park)",
+      "creator": "US National Park Service",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Towering_tree_trunks_rise_into_the_fog._(427863f7-1dd8-b71b-0b6e-ce21722f34f7).jpg"
+    },
+    {
+      "name": "nature_olympic_ruby_beach_tidepool",
+      "file": "nature/nature-olympic-ruby-beach-tidepool.jpg",
+      "sha256": "9b29973f880262e4db9bd061c3eaaf346b168ad49df7bf036950b83220fd4735",
+      "title": "Tidepool scenic sunset, Ruby Beach (Olympic National Park)",
+      "creator": "US National Park Service",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Tidepool_scenic_sunset_ruby_beach_coast_r_mckenna_march_04_2015_(17313558615).jpg"
+    },
+    {
+      "name": "nature_white_sands_sky_and_sand",
+      "file": "nature/nature-white-sands-sky-and-sand.jpg",
+      "sha256": "185c8f58140a0ab5de7d8f5dcf93c226f49a065245912c2432345055a6ffbe94",
+      "title": "Sky and sand (White Sands)",
+      "creator": "US National Park Service",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Sky_and_sand_(feba8dd7-155d-451f-67be-1a0b9c3e03ba).JPG"
+    },
+    {
+      "name": "nature_yellowstone_aurora_hot_spring",
+      "file": "nature/nature-yellowstone-aurora-hot-spring.jpg",
+      "sha256": "9efe8b40db069dcf360744bed4feeaf2d1d101bdca0124ab63d6794db8e974db",
+      "title": "Northern Lights April 23, 2023: Hot spring reflection (portrait) (Yellowstone National Park)",
+      "creator": "NPS / Jacob W. Frank",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Northern_Lights_April_23,_2023,_Hot_spring_reflection_(portrait)_-_Flickr_-_YellowstoneNPS.jpg"
+    },
+    {
+      "name": "nature_yellowstone_lodgepole_forest_fog",
+      "file": "nature/nature-yellowstone-lodgepole-forest-fog.jpg",
+      "sha256": "9d28d67b2f36cd512862d57be282fba85ab61ca86885e9a4b5de1a3d2f079219",
+      "title": "Lodgepole pine forest in the fog (Yellowstone National Park)",
+      "creator": "NPS / Jacob W. Frank",
+      "license": "Public domain: a work of the US National Park Service",
+      "source": "https://commons.wikimedia.org/wiki/File:Lodgepole_pine_forest_in_the_fog_(53117735527).jpg"
+    },
+    {
+      "name": "space_andromeda_galaxy_galex",
+      "file": "space/space-andromeda-galaxy-galex.jpg",
+      "sha256": "71873184008bb58a77a67c474fff830ebb272c6c366dfa5c761804bcc4637c7f",
+      "title": "Andromeda galaxy (M31) in ultraviolet, GALEX (rotated to portrait)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:Andromeda_galaxy_-_GALEX_(rotated).jpg"
+    },
+    {
+      "name": "space_aurora_australis_iss",
+      "file": "space/space-aurora-australis-iss.jpg",
+      "sha256": "0fd8eae89acdefd10d737c8d0652acf3f117a734f089a04a081f2f6eb8ed1d1c",
+      "title": "Aurora Australis observed from the ISS (ISS023-E-58455)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:Aurora_Australis_From_ISS.JPG"
+    },
+    {
+      "name": "space_aurora_over_canada_iss",
+      "file": "space/space-aurora-over-canada-iss.jpg",
+      "sha256": "de46ae5d62a3704ceb183fb2ac7712e2bfd114d53b3d967da0a7f98b17f723cd",
+      "title": "Aurora over Canada from the ISS, Jan. 21, 2016",
+      "creator": "NASA / Scott Kelly",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:NASA_astronaut_Scott_Kelly_took_this_aurora_image_over_Canada_on_Jan._21,_2016_01.jpg"
+    },
+    {
+      "name": "space_blue_marble_apollo17",
+      "file": "space/space-blue-marble-apollo17.jpg",
+      "sha256": "ffe4c1b9640f842e9267df891ec5303afc71959897efc7ff8bc4f1c39fda99eb",
+      "title": "The Blue Marble (AS17-148-22727)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:The_Blue_Marble,_AS17-148-22727.jpg",
+      "fit": "pad"
+    },
+    {
+      "name": "space_earthrise_apollo8",
+      "file": "space/space-earthrise-apollo8.jpg",
+      "sha256": "8e5edf852811bf65693c5c3fe653142ed523b3f2836c0040e7245e3c606cee6f",
+      "title": "Earthrise (AS08-14-2383)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:AS08-14-2383.jpg"
+    },
+    {
+      "name": "space_godzilla_nebula",
+      "file": "space/space-godzilla-nebula.jpg",
+      "sha256": "63375c1aa1cb311f85b15563eb2d22a020359dbf3fbf61a6d0c1c9f5179461df",
+      "title": "Godzilla Nebula Imaged by Spitzer (PIA24579)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:PIA24579_-_Godzilla_Nebula_Imaged_by_Spitzer.jpg"
+    },
+    {
+      "name": "space_helix_nebula",
+      "file": "space/space-helix-nebula.jpg",
+      "sha256": "62eda809c28e162112a97fd70e59eb6cd0061547828b56e05bd3b01ee69ff895",
+      "title": "The Helix Nebula: Unraveling at the Seams (Spitzer + GALEX, PIA15817)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:Helix_Nebula_-_Unraveling_at_the_Seams.jpg"
+    },
+    {
+      "name": "space_iss_aurora_and_city_lights",
+      "file": "space/space-iss-aurora-and-city-lights.jpg",
+      "sha256": "98f4c7b5854207223c0d95e0fe1ac22de0fedffbc111880c7afc3031bd61d2fc",
+      "title": "View of Earth at night with aurora (ISS053-E-255222)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:ISS053-E-255222_-_View_of_Earth.jpg"
+    },
+    {
+      "name": "space_moon_apollo8",
+      "file": "space/space-moon-apollo8.jpg",
+      "sha256": "a843cf36eeb3231c15fcbc2f710e0eba8eac38c2bc259153c9f66bb89e2917a5",
+      "title": "Nearly full Moon from Apollo 8 (AS08-14-2506)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:Apollo_8_Image_of_the_Moon_(AS08-14-2506).jpg",
+      "fit": "pad"
+    },
+    {
+      "name": "space_neptune_voyager2",
+      "file": "space/space-neptune-voyager2.jpg",
+      "sha256": "69beee1c505c3eee2e5765249c7b6357cdd4135075095ff682daca0bdbd785df",
+      "title": "Neptune full disk (Voyager 2, 1989)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:Neptune_Full.jpg",
+      "fit": "pad"
+    },
+    {
+      "name": "space_north_america_nebula",
+      "file": "space/space-north-america-nebula.jpg",
+      "sha256": "515c6e70959d8cb2f539a0ceb8634c3773a1dd03baed1f07e92d876bfc17dcc2",
+      "title": "North America Nebula in infrared (Spitzer)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:North_America_Nebula.jpg"
+    },
+    {
+      "name": "space_w40_nebula",
+      "file": "space/space-w40-nebula.jpg",
+      "sha256": "10e0007bf3103aeadfe6e02055f22864cf63e9c2fe31ca944bffdf3b22e30d25",
+      "title": "The Spitzer Space Telescope's view of W40 (PIA23121)",
+      "creator": "NASA",
+      "license": "Public domain: a work of NASA",
+      "source": "https://commons.wikimedia.org/wiki/File:The_Spitzer_Space_Telescope%27s_view_of_W40.jpg"
+    },
+    {
+      "name": "art_aivazovsky_ship_by_moonlight",
+      "file": "art/art-aivazovsky-ship-by-moonlight.jpg",
+      "sha256": "f72dd3cc1c52b82062e6dfb3f89bd9fc2b470fe8a0daa1b1d8feab57e4a7a25d",
+      "title": "Ship by Moonlight",
+      "creator": "Ivan Konstantinovich Aivazovsky (Hovhannes Aivazian) (Armenian, born Russian Empire [now Ukraine], Feodosia (Theodosia) 1817–1900 Feodosia (Theodosia))",
+      "license": "Public domain (The Metropolitan Museum of Art, Open Access, CC0)",
+      "source": "https://www.metmuseum.org/art/collection/search/437979"
+    },
+    {
+      "name": "art_bierstadt_canadian_rockies_lake_louise",
+      "file": "art/art-bierstadt-canadian-rockies-lake-louise.jpg",
+      "sha256": "ae11ca69ed6cc94da00c398876829c084a5c6d758d66d9fbfec7235c824e00fc",
+      "title": "Canadian Rockies (Lake Louise)",
+      "creator": "Albert Bierstadt (American, Solingen 1830–1902 New York)",
+      "license": "Public domain (The Metropolitan Museum of Art, Open Access, CC0)",
+      "source": "https://www.metmuseum.org/art/collection/search/10149"
+    },
+    {
+      "name": "art_church_twilight_in_the_wilderness",
+      "file": "art/art-church-twilight-in-the-wilderness.jpg",
+      "sha256": "e97fd065da5f5308c280782773234b456fff2a3573f40b67fd341c650574eea4",
+      "title": "Twilight in the Wilderness",
+      "creator": "Frederic Edwin Church (American, 1826–1900)",
+      "license": "Public domain (Cleveland Museum of Art, Open Access, CC0)",
+      "source": "https://clevelandart.org/art/1965.233"
+    },
+    {
+      "name": "art_gifford_kauterskill_clove",
+      "file": "art/art-gifford-kauterskill-clove.jpg",
+      "sha256": "7350d69e3d59f12b8d75d83a38adb13cc3365c86ad4591fc1a75c0115aa0020c",
+      "title": "A Gorge in the Mountains (Kauterskill Clove)",
+      "creator": "Sanford Robinson Gifford (Greenfield, New York 1823–1880 New York, New York)",
+      "license": "Public domain (The Metropolitan Museum of Art, Open Access, CC0)",
+      "source": "https://www.metmuseum.org/art/collection/search/10946"
+    },
+    {
+      "name": "art_hiroshige_kanazawa_at_night",
+      "file": "art/art-hiroshige-kanazawa-at-night.jpg",
+      "sha256": "8d1a67668f0a8ff5bece482f6ef79a47e560a0033fd4a67955695ae63c1bc949",
+      "title": "Eight Views of Kanazawa at Night",
+      "creator": "Utagawa Hiroshige (Japanese, 1797–1858)",
+      "license": "Public domain (Cleveland Museum of Art, Open Access, CC0)",
+      "source": "https://clevelandart.org/art/1924.967"
+    },
+    {
+      "name": "art_hokusai_great_wave",
+      "file": "art/art-hokusai-great-wave.jpg",
+      "sha256": "cbb9988f2f18b9180a1cc0cf5dbb0e3bbf8f2e85d17930cf6ca9ab36fac36303",
+      "title": "Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei)",
+      "creator": "Katsushika Hokusai (Japanese, Tokyo (Edo) 1760–1849 Tokyo (Edo))",
+      "license": "Public domain (The Metropolitan Museum of Art, Open Access, CC0)",
+      "source": "https://www.metmuseum.org/art/collection/search/45434"
+    },
+    {
+      "name": "art_hokusai_red_fuji",
+      "file": "art/art-hokusai-red-fuji.jpg",
+      "sha256": "21b8bde354f9f8a09e7b000bc9447a4a1a3bca30a585bf7b345f0680a7d25ee5",
+      "title": "South Wind, Clear Sky (Gaifū kaisei), also known as Red Fuji, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei)",
+      "creator": "Katsushika Hokusai (Japanese, Tokyo (Edo) 1760–1849 Tokyo (Edo))",
+      "license": "Public domain (The Metropolitan Museum of Art, Open Access, CC0)",
+      "source": "https://www.metmuseum.org/art/collection/search/55736"
+    },
+    {
+      "name": "art_inness_winter_sky",
+      "file": "art/art-inness-winter-sky.jpg",
+      "sha256": "60c6e2524e88a44f3a9b92af4fef3ce245d1f89c5ab24daf3f01ec433ec6dcb6",
+      "title": "A Winter Sky",
+      "creator": "George Inness (American, 1825–1894)",
+      "license": "Public domain (Cleveland Museum of Art, Open Access, CC0)",
+      "source": "https://clevelandart.org/art/1927.388"
+    },
+    {
+      "name": "art_monet_stacks_of_wheat_end_of_summer",
+      "file": "art/art-monet-stacks-of-wheat-end-of-summer.jpg",
+      "sha256": "be9554981064d02e9a4399aa9d3e064a53bc75ca31dde0ed30eb672430256853",
+      "title": "Stacks of Wheat (End of Summer)",
+      "creator": "Claude Monet (French, 1840–1926)",
+      "license": "Public domain (Art Institute of Chicago, CC0)",
+      "source": "https://www.artic.edu/artworks/64818"
+    },
+    {
+      "name": "art_monet_water_lilies_1906",
+      "file": "art/art-monet-water-lilies-1906.jpg",
+      "sha256": "e8cd36e5e2b1360398f082927ed6667cb26bce13809cb0212001b0aa8c68d8e8",
+      "title": "Water Lilies",
+      "creator": "Claude Monet (French, 1840–1926)",
+      "license": "Public domain (Art Institute of Chicago, CC0)",
+      "source": "https://www.artic.edu/artworks/16568"
+    },
+    {
+      "name": "art_monet_water_lilies_agapanthus",
+      "file": "art/art-monet-water-lilies-agapanthus.jpg",
+      "sha256": "ad82b42c4158d3bd3e72a231523ba48361edbc9b4cfd14da6307aa69493fd9dc",
+      "title": "Water Lilies (Agapanthus)",
+      "creator": "Claude Monet (French, 1840–1926)",
+      "license": "Public domain (Cleveland Museum of Art, Open Access, CC0)",
+      "source": "https://clevelandart.org/art/1960.81"
+    },
+    {
+      "name": "art_van_gogh_wheat_field_with_cypresses",
+      "file": "art/art-van-gogh-wheat-field-with-cypresses.jpg",
+      "sha256": "b46d02a42fd3bb13b022cefc5beaa997b1d7a28cd7b53e4413d940aa0dc4014d",
+      "title": "Wheat Field with Cypresses",
+      "creator": "Vincent van Gogh (Dutch, Zundert 1853–1890 Auvers-sur-Oise)",
+      "license": "Public domain (The Metropolitan Museum of Art, Open Access, CC0)",
+      "source": "https://www.metmuseum.org/art/collection/search/436535"
+    },
+    {
+      "name": "art_whistler_nocturne_southampton_water",
+      "file": "art/art-whistler-nocturne-southampton-water.jpg",
+      "sha256": "feb9036d7f1a3e36f121549c87d4f45858d39de4c9f17c4875e55266fbaeddf7",
+      "title": "Nocturne: Blue and Gold—Southampton Water",
+      "creator": "James McNeill Whistler (American, 1834–1903)",
+      "license": "Public domain (Art Institute of Chicago, CC0)",
+      "source": "https://www.artic.edu/artworks/56905"
+    }
+  ]
 }
