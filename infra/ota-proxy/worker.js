@@ -80,8 +80,10 @@ export default {
       offset += p.size;
     }
 
-    // Streamed straight through: the runtime copies the bytes, not JavaScript.
-    const { readable, writable } = new TransformStream();
+    // Streamed straight through. FixedLengthStream is Cloudflare's native pass-through: the runtime
+    // copies the bytes, not JavaScript (a plain TransformStream ran out of the Worker's CPU time
+    // after a few MB), and it insists on exactly this many bytes.
+    const { readable, writable } = new FixedLengthStream(end - start + 1);
     ctx.waitUntil((async () => {
       try {
         for (const piece of pieces) {

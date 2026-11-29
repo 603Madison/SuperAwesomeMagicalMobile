@@ -108,7 +108,9 @@ PYEOF
   [ "$head_size" = "$size" ] || die "$url gives ${head_size:-nothing} bytes, expected $size (is infra/ota-proxy deployed?)"
   check_range() {  # check_range <first byte> <length>
     local from=$1 len=$2 want got
-    want=$(tail -c +"$(( from + 1 ))" "$zip" | head -c "$len" | sha256sum | cut -d' ' -f1)
+    # dd reads exactly these bytes (tail | head would die of SIGPIPE under pipefail).
+    want=$(dd if="$zip" iflag=skip_bytes,count_bytes skip="$from" count="$len" bs=1M status=none \
+      | sha256sum | cut -d' ' -f1)
     got=$(curl -sf --max-time 300 -r "$from-$(( from + len - 1 ))" "$url" | sha256sum | cut -d' ' -f1)
     [ "$want" = "$got" ] || die "bytes $from+$len differ through $url"
   }
@@ -119,6 +121,10 @@ PYEOF
     if [ "$offset" -lt "$size" ]; then check_range $(( offset - 524288 )) 1048576; fi
   done
   check_range $(( size - 1048576 )) 1048576
+  # And the whole file: a stream that breaks partway passes the small checks above.
+  log "downloading the whole joined file to compare its SHA-256"
+  got=$(curl -fsS --max-time 3600 "$url" | sha256sum | cut -d' ' -f1)
+  [ "$got" = "$sha" ] || die "the joined download's SHA-256 is $got, expected $sha"
 fi
 
 # 2. The update list, on its own branch.
