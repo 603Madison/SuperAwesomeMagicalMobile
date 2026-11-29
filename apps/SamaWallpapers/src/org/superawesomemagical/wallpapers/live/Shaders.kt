@@ -132,7 +132,8 @@ object Shaders {
         }
 
         vec3 mountain(vec2 p, float my, float m) {
-            float up = my / max(m, 0.001);
+            // By height above the beach, not per peak: no seams where two peaks meet.
+            float up = clamp(my / 0.21, 0.0, 1.0);
             vec3 rock = mix(vec3(0.09, 0.07, 0.18), vec3(0.27, 0.22, 0.44), up * 0.85);
             // Gullies and ridges in the rock face.
             rock *= 0.70 + 0.55 * fbm(vec2(p.x * 40.0 + p.y * 12.0, p.y * 22.0));
