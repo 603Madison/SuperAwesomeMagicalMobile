@@ -61,66 +61,100 @@ object Shaders {
     """
 
     /**
-     * Aurora over the mountains, inspired by the owner's picture of Vestrahorn: a starry sky with
-     * green-to-violet aurora curtains, a jagged ridge with mist at its foot, a pink glow on the
-     * horizon, and wet sand that mirrors it all.
+     * Aurora over the mountains, inspired by the owner's picture of Vestrahorn: green, teal and
+     * violet aurora curtains over a starry sky, a dark jagged massif with mist at its foot, a
+     * cloud bank on the left, a pink glow on the horizon, and wet sand that mirrors it all.
      */
     const val AURORA_MOUNTAINS = COMMON + """
-        const float HORIZON = 0.36;
+        const float HORIZON = 0.34;
 
         vec3 sky(vec2 p) {
             float h = clamp((p.y - HORIZON) / (1.0 - HORIZON), 0.0, 1.0);
-            vec3 c = mix(vec3(0.46, 0.33, 0.72), vec3(0.16, 0.14, 0.46), smoothstep(0.0, 0.35, h));
-            c = mix(c, vec3(0.035, 0.055, 0.21), smoothstep(0.35, 1.0, h));
-            // Afterglow, pink, low on the right.
-            float glow = exp(-sq((p.y - HORIZON - 0.035) * 13.0)) * smoothstep(-0.1, 0.3, p.x);
-            c += vec3(0.55, 0.22, 0.42) * glow * 0.55;
+            vec3 c = mix(vec3(0.42, 0.30, 0.70), vec3(0.17, 0.15, 0.50), smoothstep(0.0, 0.30, h));
+            c = mix(c, vec3(0.05, 0.07, 0.26), smoothstep(0.30, 1.0, h));
+            // Afterglow: pink, low on the right.
+            float glow = exp(-sq((p.y - HORIZON - 0.05) * 11.0)) * smoothstep(-0.05, 0.25, p.x);
+            c += vec3(0.62, 0.24, 0.48) * glow * 0.6;
             // Stars, twinkling slowly, fewer near the horizon.
-            vec2 sp = p * 230.0;
+            vec2 sp = p * 240.0;
             vec2 cell = floor(sp);
             float r = hash(cell);
-            float star = step(0.986, r) * smoothstep(0.32, 0.0, length(fract(sp) - 0.5));
+            float star = step(0.984, r) * smoothstep(0.34, 0.0, length(fract(sp) - 0.5));
             float twinkle = 0.55 + 0.45 * sin(uTime * (0.6 + r * 2.0) + r * 40.0);
-            c += vec3(0.92, 0.94, 1.0) * star * twinkle * smoothstep(0.05, 0.3, h);
+            c += vec3(0.92, 0.94, 1.0) * star * twinkle * smoothstep(0.1, 0.35, h);
             return c;
         }
 
+        // Curtains of light: a wavy foot, rays rising from it, green low, violet high.
         vec3 aurora(vec2 p, float boost) {
             vec3 acc = vec3(0.0);
             for (int i = 0; i < 3; i++) {
                 float fi = float(i);
-                float x = p.x * (1.5 + 0.5 * fi) + fi * 3.7;
-                float foot = 0.57 + 0.09 * fi + 0.05 * sin(x * 2.2 + uTime * 0.05 + fi)
-                    + 0.06 * (fbm(vec2(x * 1.2, uTime * (0.012 + 0.008 * fi))) - 0.5);
+                float x = p.x * (2.2 + 0.7 * fi) + fi * 4.1;
+                float foot = 0.50 + 0.10 * fi + 0.05 * sin(x * 2.0 + uTime * 0.04 + fi * 1.3)
+                    + 0.07 * (fbm(vec2(x * 1.1, uTime * (0.010 + 0.006 * fi))) - 0.5);
                 float above = p.y - foot;
-                float rays = fbm(vec2(x * 9.0 + uTime * 0.025, p.y * 0.5 - uTime * 0.015));
-                rays = rays * rays * 2.4;
-                float body = smoothstep(-0.02, 0.025, above) * exp(-max(above, 0.0) * (2.6 + fi));
-                float patch = smoothstep(0.32, 0.72, fbm(vec2(x * 0.8 - uTime * 0.018, fi * 5.0)));
-                float k = clamp(above * 3.5, 0.0, 1.0);
-                vec3 col = mix(vec3(0.24, 0.95, 0.62), vec3(0.16, 0.70, 0.86), smoothstep(0.0, 0.4, k));
-                col = mix(col, vec3(0.56, 0.36, 0.96), smoothstep(0.35, 1.0, k));
-                acc += col * body * rays * patch * (0.95 - 0.2 * fi);
+                float rays = fbm(vec2(x * 11.0 + uTime * 0.02, p.y * 0.4 - uTime * 0.012));
+                rays = 0.25 + rays * rays * 2.2;
+                float body = smoothstep(-0.05, 0.04, above) * exp(-max(above, 0.0) * (2.4 + 0.8 * fi));
+                float patch = smoothstep(0.38, 0.78, fbm(vec2(x * 0.6 - uTime * 0.015, fi * 5.0 + 1.0)));
+                float k = clamp(above * 2.8, 0.0, 1.0);
+                // Greener on the left, bluer to the right, violet high up (as in the photo).
+                float green = 0.70 + 0.30 * smoothstep(0.2, -0.25, p.x);
+                vec3 low = mix(vec3(0.12, 0.72, 0.78), vec3(0.24, 1.0, 0.46), green);
+                vec3 col = mix(low, vec3(0.14, 0.58, 0.88), smoothstep(0.30, 0.70, k));
+                col = mix(col, vec3(0.52, 0.30, 0.92), smoothstep(0.60, 1.0, k));
+                acc += col * body * rays * patch * (0.80 - 0.22 * fi);
             }
             return acc * boost;
         }
 
-        // The ridge's height above the horizon: a massif in the middle with jagged peaks.
+        // A jagged massif: a few sharp peaks, broken up by noise.
+        float tent(float x, float c, float h, float left, float right) {
+            float d = x - c;
+            return h - (d < 0.0 ? -d * left : d * right);
+        }
         float ridge(float x) {
-            float env = exp(-sq(x * 1.7));
-            float m = 0.15 * env;
-            m += 0.07 * env * (fbm(vec2(x * 5.5, 1.3)) - 0.35);
-            m += 0.045 * env * abs(sin(x * 17.0 + 1.0)) * fbm(vec2(x * 13.0, 4.1));
-            m += 0.012 * (1.0 - env) * fbm(vec2(x * 4.0, 7.7));
+            // One massif: a broad base with the summits standing up from it.
+            float m = tent(x, 0.02, 0.10, 0.35, 0.40);
+            m = max(m, tent(x, -0.27, 0.10, 0.6, 0.9));
+            m = max(m, tent(x, -0.15, 0.17, 0.9, 1.6));
+            m = max(m, tent(x, -0.06, 0.15, 1.8, 1.1));
+            m = max(m, tent(x, 0.04, 0.21, 1.1, 2.0));
+            m = max(m, tent(x, 0.11, 0.17, 2.2, 1.2));
+            m = max(m, tent(x, 0.20, 0.19, 1.3, 1.6));
+            m = max(m, tent(x, 0.30, 0.11, 1.0, 0.6));
+            // Crags: rough at every scale, sharpest near the summits.
+            m += 0.045 * (fbm(vec2(x * 16.0, 3.1)) - 0.5);
+            m += 0.020 * (fbm(vec2(x * 55.0, 5.7)) - 0.5);
+            m -= 0.018 * abs(sin(x * 70.0 + fbm(vec2(x * 9.0, 1.0)) * 6.0));
             return max(m, 0.0);
         }
 
         vec3 mountain(vec2 p, float my, float m) {
-            float shade = my / max(m, 0.001);
-            vec3 rock = mix(vec3(0.16, 0.12, 0.29), vec3(0.37, 0.31, 0.57), shade * 0.75);
-            rock += 0.06 * (fbm(vec2(p.x * 38.0, p.y * 38.0)) - 0.5);
-            float mist = smoothstep(0.055, 0.0, my);
-            return mix(rock, vec3(0.63, 0.57, 0.84), mist * 0.8);
+            float up = my / max(m, 0.001);
+            vec3 rock = mix(vec3(0.09, 0.07, 0.18), vec3(0.27, 0.22, 0.44), up * 0.85);
+            // Gullies and ridges in the rock face.
+            rock *= 0.70 + 0.55 * fbm(vec2(p.x * 40.0 + p.y * 12.0, p.y * 22.0));
+            // Faint aurora light on the upper slopes.
+            rock += vec3(0.05, 0.12, 0.10) * smoothstep(0.6, 1.0, up);
+            float mist = smoothstep(0.04, 0.0, my);
+            return mix(rock, vec3(0.55, 0.50, 0.78), mist * 0.65);
+        }
+
+        vec3 scene(vec2 p, float boost) {
+            // Bright curtains outshine the sky behind them instead of adding to its blue.
+            vec3 light = aurora(p, boost);
+            float strength = clamp(dot(light, vec3(0.4, 0.4, 0.2)) * 1.2, 0.0, 0.75);
+            vec3 col = sky(p) * (1.0 - strength) + light;
+            // A soft cloud bank on the left, just above the mountains.
+            float cloud = fbm(vec2(p.x * 4.5 + uTime * 0.004, p.y * 9.0 + fbm(p * 6.0)));
+            float band = exp(-sq((p.y - HORIZON - 0.13) * 8.0)) * smoothstep(0.08, -0.22, p.x);
+            col = mix(col, vec3(0.82, 0.77, 0.94), clamp(band * smoothstep(0.48, 0.80, cloud) * 0.95, 0.0, 0.8));
+            float m = ridge(p.x);
+            float my = p.y - HORIZON;
+            if (my < m) col = mountain(p, my, m);
+            return col;
         }
 
         void main() {
@@ -130,29 +164,19 @@ object Shaders {
             float boost = 1.0 + 0.8 * uBloom;
             vec3 col;
             if (p.y >= HORIZON) {
-                col = sky(p) + aurora(p, boost);
-                // A soft cloud bank on the left, near the mountain.
-                float cloud = fbm(vec2(p.x * 3.0 + uTime * 0.004, p.y * 8.0));
-                float band = exp(-sq((p.y - HORIZON - 0.10) * 8.5)) * smoothstep(0.12, -0.28, p.x);
-                col = mix(col, vec3(0.81, 0.75, 0.93), clamp(band * smoothstep(0.42, 0.8, cloud), 0.0, 1.0) * 0.9);
-                float m = ridge(p.x);
-                float my = p.y - HORIZON;
-                if (my < m) col = mountain(p, my, m);
+                col = scene(p, boost);
             } else {
-                // Wet sand mirrors the sky; ripples break the reflection up a little.
+                // Wet sand mirrors the scene; gentle ripples break it up.
                 float d = HORIZON - p.y;
-                vec2 q = vec2(p.x + 0.004 * sin(p.y * 210.0 + uTime * 1.1) * smoothstep(0.0, 0.1, d),
-                              HORIZON + d * 0.9);
-                vec3 refl = sky(q) + aurora(q, boost);
-                float m = ridge(q.x);
-                float my = q.y - HORIZON;
-                if (my < m) refl = mountain(q, my, m) * 0.85;
-                float wet = smoothstep(0.38, 0.62, fbm(vec2(p.x * 2.4, p.y * 5.0 + 3.0)));
-                vec3 sand = vec3(0.20, 0.17, 0.32) + 0.05 * (fbm(vec2(p.x * 30.0, p.y * 70.0)) - 0.5);
-                col = mix(sand, refl * 0.78, 0.30 + 0.62 * wet);
-                // Foam at the water's edge on the right.
-                float shore = exp(-sq((p.y - HORIZON + 0.025 + 0.01 * sin(p.x * 8.0 + uTime * 0.3)) * 60.0));
-                col += vec3(0.55, 0.52, 0.72) * shore * smoothstep(0.05, 0.3, p.x) * 0.35;
+                float ripple = 0.0016 * sin(p.y * 300.0 + uTime * 0.9) * smoothstep(0.0, 0.06, d)
+                    * (0.6 + 0.4 * fbm(vec2(p.x * 8.0, p.y * 30.0)));
+                vec2 q = vec2(p.x + ripple, HORIZON + d);
+                vec3 refl = scene(q, boost) * vec3(0.80, 0.80, 0.92);
+                float wet = smoothstep(0.30, 0.55, fbm(vec2(p.x * 2.2, p.y * 4.0 + 3.0)));
+                vec3 sand = vec3(0.17, 0.14, 0.27) + 0.03 * (fbm(vec2(p.x * 30.0, p.y * 70.0)) - 0.5);
+                col = mix(sand, refl, 0.45 + 0.50 * wet);
+                // A pale line of water at the shore.
+                col += vec3(0.40, 0.38, 0.60) * exp(-sq(d * 90.0)) * 0.25;
             }
             gl_FragColor = vec4(finish(col, uv), 1.0);
         }
@@ -222,10 +246,10 @@ object Shaders {
         void main() {
             vec2 uv = screenUv();
             float aspect = uRes.x / uRes.y;
-            vec2 p = vec2(uv.x * aspect + (uOffset - 0.5) * 0.1, uv.y) * 2.2;
-            float t = uTime * 0.035;
+            vec2 p = vec2(uv.x * aspect + (uOffset - 0.5) * 0.1, uv.y) * 1.4;
+            float t = uTime * 0.03;
             if (uTouch.x >= 0.0) {
-                vec2 tp = vec2(uTouch.x * aspect, uTouch.y) * 2.2;
+                vec2 tp = vec2(uTouch.x * aspect, uTouch.y) * 1.4;
                 vec2 d = p - tp;
                 float s = 2.2 * exp(-dot(d, d) * 5.0) * exp(-uTouch.z * 0.7);
                 float cs = cos(s);
@@ -236,10 +260,17 @@ object Shaders {
             vec2 r = vec2(fbm(p + 4.0 * q + vec2(1.7, 9.2) + 0.15 * t),
                           fbm(p + 4.0 * q + vec2(8.3, 2.8) - 0.126 * t));
             float f = fbm(p + 4.0 * r);
-            vec3 col = mix(vec3(0.05, 0.07, 0.13), vec3(0.36, 0.25, 0.82), clamp(f * f * 2.2, 0.0, 1.0));
-            col = mix(col, vec3(0.06, 0.55, 0.36), clamp(length(q) - 0.2, 0.0, 1.0) * 0.65);
-            col = mix(col, vec3(0.15, 0.40, 0.93), clamp(r.x, 0.0, 1.0) * 0.45);
-            col *= (f * f * f + 0.6 * f * f + 0.5 * f) * (1.7 + 0.5 * uBloom);
+            // Colour cycles purple -> green -> blue -> purple along the flow, so the mix stays
+            // balanced however the fields drift; depth (f) sets how bright or shadowed it is.
+            float h = fract(q.x * 2.5 + r.y * 2.0 + f * 1.5);
+            vec3 purple = vec3(0.42, 0.29, 0.88);
+            vec3 green = vec3(0.10, 0.72, 0.46);
+            vec3 blue = vec3(0.17, 0.43, 0.96);
+            vec3 hue = h < 1.0 / 3.0 ? mix(purple, green, smoothstep(0.0, 1.0, h * 3.0))
+                : h < 2.0 / 3.0 ? mix(green, blue, smoothstep(0.0, 1.0, h * 3.0 - 1.0))
+                : mix(blue, purple, smoothstep(0.0, 1.0, h * 3.0 - 2.0));
+            vec3 col = mix(vec3(0.04, 0.06, 0.12), hue, smoothstep(0.18, 0.62, f));
+            col *= 0.75 + 0.5 * f + 0.4 * uBloom;
             gl_FragColor = vec4(finish(col, uv), 1.0);
         }
     """
