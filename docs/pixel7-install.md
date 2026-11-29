@@ -107,7 +107,12 @@ The first boot takes a few minutes. You'll see a yellow or orange warning at eve
 > **TL;DR:** builds from 2026-11-29 on update themselves: Settings → System → System update. Older builds (the first one, `panther-20261128-0558`) need **one** sideload to get there. **Nothing is wiped**: same keys, same firmware.
 
 **From `panther-20261128-0558` (no System update yet):**
-1. Download the newest `SuperAwesomeMagicalMobile-panther-…-ota.zip` from the repo's [GitHub Releases](https://github.com/603Madison/SuperAwesomeMagicalMobile/releases) (or copy it from the VM's `~/projects/android/release/`). Check its SHA-256 against the one in the release notes.
+1. Get the newest `SuperAwesomeMagicalMobile-panther-…-ota.zip`, in **one** of these ways:
+   - **Easiest:** download it whole from `https://ota.603norton.org/<release>/<zip name>` (the same link the phone's System update uses; it's in the `ota` branch's `panther.json`).
+   - **From [GitHub Releases](https://github.com/603Madison/SuperAwesomeMagicalMobile/releases):** updates over 2 GiB come in parts. Download `….part0` and `….part1`, then join them: `cat SuperAwesomeMagicalMobile-panther-…-ota.zip.part0 SuperAwesomeMagicalMobile-panther-…-ota.zip.part1 > SuperAwesomeMagicalMobile-panther-…-ota.zip`
+   - **From the VM:** `scp madison@10.151.4.123:projects/android/release/panther-…/SuperAwesomeMagicalMobile-panther-…-ota.zip .`
+
+   Then check it: `sha256sum SuperAwesomeMagicalMobile-panther-…-ota.zip` must match the SHA-256 in the release notes.
 2. Turn on USB debugging, plug in, then:
    ```bash
    adb -d reboot recovery
