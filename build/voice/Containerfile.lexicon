@@ -1,0 +1,9 @@
+# The word-list tool for SAM Voice (apps/SamaVoice/tools/extend-lexicon.py, D64): misaki
+# (Kokoro's pronunciation tool, Apache-2.0), espeak-ng for words misaki doesn't know, and
+# SCOWL's large English word lists (Debian's wamerican-huge and wbritish-huge).
+FROM docker.io/library/python:3.13-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends espeak-ng wamerican-huge wbritish-huge \
+ && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir --root-user-action=ignore \
+    misaki==0.7.4 num2words numpy spacy phonemizer-fork espeakng-loader

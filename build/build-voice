@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# build-voice: build SAM Voice, the phone's text-to-speech engine (D64), for the ROM.
+#
+#   build/build-voice            (or: build/sama-build voice)
+#
+# SAM Voice is sherpa-onnx's Android TTS engine (Apache-2.0) with our patches, speaking with
+# Kokoro v1.0 (Apache-2.0). Steps:
+#   1. Clone sherpa-onnx at the commit in apps/SamaVoice/UPSTREAM and apply apps/SamaVoice/patches.
+#   2. Fetch Microsoft's ONNX Runtime for Android and the Kokoro model (both pinned by SHA-256,
+#      cached in $SAMA_ROOT/voice-cache).
+#   3. Build the native library for arm64-v8a (phones) and x86_64 (the emulator) with the NDK,
+#      then the APK with Gradle, and run its unit tests. All in a container (build/voice/).
+#   4. Fill the gaps in Kokoro's word list (apps/SamaVoice/tools/extend-lexicon.py), which
+#      otherwise skips any word it doesn't know.
+#   5. Put SamaVoice.apk, the model files, an Android.bp and voice.mk in $SAMA_ROOT/prebuilt-voice,
+#      which 'sama-build apply' copies to vendor/sama/prebuilt/voice. The model goes to
+#      /product/usr/share/sama-voice/kokoro-v1.0, not into the APK.
+# The APK comes out unsigned; the ROM build signs it. A failed run leaves the last good
+# $SAMA_ROOT/prebuilt-voice in place.
+#
+# Settings (environment variables):
+#   SAMA_ROOT   where everything lives (default: ~/projects/android)
+#   JOBS        parallel compile jobs (default: half the CPUs, so the machine stays usable)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+APP_DIR="$REPO_DIR/apps/SamaVoice"
+IMAGE="localhost/sama-voice:jdk21"
+LEX_IMAGE="localhost/sama-voice-lexicon:py313"
+SRC="$SAMA_ROOT/voice-src"
+CACHE="$SAMA_ROOT/voice-cache"
+OUT="$SAMA_ROOT/prebuilt-voice"
+GRADLE_HOME="$SAMA_ROOT/aare-gradle"   # shared with AARE: one Gradle cache
+SDK="$SAMA_ROOT/aare-sdk"              # shared with AARE: one Android SDK
+JOBS="${JOBS:-$(( ($(nproc) + 1) / 2 ))}"
+MODEL_SUBDIR="sama-voice/kokoro-v1.0"
+
+log() { echo "[$(date '+%F %T')] $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+url=; tag=; commit=; version_name=; version_code=; ort_version=; ort_sha256=
+kokoro_url=; kokoro_sha256=; ndk=
+while IFS='=' read -r k v; do
+  case "$k" in
+    url|tag|commit|version_name|version_code|ort_version|ort_sha256|kokoro_url|kokoro_sha256|ndk)
+      printf -v "$k" '%s' "$v" ;;
+  esac
+done < <(grep -v '^#' "$APP_DIR/UPSTREAM")
+[[ $commit =~ ^[0-9a-f]{40}$ ]] || die "apps/SamaVoice/UPSTREAM needs the full commit hash"
+[[ $ort_sha256 =~ ^[0-9a-f]{64}$ && $kokoro_sha256 =~ ^[0-9a-f]{64}$ ]] || die "apps/SamaVoice/UPSTREAM needs both SHA-256s"
+
+# fetch <url> <file> <sha256>: download once into the cache, always check the checksum.
+fetch() {
+  local url="$1" file="$CACHE/$2" sha="$3"
+  if [ ! -s "$file" ]; then
+    log "downloading $2"
+    curl -fsSL --retry 4 -o "$file.part" "$url" || die "download failed: $url"
+    mv "$file.part" "$file"
+  fi
+  echo "$sha  $file" | sha256sum -c --quiet - || { rm -f "$file"; die "$2 doesn't match its pinned SHA-256"; }
+}
+
+mkdir -p "$CACHE" "$GRADLE_HOME" "$SDK"
+fetch "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ort_version/onnxruntime-android-$ort_version.aar" \
+  "onnxruntime-android-$ort_version.aar" "$ort_sha256"
+fetch "$kokoro_url" "$(basename "$kokoro_url")" "$kokoro_sha256"
+
+log "cloning sherpa-onnx $tag"
+rm -rf "$SRC"
+git clone --quiet --depth 1 --branch "$tag" "$url" "$SRC"
+[ "$(git -C "$SRC" rev-parse HEAD)" = "$commit" ] || die "tag $tag isn't commit $commit any more"
+log "applying $(ls "$APP_DIR"/patches/*.patch | wc -l) patch(es)"
+git -C "$SRC" -c user.name=sama-build -c user.email=sama-build@localhost -c core.hooksPath=/dev/null \
+  am --quiet "$APP_DIR"/patches/*.patch
+
+mkdir -p "$SRC/ort"
+unzip -q -o "$CACHE/onnxruntime-android-$ort_version.aar" 'jni/*' 'headers/*' -d "$SRC/ort"
+
+build_image() {  # build_image <image> <Containerfile in build/voice>
+  podman image exists "$1" && return 0
+  log "building the $1 image (once)"
+  podman build -t "$1" -f "$SCRIPT_DIR/voice/$2" "$SCRIPT_DIR/voice"
+}
+build_image "$IMAGE" Containerfile
+build_image "$LEX_IMAGE" Containerfile.lexicon
+
+log "building the native library and the APK (the first run downloads the NDK)"
+podman run --rm --userns=keep-id \
+  -v "$SRC:/src:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
+  -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
+  -w /src "$IMAGE" bash -euc "
+    yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null
+    [ -d /sdk/ndk/$ndk ] || sdkmanager --sdk_root=/sdk 'ndk;$ndk' >/dev/null
+    export ANDROID_NDK=/sdk/ndk/$ndk
+    for abi in arm64-v8a x86_64; do
+      b=/src/build-android-\$abi
+      SHERPA_ONNXRUNTIME_LIB_DIR=/src/ort/jni/\$abi SHERPA_ONNXRUNTIME_INCLUDE_DIR=/src/ort/headers \
+      cmake -S /src -B \$b -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE=\$ANDROID_NDK/build/cmake/android.toolchain.cmake \
+        -DANDROID_ABI=\$abi -DANDROID_PLATFORM=android-21 \
+        -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+        -DSHERPA_ONNX_ENABLE_TTS=ON -DSHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION=OFF \
+        -DSHERPA_ONNX_ENABLE_BINARY=OFF -DSHERPA_ONNX_ENABLE_PYTHON=OFF \
+        -DSHERPA_ONNX_ENABLE_TESTS=OFF -DSHERPA_ONNX_ENABLE_CHECK=OFF \
+        -DSHERPA_ONNX_ENABLE_PORTAUDIO=OFF -DSHERPA_ONNX_ENABLE_WEBSOCKET=OFF \
+        -DSHERPA_ONNX_ENABLE_JNI=ON -DSHERPA_ONNX_ENABLE_C_API=OFF \
+        -DSHERPA_ONNX_LINK_LIBSTDCPP_STATICALLY=OFF \
+        -DCMAKE_INSTALL_PREFIX=\$b/install >/dev/null
+      cmake --build \$b -j $JOBS >/dev/null
+      cmake --install \$b --strip >/dev/null
+      dest=/src/android/SherpaOnnxTtsEngine/app/src/main/jniLibs/\$abi
+      mkdir -p \$dest
+      cp \$b/install/lib/libsherpa-onnx-jni.so /src/ort/jni/\$abi/libonnxruntime.so \$dest/
+    done
+    cd /src/android/SherpaOnnxTtsEngine
+    ./gradlew --no-daemon --console=plain -q :app:testReleaseUnitTest :app:assembleRelease
+  "
+apk="$SRC/android/SherpaOnnxTtsEngine/app/build/outputs/apk/release/app-release-unsigned.apk"
+[ -s "$apk" ] || die "Gradle didn't produce $apk"
+
+stage="$OUT.new"
+rm -rf "$stage"; mkdir -p "$stage/kokoro-v1.0"
+cp "$apk" "$stage/SamaVoice.apk"
+log "unpacking Kokoro"
+tar -xjf "$CACHE/$(basename "$kokoro_url")" -C "$stage" \
+  kokoro-multi-lang-v1_0/model.onnx kokoro-multi-lang-v1_0/voices.bin kokoro-multi-lang-v1_0/tokens.txt \
+  kokoro-multi-lang-v1_0/lexicon-us-en.txt kokoro-multi-lang-v1_0/LICENSE
+mv "$stage"/kokoro-multi-lang-v1_0/* "$stage/kokoro-v1.0/"; rmdir "$stage/kokoro-multi-lang-v1_0"
+
+log "filling the gaps in Kokoro's word list"
+podman run --rm --userns=keep-id --network=none \
+  -v "$stage/kokoro-v1.0:/model:Z" -v "$APP_DIR:/app:ro,Z" "$LEX_IMAGE" \
+  python -I /app/tools/extend-lexicon.py /model/lexicon-us-en.txt /model/tokens.txt \
+    /model/lexicon-extra-us-en.txt /app/lexicon/meditation-words.txt \
+    /usr/share/dict/american-english-huge /usr/share/dict/british-english-huge 2>&1 | grep -v WARNING
+[ -s "$stage/kokoro-v1.0/lexicon-extra-us-en.txt" ] || die "the extra word list is empty"
+
+model_files=(model.onnx voices.bin tokens.txt lexicon-us-en.txt lexicon-extra-us-en.txt LICENSE)
+{
+  echo "// Generated by build/build-voice on $(date -u '+%F %H:%M') UTC. Don't edit; run it again."
+  echo "// SAM Voice $version_name: sherpa-onnx $tag ($commit) + apps/SamaVoice/patches (Apache-2.0),"
+  echo "// ONNX Runtime $ort_version (MIT), Kokoro v1.0 (Apache-2.0). D64."
+  echo
+  echo "android_app_import {"
+  echo "    name: \"SamaVoice\","
+  echo "    apk: \"SamaVoice.apk\","
+  echo "    // Unsigned from Gradle: signed with the ROM's key."
+  echo "    default_dev_cert: true,"
+  echo "    product_specific: true,"
+  echo "    dex_preopt: {"
+  echo "        enabled: false,"
+  echo "    },"
+  echo "    enforce_uses_libs: false,"
+  printf '    required: ['; for f in "${model_files[@]}"; do printf '"sama_voice_%s", ' "${f//[.-]/_}"; done; echo '],'
+  echo "}"
+  for f in "${model_files[@]}"; do
+    echo
+    echo "prebuilt_usr_share {"
+    echo "    name: \"sama_voice_${f//[.-]/_}\","
+    echo "    src: \"kokoro-v1.0/$f\","
+    echo "    filename: \"$f\","
+    echo "    sub_dir: \"$MODEL_SUBDIR\","
+    echo "    product_specific: true,"
+    echo "}"
+  done
+} >"$stage/Android.bp"
+cat >"$stage/voice.mk" <<'EOF'
+# Generated by build/build-voice. SAM Voice, the text-to-speech engine (D64).
+PRODUCT_PACKAGES += SamaVoice
+EOF
+echo "SAM Voice $version_name ($version_code) from $url $tag ($commit) + $(ls "$APP_DIR"/patches | wc -l) patch(es), ONNX Runtime $ort_version, built $(date -u '+%F %H:%M') UTC" >"$stage/version.txt"
+rm -rf "$OUT"; mv "$stage" "$OUT"
+log "done: $OUT/SamaVoice.apk ($(du -h "$OUT/SamaVoice.apk" | cut -f1)), model $(du -sh "$OUT/kokoro-v1.0" | cut -f1)"

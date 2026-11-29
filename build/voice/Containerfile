@@ -1,0 +1,18 @@
+# Builds SAM Voice (D64), our build of sherpa-onnx's Android text-to-speech engine: JDK 21,
+# Android's command-line tools, and CMake/Ninja for the native library (the NDK itself is
+# installed into the shared SDK volume by build/build-voice, so it's downloaded once).
+FROM docker.io/library/eclipse-temurin@sha256:2b27f86733ddfbb120ae58625c69efae6618c977893cb6baaa0629786798d2f5
+
+ARG CMDLINE_TOOLS=commandlinetools-linux-13114758_latest.zip
+ARG CMDLINE_TOOLS_SHA256=7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends unzip git cmake ninja-build make bzip2 \
+ && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSLo /tmp/tools.zip "https://dl.google.com/android/repository/$CMDLINE_TOOLS" \
+ && echo "$CMDLINE_TOOLS_SHA256  /tmp/tools.zip" | sha256sum -c - \
+ && mkdir -p /opt/android/cmdline-tools \
+ && unzip -q /tmp/tools.zip -d /opt/android/cmdline-tools \
+ && mv /opt/android/cmdline-tools/cmdline-tools /opt/android/cmdline-tools/latest \
+ && rm /tmp/tools.zip
+ENV PATH=/opt/android/cmdline-tools/latest/bin:$PATH

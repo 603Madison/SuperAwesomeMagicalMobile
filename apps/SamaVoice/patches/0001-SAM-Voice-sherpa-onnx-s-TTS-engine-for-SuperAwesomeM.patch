@@ -1,0 +1,775 @@
+From 5ca1c93bf80777b35d683886c43df2b4e53ecf3a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 22:34:49 -0500
+Subject: [PATCH] SAM Voice: sherpa-onnx's TTS engine for
+ SuperAwesomeMagicalMobile
+
+SuperAwesomeMagicalMobile (D64): the Android TTS engine as SAM Voice
+(org.superawesomemagical.voice), with Kokoro v1.0 read from the system
+image (/product/usr/share/sama-voice/kokoro-v1.0) and our extended word
+list first.
+
+- Named voices (Heart, Nicole, Emma, Michael, George) in Android's voice
+  API, plus a default that follows the choice in the app; Heart and a
+  0.85x pace by default; a pace slider of 0.5x to 1.5x.
+- Numbers, times, money, percentages, ordinals, units and a few symbols
+  and abbreviations are written out first: Kokoro skips anything not in
+  its word list.
+- Android's speech rate scales the chosen pace instead of replacing it;
+  Stop interrupts a long reading; samples are clipped, not wrapped.
+- No piper-phonemize (not needed for Kokoro, and it was the only GPL
+  part); arm64-v8a and x86_64 only; native libraries stored uncompressed
+  so a system app can load them; Gradle 8.7 so it builds on JDK 21.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../SherpaOnnxTtsEngine/app/build.gradle.kts  |  15 +-
+ .../sherpa/onnx/tts/engine/GetSampleText.kt   |   3 +-
+ .../sherpa/onnx/tts/engine/MainActivity.kt    |  80 +++---
+ .../onnx/tts/engine/PreferencesHelper.kt      |   4 +-
+ .../sherpa/onnx/tts/engine/SamaVoices.kt      | 232 ++++++++++++++++++
+ .../k2fsa/sherpa/onnx/tts/engine/TtsEngine.kt |  37 +--
+ .../sherpa/onnx/tts/engine/TtsService.kt      |  58 +++--
+ .../app/src/main/res/values/strings.xml       |   4 +-
+ .../sherpa/onnx/tts/engine/SamaVoicesTest.kt  |  59 +++++
+ .../gradle/wrapper/gradle-wrapper.properties  |   2 +-
+ .../SherpaOnnxTtsEngine/settings.gradle.kts   |   1 -
+ 11 files changed, 396 insertions(+), 99 deletions(-)
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoicesTest.kt
+
+diff --git a/android/SherpaOnnxTtsEngine/app/build.gradle.kts b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+index f711c93..71525d5 100644
+--- a/android/SherpaOnnxTtsEngine/app/build.gradle.kts
++++ b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+@@ -8,13 +8,17 @@ android {
+     compileSdk = 34
+ 
+     defaultConfig {
+-        applicationId = "com.k2fsa.sherpa.onnx.tts.engine"
++        // SuperAwesomeMagicalMobile: our build has its own package name (SAM Voice, D64).
++        applicationId = "org.superawesomemagical.voice"
+         minSdk = 21
+         targetSdk = 34
+         versionCode = 20261122
+-        versionName = "2.0.3"
++        versionName = "2.0.3-sama1"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
++        ndk {
++            abiFilters += listOf("arm64-v8a", "x86_64")
++        }
+         vectorDrawables {
+             useSupportLibrary = true
+         }
+@@ -43,6 +47,11 @@ android {
+         kotlinCompilerExtensionVersion = "1.5.1"
+     }
+     packaging {
++        // Native libraries stay uncompressed and page-aligned in the APK, so Android can load
++        // them straight from a system app (it does not extract them there).
++        jniLibs {
++            useLegacyPackaging = false
++        }
+         resources {
+             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+         }
+@@ -61,8 +70,6 @@ dependencies {
+     implementation("androidx.compose.material3:material3")
+     implementation("androidx.appcompat:appcompat:1.6.1")
+     implementation("com.google.android.material:material:1.9.0")
+-    // piper-phonemize provides the text frontend for models without a lexicon
+-    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
+     testImplementation("junit:junit:4.13.2")
+     androidTestImplementation("androidx.test.ext:junit:1.1.5")
+     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/GetSampleText.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/GetSampleText.kt
+index 42b8d5b..3c48193 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/GetSampleText.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/GetSampleText.kt
+@@ -51,7 +51,8 @@ fun getSampleText(lang: String): String {
+         }
+ 
+         "eng" -> {
+-            text = "How are you doing today? This is a text-to-speech engine using next generation Kaldi"
++            // SAM Voice: a calm sample.
++            text = "Find a comfortable position, and let your eyes gently close. Take a slow breath in for 4 counts, and let it go."
+         }
+ 
+         "est" -> {
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/MainActivity.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/MainActivity.kt
+index 4b4042e..88be661 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/MainActivity.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/MainActivity.kt
+@@ -32,6 +32,9 @@ import androidx.compose.material3.Button
+ import androidx.compose.material3.ExperimentalMaterial3Api
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.RadioButton
++import androidx.compose.foundation.selection.selectable
++import androidx.compose.ui.Alignment
+ import androidx.compose.material3.Scaffold
+ import androidx.compose.material3.Slider
+ import androidx.compose.material3.Surface
+@@ -95,19 +98,21 @@ class MainActivity : ComponentActivity() {
+                     color = MaterialTheme.colorScheme.background
+                 ) {
+                     Scaffold(topBar = {
+-                        TopAppBar(title = { Text("Next-gen Kaldi: TTS Engine") })
++                        TopAppBar(title = { Text("SAM Voice") })
+                     }) {
+                         Box(modifier = Modifier.padding(it)) {
+                             Column(modifier = Modifier.padding(16.dp)) {
+                                 Column {
+-                                    Text("Speed " + String.format("%.1f", TtsEngine.speed))
++                                    // SAM Voice: a pace people can actually set (0.5x to 1.5x).
++                                    Text("Pace " + String.format("%.2f", TtsEngine.speed) + "×")
+                                     Slider(
+                                         value = TtsEngine.speedState.value,
+                                         onValueChange = {
+-                                            TtsEngine.speed = it
+-                                            preferenceHelper.setSpeed(it)
++                                            val pace = Math.round(it * 20) / 20f
++                                            TtsEngine.speed = pace
++                                            preferenceHelper.setSpeed(pace)
+                                         },
+-                                        valueRange = MIN_TTS_SPEED..MAX_TTS_SPEED,
++                                        valueRange = 0.5f..1.5f,
+                                         modifier = Modifier.fillMaxWidth()
+                                     )
+                                 }
+@@ -145,38 +150,38 @@ class MainActivity : ComponentActivity() {
+                                     }
+                                 }
+ 
+-                                val numSpeakers = TtsEngine.tts!!.numSpeakers()
+-                                if (numSpeakers > 1) {
+-                                    OutlinedTextField(
+-                                        value = TtsEngine.speakerIdState.value.toString(),
+-                                        onValueChange = {
+-                                            if (it.isEmpty() || it.isBlank()) {
+-                                                TtsEngine.speakerId = 0
+-                                            } else {
+-                                                try {
+-                                                    TtsEngine.speakerId = it.toString().toInt()
+-                                                } catch (ex: NumberFormatException) {
+-                                                    Log.i(TAG, "Invalid input: $it")
+-                                                    TtsEngine.speakerId = 0
+-                                                }
+-                                            }
+-                                            preferenceHelper.setSid(TtsEngine.speakerId)
+-                                        },
+-                                        label = {
+-                                            Text("Speaker ID: (0-${numSpeakers - 1})")
+-                                        },
+-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+-                                        modifier = Modifier
+-                                            .fillMaxWidth()
+-                                            .padding(bottom = 16.dp)
+-                                            .wrapContentHeight(),
+-                                    )
++                                // SAM Voice: pick a voice by name, not by speaker number.
++                                Text("Voice", modifier = Modifier.padding(top = 8.dp))
++                                Column(modifier = Modifier.padding(bottom = 16.dp)) {
++                                    SamaVoices.VOICES.forEach { voice ->
++                                        Row(
++                                            verticalAlignment = Alignment.CenterVertically,
++                                            modifier = Modifier
++                                                .fillMaxWidth()
++                                                .selectable(
++                                                    selected = TtsEngine.speakerIdState.value == voice.sid,
++                                                    onClick = {
++                                                        TtsEngine.speakerId = voice.sid
++                                                        preferenceHelper.setSid(voice.sid)
++                                                    },
++                                                ),
++                                        ) {
++                                            RadioButton(
++                                                selected = TtsEngine.speakerIdState.value == voice.sid,
++                                                onClick = null,
++                                            )
++                                            Text(
++                                                voice.label + "  ·  " + voice.description,
++                                                modifier = Modifier.padding(start = 8.dp),
++                                            )
++                                        }
++                                    }
+                                 }
+ 
+                                 OutlinedTextField(
+                                     value = testText,
+                                     onValueChange = { testText = it },
+-                                    label = { Text("Please input your text here") },
++                                    label = { Text("Text to read") },
+                                     maxLines = 10,
+                                     modifier = Modifier
+                                         .fillMaxWidth()
+@@ -249,16 +254,7 @@ class MainActivity : ComponentActivity() {
+                                                     if (TtsEngine.isSupertonic) {
+                                                         genConfig.extra = mapOf("lang" to TtsEngine.supertonicLang)
+                                                     }
+-                                                    var genText = testText
+-                                                    if (TtsEngine.usePhonemize) {
+-                                                        // Phonemize outside of sherpa-onnx with
+-                                                        // piper-phonemize and pass the phoneme
+-                                                        // codepoints.
+-                                                        genConfig.phonemeCodepoints =
+-                                                            TtsEngine.phonemize(testText)
+-                                                        // The text has already been phonemized.
+-                                                        genText = ""
+-                                                    }
++                                                    val genText = SamaVoices.normalize(testText)
+                                                     val audio =
+                                                         TtsEngine.tts!!.generateWithConfigAndCallback(
+                                                             text = genText,
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/PreferencesHelper.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/PreferencesHelper.kt
+index 57a6e32..f63ff61 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/PreferencesHelper.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/PreferencesHelper.kt
+@@ -17,7 +17,7 @@ class PreferenceHelper(context: Context) {
+     }
+ 
+     fun getSpeed(): Float {
+-        return sharedPreferences.getFloat(SPEED_KEY, 1.0f)
++        return sharedPreferences.getFloat(SPEED_KEY, com.k2fsa.sherpa.onnx.tts.engine.SamaVoices.DEFAULT_SPEED)
+     }
+ 
+     fun setSid(value: Int) {
+@@ -27,6 +27,6 @@ class PreferenceHelper(context: Context) {
+     }
+ 
+     fun getSid(): Int {
+-        return sharedPreferences.getInt(SID_KEY, 0)
++        return sharedPreferences.getInt(SID_KEY, com.k2fsa.sherpa.onnx.tts.engine.SamaVoices.DEFAULT_SID)
+     }
+ }
+\ No newline at end of file
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
+new file mode 100644
+index 0000000..a721612
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
+@@ -0,0 +1,232 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.k2fsa.sherpa.onnx.tts.engine
++
++/**
++ * SuperAwesomeMagicalMobile: SAM Voice's voices and text clean-up (D64).
++ *
++ * Kokoro skips every word it can't find in its word list, digits included, so numbers, times,
++ * money, percentages and a few symbols and abbreviations are written out as words first.
++ */
++object SamaVoices {
++    /** Where the build puts Kokoro v1.0 and our word list (vendor/sama/prebuilt/voice). */
++    const val MODEL_DIR = "/product/usr/share/sama-voice/kokoro-v1.0"
++
++    const val DEFAULT_SID = 3 // Heart
++    const val DEFAULT_SPEED = 0.85f // a calm pace
++
++    /**
++     * The voice apps get by default: it follows the voice chosen in SAM Voice, so changing it
++     * there changes it everywhere.
++     */
++    const val FOLLOW_CHOICE_VOICE_NAME = "en-US"
++
++    data class SamaVoice(val key: String, val sid: Int, val label: String, val description: String) {
++        /** The name Android's voice API uses. */
++        val voiceName: String get() = "en-us-x-sama-$key"
++    }
++
++    /** Kokoro v1.0 speaker ids in sherpa-onnx's multi-language build. */
++    val VOICES = listOf(
++        SamaVoice("heart", 3, "Heart", "Warm, American"),
++        SamaVoice("nicole", 6, "Nicole", "Soft and quiet, American"),
++        SamaVoice("emma", 21, "Emma", "British"),
++        SamaVoice("michael", 16, "Michael", "American, a man's voice"),
++        SamaVoice("george", 26, "George", "British, a man's voice"),
++    )
++
++    /** The speaker id for a voice name, or null to use the voice chosen in SAM Voice. */
++    fun sidForVoiceName(name: String?): Int? = VOICES.firstOrNull { it.voiceName == name }?.sid
++
++    fun isKnownVoiceName(name: String?): Boolean =
++        name == FOLLOW_CHOICE_VOICE_NAME || sidForVoiceName(name) != null
++
++    // ------------------------------------------------------------------ text clean-up
++
++    private val ONES = arrayOf(
++        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
++        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
++        "eighteen", "nineteen",
++    )
++    private val TENS = arrayOf(
++        "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
++    )
++    private val SCALES = listOf(
++        1_000_000_000_000L to "trillion", 1_000_000_000L to "billion",
++        1_000_000L to "million", 1_000L to "thousand",
++    )
++    private val ORDINAL_WORDS = mapOf(
++        "one" to "first", "two" to "second", "three" to "third", "five" to "fifth",
++        "eight" to "eighth", "nine" to "ninth", "twelve" to "twelfth",
++    )
++
++    /** 0 to 999 trillion as words: 1234 -> "one thousand two hundred thirty-four". */
++    fun numberWords(n: Long): String {
++        if (n < 0) return "minus " + numberWords(-n)
++        if (n < 20) return ONES[n.toInt()]
++        if (n < 100) {
++            val t = TENS[(n / 10).toInt()]
++            return if (n % 10 == 0L) t else t + "-" + ONES[(n % 10).toInt()]
++        }
++        if (n < 1000) {
++            val rest = n % 100
++            return ONES[(n / 100).toInt()] + " hundred" + if (rest == 0L) "" else " " + numberWords(rest)
++        }
++        for ((scale, word) in SCALES) {
++            if (n >= scale) {
++                val rest = n % scale
++                return numberWords(n / scale) + " " + word + if (rest == 0L) "" else " " + numberWords(rest)
++            }
++        }
++        return n.toString()
++    }
++
++    /** 21 -> "twenty-first". */
++    fun ordinalWords(n: Long): String {
++        val words = numberWords(n)
++        val cut = maxOf(words.lastIndexOf(' '), words.lastIndexOf('-')) + 1
++        val last = words.substring(cut)
++        val ordinal = ORDINAL_WORDS[last]
++            ?: if (last.endsWith("y")) last.dropLast(1) + "ieth" else last + "th"
++        return words.substring(0, cut) + ordinal
++    }
++
++    /** Years the way people say them: 1999 -> "nineteen ninety-nine", 2026 -> "twenty twenty-six". */
++    private fun yearWords(n: Long): String {
++        val hi = n / 100
++        val lo = n % 100
++        return when {
++            n in 2000..2009 -> numberWords(n)
++            lo == 0L -> numberWords(hi) + " hundred"
++            lo < 10 -> numberWords(hi) + " oh " + numberWords(lo)
++            else -> numberWords(hi) + " " + numberWords(lo)
++        }
++    }
++
++    /** "3.75" -> "three point seven five". */
++    private fun decimalWords(whole: String, fraction: String): String =
++        numberWords(whole.toLong()) + " point " + fraction.map { ONES[it - '0'] }.joinToString(" ")
++
++    private fun clockWords(h: Int, m: Int): String = when {
++        m == 0 -> numberWords(h.toLong()) + " o'clock"
++        m < 10 -> numberWords(h.toLong()) + " oh " + numberWords(m.toLong())
++        else -> numberWords(h.toLong()) + " " + numberWords(m.toLong())
++    }
++
++    private val ABBREVIATIONS = listOf(
++        Regex("""\be\.g\.""", RegexOption.IGNORE_CASE) to "for example",
++        Regex("""\bi\.e\.""", RegexOption.IGNORE_CASE) to "that is",
++        Regex("""\betc\.""", RegexOption.IGNORE_CASE) to "and so on",
++        Regex("""\bvs\.?(?=\s)""", RegexOption.IGNORE_CASE) to "versus",
++        Regex("""\bDr\.(?=\s+[A-Z])""") to "Doctor",
++        Regex("""\bMr\.(?=\s+[A-Z])""") to "Mister",
++        Regex("""\bMrs\.(?=\s+[A-Z])""") to "Missus",
++        Regex("""\bMs\.(?=\s+[A-Z])""") to "Miz",
++    )
++
++    private val UNITS = mapOf(
++        "sec" to "second", "secs" to "seconds", "s" to "seconds",
++        "min" to "minute", "mins" to "minutes", "hr" to "hour", "hrs" to "hours", "h" to "hours",
++        "km" to "kilometres", "mi" to "miles", "kg" to "kilograms", "lb" to "pounds",
++        "lbs" to "pounds",
++    )
++
++    private fun unitWord(unit: String, n: String): String {
++        val word = UNITS[unit.lowercase()] ?: return unit
++        val one = n == "1"
++        return when {
++            one && word.endsWith("s") && word != "seconds" && word != "minutes" && word != "hours" ->
++                word.dropLast(1)
++            one && word == "seconds" -> "second"
++            one && word == "minutes" -> "minute"
++            one && word == "hours" -> "hour"
++            !one && !word.endsWith("s") -> word + "s"
++            else -> word
++        }
++    }
++
++    /** Writes out what Kokoro would otherwise skip. Leaves everything else as it is. */
++    fun normalize(input: String): String {
++        var s = input
++        for ((re, words) in ABBREVIATIONS) s = re.replace(s, words)
++
++        // Times: 3:30, 3:30 PM, 10:05am.
++        s = Regex("""\b(\d{1,2}):(\d{2})\s*([AaPp])(?:\.\s?[Mm]\.|\s?[Mm])(?![A-Za-z])""").replace(s) {
++            val (h, m, ap) = it.destructured
++            clockWords(h.toInt(), m.toInt()).removeSuffix(" o'clock") +
++                if (ap.lowercase() == "a") " eh em" else " pee em"
++        }
++        s = Regex("""\b(\d{1,2}):(\d{2})\b""").replace(s) {
++            val (h, m) = it.destructured
++            clockWords(h.toInt(), m.toInt())
++        }
++        s = Regex("""\b(\d{1,2})\s*([AaPp])(?:\.\s?[Mm]\.|\s?[Mm])(?![A-Za-z])""").replace(s) {
++            val (h, ap) = it.destructured
++            numberWords(h.toLong()) + if (ap.lowercase() == "a") " eh em" else " pee em"
++        }
++
++        // Money: $5, $3.50, $1,200.
++        s = Regex("""\$(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?\b""").replace(s) {
++            val dollars = it.groupValues[1].replace(",", "").toLong()
++            val cents = it.groupValues[2].takeIf { c -> c.isNotEmpty() }?.toLong() ?: 0L
++            val d = numberWords(dollars) + if (dollars == 1L) " dollar" else " dollars"
++            if (cents == 0L) d else d + " and " + numberWords(cents) + if (cents == 1L) " cent" else " cents"
++        }
++
++        // Percentages and degrees.
++        s = Regex("""(\d+(?:\.\d+)?)\s*%""").replace(s) { it.groupValues[1] + " percent" }
++        s = Regex("""(\d+(?:\.\d+)?)\s*°\s*([CF])?\b""").replace(s) {
++            it.groupValues[1] + " degrees" + when (it.groupValues[2]) {
++                "C" -> " Celsius"; "F" -> " Fahrenheit"; else -> ""
++            }
++        }
++
++        // Ordinals: 1st, 22nd, 3rd, 10th.
++        s = Regex("""\b(\d+)(st|nd|rd|th)\b""", RegexOption.IGNORE_CASE).replace(s) {
++            ordinalWords(it.groupValues[1].toLong())
++        }
++
++        // Ranges: 4-6 breaths -> four to six.
++        s = Regex("""\b(\d+)\s*[-–]\s*(\d+)\b""").replace(s) {
++            it.groupValues[1] + " to " + it.groupValues[2]
++        }
++
++        // Units right after a number: 5 min, 30 sec, 2 hrs.
++        s = Regex("""\b(\d+(?:\.\d+)?)\s?(secs?|mins?|hrs?|km|mi|kg|lbs?|[sh])\b""").replace(s) {
++            it.groupValues[1] + " " + unitWord(it.groupValues[2], it.groupValues[1])
++        }
++
++        // Decimals, then years, then the rest (commas as thousands separators).
++        s = Regex("""\b(\d+)\.(\d+)\b""").replace(s) {
++            decimalWords(it.groupValues[1], it.groupValues[2])
++        }
++        s = Regex("""\b(1[1-9]\d\d|20\d\d)\b(?![.,]\d)""").replace(s) { m ->
++            // A year only when it reads like one: "in 1999", "since 2020", or on its own.
++            val before = s.substring(0, m.range.first).trimEnd().substringAfterLast(' ').lowercase()
++            if (before in setOf("in", "since", "of", "from", "by", "until", "year", "circa")) {
++                yearWords(m.value.toLong())
++            } else {
++                numberWords(m.value.toLong())
++            }
++        }
++        // A minus sign only where a number starts ("-5", not "COVID-19").
++        s = Regex("""(?<![\w.-])-(?=\d)""").replace(s, "minus ")
++        s = Regex("""\b\d{1,3}(?:,\d{3})+\b|\b\d+\b""").replace(s) {
++            val digits = it.value.replace(",", "")
++            if (digits.length > 15) {
++                // Too long to be a number people say: read the digits.
++                digits.filter { c -> c.isDigit() }.map { c -> ONES[c - '0'] }.joinToString(" ")
++            } else {
++                numberWords(digits.toLong())
++            }
++        }
++
++        // Symbols people write but Kokoro won't say.
++        s = s.replace("&", " and ").replace("+", " plus ").replace("=", " equals ")
++            .replace("@", " at ").replace(Regex("""#(?=\s*\w)"""), " number ")
++        return s.replace(Regex(" {2,}"), " ")
++    }
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsEngine.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsEngine.kt
+index cc928bd..b697f6b 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsEngine.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsEngine.kt
+@@ -7,8 +7,6 @@ import android.util.Log
+ import androidx.compose.runtime.MutableState
+ import androidx.compose.runtime.mutableFloatStateOf
+ import androidx.compose.runtime.mutableIntStateOf
+-import com.github.csukuangfj.piper.phonemize.piperPhonemizeInitialize
+-import com.github.csukuangfj.piper.phonemize.piperPhonemizeText
+ import com.k2fsa.sherpa.onnx.OfflineTts
+ import com.k2fsa.sherpa.onnx.getOfflineTtsConfig
+ 
+@@ -222,6 +220,15 @@ object TtsEngine {
+         // unicodeIndexer = "unicode_indexer.bin"
+         // voiceStyle = "voice.bin"
+         // supertonicLang = "en"  // ISO 639-1: en, zh, ja, ko, fr, de, es, etc.
++
++        // SuperAwesomeMagicalMobile (SAM Voice, D64): Kokoro v1.0, English. The model lives in
++        // the system image (SamaVoices.MODEL_DIR), not in the APK, and the word list is ours
++        // first (the words Kokoro's own list lacks), then Kokoro's.
++        modelDir = SamaVoices.MODEL_DIR
++        modelName = "model.onnx"
++        voices = "voices.bin"
++        lexicon = "lexicon-extra-us-en.txt,lexicon-us-en.txt"
++        lang = "eng"
+     }
+ 
+     fun createTts(context: Context) {
+@@ -232,13 +239,8 @@ object TtsEngine {
+     }
+ 
+     private fun initTts(context: Context) {
+-        assets = context.assets
+-
+-        if (usePhonemize) {
+-            // The espeak-ng-data embedded in piper-phonemize only feeds the
+-            // phonemizer; sherpa-onnx itself does not use espeak-ng anymore.
+-            piperPhonemizeInitialize(context)
+-        }
++        // SAM Voice reads the model from files, not from the APK's assets.
++        assets = null
+ 
+         val config = getOfflineTtsConfig(
+             modelDir = modelDir!!,
+@@ -267,21 +269,4 @@ object TtsEngine {
+ 
+         tts = OfflineTts(assetManager = assets, config = config)
+     }
+-
+-
+-    fun phonemize(text: String): Array<IntArray> {
+-        var voice = tts?.lang() ?: ""
+-        if (voice.isEmpty()) {
+-            Log.w(TAG, "The model has no language information. Falling back to en-us.")
+-            voice = "en-us"
+-        }
+-        Log.i(TAG, "Phonemizer language: $voice")
+-        val result = piperPhonemizeText(text, voice)
+-            ?: throw RuntimeException("Failed to phonemize the text")
+-        try {
+-            return Array(result.numSentences) { i -> result.getPhonemes(i) }
+-        } finally {
+-            result.close()
+-        }
+-    }
+ }
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt
+index a89080f..c9d2fe5 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt
+@@ -96,7 +96,14 @@ class TtsService : TextToSpeechService() {
+     // The engine's own voice, for a language Android has no locale for (see isPali).
+     override fun onGetVoices(): List<Voice> {
+         if (!isPali()) {
+-            return super.onGetVoices()
++            // SAM Voice: one voice that follows the choice made in SAM Voice, then each voice by
++            // name, for apps that let people pick.
++            val locale = Locale.US
++            return listOf(SamaVoices.FOLLOW_CHOICE_VOICE_NAME).plus(
++                SamaVoices.VOICES.map { it.voiceName },
++            ).map {
++                Voice(it, locale, Voice.QUALITY_VERY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
++            }
+         }
+         return listOfNotNull(TtsEngine.lang, TtsEngine.lang2).map {
+             val locale = Locale(it)
+@@ -107,11 +114,20 @@ class TtsService : TextToSpeechService() {
+     // TextToSpeech.setLanguage() takes the voice of this name from onGetVoices(): for any language, that one voice.
+     override fun onGetDefaultVoiceNameFor(lang: String?, country: String?, variant: String?): String? {
+         if (!isPali()) {
+-            return super.onGetDefaultVoiceNameFor(lang, country, variant)
++            return if (supports(lang ?: "")) SamaVoices.FOLLOW_CHOICE_VOICE_NAME else null
+         }
+         return Locale(TtsEngine.lang!!).toLanguageTag()
+     }
+ 
++    override fun onIsValidVoiceName(voiceName: String?): Int =
++        if (SamaVoices.isKnownVoiceName(voiceName)) TextToSpeech.SUCCESS else TextToSpeech.ERROR
++
++    override fun onLoadVoice(voiceName: String?): Int {
++        if (!SamaVoices.isKnownVoiceName(voiceName)) return TextToSpeech.ERROR
++        TtsEngine.createTts(application)
++        return TextToSpeech.SUCCESS
++    }
++
+     override fun onGetLanguage(): Array<String> {
+         return arrayOf(TtsEngine.lang!!, "", "")
+     }
+@@ -131,7 +147,13 @@ class TtsService : TextToSpeechService() {
+         }
+     }
+ 
+-    override fun onStop() {}
++    // SAM Voice: Stop actually stops a long reading (the synthesis callback checks this).
++    @Volatile
++    private var stopRequested = false
++
++    override fun onStop() {
++        stopRequested = true
++    }
+ 
+     override fun onSynthesizeText(request: SynthesisRequest?, callback: SynthesisCallback?) {
+         if (request == null || callback == null) {
+@@ -143,13 +165,12 @@ class TtsService : TextToSpeechService() {
+         val text = request.charSequenceText.toString()
+         // Map Android TTS speech rate (where 100 == normal) to engine speed (1.0 == normal)
+         // Allow per-request override from external apps; fallback to engine default if absent.
++        // SAM Voice: Android always sends a rate (100 unless the person changed it), so it scales
++        // the pace chosen in SAM Voice instead of replacing it; otherwise that pace never applies.
+         val rate = runCatching { request.speechRate }.getOrDefault(-1)
+         val engineSpeed = if (rate > 0) {
+-            // Map 100 -> 1.0f
+-            val mapped = rate / 100.0f
+-            mapped.coerceIn(MIN_TTS_SPEED, MAX_TTS_SPEED)
++            (TtsEngine.speed * rate / 100.0f).coerceIn(MIN_TTS_SPEED, MAX_TTS_SPEED)
+         } else {
+-            // Fallback to current engine/global setting
+             TtsEngine.speed
+         }
+ 
+@@ -171,7 +192,9 @@ class TtsService : TextToSpeechService() {
+             return
+         }
+ 
++        stopRequested = false
+         val ttsCallback: (FloatArray) -> Int = fun(floatSamples): Int {
++            if (stopRequested) return 0
+             // convert FloatArray to ByteArray
+             val samples = floatArrayToByteArray(floatSamples)
+             val maxBufferSize: Int = callback.maxBufferSize
+@@ -184,20 +207,15 @@ class TtsService : TextToSpeechService() {
+ 
+             // 1 means to continue
+             // 0 means to stop
+-            return 1
++            return if (stopRequested) 0 else 1
+         }
+ 
+-        Log.i(TAG, "text: $text")
+-        val genConfig = GenerationConfig(sid = TtsEngine.speakerId, speed = engineSpeed)
+-        var genText = text
+-        if (TtsEngine.usePhonemize) {
+-            // Phonemize outside of sherpa-onnx with piper-phonemize and pass
+-            // the phoneme codepoints. The espeak-ng voice is taken from the
+-            // model metadata.
+-            genConfig.phonemeCodepoints = TtsEngine.phonemize(text)
+-            // The text has already been phonemized; pass an empty string.
+-            genText = ""
+-        }
++        // SAM Voice: the voice the app asked for by name, else the one chosen in SAM Voice;
++        // numbers, times and symbols as words (Kokoro skips anything it can't say).
++        val sid = SamaVoices.sidForVoiceName(request.voiceName) ?: TtsEngine.speakerId
++        val genConfig = GenerationConfig(sid = sid, speed = engineSpeed)
++        val genText = SamaVoices.normalize(text)
++        Log.i(TAG, "sid: $sid, text: $genText")
+         tts.generateWithConfigAndCallback(
+             text = genText,
+             config = genConfig,
+@@ -211,7 +229,7 @@ class TtsService : TextToSpeechService() {
+         // byteArray is actually a ShortArray
+         val byteArray = ByteArray(audio.size * 2)
+         for (i in audio.indices) {
+-            val sample = (audio[i] * 32767).toInt()
++            val sample = (audio[i] * 32767).toInt().coerceIn(-32768, 32767)
+             byteArray[2 * i] = sample.toByte()
+             byteArray[2 * i + 1] = (sample shr 8).toByte()
+         }
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/res/values/strings.xml b/android/SherpaOnnxTtsEngine/app/src/main/res/values/strings.xml
+index 67518e0..5d49160 100755
+--- a/android/SherpaOnnxTtsEngine/app/src/main/res/values/strings.xml
++++ b/android/SherpaOnnxTtsEngine/app/src/main/res/values/strings.xml
+@@ -1,3 +1,3 @@
+ <resources>
+-    <string name="app_name">TTS Engine: Next-gen Kaldi</string>
+-</resources>
+\ No newline at end of file
++    <string name="app_name">SAM Voice</string>
++</resources>
+diff --git a/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoicesTest.kt b/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoicesTest.kt
+new file mode 100644
+index 0000000..6a842af
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoicesTest.kt
+@@ -0,0 +1,59 @@
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++/** SuperAwesomeMagicalMobile: SAM Voice's text clean-up (D64). */
++class SamaVoicesTest {
++    private fun n(text: String) = SamaVoices.normalize(text)
++
++    @Test
++    fun numbers() {
++        assertEquals("Breathe for ten minutes.", n("Breathe for 10 minutes."))
++        assertEquals("one thousand two hundred thirty-four", n("1,234"))
++        assertEquals("twenty-one", SamaVoices.numberWords(21))
++        assertEquals("one hundred five", SamaVoices.numberWords(105))
++        assertEquals("three point five", n("3.5"))
++        assertEquals("minus five degrees", n("-5°"))
++        assertEquals("COVID-nineteen", n("COVID-19"))
++    }
++
++    @Test
++    fun timesAndOrdinals() {
++        assertEquals("It's three thirty pee em.", n("It's 3:30 PM."))
++        assertEquals("At seven oh five eh em", n("At 7:05am"))
++        assertEquals("At nine o'clock", n("At 9:00"))
++        assertEquals("the twenty-first step", n("the 21st step"))
++        assertEquals("the third time", n("the 3rd time"))
++        assertEquals("twelfth", SamaVoices.ordinalWords(12))
++        assertEquals("twentieth", SamaVoices.ordinalWords(20))
++    }
++
++    @Test
++    fun unitsMoneyAndYears() {
++        assertEquals("hold for four seconds", n("hold for 4 sec"))
++        assertEquals("one minute", n("1 min"))
++        assertEquals("four to six breaths", n("4-6 breaths"))
++        assertEquals("fifty percent", n("50%"))
++        assertEquals("three dollars and fifty cents", n("$3.50"))
++        assertEquals("in nineteen ninety-nine", n("in 1999"))
++        assertEquals("since twenty twenty", n("since 2020"))
++        assertEquals("two thousand twenty steps", n("2020 steps"))
++    }
++
++    @Test
++    fun abbreviationsAndSymbols() {
++        assertEquals("rest, for example on your back", n("rest, e.g. on your back"))
++        assertEquals("Doctor Lee", n("Dr. Lee"))
++        assertEquals("you and me", n("you & me"))
++        assertEquals("Nothing to change here.", n("Nothing to change here."))
++    }
++
++    @Test
++    fun voices() {
++        assertEquals(3, SamaVoices.sidForVoiceName("en-us-x-sama-heart"))
++        assertEquals(6, SamaVoices.sidForVoiceName("en-us-x-sama-nicole"))
++        assertEquals(null, SamaVoices.sidForVoiceName(SamaVoices.FOLLOW_CHOICE_VOICE_NAME))
++        assertEquals(true, SamaVoices.isKnownVoiceName(SamaVoices.FOLLOW_CHOICE_VOICE_NAME))
++    }
++}
+diff --git a/android/SherpaOnnxTtsEngine/gradle/wrapper/gradle-wrapper.properties b/android/SherpaOnnxTtsEngine/gradle/wrapper/gradle-wrapper.properties
+index 83ff778..2b65161 100644
+--- a/android/SherpaOnnxTtsEngine/gradle/wrapper/gradle-wrapper.properties
++++ b/android/SherpaOnnxTtsEngine/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ #Sun Dec 31 18:47:53 CST 2023
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-8.2-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
+ zipStoreBase=GRADLE_USER_HOME
+ zipStorePath=wrapper/dists
+diff --git a/android/SherpaOnnxTtsEngine/settings.gradle.kts b/android/SherpaOnnxTtsEngine/settings.gradle.kts
+index 40a42ba..df556b8 100644
+--- a/android/SherpaOnnxTtsEngine/settings.gradle.kts
++++ b/android/SherpaOnnxTtsEngine/settings.gradle.kts
+@@ -10,7 +10,6 @@ dependencyResolutionManagement {
+     repositories {
+         google()
+         mavenCentral()
+-        maven { url = uri("https://jitpack.io") }
+     }
+ }
+ 
+-- 
+2.56.1
+

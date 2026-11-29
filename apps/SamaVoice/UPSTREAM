@@ -1,0 +1,14 @@
+# The sherpa-onnx release our patches apply to. build/build-voice clones this and checks the commit.
+url=https://github.com/k2-fsa/sherpa-onnx.git
+tag=v2.0.3
+commit=38016c6e0622e90bf417c35e8b47e0eb805af417
+version_name=2.0.3-sama1
+version_code=20261122
+# Microsoft's official ONNX Runtime for Android (Maven Central); its sha1 matches Maven's .sha1.
+ort_version=1.28.0
+ort_sha256=f351a0638696f54b35184290dbc001d66daae17281ad0b548d2c70347d53b8a9
+# Kokoro v1.0 (Apache-2.0) as packaged by sherpa-onnx.
+kokoro_url=https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2
+kokoro_sha256=60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4
+# The NDK the native library is built with (installed into the shared SDK volume).
+ndk=27.2.12479018
