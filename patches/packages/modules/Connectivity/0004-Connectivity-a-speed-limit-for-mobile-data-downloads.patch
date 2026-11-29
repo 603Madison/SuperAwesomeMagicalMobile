@@ -1,0 +1,347 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 20:59:49 -0500
+Subject: [PATCH] Connectivity: a speed limit for mobile data, downloads and
+ uploads
+
+SuperAwesomeMagicalMobile: Settings.Global
+sama_cellular_rate_limit_bytes_per_second (-1 = off) limits mobile
+networks both ways with tc police filters on the interface.
+
+- tcutils gets tcAddPoliceFilter (and TcUtils tcFilterAddDevPolice), the
+  existing police filter on ingress or egress. On egress the accounting
+  bpf program counts nothing (it only counts received packets), so
+  exceeding packets are dropped and TCP backs off.
+- Downloads: the stricter of this and the global
+  INGRESS_RATE_LIMIT_BYTES_PER_SECOND. The filter runs before the
+  tethering offload, so hotspot downloads are limited too.
+- Uploads: hotspot and clat traffic is redirected to the interface's
+  egress, so it's limited too. The global limit still only covers
+  downloads.
+- Each network's applied limits are tracked so changes swap them cleanly.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I7d5eb6c6e9a9ab60b1d1d4e480988017fb15292f
+
+diff --git a/service/src/com/android/server/ConnectivityService.java b/service/src/com/android/server/ConnectivityService.java
+index 6e580ef..e2f8ca8 100644
+--- a/service/src/com/android/server/ConnectivityService.java
++++ b/service/src/com/android/server/ConnectivityService.java
+@@ -1522,6 +1522,18 @@ public class ConnectivityService extends IConnectivityManager.Stub
+     // Only the handler thread is allowed to access this field.
+     private long mIngressRateLimit = -1;
+ 
++    // SuperAwesomeMagicalMobile: a speed limit for mobile data only (Settings > Network &
++    // internet > SIMs > Speed limit), in bytes per second; -1 is off. It limits downloads and
++    // uploads, with tc police filters on the network's interface. For downloads the stricter of
++    // this and mIngressRateLimit applies. The download filter runs before the tethering offload,
++    // and hotspot and clat uploads are redirected to the interface's egress, so hotspot traffic
++    // is limited both ways too.
++    private static final String SAMA_CELLULAR_RATE_LIMIT = "sama_cellular_rate_limit_bytes_per_second";
++    private long mSamaCellularRateLimit = -1;
++    // The limits applied to each network's interface (handler thread only).
++    private final ArrayMap<Network, Long> mAppliedIngressLimits = new ArrayMap<>();
++    private final ArrayMap<Network, Long> mAppliedEgressLimits = new ArrayMap<>();
++
+     // This is the cache for the packageName -> ApplicationSelfCertifiedNetworkCapabilities. This
+     // value can be accessed from both handler thread and any random binder thread. Therefore,
+     // accessing this value requires holding a lock. The cache is the same across all the users.
+@@ -2332,6 +2344,41 @@ public class ConnectivityService extends IConnectivityManager.Stub
+             }
+         }
+ 
++        /** SuperAwesomeMagicalMobile: an upload limit, the egress twin of the above. */
++        public void enableEgressRateLimit(String iface, long rateInBytesPerSecond) {
++            final InterfaceParams params = InterfaceParams.getByName(iface);
++            if (params == null) {
++                logw("Failed to get interface params for interface " + iface);
++                return;
++            }
++            try {
++                Log.i(TAG,
++                        "enableEgressRateLimit on " + iface + ": " + rateInBytesPerSecond + "B/s");
++                TcUtils.tcFilterAddDevPolice(params.index, false /* ingress */, TC_PRIO_POLICE,
++                        (short) ETH_P_ALL, (int) rateInBytesPerSecond, TC_POLICE_BPF_PROG_PATH);
++            } catch (IOException e) {
++                loge("TcUtils.tcFilterAddDevPolice(ifaceIndex=" + params.index
++                        + ", egress, PRIO_POLICE, ETH_P_ALL, rateInBytesPerSecond="
++                        + rateInBytesPerSecond + ") failure: ", e);
++            }
++        }
++
++        /** SuperAwesomeMagicalMobile: removes the upload limit. */
++        public void disableEgressRateLimit(String iface) {
++            final InterfaceParams params = InterfaceParams.getByName(iface);
++            if (params == null) {
++                logw("Failed to get interface params for interface " + iface);
++                return;
++            }
++            try {
++                Log.i(TAG, "disableEgressRateLimit on " + iface);
++                TcUtils.tcFilterDelDev(params.index, false, TC_PRIO_POLICE, (short) ETH_P_ALL);
++            } catch (IOException e) {
++                loge("TcUtils.tcFilterDelDev(ifaceIndex=" + params.index
++                        + ", ingress=false, PRIO_POLICE, ETH_P_ALL) failure: ", e);
++            }
++        }
++
+         /**
+          * Get BPF program Id from CGROUP. See {@link BpfUtils#getProgramId}.
+          */
+@@ -2848,6 +2895,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+ 
+         mIngressRateLimit = ConnectivitySettingsManager.getIngressRateLimitInBytesPerSecond(
+                 mContext);
++        mSamaCellularRateLimit = readSamaCellularRateLimit();
+ 
+         if (mDeps.isAtLeastT()) {
+             mCdmps = new CompanionDeviceManagerProxyService(context);
+@@ -3044,6 +3092,9 @@ public class ConnectivityService extends IConnectivityManager.Stub
+                 Settings.Global.getUriFor(
+                         ConnectivitySettingsManager.INGRESS_RATE_LIMIT_BYTES_PER_SECOND),
+                 EVENT_INGRESS_RATE_LIMIT_CHANGED);
++        mSettingsObserver.observe(
++                Settings.Global.getUriFor(SAMA_CELLULAR_RATE_LIMIT),
++                EVENT_INGRESS_RATE_LIMIT_CHANGED);
+         if (BpfNetMaps.isL4sSupported()) {
+             // Watch for L4S changes.
+             mSettingsObserver.observe(
+@@ -6810,9 +6861,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+         mDnsManager.removeNetwork(nai.network);
+ 
+         // clean up tc police filters on interface.
+-        if (nai.everConnected() && canNetworkBeRateLimited(nai) && mIngressRateLimit >= 0) {
+-            mDeps.disableIngressRateLimit(nai.linkProperties.getInterfaceName());
+-        }
++        if (nai.everConnected()) removeRateLimit(nai);
+ 
+         // Removes the interfaces associated with the network being destroyed from the tracker.
+         for (String interfaceName : nai.linkProperties.getAllInterfaceNames()) {
+@@ -14001,10 +14050,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+             // updateInterfaces -> RoutingCoordinatorManager#addInterfaceToNetwork
+             // Note: in case of a system server crash, the NetworkController constructor in netd
+             // (called when netd starts up) deletes the clsact qdisc of all interfaces.
+-            if (canNetworkBeRateLimited(networkAgent) && mIngressRateLimit >= 0) {
+-                mDeps.enableIngressRateLimit(networkAgent.linkProperties.getInterfaceName(),
+-                        mIngressRateLimit);
+-            }
++            applyRateLimit(networkAgent);
+ 
+             // Until parceled LinkProperties are sent directly to NetworkMonitor, the connect
+             // command must be sent after updating LinkProperties to maximize chances of
+@@ -16335,23 +16381,78 @@ public class ConnectivityService extends IConnectivityManager.Stub
+     }
+ 
+     private void handleIngressRateLimitChanged() {
+-        final long oldIngressRateLimit = mIngressRateLimit;
+         mIngressRateLimit = ConnectivitySettingsManager.getIngressRateLimitInBytesPerSecond(
+                 mContext);
++        mSamaCellularRateLimit = readSamaCellularRateLimit();
+         forEachNetworkAgentInfo(networkAgent -> {
+-            if (canNetworkBeRateLimited(networkAgent)) {
+-                // If rate limit has previously been enabled, remove the old limit first.
+-                if (oldIngressRateLimit >= 0) {
+-                    mDeps.disableIngressRateLimit(networkAgent.linkProperties.getInterfaceName());
+-                }
+-                if (mIngressRateLimit >= 0) {
+-                    mDeps.enableIngressRateLimit(networkAgent.linkProperties.getInterfaceName(),
+-                            mIngressRateLimit);
+-                }
+-            }
++            if (networkAgent.everConnected()) applyRateLimit(networkAgent);
+         });
+     }
+ 
++    /** SuperAwesomeMagicalMobile: the mobile-data limit in bytes per second, or -1 if off. */
++    private long readSamaCellularRateLimit() {
++        final long value = Settings.Global.getLong(mContext.getContentResolver(),
++                SAMA_CELLULAR_RATE_LIMIT, -1);
++        // The tc police filter takes an int; below ~8 kB/s nothing works at all.
++        return value < 0 ? -1 : Math.max(8_000L, Math.min(value, Integer.MAX_VALUE));
++    }
++
++    /** Our mobile-data limit for this network, or -1 (not mobile data, or no limit set). */
++    private long samaLimitFor(@NonNull final NetworkAgentInfo nai) {
++        if (mSamaCellularRateLimit >= 0
++                && nai.networkCapabilities.hasTransport(TRANSPORT_CELLULAR)
++                && !nai.networkCapabilities.hasTransport(TRANSPORT_VPN)) {
++            return mSamaCellularRateLimit;
++        }
++        return -1;
++    }
++
++    /** Downloads: the stricter of the global limit and (on mobile data) ours. */
++    private long ingressLimitFor(@NonNull final NetworkAgentInfo nai) {
++        final long ours = samaLimitFor(nai);
++        if (ours < 0) return mIngressRateLimit;
++        return mIngressRateLimit < 0 ? ours : Math.min(mIngressRateLimit, ours);
++    }
++
++    /** Puts the right tc police filters (or none) on this network's interface. */
++    private void applyRateLimit(@NonNull final NetworkAgentInfo nai) {
++        if (!canNetworkBeRateLimited(nai)) return;
++        final String iface = nai.linkProperties.getInterfaceName();
++        final long wantIn = ingressLimitFor(nai);
++        final Long haveIn = mAppliedIngressLimits.get(nai.network);
++        if (haveIn == null || haveIn != wantIn) {
++            if (haveIn != null) {
++                mDeps.disableIngressRateLimit(iface);
++                mAppliedIngressLimits.remove(nai.network);
++            }
++            if (wantIn >= 0) {
++                mDeps.enableIngressRateLimit(iface, wantIn);
++                mAppliedIngressLimits.put(nai.network, wantIn);
++            }
++        }
++        final long wantOut = samaLimitFor(nai);
++        final Long haveOut = mAppliedEgressLimits.get(nai.network);
++        if (haveOut == null || haveOut != wantOut) {
++            if (haveOut != null) {
++                mDeps.disableEgressRateLimit(iface);
++                mAppliedEgressLimits.remove(nai.network);
++            }
++            if (wantOut >= 0) {
++                mDeps.enableEgressRateLimit(iface, wantOut);
++                mAppliedEgressLimits.put(nai.network, wantOut);
++            }
++        }
++    }
++
++    private void removeRateLimit(@NonNull final NetworkAgentInfo nai) {
++        final boolean hadIn = mAppliedIngressLimits.remove(nai.network) != null;
++        final boolean hadOut = mAppliedEgressLimits.remove(nai.network) != null;
++        if (!canNetworkBeRateLimited(nai)) return;
++        final String iface = nai.linkProperties.getInterfaceName();
++        if (hadIn) mDeps.disableIngressRateLimit(iface);
++        if (hadOut) mDeps.disableEgressRateLimit(iface);
++    }
++
+     private boolean canNetworkBeRateLimited(@NonNull final NetworkAgentInfo networkAgent) {
+         // Rate-limiting cannot run correctly before T because the BPF program is not loaded.
+         if (!mDeps.isAtLeastT()) return false;
+diff --git a/staticlibs/device/com/android/net/module/util/TcUtils.java b/staticlibs/device/com/android/net/module/util/TcUtils.java
+index eb119c8..7f18501 100644
+--- a/staticlibs/device/com/android/net/module/util/TcUtils.java
++++ b/staticlibs/device/com/android/net/module/util/TcUtils.java
+@@ -78,6 +78,16 @@ public class TcUtils {
+     public static native void tcFilterAddDevIngressPolice(int ifIndex, short prio, short proto,
+             int rateInBytesPerSec, String bpfProgPath) throws IOException;
+ 
++    /**
++     * SuperAwesomeMagicalMobile: {@link #tcFilterAddDevIngressPolice} on ingress or egress. On
++     * egress the bpf program accounts for nothing (it only counts received packets), so exceeding
++     * packets are just dropped.
++     *
++     * @param ingress ingress or egress qdisc.
++     */
++    public static native void tcFilterAddDevPolice(int ifIndex, boolean ingress, short prio,
++            short proto, int rateInBytesPerSec, String bpfProgPath) throws IOException;
++
+     /**
+      * Delete a tc filter.
+      *
+diff --git a/staticlibs/native/bpfmapjni/com_android_net_module_util_TcUtils.cpp b/staticlibs/native/bpfmapjni/com_android_net_module_util_TcUtils.cpp
+index 9822072..a432025 100644
+--- a/staticlibs/native/bpfmapjni/com_android_net_module_util_TcUtils.cpp
++++ b/staticlibs/native/bpfmapjni/com_android_net_module_util_TcUtils.cpp
+@@ -78,6 +78,21 @@ static void com_android_net_module_util_TcUtils_tcFilterAddDevIngressPolice(
+   }
+ }
+ 
++// SuperAwesomeMagicalMobile: the same, on ingress or egress.
++static void com_android_net_module_util_TcUtils_tcFilterAddDevPolice(
++    JNIEnv *env, jclass clazz, jint ifIndex, jboolean ingress, jshort prio,
++    jshort proto, jint rateInBytesPerSec, jstring bpfProgPath) {
++  ScopedUtfChars pathname(env, bpfProgPath);
++  int error = tcAddPoliceFilter(ifIndex, ingress, prio, proto,
++                                rateInBytesPerSec, pathname.c_str());
++  if (error) {
++    throwIOException(env,
++                     "com_android_net_module_util_TcUtils_"
++                     "tcFilterAddDevPolice error: ",
++                     -error);
++  }
++}
++
+ // tc filter del dev .. in/egress prio .. protocol ..
+ static void com_android_net_module_util_TcUtils_tcFilterDelDev(
+     JNIEnv *env, jclass clazz, jint ifIndex, jboolean ingress, jshort prio,
+@@ -121,6 +136,8 @@ static const JNINativeMethod gMethods[] = {
+      (void *)com_android_net_module_util_TcUtils_tcFilterAddDevBpf},
+     {"tcFilterAddDevIngressPolice", "(ISSILjava/lang/String;)V",
+      (void *)com_android_net_module_util_TcUtils_tcFilterAddDevIngressPolice},
++    {"tcFilterAddDevPolice", "(IZSSILjava/lang/String;)V",
++     (void *)com_android_net_module_util_TcUtils_tcFilterAddDevPolice},
+     {"tcFilterDelDev", "(IZSS)V",
+      (void *)com_android_net_module_util_TcUtils_tcFilterDelDev},
+     {"tcQdiscAddDevClsact", "(I)V",
+diff --git a/staticlibs/native/tcutils/include/tcutils/tcutils.h b/staticlibs/native/tcutils/include/tcutils/tcutils.h
+index a8ec2e8..fc84177 100644
+--- a/staticlibs/native/tcutils/include/tcutils/tcutils.h
++++ b/staticlibs/native/tcutils/include/tcutils/tcutils.h
+@@ -42,6 +42,9 @@ int tcAddBpfFilter(int ifIndex, bool ingress, uint16_t prio, uint16_t proto,
+ int tcAddIngressPoliceFilter(int ifIndex, uint16_t prio, uint16_t proto,
+                              unsigned rateInBytesPerSec,
+                              const char *bpfProgPath);
++// SuperAwesomeMagicalMobile: the same filter on ingress or egress.
++int tcAddPoliceFilter(int ifIndex, bool ingress, uint16_t prio, uint16_t proto,
++                      unsigned rateInBytesPerSec, const char *bpfProgPath);
+ int tcDeleteFilter(int ifIndex, bool ingress, uint16_t prio, uint16_t proto);
+ 
+ } // namespace android
+diff --git a/staticlibs/native/tcutils/tcutils.cpp b/staticlibs/native/tcutils/tcutils.cpp
+index 320dbe0..c8ec8ef 100644
+--- a/staticlibs/native/tcutils/tcutils.cpp
++++ b/staticlibs/native/tcutils/tcutils.cpp
+@@ -163,8 +163,11 @@ class IngressPoliceFilterBuilder final {
+ 
+ public:
+   // clang-format off
+-  IngressPoliceFilterBuilder(int ifIndex, uint16_t prio, uint16_t proto, unsigned rateInBytesPerSec,
+-                      unsigned burstInBytes, const char* bpfProgPath)
++  // SuperAwesomeMagicalMobile: ingress == false puts the same filter on egress (uploads). The
++  // accounting bpf program only counts received packets, so on egress it does nothing and
++  // exceeding packets are simply dropped.
++  IngressPoliceFilterBuilder(int ifIndex, bool ingress, uint16_t prio, uint16_t proto,
++                      unsigned rateInBytesPerSec, unsigned burstInBytes, const char* bpfProgPath)
+       : mBurstInBytes(burstInBytes),
+         mBpfProgPath(bpfProgPath),
+         mRequest{
+@@ -177,7 +180,8 @@ public:
+                 .tcm_family = AF_UNSPEC,
+                 .tcm_ifindex = ifIndex,
+                 .tcm_handle = TC_H_UNSPEC,
+-                .tcm_parent = TC_H_MAKE(TC_H_CLSACT, TC_H_MIN_INGRESS),
++                .tcm_parent = TC_H_MAKE(TC_H_CLSACT,
++                                        ingress ? TC_H_MIN_INGRESS : TC_H_MIN_EGRESS),
+                 .tcm_info = (static_cast<uint32_t>(prio) << 16)
+                             | static_cast<uint32_t>(htons(proto)),
+             },
+@@ -685,6 +689,15 @@ int tcAddBpfFilter(int ifIndex, bool ingress, uint16_t prio, uint16_t proto,
+ int tcAddIngressPoliceFilter(int ifIndex, uint16_t prio, uint16_t proto,
+                              unsigned rateInBytesPerSec,
+                              const char *bpfProgPath) {
++  return tcAddPoliceFilter(ifIndex, true, prio, proto, rateInBytesPerSec,
++                           bpfProgPath);
++}
++
++// SuperAwesomeMagicalMobile: tc filter add dev .. in/egress prio .. protocol ..
++// matchall action police rate .. burst .. conform-exceed pipe/continue
++// action bpf object-pinned .. drop
++int tcAddPoliceFilter(int ifIndex, bool ingress, uint16_t prio, uint16_t proto,
++                      unsigned rateInBytesPerSec, const char *bpfProgPath) {
+   // TODO: this value needs to be validated.
+   // TCP IW10 (initial congestion window) means servers will send 10 mtus worth
+   // of data on initial connect.
+@@ -694,8 +707,9 @@ int tcAddIngressPoliceFilter(int ifIndex, uint16_t prio, uint16_t proto,
+   // I don't know, but I wonder whether we shouldn't just do 128KiB and not do
+   // any math.
+   static constexpr unsigned BURST_SIZE_IN_BYTES = 128 * 1024; // 128KiB
+-  IngressPoliceFilterBuilder filter(ifIndex, prio, proto, rateInBytesPerSec,
+-                                    BURST_SIZE_IN_BYTES, bpfProgPath);
++  IngressPoliceFilterBuilder filter(ifIndex, ingress, prio, proto,
++                                    rateInBytesPerSec, BURST_SIZE_IN_BYTES,
++                                    bpfProgPath);
+   const int error = filter.build();
+   if (error) {
+     return error;

@@ -1,0 +1,348 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 20:47:18 -0500
+Subject: [PATCH] Mobile network: "Mobile data speed limit"
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+SuperAwesomeMagicalMobile: a list on the mobile network screen (Off,
+64 kbps to 50 Mbps, or Custom…) that caps download and upload speed on
+mobile data, all SIMs and the hotspot included, to save data. Wi-Fi
+isn't affected. Custom takes a typed speed (750k, 1.5m; 64k to 1000m)
+and shows what it means as you type. Writes
+sama_cellular_rate_limit_bytes_per_second, applied by
+ConnectivityService.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I0c831bc4d85f48cb4b2e097e6ebeebce7425a732
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 78905bb..396576e 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -52,6 +52,54 @@
+     <string name="sama_satellite_bypass_summary">Experimental. Treat this SIM\'s satellite connection (such as T-Satellite) as ordinary LTE: show LTE instead of a satellite icon, let every app use data, and allow the hotspot. The network\'s own limits still apply. Emergency calls and satellite SOS are unaffected.</string>
+     <string name="sama_satellite_bypass_keywords" translatable="false">satellite, ntn, t-satellite, lte, data, restrictions</string>
+ 
++    <!-- Mobile data speed limit (mobile network screen). -->
++    <string name="sama_data_speed_limit_title">Mobile data speed limit</string>
++    <string name="sama_data_speed_limit_off_summary">Off. Caps how fast mobile data can go, downloads and uploads, to save data. Wi-Fi isn\'t affected.</string>
++    <string name="sama_data_speed_limit_on_summary">Mobile data is capped at %1$s, downloads and uploads (every SIM, hotspot included). Wi-Fi isn\'t affected.</string>
++    <string name="sama_data_speed_limit_keywords" translatable="false">speed, limit, cap, throttle, kbps, mbps, data saver, bandwidth, upload, download</string>
++    <string name="sama_data_speed_limit_custom">Custom…</string>
++    <string name="sama_data_speed_limit_custom_title">Custom speed limit</string>
++    <string name="sama_data_speed_limit_custom_message">Type a speed in kilobits (k) or megabits (m) per second, like 750k or 1.5m. Anything from 64k to 1000m.</string>
++    <string name="sama_data_speed_limit_custom_hint" translatable="false">1.5m</string>
++    <string name="sama_data_speed_limit_custom_preview">That\'s %1$s.</string>
++    <string name="sama_data_speed_limit_custom_invalid">Not a speed yet. Try 750k or 1.5m (64k to 1000m).</string>
++    <string name="sama_data_speed_limit_custom_set">Set</string>
++    <string-array name="sama_data_speed_limit_entries">
++        <item>Off</item>
++        <item>64 kbps</item>
++        <item>128 kbps</item>
++        <item>256 kbps</item>
++        <item>512 kbps</item>
++        <item>1 Mbps</item>
++        <item>1.5 Mbps</item>
++        <item>2 Mbps</item>
++        <item>3 Mbps</item>
++        <item>5 Mbps</item>
++        <item>10 Mbps</item>
++        <item>15 Mbps</item>
++        <item>25 Mbps</item>
++        <item>50 Mbps</item>
++        <item>@string/sama_data_speed_limit_custom</item>
++    </string-array>
++    <!-- Bytes per second (1 Mbps = 125000). "custom" opens the type-your-own dialog. -->
++    <string-array name="sama_data_speed_limit_values" translatable="false">
++        <item>-1</item>
++        <item>8000</item>
++        <item>16000</item>
++        <item>32000</item>
++        <item>64000</item>
++        <item>125000</item>
++        <item>187500</item>
++        <item>250000</item>
++        <item>375000</item>
++        <item>625000</item>
++        <item>1250000</item>
++        <item>1875000</item>
++        <item>3125000</item>
++        <item>6250000</item>
++        <item>custom</item>
++    </string-array>
++
+     <!-- Privacy: hide developer mode from chosen apps (framework feature D34). -->
+     <string name="sama_hide_from_apps_title">Hide developer options from apps</string>
+     <string name="sama_hide_from_apps_summary">Pick apps that shouldn\'t see that developer mode is on</string>
+diff --git a/res/xml/mobile_network_settings.xml b/res/xml/mobile_network_settings.xml
+index a799a79..ed3ec8e 100644
+--- a/res/xml/mobile_network_settings.xml
++++ b/res/xml/mobile_network_settings.xml
+@@ -256,6 +256,19 @@
+             settings:controller=
+                 "com.android.settings.network.telephony.SamaSatelliteBypassPreferenceController"/>
+ 
++        <!-- SuperAwesomeMagicalMobile: cap download and upload speed on mobile data (all SIMs). -->
++        <ListPreference
++            android:key="sama_data_speed_limit_key"
++            android:order="266"
++            android:persistent="false"
++            android:title="@string/sama_data_speed_limit_title"
++            android:dialogTitle="@string/sama_data_speed_limit_title"
++            android:entries="@array/sama_data_speed_limit_entries"
++            android:entryValues="@array/sama_data_speed_limit_values"
++            settings:keywords="@string/sama_data_speed_limit_keywords"
++            settings:controller=
++                "com.android.settings.network.telephony.SamaDataSpeedLimitPreferenceController"/>
++
+         <PreferenceCategory
+             android:key="calling_category"
+             android:order="270"
+diff --git a/src/com/android/settings/network/telephony/SamaDataSpeedLimitPreferenceController.java b/src/com/android/settings/network/telephony/SamaDataSpeedLimitPreferenceController.java
+new file mode 100644
+index 0000000..4adbb97
+--- /dev/null
++++ b/src/com/android/settings/network/telephony/SamaDataSpeedLimitPreferenceController.java
+@@ -0,0 +1,240 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.network.telephony;
++
++import android.content.Context;
++import android.provider.Settings;
++import android.text.Editable;
++import android.text.InputType;
++import android.text.TextWatcher;
++import android.util.TypedValue;
++import android.widget.Button;
++import android.widget.EditText;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++
++import androidx.annotation.NonNull;
++import androidx.appcompat.app.AlertDialog;
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.Locale;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++/**
++ * SuperAwesomeMagicalMobile: "Mobile data speed limit". Caps download and upload speed on mobile
++ * data (every SIM, hotspot included) to save data; Wi-Fi isn't affected. A list of common speeds
++ * plus "Custom…", where people type their own (750k, 1.5m). Writes the global setting that
++ * ConnectivityService applies as tc police filters (packages/modules/Connectivity patch).
++ */
++public class SamaDataSpeedLimitPreferenceController extends BasePreferenceController
++        implements Preference.OnPreferenceChangeListener {
++
++    // Must match SAMA_CELLULAR_RATE_LIMIT in ConnectivityService.
++    static final String SETTING = "sama_cellular_rate_limit_bytes_per_second";
++    private static final long OFF = -1;
++    /** The list entry that opens the "type your own" dialog. */
++    static final String CUSTOM = "custom";
++    /** 64 kbps: ConnectivityService doesn't go lower. */
++    static final long MIN_BYTES = 8_000;
++    /** 1000 Mbps. */
++    static final long MAX_BYTES = 125_000_000;
++
++    private static final Pattern SPEED = Pattern.compile(
++            "^([0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(k|m|g)?(?:b|bps|bit|bits|bit/s|b/s)?$");
++
++    public SamaDataSpeedLimitPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public void displayPreference(@NonNull PreferenceScreen screen) {
++        super.displayPreference(screen);
++        final Preference preference = screen.findPreference(getPreferenceKey());
++        if (preference != null) preference.setOnPreferenceChangeListener(this);
++    }
++
++    private long current() {
++        return Settings.Global.getLong(mContext.getContentResolver(), SETTING, OFF);
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        if (!(preference instanceof ListPreference list)) return;
++        final long bytes = current();
++        final String value = String.valueOf(bytes < 0 ? OFF : bytes);
++        // A speed that isn't in the list (typed in, or set with adb) ticks "Custom…".
++        list.setValue(list.findIndexOfValue(value) >= 0 ? value : CUSTOM);
++        preference.setSummary(getSummary());
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        final long bytes = current();
++        if (bytes < 0) return mContext.getString(R.string.sama_data_speed_limit_off_summary);
++        return mContext.getString(R.string.sama_data_speed_limit_on_summary, describe(bytes));
++    }
++
++    @Override
++    public boolean onPreferenceChange(@NonNull Preference preference, Object newValue) {
++        final String value = String.valueOf(newValue);
++        if (CUSTOM.equals(value)) {
++            showCustomDialog(preference);
++            return false; // the dialog saves it
++        }
++        final long bytes;
++        try {
++            bytes = Long.parseLong(value);
++        } catch (NumberFormatException e) {
++            return false;
++        }
++        save(bytes < 0 ? OFF : bytes);
++        preference.setSummary(getSummary());
++        return true;
++    }
++
++    private void save(long bytes) {
++        Settings.Global.putLong(mContext.getContentResolver(), SETTING, bytes);
++    }
++
++    /** One text box ("1.5m"), with a line underneath saying what it means as you type. */
++    private void showCustomDialog(@NonNull Preference preference) {
++        final Context context = preference.getContext();
++        final int pad = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 24,
++                context.getResources().getDisplayMetrics());
++
++        final EditText input = new EditText(context);
++        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
++        input.setSingleLine(true);
++        input.setHint(R.string.sama_data_speed_limit_custom_hint);
++        final long bytes = current();
++        if (bytes > 0) {
++            input.setText(shortForm(bytes));
++            input.setSelection(input.getText().length());
++        }
++
++        final TextView preview = new TextView(context);
++        preview.setTextAppearance(android.R.style.TextAppearance_Material_Body1);
++        preview.setPadding(0, pad / 3, 0, 0);
++
++        final LinearLayout layout = new LinearLayout(context);
++        layout.setOrientation(LinearLayout.VERTICAL);
++        layout.setPadding(pad, pad / 2, pad, 0);
++        layout.addView(input);
++        layout.addView(preview);
++
++        final AlertDialog dialog = new AlertDialog.Builder(context)
++                .setTitle(R.string.sama_data_speed_limit_custom_title)
++                .setMessage(R.string.sama_data_speed_limit_custom_message)
++                .setView(layout)
++                .setPositiveButton(R.string.sama_data_speed_limit_custom_set, (d, which) -> {
++                    final long typed = parse(input.getText().toString());
++                    if (typed > 0) {
++                        save(typed);
++                        updateState(preference);
++                    }
++                })
++                .setNegativeButton(android.R.string.cancel, null)
++                .create();
++
++        final Runnable refresh = () -> {
++            final long typed = parse(input.getText().toString());
++            final Button set = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
++            if (set != null) set.setEnabled(typed > 0);
++            if (input.getText().toString().trim().isEmpty()) {
++                preview.setText("");
++            } else if (typed > 0) {
++                preview.setText(context.getString(
++                        R.string.sama_data_speed_limit_custom_preview, describe(typed)));
++            } else {
++                preview.setText(R.string.sama_data_speed_limit_custom_invalid);
++            }
++        };
++        input.addTextChangedListener(new TextWatcher() {
++            @Override
++            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
++
++            @Override
++            public void onTextChanged(CharSequence s, int start, int before, int count) {}
++
++            @Override
++            public void afterTextChanged(Editable s) {
++                refresh.run();
++            }
++        });
++        dialog.setOnShowListener(d -> {
++            refresh.run();
++            input.requestFocus();
++        });
++        dialog.show();
++    }
++
++    /**
++     * Bytes per second from what someone typed: "750k", "1.5m", "1.5 Mbps", "2mbit/s". A plain
++     * number means Mbps. Returns -1 if it isn't a speed between 64 kbps and 1000 Mbps.
++     */
++    static long parse(String text) {
++        if (text == null) return -1;
++        final String s = text.trim().toLowerCase(Locale.ROOT).replace(" ", "").replace(',', '.');
++        final Matcher m = SPEED.matcher(s);
++        if (!m.matches()) return -1;
++        final BigDecimal number;
++        try {
++            number = new BigDecimal(m.group(1));
++        } catch (NumberFormatException e) {
++            return -1;
++        }
++        final String unit = m.group(2) == null ? "m" : m.group(2);
++        final long bitsPerUnit = switch (unit) {
++            case "k" -> 1_000L;
++            case "g" -> 1_000_000_000L;
++            default -> 1_000_000L;
++        };
++        final BigDecimal bytes = number.multiply(BigDecimal.valueOf(bitsPerUnit))
++                .divide(BigDecimal.valueOf(8), 0, RoundingMode.HALF_UP);
++        if (bytes.compareTo(BigDecimal.valueOf(MIN_BYTES)) < 0
++                || bytes.compareTo(BigDecimal.valueOf(MAX_BYTES)) > 0) {
++            return -1;
++        }
++        return bytes.longValue();
++    }
++
++    /** "1 Mbps", "1.5 Mbps", "512 kbps"... from bytes per second. */
++    static String describe(long bytesPerSecond) {
++        final BigDecimal bits = BigDecimal.valueOf(bytesPerSecond * 8);
++        if (bytesPerSecond * 8 >= 1_000_000) {
++            return trim(bits.divide(BigDecimal.valueOf(1_000_000), 2, RoundingMode.HALF_UP))
++                    + " Mbps";
++        }
++        return trim(bits.divide(BigDecimal.valueOf(1_000), 1, RoundingMode.HALF_UP)) + " kbps";
++    }
++
++    /** What the text box starts with: "1.5m", "750k". */
++    private static String shortForm(long bytesPerSecond) {
++        final BigDecimal bits = BigDecimal.valueOf(bytesPerSecond * 8);
++        if (bytesPerSecond * 8 >= 1_000_000) {
++            return trim(bits.divide(BigDecimal.valueOf(1_000_000), 3, RoundingMode.HALF_UP)) + "m";
++        }
++        return trim(bits.divide(BigDecimal.valueOf(1_000), 1, RoundingMode.HALF_UP)) + "k";
++    }
++
++    private static String trim(BigDecimal value) {
++        return value.stripTrailingZeros().toPlainString();
++    }
++}
