@@ -517,13 +517,21 @@ wait_for_boot() {
   log "booted in ~${t}s after adb came up"
 }
 
+# A crashed or just-stopped emulator can leave lock files behind (multiinstance.lock,
+# snapshot.lock.lock, hardware-qemu.ini.lock), and the next start then refuses to run ("A snapshot
+# operation ... is pending"). Only one emulator job runs at a time (check_emulator_free), so any
+# lock found here is stale.
+clear_emulator_locks() {
+  rm -f "$ANDROID_PRODUCT_OUT"/*.lock "$@"
+}
+
 job_boot() {
   envsetup
   command -v emulator >/dev/null || die "emulator not on PATH after breakfast"
   command -v adb >/dev/null || die "adb not built; run the emu job"
   local ts shots; ts=$(date +%Y%m%d-%H%M%S); shots="$LOGS/boot-$ts"; mkdir -p "$shots"
   # A crashed run leaves this behind, and the next start then refuses to run.
-  rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock"
+  clear_emulator_locks
   log "starting headless emulator"
   # swangle_indirect: swiftshader_indirect and guest both segfault with the emulator
   # prebuilt in lineage-24.0 (36.3.10) when headless; swangle (ANGLE on SwiftShader) boots.
@@ -556,7 +564,7 @@ job_privacy() {
   local dir minutes half
   dir="$LOGS/privacy-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dir"
   minutes="${PRIVACY_MINUTES:-15}"; half=$((minutes * 30))
-  rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock"
+  clear_emulator_locks
   log "starting a wiped phone"
   emulator -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics \
     -gpu swangle_indirect -memory 4096 -cores 4 >"$dir/emulator.log" 2>&1 &
@@ -617,7 +625,7 @@ job_view() {
       -keyout "$VIEW_DIR/viewer.key" -out "$VIEW_DIR/viewer.pem" >/dev/null 2>&1) \
       || die "couldn't make the viewer's certificate"
   fi
-  rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock" /tmp/.X1-lock /tmp/.X11-unix/X1
+  clear_emulator_locks /tmp/.X1-lock /tmp/.X11-unix/X1
 
   # -localhost: the screen itself is only reachable inside the container.
   # 1141x1920 is exactly the full-size phone (1080x1920) plus the emulator's
@@ -645,7 +653,7 @@ job_view() {
   trap "adb emu kill >/dev/null 2>&1 || kill \$VIEW_EMU_PID 2>/dev/null; kill $ws_pid $xvnc_pid 2>/dev/null || true" EXIT
   for try in 1 2 3; do
     log "starting the emulator${WIPE:+ (factory reset first)} (try $try of 3)"
-    rm -f "$ANDROID_PRODUCT_OUT/multiinstance.lock" "$ANDROID_PRODUCT_OUT/hardware-qemu.ini.lock"
+    clear_emulator_locks "$ANDROID_PRODUCT_OUT/hardware-qemu.ini.lock"
     # -fixed-scale: full-size phone (the browser scales it to fit), instead of a third.
     # -no-nested-warnings: skip the "running in nested virtualization" pop-up.
     # -no-location-ui: skip the controls window's map, the slowest part to draw.
