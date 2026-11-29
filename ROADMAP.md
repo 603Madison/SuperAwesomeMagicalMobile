@@ -61,7 +61,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **Product setup**
 - [ ] Create our product/vendor config: overlays, default apps, build flags.
-- [ ] Set up OTA update signing and an update server. Use LineageOS's Updater, pointed at our server, with a mirror you can self-host.
+- [x] Set up OTA update signing and an update server. Use LineageOS's Updater, pointed at our update list on GitHub Releases, built, tested and published automatically every month (D57, D60). *Still to come: the first automatic publish, and a mirror you can self-host.*
 
 **De-Googling** (details in [`docs/features.md`](docs/features.md#de-googling))
 - [ ] Replace the remaining Google endpoints. Each is configurable as *ours / yours / off* (D45):
@@ -90,6 +90,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Manual network selection is always visible, on every carrier (D32).
 - [x] The APN editor is fully unlocked on every carrier: add or edit any APN, including the hotspot (DUN) APN (D32). The emergency APN (and IMS, where the carrier locks it) stays read-only so emergency calls can't break.
 - [x] **Hotspot "Route as phone data"**: tethered traffic leaves at TTL 64 like the phone's own and skips the carrier's tethering checks, with no custom kernel (D47). Real TTL test on the Pixel 7.
+- [x] **Mobile data speed limit** for downloads and uploads: 64 kbps to 50 Mbps, or type your own (D61).
+- [x] **"Satellite" in Preferred network type**: use only a satellite network such as T-Satellite, until restart (D62).
 - [ ] 🔒 LTE-only mode.
 - [ ] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk.
 - [ ] A per-SIM carrier config override engine. The friendly toggles below are presets built on it, all logged in settings history.
@@ -123,7 +125,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
   - Plain-language names ("Step counter (motion sensor)", not `com.android.whatever`).
 
 **First flash**
-- [ ] First flash on the Pixel 7, following the [safety rules](docs/testing-and-safety.md#pixel-7-safety-rules).
+- [x] First flash on the Pixel 7, following the [safety rules](docs/testing-and-safety.md#pixel-7-safety-rules) (2026-11-28, build panther-20261128-0558).
 
 ## Phase 3: Setup wizard and homelab
 

@@ -60,6 +60,9 @@ EOF
   systemctl --user list-timers sama-auto-update.timer --no-pager
 }
 
+# Everything below is one function, called on the last line, so bash reads the whole script
+# before running any of it: the git pull below may rewrite this very file mid-run.
+main() {
 case "${1:-}" in
   --install) install_timer; exit 0 ;;
   --force|"") ;;
@@ -144,3 +147,6 @@ echo "$want" >"$STATE"
 # Disk: keep the two newest releases (each ~12 GB).
 ls -td "$SAMA_ROOT"/release/"$DEVICE"-*/ | tail -n +3 | xargs -r rm -rf
 log "auto-update finished: published $(basename "$release")"
+}
+
+main "$@"; exit $?

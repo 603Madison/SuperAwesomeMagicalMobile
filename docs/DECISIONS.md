@@ -68,6 +68,13 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D58 | SAM Mock Location: a built-in developer tool that feeds chosen coordinates through Android's own mock-location feature | ✅ |
 | D59 | Our F-Droid repos are served through fdroid.603norton.org (works around an F-Droid 2.0.3 bug); Health and FUTO's repos are preset | ✅ |
 | D60 | Automatic monthly security updates: the VM syncs, builds, tests and publishes them to GitHub Releases; the phone's updater installs them | ✅ |
+| D61 | Mobile data speed limit: one cap for downloads and uploads on mobile data (64 kbps to 50 Mbps, or a typed speed) | ✅ |
+| D62 | "Satellite" in Preferred network type: use only a satellite network (e.g. T-Satellite) until restart | ✅ |
+| D63 | Hotspot "Connected devices": each device's name, IP and MAC address | ✅ |
+| D64 | SAM Voice: an offline text-to-speech engine (sherpa-onnx + Kokoro), Heart and Nicole voices | ✅ |
+| D65 | Fossify Clock starts with notifications allowed and battery Unrestricted (both changeable) | ✅ |
+| D66 | A much bigger wallpaper pack (public domain/CC0 only) and an offline "daily spotlight" | ✅ |
+| D67 | UI overhaul toward SuperAwesomeMagicalLinux: lock screen first, Linux's gentle-overshoot motion | ✅ |
 
 ---
 
@@ -388,6 +395,44 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (owner, 2026-11-28):** Android security updates must arrive without Claude Code. Owner's choices: updates are hosted on **GitHub Releases** of the (public) SuperAwesomeMagicalMobile repo; a new build is **published automatically when its tests pass**; the VM may **download Google's Pixel factory images automatically** (the owner accepts Google's terms for this).
 - **Pipeline (to build):** a monthly timer on the VM: sync LineageOS → fetch the factory image the Pixel tree asks for (checksum checked) → re-extract blobs → build and sign → emulator boot test and privacy check → create the GitHub release with the OTA zip and update the update list.
 - **Phone:** LineageOS's Updater comes back (D45 removed it), pointed at our update list instead of LineageOS's servers; it checks on a schedule and downloads in the background, and installing is one tap.
+
+### D61: Mobile data speed limit ✅
+- **What (owner, 2026-11-28):** a cap on mobile data speed, to save data. The owner uses 1 Mbps, but everyone picks their own. It covers **downloads and uploads**. Settings → Network & internet → SIMs → *Mobile data speed limit*: Off, 64 kbps, 128, 256, 512 kbps, 1, 1.5, 2, 3, 5, 10, 15, 25, 50 Mbps, or **Custom…**, where you type a speed (`750k`, `1.5m`; 64k to 1000m) and it shows what that means as you type.
+- **Scope:** every SIM's mobile data, hotspot included. Wi-Fi isn't affected, and neither is a VPN's own network (its traffic still goes out over mobile data, so it's capped there).
+- **How:** the global setting `sama_cellular_rate_limit_bytes_per_second` (-1 = off). ConnectivityService puts tc police filters on each mobile network's interface: one on ingress (Android's own download-limit filter; the stricter of Android's developer limit and ours applies) and one on egress, which we added to tcutils. Hotspot and IPv4-over-IPv6 (clat) uploads are redirected to that interface's egress, so they're capped too. Packets over the cap are dropped, and TCP slows down to match.
+- **Why a list plus Custom, not a slider:** a slider can't hit exact values like 1.5 Mbps on a phone screen, and the speeds people want span 64 kbps to 50 Mbps.
+- **Known trade-off:** uploads dropped at the cap were already counted in Android's data usage, so usage can read slightly high while capped.
+
+### D62: "Satellite" in Preferred network type ✅
+- **What (owner, 2026-11-28):** a *Satellite* choice at the bottom of Preferred network type that makes the phone use only a satellite direct-to-cell network: the carrier's own if its config names one, otherwise T-Mobile's T-Satellite (310830).
+- **How:** after a confirmation that says what it means, it picks that network by hand with the same temporary carrier-config overrides as D33. The choice isn't saved, so a **restart ends it** (the overrides end at restart too). Picking another type, or turning automatic network selection back on, also ends it. If no satellite network answers, the phone goes back to automatic and says so.
+- **Rules:** emergency-call code is untouched. In manual network selection the modem still uses any network in range for an emergency call (standard phone behaviour). The confirmation says that, and that there's no service with no satellite in view.
+- **Notes:** whether a SIM may use T-Satellite is the network's decision (T-Mobile plans, or T-Satellite added to another carrier). D48's *Bypass satellite data restrictions* toggle still decides what apps may do over it. A restart ends it, so *Restart when locked* (D39) ends it too.
+
+### D63: Hotspot "Connected devices" ✅
+- **What (owner, 2026-11-28):** the Wi-Fi hotspot screen lists every device using the phone's connection (Wi-Fi hotspot, USB, Bluetooth or Ethernet tethering): the name it gave, its IP address, its MAC address and how it's connected. Tapping one copies its details.
+- **How:** a Settings controller listens to TetheringManager's client list (Settings holds NETWORK_SETTINGS, so the MAC addresses are included). A note explains that phones and laptops often use a private MAC per network.
+
+### D64: SAM Voice, offline text-to-speech ✅
+- **What (owner, 2026-11-28):** a calm, natural text-to-speech voice for guided meditations, all on the phone. The owner picked **Heart** (warm) and **Nicole** (soft) from samples; Heart is the default at a 0.85× pace, and every voice can be chosen by name.
+- **How:** sherpa-onnx's Android TTS engine (Apache-2.0), built from source by `build/build-voice` with our patches (`apps/SamaVoice`), speaking with **Kokoro v1.0** (Apache-2.0 weights). ONNX Runtime is Microsoft's official Android package. The model (about 340 MB) lives in `/product/usr/share/sama-voice/`, not in the APK. No internet permission. It's the phone's only TTS engine, so it's the default.
+- **Fixes over upstream:** Kokoro silently skips any word missing from its word list (even "supported", and all digits). The build adds ~220,000 words (misaki's word rules, then espeak-ng's, at build time only) plus a meditation word list, and the engine writes out numbers, times, money and units. Android's speech rate scales the chosen pace instead of replacing it, and Stop interrupts a long reading.
+- **Licences:** no GPL code ships (piper-phonemize is left out; espeak-ng only runs at build time).
+- **Later:** a "your own words" pronunciation list.
+
+### D65: Fossify Clock defaults ✅
+- **What (owner, 2026-11-28):** Clock starts with **notifications allowed** and **battery Unrestricted**, so alarms and timers are reliable. Both stay changeable.
+- **How:** a default-permissions file grants POST_NOTIFICATIONS (not fixed). A framework patch adds `config_samaDefaultUnrestrictedBatteryApps` to the *user* battery allowlist once per app (remembered in deviceidle.xml), so it also reaches phones that update, and a later "Restricted" choice sticks. A sysconfig allowlist would have locked it.
+
+### D66: Wallpapers and daily spotlight ✅
+- **What (owner, 2026-11-28):** many more wallpapers: SAM "orbs" in many colourways, calm gradients, nature photos, space photos and classic artwork. Plus a **daily spotlight** that picks a new one from the pack each day, **offline** (the owner chose no internet for it).
+- **Licence rule:** only public domain or CC0 images (US federal agencies such as NPS, NOAA and NASA; museum open-access collections such as The Met, Art Institute of Chicago and Rijksmuseum), or images we make. "Royalty-free" stock sites forbid repackaging, so none of theirs. Every image is credited.
+- **How:** a SamaWallpapers package that the system wallpaper picker reads (like LineageOS's Backgrounds), with the daily rotation in the same package.
+
+### D67: UI overhaul toward SuperAwesomeMagicalLinux ✅
+- **What (owner, 2026-11-28):** the phone should feel unique and like SuperAwesomeMagicalLinux. **Lock screen first**, then the shade and quick settings, home screen, and power/volume menus.
+- **Motion:** the owner chose **Linux's gentle overshoot** (500 ms, cubic-bezier 0.38, 1.21, 0.22, 1) over "no bounce"; reduce-motion scales it to 0.3×. This replaces the earlier "no bouncy animations" rule.
+- **Design source:** the Linux shell's colour grammar (purple for names and active things, green for icons and fills, blue for the clock, red for power), Lexend Bold headings and Medium body text, and its signature pieces (greeting card, "You're all caught up", SAM shapes). Brand data is carried over; the Linux shell's GPL code is not copied.
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.

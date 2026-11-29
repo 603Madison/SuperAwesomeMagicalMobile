@@ -66,7 +66,7 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
   - Calm by default: softer saturation and no harsh pure-black-on-pure-white glare, while still meeting WCAG AA contrast.
   - A few hand-made palettes, plus AOSP dynamic color from your wallpaper ("Material You") for people who want it.
   - Low-stimulation mode switches to a grayscale palette. Dark mode is fully supported, not an afterthought.
-- **Motion:** short, gentle and purposeful. "Reduce motion" is respected everywhere, and there are no bouncy or surprising animations.
+- **Motion:** like SuperAwesomeMagicalLinux (D67): a gentle overshoot that settles (500 ms, cubic-bezier 0.38, 1.21, 0.22, 1; 350 ms for small things), colour changes in 300 ms, nothing surprising or random. "Reduce motion" is respected everywhere and scales durations to 0.3×.
 
 ### Where it applies
 
@@ -120,6 +120,8 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
   - the global `tether_dun_required` setting
 - 🔒 **LTE-only mode** (from GrapheneOS), plus AOSP's "Allow 2G" toggle, in one "Advanced cellular" screen.
 - 🔒 Strip carrier provisioning and remote-management (OMA-DM) configuration.
+- **Mobile data speed limit** (D61): Settings → Network & internet → SIMs → *Mobile data speed limit*. One cap for downloads **and** uploads on mobile data, hotspot included; Wi-Fi isn't affected. Pick 64 kbps to 50 Mbps, or *Custom…* and type a speed like `750k` or `1.5m` (64k to 1000m).
+- **"Satellite" in Preferred network type** (D62): the last choice in the list. After a confirmation, the phone uses only a satellite network (the carrier's own, or T-Mobile's T-Satellite) until you restart it or pick another type. No satellite in view means no service; emergency calls still use any network in range.
 - Every change is recorded in **settings history with undo** (Phase 6), so tinkering is safe.
 
 ### Carrier config overrides (the engine)
