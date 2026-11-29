@@ -102,6 +102,24 @@ fastboot flash vendor_boot vendor_boot.img
 
 The first boot takes a few minutes. You'll see a yellow or orange warning at every boot saying the bootloader is unlocked. That's expected.
 
+## Updating a phone that already runs SuperAwesomeMagicalMobile
+
+> **TL;DR:** builds from 2026-11-29 on update themselves: Settings → System → System update. Older builds (the first one, `panther-20261128-0558`) need **one** sideload to get there. **Nothing is wiped**: same keys, same firmware.
+
+**From `panther-20261128-0558` (no System update yet):**
+1. Download the newest `SuperAwesomeMagicalMobile-panther-…-ota.zip` from the repo's [GitHub Releases](https://github.com/603Madison/SuperAwesomeMagicalMobile/releases) (or copy it from the VM's `~/projects/android/release/`). Check its SHA-256 against the one in the release notes.
+2. Turn on USB debugging, plug in, then:
+   ```bash
+   adb -d reboot recovery
+   ```
+3. In recovery: **Apply update** → **Apply from ADB**. **Don't** factory reset.
+4. On the PC: `adb -d sideload SuperAwesomeMagicalMobile-panther-…-ota.zip` (it can pause around 47%; that's normal).
+5. **Reboot system now.** Your apps and data stay.
+
+**From then on:** Settings → System → System update checks our update list every so often and offers each new build; tap to download and install. A new build appears after the monthly Android security update (D60).
+
+**After the first update with the new F-Droid presets:** open Settings → Apps → F-Droid → Storage → **Clear storage** once, so F-Droid reloads its repos (it only reads the presets on a fresh start).
+
 ## What's signed with what
 
 Checked on the VM before release: verified boot (vbmeta, boot) uses our 4096-bit AVB key; the OTA zip and recovery use our release key; 150 system apps and all 40 of our APEX components use our keys. Apps that come signed by their makers keep their own signatures (Google's Pixel hardware apps, Fossify, F-Droid, Immich, our GitHub apps), and so do Google's 6 Pixel hardware APEXes.

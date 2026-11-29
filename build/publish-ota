@@ -3,7 +3,9 @@
 #
 #   build/publish-ota <release folder>     e.g. ~/projects/android/release/panther-20261128-0558
 #
-# 1. Creates a GitHub release on 603Madison/SuperAwesomeMagicalMobile with the OTA zip.
+# 1. Creates a GitHub release on 603Madison/SuperAwesomeMagicalMobile with the OTA zip. GitHub
+#    refuses files of 2 GiB or more, so a bigger zip goes up in parts and the list points at our
+#    Worker (infra/ota-proxy, ota.603norton.org), which serves them joined; it's checked first.
 # 2. Adds the build to <device>.json on the repo's "ota" branch, the list the phone's Updater
 #    reads (lineage.updater.uri, set in rom/vendor/sama/config/sama.mk). The list has to be
 #    at a direct address (raw.githubusercontent.com): the Updater doesn't follow redirects
@@ -19,6 +21,11 @@ set -euo pipefail
 SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
 OTA_REPO="${OTA_REPO:-603Madison/SuperAwesomeMagicalMobile}"
 OTA_KEEP="${OTA_KEEP:-3}"
+# GitHub refuses release files of 2 GiB or more. A bigger update is uploaded in parts and served
+# joined by our Worker (infra/ota-proxy, D60) at this address.
+OTA_PROXY="${OTA_PROXY:-https://ota.603norton.org}"
+MAX_ASSET=$(( 2 * 1024 * 1024 * 1024 - 16 * 1024 * 1024 ))
+PART_SIZE=1900M
 OTA_BRANCH=ota
 
 log() { echo "[$(date '+%F %T')] $*"; }
@@ -41,7 +48,11 @@ patch=$(get post-security-patch-level)
 property_files=$(get ota-property-files)
 [ "$(get ota-type)" = AB ] || die "not an A/B OTA"
 [[ $timestamp =~ ^[0-9]+$ && $sdk =~ ^[0-9]+$ ]] || die "the OTA metadata lacks a timestamp or SDK level"
-props=$(unzip -p "$dir/signed-target_files.zip" SYSTEM/build.prop 2>/dev/null || true)
+# LineageOS spreads its props over the partitions (ro.lineage.version and releasetype are in
+# product's build.prop), so read all of them.
+props=$(for f in SYSTEM/build.prop PRODUCT/etc/build.prop SYSTEM_EXT/etc/build.prop; do
+  unzip -p "$dir/signed-target_files.zip" "$f" 2>/dev/null || true
+done)
 prop() { sed -n "s/^$1=//p" <<<"$props" | head -1; }
 device=$(prop ro.lineage.device); version=$(prop ro.lineage.build.version); type=$(prop ro.lineage.releasetype)
 [ -n "$device" ] && [ -n "$version" ] && [ -n "$type" ] || die "couldn't read the device, version and type from the target files"
@@ -58,13 +69,57 @@ if ! gh release view "$tag" -R "$OTA_REPO" >/dev/null 2>&1; then
     --notes "Automatic build for the $device. Security patch level: $patch. Install it from Settings > System > Updates, or sideload it from recovery. SHA-256: \`$sha\`" \
     --latest=false
 fi
-if ! gh release view "$tag" -R "$OTA_REPO" --json assets --jq '.assets[].name' | grep -qxF "$name"; then
-  log "uploading the zip (this takes a while)"
-  gh release upload "$tag" "$zip" -R "$OTA_REPO" --clobber
+asset_size() {  # asset_size <name>: its size on GitHub, or nothing
+  gh release view "$tag" -R "$OTA_REPO" --json assets --jq ".assets[] | select(.name==\"$1\") | .size"
+}
+upload() {  # upload <file>: unless GitHub already has it at this size
+  local f="$1" n
+  n=$(basename "$f")
+  [ "$(asset_size "$n")" = "$(stat -c %s "$f")" ] && return 0
+  log "uploading $n (this takes a while)"
+  gh release upload "$tag" "$f" -R "$OTA_REPO" --clobber
+  [ "$(asset_size "$n")" = "$(stat -c %s "$f")" ] || die "GitHub has a different size for $n"
+}
+
+if [ "$size" -lt "$MAX_ASSET" ]; then
+  upload "$zip"
+else
+  # In parts, plus a list of them; the phone downloads the joined file from our Worker.
+  parts_dir=$(mktemp -d "$SAMA_ROOT/ota-parts.XXXXXX")
+  trap 'rm -rf "$parts_dir"' EXIT
+  log "splitting the $(( size / 1048576 )) MB zip into parts (GitHub's limit is 2 GiB a file)"
+  split -b "$PART_SIZE" -d -a 1 "$zip" "$parts_dir/$name.part"
+  python3 -I - "$parts_dir" "$name" "$size" "$sha" <<'PYEOF'
+import json, os, sys
+d, name, size, sha = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+parts = sorted(p for p in os.listdir(d) if p.startswith(name + ".part"))
+entries = [{"name": p, "size": os.path.getsize(os.path.join(d, p))} for p in parts]
+assert sum(e["size"] for e in entries) == size
+json.dump({"file": name, "size": size, "sha256": sha, "parts": entries},
+          open(os.path.join(d, name + ".parts.json"), "w"), indent=2)
+PYEOF
+  for part in "$parts_dir/$name".part*; do upload "$part"; done
+  upload "$parts_dir/$name.parts.json"
+  url="$OTA_PROXY/$tag/$name"
+  # The joined file must be exactly ours before any phone is told about it: its size, and the
+  # bytes at the start, across each join and at the end.
+  log "checking the joined download at $url"
+  head_size=$(curl -sfI --max-time 60 "$url" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ll]ength: //p' | tail -1)
+  [ "$head_size" = "$size" ] || die "$url gives ${head_size:-nothing} bytes, expected $size (is infra/ota-proxy deployed?)"
+  check_range() {  # check_range <first byte> <length>
+    local from=$1 len=$2 want got
+    want=$(tail -c +"$(( from + 1 ))" "$zip" | head -c "$len" | sha256sum | cut -d' ' -f1)
+    got=$(curl -sf --max-time 300 -r "$from-$(( from + len - 1 ))" "$url" | sha256sum | cut -d' ' -f1)
+    [ "$want" = "$got" ] || die "bytes $from+$len differ through $url"
+  }
+  check_range 0 1048576
+  offset=0
+  for part in "$parts_dir/$name".part*; do
+    offset=$(( offset + $(stat -c %s "$part") ))
+    if [ "$offset" -lt "$size" ]; then check_range $(( offset - 524288 )) 1048576; fi
+  done
+  check_range $(( size - 1048576 )) 1048576
 fi
-# GitHub must serve exactly our file before any phone is told about it.
-remote_size=$(gh release view "$tag" -R "$OTA_REPO" --json assets --jq ".assets[] | select(.name==\"$name\") | .size")
-[ "$remote_size" = "$size" ] || die "the uploaded zip is $remote_size bytes, expected $size"
 
 # 2. The update list, on its own branch.
 work="$SAMA_ROOT/ota-list"

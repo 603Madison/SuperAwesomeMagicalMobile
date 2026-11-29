@@ -1,0 +1,14 @@
+name = "sama-ota-proxy"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# Serve only on our own hostname. Wrangler creates its DNS record.
+workers_dev = false
+preview_urls = false
+routes = [
+  { pattern = "ota.603norton.org", custom_domain = true },
+]
+
+# No request logs: we don't keep a record of which phones update.
+[observability]
+enabled = false
