@@ -1,5 +1,21 @@
 [
   {
+    "datetime": 1795987639,
+    "type": "UNOFFICIAL",
+    "version": "24.0",
+    "files": [
+      {
+        "filename": "SuperAwesomeMagicalMobile-panther-20261130-0123-ota.zip",
+        "sha256": "8a5027983a2cbe1639b30cea22d6ae9d1940d15b97e4869d6e372f384b20f8e6",
+        "size": 2294370077,
+        "url": "https://ota.603norton.org/panther-20261130-0123/SuperAwesomeMagicalMobile-panther-20261130-0123-ota.zip",
+        "os_patch_level": "2026-11-01",
+        "os_sdk_level": 37,
+        "ota_property_files": "payload_metadata.bin:5056:175570,payload.bin:5056:2294361797,payload_properties.txt:2294366911:156,apex_info.pb:2086:1684,care_map.pb:3817:1192,metadata:69:677,metadata.pb:814:1224                        "
+      }
+    ]
+  },
+  {
     "datetime": 1795946204,
     "type": "UNOFFICIAL",
     "version": "24.0",
