@@ -1,0 +1,263 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 14:16:17 -0500
+Subject: [PATCH] Settings history: remember recent changes to settings people
+ change on purpose
+
+ROADMAP Phase 6, "settings history with undo" (D70). SettingsProvider
+remembers the last 200 changes to a curated list of settings (mobile
+data, airplane mode, location, Private DNS, screen timeout, text size,
+our SAM settings, ...): old and new value, when, and which app changed
+it. Not volume or brightness, and nothing private.
+
+- Recorded from SettingsState after a value really changes (and on
+  delete). Only strings are copied under the settings lock; the file
+  (/data/system/users/<user>/sama_settings_history.json) is written on
+  its own background thread. Every failure is caught.
+- ContentResolver.call("SAMA_GET_SETTINGS_HISTORY") returns it as JSON,
+  only to callers holding WRITE_SECURE_SETTINGS (SAM Home's Recent
+  changes, which offers Undo).
+
+Change-Id: I1f3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b
+
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
+new file mode 100644
+index 000000000..f1e446326
+--- /dev/null
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
+@@ -0,0 +1,181 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.providers.settings;
++
++import android.os.Environment;
++import android.os.Handler;
++import android.os.HandlerThread;
++import android.os.Process;
++import android.util.AtomicFile;
++import android.util.Slog;
++import android.util.SparseArray;
++
++import org.json.JSONArray;
++import org.json.JSONException;
++import org.json.JSONObject;
++
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++import java.util.ArrayDeque;
++import java.util.Objects;
++import java.util.Set;
++
++/**
++ * SuperAwesomeMagicalMobile: settings history (ROADMAP Phase 6, D70). Remembers the last changes
++ * to a short list of settings people change on purpose (mobile data, location, Private DNS,
++ * screen timeout, our own SAM settings...), with the old and new value, when, and which app made
++ * the change, so "Recent changes" can show them with Undo. Nothing else is recorded: not volume or
++ * brightness (they change constantly) and nothing private.
++ *
++ * <p>Called from SettingsState under the settings lock: it only copies a few strings into memory,
++ * and the file is written later on its own thread. Every failure is caught; settings must keep
++ * working even if this breaks.
++ */
++final class SamaSettingsHistory {
++    private static final String TAG = "SamaSettingsHistory";
++    private static final String FILE = "sama_settings_history.json";
++    private static final int MAX_ENTRIES = 200;
++
++    private static final Set<String> GLOBAL = Set.of(
++            "airplane_mode_on", "wifi_on", "bluetooth_on", "auto_time", "auto_time_zone",
++            "adb_enabled", "adb_wifi_enabled", "development_settings_enabled",
++            "private_dns_mode", "private_dns_specifier", "zen_mode", "low_power",
++            "stay_on_while_plugged_in", "wifi_scan_always_enabled", "ble_scan_always_enabled",
++            "window_animation_scale", "transition_animation_scale", "animator_duration_scale",
++            "preferred_network_mode", "sama_cellular_rate_limit_bytes_per_second");
++    /** Global settings that come once per SIM, e.g. mobile_data2. */
++    private static final String[] GLOBAL_PER_SIM = {
++            "mobile_data", "data_roaming", "sama_carrier_name_", "sama_satellite_as_terrestrial_"};
++    private static final Set<String> SECURE = Set.of(
++            "location_mode", "lock_screen_show_notifications",
++            "lock_screen_allow_private_notifications", "accessibility_display_daltonizer_enabled",
++            "accessibility_display_daltonizer", "accessibility_display_inversion_enabled",
++            "notification_badging", "default_input_method", "doze_always_on",
++            "screensaver_enabled", "sama_lockscreen_greeting");
++    private static final Set<String> SYSTEM = Set.of(
++            "screen_off_timeout", "font_scale", "accelerometer_rotation", "haptic_feedback_enabled",
++            "sound_effects_enabled", "screen_brightness_mode", "dtmf_tone",
++            "lockscreen_sounds_enabled", "vibrate_when_ringing");
++
++    private static final Object sLock = new Object();
++    /** Per user, newest last. Loaded from the file the first time it's needed. */
++    private static final SparseArray<ArrayDeque<JSONObject>> sHistory = new SparseArray<>();
++    private static Handler sWriter;
++
++    private SamaSettingsHistory() {}
++
++    static boolean isRecorded(int type, String name) {
++        if (name == null) return false;
++        switch (type) {
++            case SettingsState.SETTINGS_TYPE_GLOBAL:
++                if (GLOBAL.contains(name)) return true;
++                for (String prefix : GLOBAL_PER_SIM) {
++                    if (name.startsWith(prefix)) {
++                        final String rest = name.substring(prefix.length());
++                        if (rest.isEmpty() || rest.chars().allMatch(Character::isDigit)) return true;
++                    }
++                }
++                return false;
++            case SettingsState.SETTINGS_TYPE_SECURE:
++                return SECURE.contains(name);
++            case SettingsState.SETTINGS_TYPE_SYSTEM:
++                return SYSTEM.contains(name);
++            default:
++                return false;
++        }
++    }
++
++    /** A setting changed (newValue null: deleted). Never throws. */
++    static void onChanged(long key, String name, String oldValue, String newValue,
++            String packageName) {
++        try {
++            final int type = SettingsState.getTypeFromKey(key);
++            if (!isRecorded(type, name) || Objects.equals(oldValue, newValue)) return;
++            if (SettingsState.getDeviceIdFromKey(key) != android.content.Context.DEVICE_ID_DEFAULT) {
++                return;
++            }
++            final int userId = SettingsState.getUserIdFromKey(key);
++            final JSONObject entry = new JSONObject()
++                    .put("time", System.currentTimeMillis())
++                    .put("table", type == SettingsState.SETTINGS_TYPE_GLOBAL ? "global"
++                            : type == SettingsState.SETTINGS_TYPE_SECURE ? "secure" : "system")
++                    .put("name", name)
++                    .put("old", oldValue == null ? JSONObject.NULL : oldValue)
++                    .put("new", newValue == null ? JSONObject.NULL : newValue)
++                    .put("package", packageName == null ? JSONObject.NULL : packageName);
++            synchronized (sLock) {
++                final ArrayDeque<JSONObject> list = historyLocked(userId);
++                list.addLast(entry);
++                while (list.size() > MAX_ENTRIES) list.removeFirst();
++                scheduleWriteLocked(userId);
++            }
++        } catch (Throwable t) {
++            Slog.w(TAG, "Couldn't record a settings change", t);
++        }
++    }
++
++    /** The history for a user as JSON, oldest first. Never throws. */
++    static String getJson(int userId) {
++        try {
++            synchronized (sLock) {
++                return new JSONArray(historyLocked(userId)).toString();
++            }
++        } catch (Throwable t) {
++            Slog.w(TAG, "Couldn't read the settings history", t);
++            return "[]";
++        }
++    }
++
++    private static File file(int userId) {
++        return new File(Environment.getUserSystemDirectory(userId), FILE);
++    }
++
++    private static ArrayDeque<JSONObject> historyLocked(int userId) {
++        ArrayDeque<JSONObject> list = sHistory.get(userId);
++        if (list != null) return list;
++        list = new ArrayDeque<>();
++        try {
++            final byte[] bytes = new AtomicFile(file(userId)).readFully();
++            final JSONArray array = new JSONArray(new String(bytes, StandardCharsets.UTF_8));
++            for (int i = Math.max(0, array.length() - MAX_ENTRIES); i < array.length(); i++) {
++                list.addLast(array.getJSONObject(i));
++            }
++        } catch (IOException | JSONException e) {
++            // No file yet (or a damaged one): start fresh.
++        }
++        sHistory.put(userId, list);
++        return list;
++    }
++
++    private static void scheduleWriteLocked(int userId) {
++        if (sWriter == null) {
++            final HandlerThread thread =
++                    new HandlerThread(TAG, Process.THREAD_PRIORITY_BACKGROUND);
++            thread.start();
++            sWriter = new Handler(thread.getLooper());
++        }
++        // One write per burst of changes.
++        final Object token = Integer.valueOf(userId);
++        sWriter.removeCallbacksAndMessages(token);
++        sWriter.postDelayed(() -> write(userId), token, 2000);
++    }
++
++    private static void write(int userId) {
++        final String json = getJson(userId);
++        final AtomicFile file = new AtomicFile(file(userId));
++        FileOutputStream out = null;
++        try {
++            out = file.startWrite();
++            out.write(json.getBytes(StandardCharsets.UTF_8));
++            file.finishWrite(out);
++        } catch (Throwable t) {
++            if (out != null) file.failWrite(out);
++            Slog.w(TAG, "Couldn't save the settings history", t);
++        }
++    }
++}
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+index 5f965616a..49c1b5312 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+@@ -464,6 +464,15 @@ public class SettingsProvider extends ContentProvider {
+         final @CanBeCURRENT @UserIdInt int requestingUserId = getRequestingUserId(args);
+         final int callingDeviceId = getDeviceId();
+         switch (method) {
++            // SuperAwesomeMagicalMobile (D70): the settings history, for "Recent changes". Only for
++            // apps allowed to change protected settings (they could undo anything anyway).
++            case SAMA_CALL_GET_SETTINGS_HISTORY -> {
++                getContext().enforceCallingOrSelfPermission(
++                        android.Manifest.permission.WRITE_SECURE_SETTINGS,
++                        "reading the settings history");
++                final int userId = resolveCallingUserIdEnforcingPermissions(requestingUserId);
++                return Bundle.forPair("history", SamaSettingsHistory.getJson(userId));
++            }
+             case Settings.CALL_METHOD_GET_CONFIG -> {
+                 Setting setting = getConfigSetting(name);
+                 // Config settings are applicable only for the default device, hence pass
+@@ -2906,6 +2915,9 @@ public class SettingsProvider extends ContentProvider {
+     private static final Set<String> SAMA_HIDDEN_SECURE = Set.of(
+             Settings.Secure.ALLOW_MOCK_LOCATION);
+ 
++    /** SuperAwesomeMagicalMobile (D70): ContentResolver.call method for the settings history. */
++    static final String SAMA_CALL_GET_SETTINGS_HISTORY = "SAMA_GET_SETTINGS_HISTORY";
++
+     private boolean samaHideFromCaller(int type, String name) {
+         final Set<String> names = type == SETTINGS_TYPE_GLOBAL ? SAMA_HIDDEN_GLOBAL
+                 : type == SETTINGS_TYPE_SECURE ? SAMA_HIDDEN_SECURE : Set.of();
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsState.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsState.java
+index 1196d8df0..e9557404c 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsState.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsState.java
+@@ -693,6 +693,9 @@ public class SettingsState {
+                 oldValue, tag, makeDefault, getUserIdFromKey(mKey),
+                 FrameworkStatsLog.SETTING_CHANGED__REASON__UPDATED);
+ 
++        // SuperAwesomeMagicalMobile (D70): settings history for "Recent changes". Never throws.
++        SamaSettingsHistory.onChanged(mKey, name, oldValue, newState.value, packageName);
++
+         addHistoricalOperationLocked(HISTORICAL_OPERATION_UPDATE, newState);
+ 
+         updateMemoryUsagePerPackageLocked(packageName, newSizeForCurrentPackage);
+@@ -852,6 +855,9 @@ public class SettingsState {
+                 /* newValue= */ "", oldState.value, /* tag */ "", false,
+                 getUserIdFromKey(mKey), FrameworkStatsLog.SETTING_CHANGED__REASON__DELETED);
+ 
++        // SuperAwesomeMagicalMobile (D70): a deleted setting goes back to its default.
++        SamaSettingsHistory.onChanged(mKey, name, oldState.value, null, oldState.packageName);
++
+         updateMemoryUsagePerPackageLocked(oldState.packageName, newSize);
+ 
+         addHistoricalOperationLocked(HISTORICAL_OPERATION_DELETE, oldState);

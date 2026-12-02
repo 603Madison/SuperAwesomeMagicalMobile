@@ -1,0 +1,24 @@
+id: 2026-12-03
+Home screen
+• App icons are green, in the SAM style. Turn them off in Wallpaper & style → Themed icons.
+• New SAM greeting widget: "Good morning", your name, the date and your next alarm. Long-press the home screen → Widgets → SAM.
+
+Calm mode
+• A new quick settings tile. One tap: grey screen, calmer animations, no badges, no touch sounds or vibration. Tap again to put everything back.
+• Add it: pull down quick settings → pencil → drag Calm mode in.
+
+Reminders
+• A new Reminders app. It keeps reminding you every few minutes until you tap Done, even if you swipe it away.
+• The SAM greeting widget counts down to your next reminder.
+
+Notification digest
+• Settings → Notifications → Notification digest. Choose apps whose notifications should wait and arrive together at times you pick (like 9, 1 and 6). Calls, alarms and reminders always come straight through.
+
+Recent changes
+• Settings → System → Recent changes lists settings you changed lately, in plain words, with Undo.
+
+Also in this update
+• The lock screen says "All caught up" when you have no notifications.
+• SAM Voice: Your own words, for names it says wrong (Settings → Text-to-speech output → gear).
+• Satellite in Preferred network type only appears if your carrier offers it.
+• Android Auto (AARE): connects to wireless adapters that send the wrong address, and skips the VPN.

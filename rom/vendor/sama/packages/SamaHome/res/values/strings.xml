@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 SuperAwesomeMagicalMobile
+  SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="app_name">SAM</string>
+    <string name="widget_label">SAM greeting</string>
+    <string name="widget_description">A greeting with your name, the date and your next alarm, like SuperAwesomeMagicalLinux\'s dashboard.</string>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_night">Good night</string>
+    <!-- "Good evening, Madison". -->
+    <string name="greeting_with_name"><xliff:g id="greeting" example="Good evening">%1$s</xliff:g>, <xliff:g id="name" example="Madison">%2$s</xliff:g></string>
+    <!-- Date under the greeting, shown in capitals: "SUNDAY • 29 NOV". -->
+    <string name="date_format" translatable="false">EEEE • d MMM</string>
+    <!-- "Next alarm 7:00 AM". -->
+    <string name="next_alarm">Next alarm <xliff:g id="time" example="7:00 AM">%1$s</xliff:g></string>
+    <!-- Calm mode tile. -->
+    <string name="calm_mode">Calm mode</string>
+    <string name="calm_mode_on">Grey, slower, quiet</string>
+    <string name="calm_mode_off">Off</string>
+    <!-- Recent changes (D70). -->
+    <string name="recent_changes">Recent changes</string>
+    <string name="recent_changes_summary">Settings you changed lately, with Undo</string>
+    <string name="recent_changes_intro">The settings changed lately, newest first. Undo puts one back the way it was.</string>
+    <string name="recent_changes_none">Nothing changed yet.</string>
+    <string name="recent_changes_undo">Undo</string>
+    <string name="recent_changes_undo_title">Undo <xliff:g id="setting" example="Mobile data">%1$s</xliff:g>?</string>
+    <string name="recent_changes_undone"><xliff:g id="setting" example="Mobile data">%1$s</xliff:g> put back</string>
+    <string name="recent_changes_undo_failed">Couldn\'t put it back</string>
+    <!-- What's new (D71). -->
+    <string name="whats_new">What\'s new</string>
+    <string name="whats_new_summary">What changed in the last update, in plain words</string>
+    <string name="whats_new_channel">Updates</string>
+    <string name="whats_new_notification_title">Your phone updated</string>
+    <string name="whats_new_notification_text">Tap to see what\'s new.</string>
+    <string name="whats_new_security_only">A security update (patch level <xliff:g id="date" example="1 November 2026">%1$s</xliff:g>). Nothing else changed.</string>
+    <string name="whats_new_patch">Security patch level: <xliff:g id="date" example="1 November 2026">%1$s</xliff:g></string>
+    <!-- Reminders (D72). -->
+    <string name="reminders">Reminders</string>
+    <string name="reminders_intro">Reminders that keep coming back until you tap Done. Swiping one away doesn\'t count: it comes back.</string>
+    <string name="reminders_none">No reminders yet.</string>
+    <string name="reminder_add">Add a reminder</string>
+    <string name="reminder_what">What should I remind you about?</string>
+    <string name="reminder_default_text">Reminder</string>
+    <string name="reminder_at">At <xliff:g id="time" example="8:00 PM">%1$s</xliff:g> (tap to change)</string>
+    <string name="reminder_nag_question">If you don\'t tap Done, remind you again every:</string>
+    <string name="reminder_minutes"><xliff:g id="minutes" example="10">%1$d</xliff:g> min</string>
+    <string name="reminder_daily_question">Every day</string>
+    <string name="reminder_save">Save</string>
+    <string name="reminder_done">Done</string>
+    <string name="reminder_delete">Delete</string>
+    <string name="reminder_snooze">Snooze <xliff:g id="minutes" example="10">%1$d</xliff:g> min</string>
+    <string name="reminder_due">Due at <xliff:g id="time" example="8:00 PM">%1$s</xliff:g></string>
+    <string name="reminder_again">again in <xliff:g id="minutes" example="10">%1$d</xliff:g> min unless Done</string>
+    <string name="reminder_ringing">Ringing now</string>
+    <string name="reminder_today"><xliff:g id="time" example="8:00 PM">%1$s</xliff:g> today</string>
+    <string name="reminder_tomorrow"><xliff:g id="time" example="8:00 PM">%1$s</xliff:g> tomorrow</string>
+    <string name="reminder_nags">nags every <xliff:g id="minutes" example="10">%1$d</xliff:g> min</string>
+    <string name="reminder_daily">every day</string>
+    <!-- The greeting widget's reminder line (D72). -->
+    <string name="widget_reminder_next"><xliff:g id="reminder" example="Take meds">%1$s</xliff:g>  in</string>
+    <string name="widget_reminder_now">Now: <xliff:g id="reminder" example="Take meds">%1$s</xliff:g></string>
+    <!-- Notification digest (D73). -->
+    <string name="digest">Notification digest</string>
+    <string name="digest_summary">Get notifications from chosen apps a few times a day</string>
+    <string name="digest_intro">Notifications from the apps you choose wait quietly and arrive together at the times below. Calls, alarms, reminders and navigation always come straight through.</string>
+    <string name="digest_switch">Use notification digest</string>
+    <string name="digest_times">Deliver at</string>
+    <string name="digest_add_time">Add a time</string>
+    <string name="digest_remove">Remove</string>
+    <string name="digest_apps">Apps to hold</string>
+    <string name="digest_apps_note">Apps you don\'t tick come through right away, as usual.</string>
+    <plurals name="digest_waiting">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> notification waiting until <xliff:g id="time" example="1:00 PM">%2$s</xliff:g></item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> notifications waiting until <xliff:g id="time" example="1:00 PM">%2$s</xliff:g></item>
+    </plurals>
+</resources>

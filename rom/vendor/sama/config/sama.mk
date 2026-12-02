@@ -35,6 +35,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     SamaWellbeing
 
+# SAM Home: the SAM greeting widget, like the greeting card on SuperAwesomeMagicalLinux's
+# dashboard (D67). A new phone's first home screen starts with it.
+PRODUCT_PACKAGES += \
+    SamaHome
+
 # System updates (D60): LineageOS's Updater, which D45 left out because it checks LineageOS's
 # servers, comes back pointed at our own update list on GitHub (the zips are GitHub Releases).
 # It checks on its own schedule and downloads in the background; installing is one tap.

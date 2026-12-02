@@ -1,0 +1,141 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 13:58:31 -0500
+Subject: [PATCH] Home screen: themed icons on by default, the SAM greeting
+ widget
+
+Like SuperAwesomeMagicalLinux (D67):
+- Themed (single-colour) icons are on until the person turns them off;
+  that choice is saved and kept. Their colours (the SAM green) come from
+  iconloaderlib.
+- A new phone's first home screen starts with the SAM greeting widget
+  (org.superawesomemagical.home) where Google's search bar was.
+
+Change-Id: I3e5f7a9b1c2d4e6f8a0b1c3d5e7f9a1b2c4d6e8f
+
+diff --git a/res/xml/default_workspace_4x5.xml b/res/xml/default_workspace_4x5.xml
+index 40c0344..770ef62 100644
+--- a/res/xml/default_workspace_4x5.xml
++++ b/res/xml/default_workspace_4x5.xml
+@@ -59,9 +59,11 @@
+     </resolve>
+ 
+     <!-- Screen 0 -->
++    <!-- SuperAwesomeMagicalMobile (D67): the SAM greeting, like SuperAwesomeMagicalLinux's
++         dashboard, in place of Google's search bar. -->
+     <appwidget
+-        launcher:packageName="com.google.android.googlequicksearchbox"
+-        launcher:className="com.google.android.googlequicksearchbox.SearchWidgetProvider"
++        launcher:packageName="org.superawesomemagical.home"
++        launcher:className="org.superawesomemagical.home.GreetingWidget"
+         launcher:screen="0"
+         launcher:x="0"
+         launcher:y="0"
+diff --git a/res/xml/default_workspace_5x5.xml b/res/xml/default_workspace_5x5.xml
+index 3dc72e6..1b9fc8d 100644
+--- a/res/xml/default_workspace_5x5.xml
++++ b/res/xml/default_workspace_5x5.xml
+@@ -67,9 +67,11 @@
+     </resolve>
+ 
+     <!-- Screen 0 -->
++    <!-- SuperAwesomeMagicalMobile (D67): the SAM greeting, like SuperAwesomeMagicalLinux's
++         dashboard, in place of Google's search bar. -->
+     <appwidget
+-        launcher:packageName="com.google.android.googlequicksearchbox"
+-        launcher:className="com.google.android.googlequicksearchbox.SearchWidgetProvider"
++        launcher:packageName="org.superawesomemagical.home"
++        launcher:className="org.superawesomemagical.home.GreetingWidget"
+         launcher:screen="0"
+         launcher:x="0"
+         launcher:y="0"
+diff --git a/res/xml/default_workspace_5x6.xml b/res/xml/default_workspace_5x6.xml
+index 915a448..af6198b 100644
+--- a/res/xml/default_workspace_5x6.xml
++++ b/res/xml/default_workspace_5x6.xml
+@@ -67,9 +67,11 @@
+     </resolve>
+ 
+     <!-- Screen 0 -->
++    <!-- SuperAwesomeMagicalMobile (D67): the SAM greeting, like SuperAwesomeMagicalLinux's
++         dashboard, in place of Google's search bar. -->
+     <appwidget
+-        launcher:packageName="com.google.android.googlequicksearchbox"
+-        launcher:className="com.google.android.googlequicksearchbox.SearchWidgetProvider"
++        launcher:packageName="org.superawesomemagical.home"
++        launcher:className="org.superawesomemagical.home.GreetingWidget"
+         launcher:screen="0"
+         launcher:x="0"
+         launcher:y="0"
+diff --git a/res/xml/default_workspace_5x7.xml b/res/xml/default_workspace_5x7.xml
+index 428ea4c..a3dfea7 100644
+--- a/res/xml/default_workspace_5x7.xml
++++ b/res/xml/default_workspace_5x7.xml
+@@ -67,9 +67,11 @@
+     </resolve>
+ 
+     <!-- Screen 0 -->
++    <!-- SuperAwesomeMagicalMobile (D67): the SAM greeting, like SuperAwesomeMagicalLinux's
++         dashboard, in place of Google's search bar. -->
+     <appwidget
+-        launcher:packageName="com.google.android.googlequicksearchbox"
+-        launcher:className="com.google.android.googlequicksearchbox.SearchWidgetProvider"
++        launcher:packageName="org.superawesomemagical.home"
++        launcher:className="org.superawesomemagical.home.GreetingWidget"
+         launcher:screen="0"
+         launcher:x="0"
+         launcher:y="0"
+diff --git a/res/xml/default_workspace_6x5.xml b/res/xml/default_workspace_6x5.xml
+index f467df3..8d8516e 100644
+--- a/res/xml/default_workspace_6x5.xml
++++ b/res/xml/default_workspace_6x5.xml
+@@ -71,9 +71,11 @@
+     </resolve>
+ 
+     <!-- Screen 0 -->
++    <!-- SuperAwesomeMagicalMobile (D67): the SAM greeting, like SuperAwesomeMagicalLinux's
++         dashboard, in place of Google's search bar. -->
+     <appwidget
+-        launcher:packageName="com.google.android.googlequicksearchbox"
+-        launcher:className="com.google.android.googlequicksearchbox.SearchWidgetProvider"
++        launcher:packageName="org.superawesomemagical.home"
++        launcher:className="org.superawesomemagical.home.GreetingWidget"
+         launcher:screen="0"
+         launcher:x="1"
+         launcher:y="0"
+diff --git a/res/xml/default_workspace_6x6.xml b/res/xml/default_workspace_6x6.xml
+index e0bad1c..9ee3604 100644
+--- a/res/xml/default_workspace_6x6.xml
++++ b/res/xml/default_workspace_6x6.xml
+@@ -67,9 +67,11 @@
+     </resolve>
+ 
+     <!-- Screen 0 -->
++    <!-- SuperAwesomeMagicalMobile (D67): the SAM greeting, like SuperAwesomeMagicalLinux's
++         dashboard, in place of Google's search bar. -->
+     <appwidget
+-        launcher:packageName="com.google.android.googlequicksearchbox"
+-        launcher:className="com.google.android.googlequicksearchbox.SearchWidgetProvider"
++        launcher:packageName="org.superawesomemagical.home"
++        launcher:className="org.superawesomemagical.home.GreetingWidget"
+         launcher:screen="0"
+         launcher:x="0"
+         launcher:y="0"
+diff --git a/src/com/android/launcher3/graphics/theme/ThemePreference.kt b/src/com/android/launcher3/graphics/theme/ThemePreference.kt
+index 3f8f102..5dc6be1 100644
+--- a/src/com/android/launcher3/graphics/theme/ThemePreference.kt
++++ b/src/com/android/launcher3/graphics/theme/ThemePreference.kt
+@@ -67,6 +67,13 @@ private constructor(
+             prefs.put(THEME_ID, oldValue.toString())
+             currentValue = oldValue
+         }
++        // SuperAwesomeMagicalMobile (D67): themed (single-colour) icons are on until the person
++        // chooses otherwise, like SuperAwesomeMagicalLinux's green icons. Only when nothing was
++        // ever saved: turning them off saves an empty value, and that choice is kept.
++        if (currentValue == null && oldValue == null && !prefs.has(THEME_ID)) {
++            prefs.put(THEME_ID, MONO_THEME_VALUE.toString())
++            currentValue = MONO_THEME_VALUE
++        }
+         // Delete old keys from preference, after the one-time migration is complete
+         if (oldValue != null)
+             prefs.remove(*(legacyThemeKeys.values + LEGACY_MONO_THEME_ICON).toTypedArray())

@@ -76,6 +76,11 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D66 | A much bigger wallpaper pack (public domain/CC0 only), an offline "daily spotlight", and animated aurora and fluid wallpapers with an unlock animation | ✅ |
 | D67 | UI overhaul toward SuperAwesomeMagicalLinux: lock screen first, Linux's gentle-overshoot motion | ✅ |
 | D68 | "Carrier name": show any name for a SIM's carrier (e.g. "Cingular") | ✅ |
+| D69 | Calm mode: a one-tap quick settings tile for grayscale, calmer motion, no badges, no touch sounds | ✅ |
+| D70 | Settings history: Settings > System > Recent changes, in plain words, with Undo | ✅ |
+| D71 | What's new: one notification after each update, plain-language notes, patch level | ✅ |
+| D72 | Reminders that keep coming back until you tap Done | ✅ |
+| D73 | Notification digest: chosen apps' notifications arrive together at set times | ✅ |
 
 ---
 
@@ -381,6 +386,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D57: The Pixel 7 release ✅
 - **Keys:** our own release keys (releasekey, platform, shared, media, networkstack, nfc, bluetooth, sdk_sandbox), a 4096-bit key per APEX (made on first use), and a 4096-bit AVB key for every verified-boot image. Stored outside the repo in `~/projects/android/.android-certs`; the owner backs them up offline. They make a bootloader re-lock possible later (Phase 5, rehearsed first; until then the bootloader stays unlocked).
 - **De-Googled blobs:** the vendor files come from Google's factory image (CP3A.261005.002.A1, the owner downloaded it under Google's terms), minus Android System Intelligence, Private Compute Services, Now Playing (always-listening music detection) and the "OK Google" hotword apps. The framework services and system roles that pointed at the AI app are cleared. Hardware apps (modem, IMS/VoLTE, eSIM, camera, display, carrier settings) stay; the carrier device-management apps (OMA-DM, Verizon) are a later roadmap item.
+- **Known, left alone (2026-12-02):** `com.google.euiccpixel` (Google's updater for the eSIM chip's own software) needs Google services and crashes quietly at each start. Downloading, switching and using eSIM profiles go through `com.google.android.euicc` instead, which runs. It stays in, because removing part of the eSIM stack is riskier than a harmless background crash; the eSIM chip's software just doesn't update on this ROM.
 - **How:** `build/sama-build start pixel` (see build/README.md).
 
 ### D58: SAM Mock Location ✅
@@ -444,13 +450,37 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D67: UI overhaul toward SuperAwesomeMagicalLinux ✅
 - **What (owner, 2026-11-28):** the phone should feel unique and like SuperAwesomeMagicalLinux. **Lock screen first**, then the shade and quick settings, home screen, and power/volume menus.
 - **Motion:** the owner chose **Linux's gentle overshoot** (500 ms, cubic-bezier 0.38, 1.21, 0.22, 1) over "no bounce"; reduce-motion scales it to 0.3×. This replaces the earlier "no bouncy animations" rule.
-- **Done so far:** the lock screen (two-tone clock, date line, greeting). Shade and menus (2026-11-29): the power button and Power off in red (Emergency stays the only filled red button, so they can't be confused), the shade's time and date in blue, and "You're all caught up" with a purple double tick in a soft circle. Lock screen (2026-12-02): "You're all caught up" with the tick under the date when there are no notifications (a keyguard slice row, so the notification list's layout, the always-on display and the PIN screen are untouched). The volume and brightness sliders already match (purple fill). **Next:** the home screen (Trebuchet).
+- **Done so far:** the lock screen (two-tone clock, date line, greeting). Shade and menus (2026-11-29): the power button and Power off in red (Emergency stays the only filled red button, so they can't be confused), the shade's time and date in blue, and "You're all caught up" with a purple double tick in a soft circle. Lock screen (2026-12-02): "You're all caught up" with the tick under the date when there are no notifications (a keyguard slice row, so the notification list's layout, the always-on display and the PIN screen are untouched). The volume and brightness sliders already match (purple fill). Home screen (2026-12-02): themed (single-colour) icons are on until the person turns them off, in SAM green (the theme's secondary colour: green on a dark slate circle in dark mode), and a new **SAM greeting** widget (SAM Home app: "Good morning, Sam" with the name in purple, the date in blue, the next alarm; tap for alarms) sits where Google's search bar was on a new phone's first screen. Phones that update keep their layout; the widget is in the widget list under *SAM*. **Next:** the app drawer and dock styling.
 - **Design source:** the Linux shell's colour grammar (purple for names and active things, green for icons and fills, blue for the clock, red for power), Lexend Bold headings and Medium body text, and its signature pieces (greeting card, "You're all caught up", SAM shapes). Brand data is carried over; the Linux shell's GPL code is not copied.
 
 ### D68: Carrier name of your choosing ✅
 - **What (owner, 2026-11-28):** each SIM's page gets **Carrier name**: type anything (the owner's example: "Cingular") and it shows as that SIM's carrier on the lock screen, in the shade and on the mobile data tile. "Use carrier's name" goes back.
 - **How:** Settings writes `sama_carrier_name_<subId>`; our CarrierConfigLoader patch applies it as the carrier's display name (`KEY_CARRIER_NAME_OVERRIDE_BOOL`/`KEY_CARRIER_NAME_STRING`) after the carrier's values, then telephony reloads that SIM's settings.
 - **Rule:** display only. The network, calls and emergency calling don't change.
+
+### D69: Calm mode, one-tap low stimulation ✅
+- **What (2026-12-02, ROADMAP Phase 6):** a *Calm mode* quick settings tile. On: grayscale, calmer motion (animations at 0.3x, the SAM Linux reduce-motion speed), no app badges, no touch sounds or touch vibration. Off: every one of those goes back to exactly what it was before.
+- **How:** the SAM Home app (platform-signed) changes Android's own settings (colour correction, animation scales, notification badging, sound effects, haptic feedback) and remembers the previous values. Ringtones, alarms and notification sounds aren't touched (use the volume keys or Do Not Disturb).
+
+### D70: Settings history with undo ✅
+- **What (2026-12-02, ROADMAP Phase 6):** *Settings → System → Recent changes* lists the settings changed lately, newest first, in plain words ("Mobile data speed limit: Off → 1 Mbps · 3:12 PM · by Settings"), each with **Undo** (after a confirmation).
+- **What's recorded:** only settings people change on purpose: airplane mode, Wi-Fi, Bluetooth, mobile data and roaming, Private DNS, location, Do Not Disturb, Battery Saver, screen timeout, text size, auto-rotate, colour correction, keyboard, touch sounds and vibration, animation speed, developer options and USB debugging, and our own (speed limit, carrier name, satellite bypass, lock screen greeting). Not volume or brightness (they change all the time), and nothing private. The last 200 changes, kept on the phone.
+- **How:** Android's settings storage (SettingsProvider) notes each change with the app that made it, writing its small file in the background; every failure is caught so settings keep working. SAM Home reads it through a call that needs the protected-settings permission, and Undo writes the old value back.
+
+### D71: What's new after an update ✅
+- **What (2026-12-02, ROADMAP Phase 6, predictable updates):** after each update, one quiet notification, "Your phone updated", opens a plain-language list of what changed, with the security patch level. Also in Settings → System → *What's new*. A security-only update says just that. A new phone's first start says nothing.
+- **How:** the notes are `rom/vendor/sama/packages/SamaHome/res/raw/whats_new.txt` (first line `id: <date>`), written for each release with features in plain words. SAM Home compares the build time after each start; automatic security updates reuse the last notes' id, so they only show the patch level.
+- **Rule:** **update `whats_new.txt` (and its id) whenever a release changes something people can see.**
+
+### D72: Reminders that nag until done ✅
+- **What (2026-12-02, ROADMAP Phase 6, help with time blindness):** a *Reminders* app (in SAM Home). Type what, pick a time, choose how often to nag (5, 10, 15 or 30 minutes), optionally every day. At the time it rings with **Done** and **Snooze 10 min**; ignored or swiped away, it comes back every few minutes until Done. Daily ones then move to tomorrow.
+- **How:** exact alarms (allowed while idle), a high-importance "Reminders" notification channel the person can tune, saved on the phone and set again after a restart; an overdue one rings at once.
+- **Visible countdown:** the SAM greeting widget shows the next reminder due within 12 hours with a live countdown ("Take meds in 24:59"), or "Now: Take meds" while it's ringing.
+
+### D73: Notification digest ✅
+- **What (2026-12-02, ROADMAP Phase 6, notification batching):** *Settings → Notifications → Notification digest*. Pick apps and delivery times (default 9:00, 13:00, 18:00); their notifications wait quietly and arrive together at the next time. One silent line says how many are waiting and until when.
+- **Never held:** calls, alarms, reminders, navigation, transport, ongoing and full-screen notifications, and apps not picked.
+- **How:** a notification listener in SAM Home snoozes them with Android's own snooze until the next delivery time; nothing is copied or stored. SAM Home grants itself notification access only while the digest is on, and gives it back when it's switched off.
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.

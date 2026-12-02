@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SAM Home tells you once after each update what's new. -->
+<exceptions>
+    <exception package="org.superawesomemagical.home">
+        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false" />
+    </exception>
+</exceptions>

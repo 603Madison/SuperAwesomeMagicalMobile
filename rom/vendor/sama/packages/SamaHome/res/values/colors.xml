@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- The Linux colour grammar (D67): purple for names, blue for time and dates. Theme colours,
+         so they follow the Aurora theme (or the wallpaper, if the person picked that). -->
+    <color name="card">@android:color/system_neutral1_50</color>
+    <color name="text">@android:color/system_neutral1_900</color>
+    <color name="text_quiet">@android:color/system_neutral2_700</color>
+    <color name="name">@android:color/system_accent1_600</color>
+    <color name="date">@android:color/system_accent3_600</color>
+    <!-- The Reminders app icon: SAM purple behind a white bell. -->
+    <color name="reminders_icon_background">#5B3FD1</color>
+</resources>

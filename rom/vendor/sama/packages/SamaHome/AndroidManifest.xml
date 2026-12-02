@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 SuperAwesomeMagicalMobile
+  SPDX-License-Identifier: Apache-2.0
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.superawesomemagical.home">
+
+    <!-- The person's name for "Good morning, Sam" (granted to platform-signed apps). -->
+    <uses-permission android:name="android.permission.QUERY_USERS" />
+    <!-- What's new: one notification after each update. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Reminders ring on time, even in Doze. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Notification digest: it grants itself notification access only while it's on. -->
+    <uses-permission android:name="android.permission.MANAGE_NOTIFICATION_LISTENERS" />
+    <!-- Calm mode: grayscale, animation speed, badges, touch sounds and touch vibration. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+
+    <!-- Tapping the widget opens the alarms (Fossify Clock). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="@string/app_name"
+        android:allowBackup="false">
+
+        <receiver
+            android:name=".GreetingWidget"
+            android:label="@string/widget_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/greeting_widget_info" />
+        </receiver>
+
+        <!-- Recent changes (D70): Settings > System > Recent changes. -->
+        <activity
+            android:name=".RecentChangesActivity"
+            android:label="@string/recent_changes"
+            android:icon="@drawable/ic_recent_changes"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.system" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/recent_changes_summary" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_recent_changes" />
+        </activity>
+
+        <!-- What's new (D71): after each update, and in Settings > System. -->
+        <activity
+            android:name=".WhatsNewActivity"
+            android:label="@string/whats_new"
+            android:icon="@drawable/ic_recent_changes"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.system" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/whats_new_summary" />
+        </activity>
+        <receiver
+            android:name=".WhatsNewBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Reminders that nag until done (D72): in the app list. -->
+        <activity
+            android:name=".RemindersActivity"
+            android:label="@string/reminders"
+            android:icon="@mipmap/ic_launcher_reminders"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
+
+        <!-- Notification digest (D73): Settings > Notifications > Notification digest. -->
+        <activity
+            android:name=".DigestActivity"
+            android:label="@string/digest"
+            android:icon="@drawable/ic_digest"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.notifications" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/digest_summary" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_digest" />
+        </activity>
+        <service
+            android:name=".DigestListener"
+            android:label="@string/digest"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Calm mode (ROADMAP Phase 6): add it from the quick settings editor. -->
+        <service
+            android:name=".CalmModeTile"
+            android:label="@string/calm_mode"
+            android:icon="@drawable/ic_calm_mode"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+    </application>
+</manifest>

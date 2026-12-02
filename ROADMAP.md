@@ -243,16 +243,16 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** everyday use feels calm and predictable, you never wonder "what did I just change?", and the launcher and lock screen feel like one design.
 
 **Behavior**
-- [ ] **Settings history with undo:** "You changed the APN at 3:12pm. Revert?"
+- [~] **Settings history with undo:** "You changed the APN at 3:12pm. Revert?" *Done for settings (D70): Settings > System > Recent changes, with Undo. APNs and carrier settings to come.*
 - [ ] **"What does this do?"** in plain language under every toggle, especially the advanced ones.
-- [ ] **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration.
-- [ ] **Notification batching:** non-urgent notifications arrive as a digest at times you choose.
+- [x] **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration. *Calm mode tile (D69): touch sounds and touch vibration off; ringtones and alarms untouched.*
+- [x] **Notification batching:** non-urgent notifications arrive as a digest at times you choose. *Notification digest (D73).*
 - [~] **Digital Wellbeing** (our own; Google's is proprietary and not in AOSP), D49. Done: per-app schedules, daily limits, a screen-time dashboard, per-app block modes (hard / PIN / wait), "loosening waits", and an off-by-default "take a break" switch. To come: app groups and focus / bedtime modes.
-- [ ] **Help with time blindness:** visible countdowns, and reminders that keep nagging until dismissed.
-- [ ] **Predictable updates:** no surprise UI changes, a plain-language "what changed" screen, and the option to put off visual changes.
+- [x] **Help with time blindness:** visible countdowns, and reminders that keep nagging until dismissed. *Done (D72): Reminders that nag until Done, and a live countdown to the next one on the SAM greeting widget.*
+- [~] **Predictable updates:** no surprise UI changes, a plain-language "what changed" screen, and the option to put off visual changes. *Done: What's new after each update (D71). To come: putting off visual changes.*
 
 **The new look**
-- [ ] **Launcher:** fork LineageOS's Trebuchet (Launcher3) rather than starting from scratch, so the recents screen and gesture animations keep working.
+- [~] **Launcher:** fork LineageOS's Trebuchet (Launcher3) rather than starting from scratch, so the recents screen and gesture animations keep working. *Started (D67): green themed icons by default, the SAM greeting widget on a new phone's first screen.*
 - [ ] **Lock screen:** our own clock faces, plus a calm "now and next" glance (next event, running timer, weather) that helps with time blindness. *Done so far: the default clock is Lexend, extra-bold, purple hours and green minutes (D41); the date line and a "Good morning, <name>" greeting like SAM Linux (D67). "You're all caught up" under the date when there are no notifications (2026-12-02).*
 - [~] **Shade and menus like SAM Linux (D67):** done: the power button and Power off in red, the shade's time and date in blue, "You're all caught up" with a double tick in a soft circle. The volume panel already matches. To come: the home screen.
 - [x] **Wallpapers (D66):** 76 wallpapers (drawn, public domain and CC0), a daily spotlight, and four live wallpapers with an unlock animation.

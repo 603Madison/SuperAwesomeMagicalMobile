@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 13:58:43 -0500
+Subject: [PATCH] iconloaderlib: themed icons in the theme's secondary colour
+ (SAM green)
+
+SuperAwesomeMagicalMobile (D67): icons are green in SuperAwesomeMagicalLinux.
+In the Aurora theme the secondary palette is SAM green, so themed icons
+use accent2: dark green on pale green in light mode, light green on a
+dark slate circle in dark mode.
+
+Change-Id: I7c9e1a3b5d7f9b1d3f5a7c9e1b3d5f7a9c1e3b5d
+
+diff --git a/iconloaderlib/res/values-night-v31/colors.xml b/iconloaderlib/res/values-night-v31/colors.xml
+index 6e50d77..bc2b20d 100644
+--- a/iconloaderlib/res/values-night-v31/colors.xml
++++ b/iconloaderlib/res/values-night-v31/colors.xml
+@@ -17,8 +17,10 @@
+ */
+ -->
+ <resources>
+-    <color name="themed_icon_color">@android:color/system_accent1_200</color>
+-    <color name="themed_icon_background_color">@android:color/system_accent2_800</color>
++    <!-- SuperAwesomeMagicalMobile (D67): a green icon on a dark slate circle, like
++         SuperAwesomeMagicalLinux's dock (secondary colour on the neutral surface). -->
++    <color name="themed_icon_color">@android:color/system_accent2_200</color>
++    <color name="themed_icon_background_color">@android:color/system_neutral2_800</color>
+     <color name="themed_icon_adaptive_background_color">@android:color/system_accent1_800</color>
+     <color name="themed_badge_icon_color">@android:color/system_accent2_800</color>
+     <color name="themed_badge_icon_background_color">@android:color/system_accent1_200</color>
+diff --git a/iconloaderlib/res/values-v31/colors.xml b/iconloaderlib/res/values-v31/colors.xml
+index 0bcd4a0..c7bfdcf 100644
+--- a/iconloaderlib/res/values-v31/colors.xml
++++ b/iconloaderlib/res/values-v31/colors.xml
+@@ -17,8 +17,10 @@
+ */
+ -->
+ <resources>
+-    <color name="themed_icon_color">@android:color/system_accent1_700</color>
+-    <color name="themed_icon_background_color">@android:color/system_accent1_100</color>
++    <!-- SuperAwesomeMagicalMobile (D67): themed icons in the theme's secondary colour, which is
++         SAM green in the Aurora theme (icons are green in SuperAwesomeMagicalLinux). -->
++    <color name="themed_icon_color">@android:color/system_accent2_700</color>
++    <color name="themed_icon_background_color">@android:color/system_accent2_100</color>
+     <color name="themed_icon_adaptive_background_color">@android:color/system_accent1_500</color>
+     <color name="themed_badge_icon_color">@android:color/system_accent1_700</color>
+     <color name="themed_badge_icon_background_color">@android:color/system_accent1_100</color>
