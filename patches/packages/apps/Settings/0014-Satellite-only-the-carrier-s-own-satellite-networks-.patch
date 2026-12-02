@@ -1,0 +1,227 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 09:42:24 -0500
+Subject: [PATCH] Satellite: only the carrier's own satellite networks (D62)
+
+On 2026-11-29 a Tello SIM (T-Mobile MVNO, no satellite in its plan) was
+pointed at T-Satellite by the Satellite choice. Afterwards its modem
+stack stopped searching for any network, even after restarts, until
+Tello re-provisioned the eSIM.
+
+- Satellite in Preferred network type appears only when the SIM's
+  carrier config lists a satellite network; there's no T-Satellite
+  fallback any more.
+- Choose network still labels satellite networks, but one the carrier
+  doesn't list can't be picked; a dialog says why.
+- No SatelliteManager.requestAttachEnabledForCarrier(): it saved a
+  per-SIM setting that switching back never undid. The temporary
+  carrier-config overrides are enough.
+
+Change-Id: I6d1f3a9c2b8e7d5f4a3c2b1e0d9f8a7b6c5d4e3f
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index c564cfb..828d59b 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -106,6 +106,9 @@
+     <string name="sama_satellite_only_title">Use satellite only?</string>
+     <string name="sama_satellite_only_message">Your phone connects only to a satellite network, such as T-Mobile\'s T-Satellite, until you restart it or pick another type.\n\n• You need a clear view of the sky.\n• Texts work. Calls and data depend on your carrier and plan.\n• With no satellite in view, you have no service.\n• Emergency calls still use any network in range.</string>
+     <string name="sama_satellite_only_confirm">Use satellite only</string>
++    <!-- D62: a satellite network this SIM's carrier doesn't list, picked in Choose network. -->
++    <string name="sama_satellite_not_in_plan_title">Not part of your plan</string>
++    <string name="sama_satellite_not_in_plan_message">This is a satellite network your carrier doesn\'t offer on this SIM.\n\nTrying to use it can leave your SIM unable to find any network until your carrier resets it, so it can\'t be picked here.\n\nIf your plan does include satellite, ask your carrier to turn it on.</string>
+     <string name="sama_satellite_only_connecting">Connecting to a satellite network… This can take a minute. You can hide this; it keeps going.</string>
+     <string name="sama_satellite_only_hide">Hide</string>
+     <string name="sama_satellite_only_connected">Connected to a satellite network. Pick another type to go back.</string>
+diff --git a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
+index 1717b05..ad0a018 100644
+--- a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
++++ b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
+@@ -590,9 +590,12 @@ public class EnabledNetworkModePreferenceController extends
+                         throw new IllegalArgumentException("Not supported ui options format.");
+                 }
+             });
+-            // SuperAwesomeMagicalMobile: "Satellite", at the bottom (D62).
+-            addCustomEntry(mContext.getString(R.string.sama_network_mode_satellite),
+-                    SamaSatelliteNetworks.SATELLITE_ONLY);
++            // SuperAwesomeMagicalMobile: "Satellite", at the bottom (D62), only when this SIM's
++            // carrier has a satellite network.
++            if (SamaSatelliteNetworks.isOffered(mContext, mSubId)) {
++                addCustomEntry(mContext.getString(R.string.sama_network_mode_satellite),
++                        SamaSatelliteNetworks.SATELLITE_ONLY);
++            }
+         }
+ 
+         private int getPreferredNetworkMode() {
+diff --git a/src/com/android/settings/network/telephony/NetworkSelectSettings.java b/src/com/android/settings/network/telephony/NetworkSelectSettings.java
+index 7fbdf49..ffc10bb 100644
+--- a/src/com/android/settings/network/telephony/NetworkSelectSettings.java
++++ b/src/com/android/settings/network/telephony/NetworkSelectSettings.java
+@@ -251,6 +251,21 @@ public class NetworkSelectSettings extends DashboardFragment {
+             return false;
+         }
+ 
++        // SuperAwesomeMagicalMobile (D62): a satellite network this SIM's carrier doesn't list is
++        // never selected. Trying one on a plan without satellite can leave the line unable to find
++        // any network until the carrier resets it.
++        final String pickedPlmn =
++                ((NetworkOperatorPreference) preference).getOperatorInfo().getOperatorNumeric();
++        if (pickedPlmn != null && mSatellitePlmns.contains(pickedPlmn)
++                && !SamaSatelliteNetworks.isSupportedByCarrier(getContext(), mSubId, pickedPlmn)) {
++            new androidx.appcompat.app.AlertDialog.Builder(getContext())
++                    .setTitle(R.string.sama_satellite_not_in_plan_title)
++                    .setMessage(R.string.sama_satellite_not_in_plan_message)
++                    .setPositiveButton(android.R.string.ok, null)
++                    .show();
++            return true;
++        }
++
+         // Need stop network scan before manual select network.
+         if (mNetworkScanJob != null) {
+             mNetworkScanJob.cancel(null);
+diff --git a/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java b/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
+index 685c62e..c38e54b 100644
+--- a/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
++++ b/src/com/android/settings/network/telephony/SamaSatelliteNetworks.java
+@@ -29,6 +29,12 @@ import java.util.Set;
+  * SuperAwesomeMagicalMobile: satellite networks, such as T-Mobile's T-Satellite (PLMN 310830,
+  * shown as "T-Mobile SpaceX"), appear in manual network selection labelled "Satellite", and
+  * choosing one by hand works.
++ *
++ * <p>Only satellite networks this SIM's carrier lists in its carrier config can be used (D62,
++ * 2026-12-02). On 2026-11-29 a Tello SIM (a T-Mobile MVNO whose plan has no satellite) was
++ * pointed at T-Satellite; afterwards its modem stack stopped searching for any network until
++ * Tello re-provisioned the eSIM. So a network the carrier doesn't list is labelled, but never
++ * selected, and "Satellite" isn't offered at all without one.
+  */
+ public final class SamaSatelliteNetworks {
+     private static final String TAG = "SamaSatellite";
+@@ -55,6 +61,50 @@ public final class SamaSatelliteNetworks {
+         return plmns;
+     }
+ 
++    /**
++     * The satellite networks this SIM's carrier lists: its satellite services per network in
++     * carrier config, plus any the satellite service reports. Empty when the carrier (or plan)
++     * has none, which is the normal case for MVNOs.
++     */
++    static Set<String> carrierSatellitePlmns(Context context, int subId) {
++        Set<String> plmns = new ArraySet<>();
++        CarrierConfigManager configManager = context.getSystemService(CarrierConfigManager.class);
++        if (configManager != null) {
++            String key =
++                    CarrierConfigManager.KEY_CARRIER_SUPPORTED_SATELLITE_SERVICES_PER_PROVIDER_BUNDLE;
++            try {
++                PersistableBundle config = configManager.getConfigForSubId(subId, key);
++                PersistableBundle services = config == null ? null : config.getPersistableBundle(key);
++                if (services != null) plmns.addAll(services.keySet());
++            } catch (RuntimeException e) {
++                Log.w(TAG, "Couldn't read the carrier's satellite networks", e);
++            }
++        }
++        SatelliteManager satelliteManager = context.getSystemService(SatelliteManager.class);
++        if (satelliteManager != null) {
++            try {
++                List<String> fromService = satelliteManager.getSatellitePlmnsForCarrier(subId);
++                if (fromService != null) plmns.addAll(fromService);
++            } catch (RuntimeException e) {
++                // No satellite service on this phone; carrier config is enough.
++            }
++        }
++        return plmns;
++    }
++
++    /** Whether this SIM's carrier lists {@code plmn} as one of its satellite networks. */
++    public static boolean isSupportedByCarrier(Context context, int subId, @Nullable String plmn) {
++        return plmn != null && carrierSatellitePlmns(context, subId).contains(plmn);
++    }
++
++    /**
++     * Whether Preferred network type offers "Satellite" for this SIM: only when its carrier has a
++     * satellite network (or it's on right now, so it can be turned off).
++     */
++    public static boolean isOffered(Context context, int subId) {
++        return !carrierSatellitePlmns(context, subId).isEmpty() || isSatelliteOnly(context, subId);
++    }
++
+     /**
+      * Lets the modem register on a satellite network chosen by hand. On its own the modem refuses,
+      * because carrier config says satellite networks are attach-only and used automatically.
+@@ -63,9 +113,13 @@ public final class SamaSatelliteNetworks {
+      * are left alone: a network the carrier already lists keeps exactly the services it has, and a
+      * network it doesn't list gets data, SMS and MMS only.
+      */
+-    static void allowManualSelection(Context context, int subId, String plmn) {
++    static boolean allowManualSelection(Context context, int subId, String plmn) {
++        if (!isSupportedByCarrier(context, subId, plmn)) {
++            Log.w(TAG, "Not selecting " + plmn + ": the carrier doesn't list it as a satellite network");
++            return false;
++        }
+         CarrierConfigManager configManager = context.getSystemService(CarrierConfigManager.class);
+-        if (configManager == null) return;
++        if (configManager == null) return false;
+         String servicesKey =
+                 CarrierConfigManager.KEY_CARRIER_SUPPORTED_SATELLITE_SERVICES_PER_PROVIDER_BUNDLE;
+         PersistableBundle current = configManager.getConfigForSubId(subId, servicesKey);
+@@ -92,17 +146,11 @@ public final class SamaSatelliteNetworks {
+             prefs(context).edit().putBoolean(KEY_OVERRIDDEN + subId, true).apply();
+         } catch (RuntimeException e) {
+             Log.w(TAG, "Couldn't allow satellite registration for " + plmn, e);
+-            return;
+-        }
+-
+-        SatelliteManager satelliteManager = context.getSystemService(SatelliteManager.class);
+-        if (satelliteManager == null) return;
+-        try {
+-            satelliteManager.requestAttachEnabledForCarrier(subId, true, Runnable::run,
+-                    result -> Log.i(TAG, "Satellite attach for carrier: result " + result));
+-        } catch (RuntimeException e) {
+-            Log.w(TAG, "Couldn't enable satellite attach for carrier", e);
++            return false;
+         }
++        // No SatelliteManager.requestAttachEnabledForCarrier(): it's a saved per-SIM user setting,
++        // and the overrides above (gone at restart) are all the selection needs.
++        return true;
+     }
+ 
+     /**
+@@ -178,18 +226,12 @@ public final class SamaSatelliteNetworks {
+         });
+     }
+ 
+-    /** The network "Satellite" uses: the carrier's own satellite network if it names one, else T-Satellite. */
++    /** The network "Satellite" uses: the carrier's own satellite network, or null if it has none. */
++    @Nullable
+     static String preferredPlmn(Context context, int subId) {
+-        SatelliteManager satelliteManager = context.getSystemService(SatelliteManager.class);
+-        if (satelliteManager != null) {
+-            try {
+-                List<String> plmns = satelliteManager.getSatellitePlmnsForCarrier(subId);
+-                if (plmns != null && !plmns.isEmpty()) return plmns.get(0);
+-            } catch (RuntimeException e) {
+-                Log.w(TAG, "Couldn't read the carrier's satellite networks", e);
+-            }
+-        }
+-        return T_MOBILE_SATELLITE;
++        Set<String> plmns = carrierSatellitePlmns(context, subId);
++        if (plmns.isEmpty()) return null;
++        return plmns.contains(T_MOBILE_SATELLITE) ? T_MOBILE_SATELLITE : plmns.iterator().next();
+     }
+ 
+     /**
+@@ -228,10 +270,14 @@ public final class SamaSatelliteNetworks {
+      */
+     public static boolean useSatelliteOnly(Context context, int subId) {
+         String plmn = preferredPlmn(context, subId);
++        if (plmn == null) {
++            Log.w(TAG, "Satellite only: sub " + subId + "'s carrier has no satellite network");
++            return false;
++        }
+         TelephonyManager tm = context.getSystemService(TelephonyManager.class);
+         if (tm == null) return false;
+         tm = tm.createForSubscriptionId(subId);
+-        allowManualSelection(context, subId, plmn);
++        if (!allowManualSelection(context, subId, plmn)) return false;
+         boolean ok;
+         try {
+             ok = tm.setNetworkSelectionModeManual(plmn, false /* until restart */,

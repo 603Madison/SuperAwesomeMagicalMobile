@@ -346,7 +346,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 
 ### D51: Android Auto and the sign-in page skip the built-in VPN ✅
 - **What:** when SAM Network's VPN is on, wireless Android Auto bypasses it, so the phone can reach the car over the car's own Wi-Fi without erroring out. Android's "Sign in to network" page bypasses it too. Owner's request, 2026-11-19.
-- **How:** both apps (`com.google.android.projection.gearhead`, `com.android.captiveportallogin`) are added to every WireGuard profile's excluded apps (only if installed, since WireGuard fails the tunnel on a missing app) and to the always-on VPN's lockdown allowlist. Installing or removing Android Auto re-applies the rules.
+- **How:** the apps (`com.google.android.projection.gearhead`, AARE `net.prototux.aare` since 2026-12-02, `com.android.captiveportallogin`) are added to every WireGuard profile's excluded apps (only if installed, since WireGuard fails the tunnel on a missing app) and to the always-on VPN's lockdown allowlist. Installing or removing Android Auto re-applies the rules.
 - **Limits:** a VPN *app* (not one of our WireGuard profiles) decides its own excluded apps; we can only add Android Auto to the lockdown allowlist for it.
 
 ### D53: How the sandboxed Play port is done ✅
@@ -368,6 +368,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **The catch:** most factory head units only accept Google's certificate. Reports for GM units (2022 Bolt EUV, 2025 Trax) show they reject AARE's own. The owner's **2017 Chevy Volt (MyLink)** is untested: first step is a 10-minute wired test with AARE's own certificate.
 - **The sandboxed Play port is paused**, not dropped: stage 1 stays in `port/sandboxed-play/` as an opt-in fallback for people whose cars need Google's Android Auto and who don't want to import a certificate. D54 waits until then.
 - **Built 2026-11-19:** AARE 1.5.0 + our patches (`apps/AARE`), built by `build/sama-build aare` and installed in `/system_ext/priv-app`. Checked in the emulator: only `MODIFY_AUDIO_ROUTING` is granted (`CAPTURE_AUDIO_OUTPUT` denied); AARE reports "System audio routing (like Android Auto)"; no download button, and the warning shows before import; AARE's desktop head unit connects and shows our Maps and Music on the car screen. The owner chose to go ahead before the Volt test.
+- **Wireless via a smartbox (2026-11-29/12-02):** the owner's car uses a wireless adapter ("smartbox"); AARE reported it couldn't join the adapter's Wi-Fi. Some adapters send a BSSID that isn't their access point's, so a join pinned to it never matches. Our AARE now joins by name when a scan shows the name at another address, and after a pinned join fails it joins that network by name from then on. AARE also skips SAM Network's VPN (D51). Wired is still to be tested.
 - **The owner's car tastes** carry over to AARE: our apps in the car, driving mode on the phone, starting by itself (Bluetooth bootstrap, then Wi-Fi), and the Lexend look in the car, which AARE makes possible.
 
 ### D56: Fossify apps as the standard apps ✅
@@ -409,6 +410,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (owner, 2026-11-28):** a *Satellite* choice at the bottom of Preferred network type that makes the phone use only a satellite direct-to-cell network: the carrier's own if its config names one, otherwise T-Mobile's T-Satellite (310830).
 - **How:** after a confirmation that says what it means, it picks that network by hand with the same temporary carrier-config overrides as D33. The choice isn't saved, so a **restart ends it** (the overrides end at restart too). Picking another type, or turning automatic network selection back on, also ends it. If no satellite network answers, the phone goes back to automatic and says so.
 - **Rules:** emergency-call code is untouched. In manual network selection the modem still uses any network in range for an emergency call (standard phone behaviour). The confirmation says that, and that there's no service with no satellite in view.
+- **Incident (2026-11-29) and the fix (2026-12-02):** the owner's test SIM, a Tello eSIM (a T-Mobile MVNO whose plan has no satellite), was pointed at T-Satellite and then switched back. Afterwards the modem stack for that SIM wouldn't search for any network, even after restarts, a network-settings reset and a power-off; the SIM's records, the radio and our settings all checked out. **Tello re-provisioning the eSIM fixed it.** Since then:
+  - *Satellite* only appears when the SIM's carrier config lists a satellite network; there's no T-Satellite fallback for other SIMs.
+  - In *Choose network*, satellite networks are still labelled, but one the carrier doesn't list can't be picked; a dialog explains why ("Not part of your plan").
+  - The saved per-SIM "satellite attach" switch is no longer touched (the old code turned it on and never back off).
 - **Notes:** whether a SIM may use T-Satellite is the network's decision (T-Mobile plans, or T-Satellite added to another carrier). D48's *Bypass satellite data restrictions* toggle still decides what apps may do over it. A restart ends it, so *Restart when locked* (D39) ends it too.
 
 ### D63: Hotspot "Connected devices" ✅
@@ -421,7 +426,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Fixes over upstream:** Kokoro silently skips any word missing from its word list (even "supported", and all digits). The build adds ~220,000 words (misaki's word rules, then espeak-ng's, at build time only) plus a meditation word list, and the engine writes out numbers, times, money and units. Android's speech rate scales the chosen pace instead of replacing it, and Stop interrupts a long reading.
 - **Licences:** no GPL code ships (piper-phonemize is left out; espeak-ng only runs at build time).
 - **No app icon (owner, 2026-11-29):** the meditations play in an app that uses the system voice, so SAM Voice has no icon in the app list. Its voice and pace screen opens from Settings → Text-to-speech output → the engine's gear.
-- **Later:** a "your own words" pronunciation list.
+- **Your own words (2026-12-02):** a list of words and names with how they sound in everyday spelling ("Thich Nhat Hanh" → "tick not hawn"), applied to everything SAM Voice reads, including apps using the system voice. Whole words, any case, longest first. Settings → Text-to-speech output → the engine's gear → *Your own words*, with Listen for each.
 
 ### D65: Fossify Clock defaults ✅
 - **What (owner, 2026-11-28):** Clock starts with **notifications allowed** and **battery Unrestricted**, so alarms and timers are reliable. Both stay changeable.
@@ -439,7 +444,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D67: UI overhaul toward SuperAwesomeMagicalLinux ✅
 - **What (owner, 2026-11-28):** the phone should feel unique and like SuperAwesomeMagicalLinux. **Lock screen first**, then the shade and quick settings, home screen, and power/volume menus.
 - **Motion:** the owner chose **Linux's gentle overshoot** (500 ms, cubic-bezier 0.38, 1.21, 0.22, 1) over "no bounce"; reduce-motion scales it to 0.3×. This replaces the earlier "no bouncy animations" rule.
-- **Done so far:** the lock screen (two-tone clock, date line, greeting). Shade and menus (2026-11-29): the power button and Power off in red (Emergency stays the only filled red button, so they can't be confused), the shade's time and date in blue, and "You're all caught up" with a purple double tick in a soft circle. **Next:** "You're all caught up" on the lock screen too (Android hides the empty-shade message there; needs care around the always-on display and the PIN screen), then the home screen.
+- **Done so far:** the lock screen (two-tone clock, date line, greeting). Shade and menus (2026-11-29): the power button and Power off in red (Emergency stays the only filled red button, so they can't be confused), the shade's time and date in blue, and "You're all caught up" with a purple double tick in a soft circle. Lock screen (2026-12-02): "You're all caught up" with the tick under the date when there are no notifications (a keyguard slice row, so the notification list's layout, the always-on display and the PIN screen are untouched). The volume and brightness sliders already match (purple fill). **Next:** the home screen (Trebuchet).
 - **Design source:** the Linux shell's colour grammar (purple for names and active things, green for icons and fills, blue for the clock, red for power), Lexend Bold headings and Medium body text, and its signature pieces (greeting card, "You're all caught up", SAM shapes). Brand data is carried over; the Linux shell's GPL code is not copied.
 
 ### D68: Carrier name of your choosing ✅

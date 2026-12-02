@@ -1,0 +1,361 @@
+From 56f61841fce6d1f66ff049f92695158fed29305c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 09:45:39 -0500
+Subject: [PATCH] SAM Voice: your own words
+
+A list of words and names with how they should sound, spelled the
+everyday way ("Thich Nhat Hanh" says "tick not hawn"). It applies to
+everything SAM Voice reads, including apps that use the system voice:
+whole words only, any case, longest phrases first, before numbers and
+units are written out. A screen opened from the voice settings adds,
+edits, removes and plays them. Version 2.0.3-sama3.
+---
+ .../SherpaOnnxTtsEngine/app/build.gradle.kts  |   4 +-
+ .../app/src/main/AndroidManifest.xml          |   7 +
+ .../sherpa/onnx/tts/engine/MainActivity.kt    |  11 +-
+ .../onnx/tts/engine/OwnWordsActivity.kt       | 165 ++++++++++++++++++
+ .../onnx/tts/engine/PreferencesHelper.kt      |  24 +++
+ .../sherpa/onnx/tts/engine/SamaVoices.kt      |  18 +-
+ .../sherpa/onnx/tts/engine/TtsService.kt      |   3 +-
+ .../sherpa/onnx/tts/engine/SamaVoicesTest.kt  |  11 ++
+ 8 files changed, 237 insertions(+), 6 deletions(-)
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OwnWordsActivity.kt
+
+diff --git a/android/SherpaOnnxTtsEngine/app/build.gradle.kts b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+index 51149a6..9515fbd 100644
+--- a/android/SherpaOnnxTtsEngine/app/build.gradle.kts
++++ b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+@@ -12,8 +12,8 @@ android {
+         applicationId = "org.superawesomemagical.voice"
+         minSdk = 21
+         targetSdk = 34
+-        versionCode = 20261129
+-        versionName = "2.0.3-sama2"
++        versionCode = 20261202
++        versionName = "2.0.3-sama3"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         ndk {
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml b/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
+index 4ef1334..f3b9253 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
++++ b/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
+@@ -52,6 +52,13 @@
+                 android:resource="@xml/file_provider_paths" />
+         </provider>
+ 
++        <!-- SuperAwesomeMagicalMobile: "Your own words", opened from the voice settings screen. -->
++        <activity
++            android:name=".OwnWordsActivity"
++            android:exported="false"
++            android:label="Your own words"
++            android:theme="@style/Theme.SherpaOnnxTtsEngine" />
++
+         <service
+             android:name=".TtsService"
+             android:enabled="true"
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/MainActivity.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/MainActivity.kt
+index 88be661..4005f6e 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/MainActivity.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/MainActivity.kt
+@@ -178,6 +178,15 @@ class MainActivity : ComponentActivity() {
+                                     }
+                                 }
+ 
++                                // SuperAwesomeMagicalMobile: words SAM Voice should say a certain way.
++                                Button(
++                                    modifier = Modifier.padding(bottom = 16.dp),
++                                    onClick = {
++                                        startActivity(Intent(this@MainActivity, OwnWordsActivity::class.java))
++                                    }) {
++                                    Text("Your own words")
++                                }
++
+                                 OutlinedTextField(
+                                     value = testText,
+                                     onValueChange = { testText = it },
+@@ -254,7 +263,7 @@ class MainActivity : ComponentActivity() {
+                                                     if (TtsEngine.isSupertonic) {
+                                                         genConfig.extra = mapOf("lang" to TtsEngine.supertonicLang)
+                                                     }
+-                                                    val genText = SamaVoices.normalize(testText)
++                                                    val genText = SamaVoices.normalize(testText, preferenceHelper.getOwnWords())
+                                                     val audio =
+                                                         TtsEngine.tts!!.generateWithConfigAndCallback(
+                                                             text = genText,
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OwnWordsActivity.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OwnWordsActivity.kt
+new file mode 100644
+index 0000000..6db8c28
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OwnWordsActivity.kt
+@@ -0,0 +1,165 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import PreferenceHelper
++import android.os.Bundle
++import android.speech.tts.TextToSpeech
++import androidx.activity.ComponentActivity
++import androidx.activity.compose.setContent
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.itemsIndexed
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.Button
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Scaffold
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.TopAppBar
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateListOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import com.k2fsa.sherpa.onnx.tts.engine.ui.theme.SherpaOnnxTtsEngineTheme
++
++/**
++ * SuperAwesomeMagicalMobile: "Your own words". Teaches SAM Voice how to say a word or a name by
++ * spelling how it sounds. Used for everything it reads, including apps that use the system voice.
++ */
++class OwnWordsActivity : ComponentActivity() {
++    private var tts: TextToSpeech? = null
++
++    @OptIn(ExperimentalMaterial3Api::class)
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        val prefs = PreferenceHelper(this)
++        // Our own engine, for "Listen".
++        tts = TextToSpeech(this, {}, packageName)
++        setContent {
++            SherpaOnnxTtsEngineTheme {
++                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
++                    Scaffold(topBar = { TopAppBar(title = { Text("Your own words") }) }) { padding ->
++                        val words = remember { mutableStateListOf<Pair<String, String>>().apply { addAll(prefs.getOwnWords()) } }
++                        // null: no dialog; -1: a new word; otherwise the index being edited.
++                        var editing by remember { mutableStateOf<Int?>(null) }
++                        fun save() = prefs.setOwnWords(words.toList())
++
++                        Column(modifier = Modifier.padding(padding).padding(16.dp)) {
++                            Text(
++                                "Teach SAM Voice how to say a word or a name: type it, then type how it sounds " +
++                                    "in everyday spelling. For example, Thich Nhat Hanh → tick not hawn.",
++                                modifier = Modifier.padding(bottom = 12.dp),
++                            )
++                            Button(onClick = { editing = -1 }, modifier = Modifier.padding(bottom = 12.dp)) {
++                                Text("Add a word")
++                            }
++                            if (words.isEmpty()) {
++                                Text("No words yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
++                            }
++                            LazyColumn {
++                                itemsIndexed(words) { index, (word, sayAs) ->
++                                    // The word on its own lines, its buttons under it: long names don't wrap.
++                                    Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
++                                        Text(word, fontWeight = FontWeight.SemiBold)
++                                        Text("says: $sayAs", color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
++                                            TextButton(onClick = { speak(word) }) { Text("Listen") }
++                                            TextButton(onClick = { editing = index }) { Text("Edit") }
++                                            TextButton(onClick = { words.removeAt(index); save() }) { Text("Remove") }
++                                        }
++                                    }
++                                }
++                            }
++                        }
++
++                        editing?.let { index ->
++                            val existing = words.getOrNull(index)
++                            WordDialog(
++                                initialWord = existing?.first ?: "",
++                                initialSayAs = existing?.second ?: "",
++                                onListen = { sayAs -> speakAsIs(sayAs) },
++                                onDismiss = { editing = null },
++                                onSave = { word, sayAs ->
++                                    // One entry per word: saving a word that's already listed replaces it.
++                                    val other = words.indexOfFirst { it.first.equals(word, ignoreCase = true) }
++                                    if (index >= 0) words[index] = word to sayAs else words.add(word to sayAs)
++                                    if (other >= 0 && other != index && other < words.size) words.removeAt(other)
++                                    save()
++                                    editing = null
++                                },
++                            )
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    /** Says the word the way SAM Voice now reads it (with the saved own words applied). */
++    private fun speak(text: String) {
++        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "own-words")
++    }
++
++    /** Says a "say it like" spelling before it's saved. */
++    private fun speakAsIs(text: String) {
++        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "own-words-preview")
++    }
++
++    override fun onDestroy() {
++        tts?.shutdown()
++        tts = null
++        super.onDestroy()
++    }
++}
++
++@Composable
++private fun WordDialog(
++    initialWord: String,
++    initialSayAs: String,
++    onListen: (String) -> Unit,
++    onDismiss: () -> Unit,
++    onSave: (String, String) -> Unit,
++) {
++    var word by remember { mutableStateOf(initialWord) }
++    var sayAs by remember { mutableStateOf(initialSayAs) }
++    AlertDialog(
++        onDismissRequest = onDismiss,
++        title = { Text(if (initialWord.isEmpty()) "Add a word" else "Edit a word") },
++        text = {
++            Column {
++                OutlinedTextField(
++                    value = word, onValueChange = { word = it },
++                    label = { Text("Word or name") }, singleLine = true,
++                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
++                )
++                OutlinedTextField(
++                    value = sayAs, onValueChange = { sayAs = it },
++                    label = { Text("Say it like") }, singleLine = true,
++                    modifier = Modifier.fillMaxWidth(),
++                )
++                TextButton(enabled = sayAs.isNotBlank(), onClick = { onListen(sayAs) }) { Text("Listen") }
++            }
++        },
++        confirmButton = {
++            TextButton(
++                enabled = word.isNotBlank() && sayAs.isNotBlank(),
++                onClick = { onSave(word.trim(), sayAs.trim()) },
++            ) { Text("Save") }
++        },
++        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
++    )
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/PreferencesHelper.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/PreferencesHelper.kt
+index f63ff61..84f1889 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/PreferencesHelper.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/PreferencesHelper.kt
+@@ -26,6 +26,30 @@ class PreferenceHelper(context: Context) {
+         editor.apply()
+     }
+ 
++    /** SuperAwesomeMagicalMobile: the person's own words, as (word, say it like) pairs. */
++    fun getOwnWords(): List<Pair<String, String>> {
++        val json = sharedPreferences.getString(OWN_WORDS_KEY, null) ?: return emptyList()
++        return try {
++            val array = org.json.JSONArray(json)
++            (0 until array.length()).map {
++                val o = array.getJSONObject(it)
++                o.getString("word") to o.getString("sayAs")
++            }
++        } catch (e: org.json.JSONException) {
++            emptyList()
++        }
++    }
++
++    fun setOwnWords(words: List<Pair<String, String>>) {
++        val array = org.json.JSONArray()
++        words.forEach { (word, sayAs) ->
++            array.put(org.json.JSONObject().put("word", word).put("sayAs", sayAs))
++        }
++        sharedPreferences.edit().putString(OWN_WORDS_KEY, array.toString()).apply()
++    }
++
++    private val OWN_WORDS_KEY = "own_words"
++
+     fun getSid(): Int {
+         return sharedPreferences.getInt(SID_KEY, com.k2fsa.sherpa.onnx.tts.engine.SamaVoices.DEFAULT_SID)
+     }
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
+index 2955931..e50443d 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoices.kt
+@@ -153,9 +153,23 @@ object SamaVoices {
+         }
+     }
+ 
+-    /** Writes out what Kokoro would otherwise skip. Leaves everything else as it is. */
+-    fun normalize(input: String): String {
++    /**
++     * The person's own words (SuperAwesomeMagicalMobile): each word or phrase is replaced by how
++     * they spelled its sound, whole words only, ignoring case, longest first, before anything else
++     * (so a "say it like" spelling can use numbers too). "Thich Nhat Hanh" -> "tick not hawn".
++     */
++    fun applyOwnWords(input: String, ownWords: List<Pair<String, String>>): String {
+         var s = input
++        for ((word, sayAs) in ownWords.filter { it.first.isNotBlank() }.sortedByDescending { it.first.trim().length }) {
++            val re = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(word.trim()) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
++            s = re.replace(s) { sayAs.trim() }
++        }
++        return s
++    }
++
++    /** Writes out what Kokoro would otherwise skip. Leaves everything else as it is. */
++    fun normalize(input: String, ownWords: List<Pair<String, String>> = emptyList()): String {
++        var s = applyOwnWords(input, ownWords)
+         for ((re, words) in ABBREVIATIONS) s = re.replace(s, words)
+ 
+         // Times: 3:30, 3:30 PM, 10:05am.
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt
+index c9d2fe5..b2857ea 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsService.kt
+@@ -1,5 +1,6 @@
+ package com.k2fsa.sherpa.onnx.tts.engine
+ 
++import PreferenceHelper
+ import android.media.AudioFormat
+ import com.k2fsa.sherpa.onnx.GenerationConfig
+ import android.speech.tts.SynthesisCallback
+@@ -214,7 +215,7 @@ class TtsService : TextToSpeechService() {
+         // numbers, times and symbols as words (Kokoro skips anything it can't say).
+         val sid = SamaVoices.sidForVoiceName(request.voiceName) ?: TtsEngine.speakerId
+         val genConfig = GenerationConfig(sid = sid, speed = engineSpeed)
+-        val genText = SamaVoices.normalize(text)
++        val genText = SamaVoices.normalize(text, PreferenceHelper(this).getOwnWords())
+         Log.i(TAG, "sid: $sid, text: $genText")
+         tts.generateWithConfigAndCallback(
+             text = genText,
+diff --git a/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoicesTest.kt b/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoicesTest.kt
+index 6a842af..9741fa3 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoicesTest.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SamaVoicesTest.kt
+@@ -56,4 +56,15 @@ class SamaVoicesTest {
+         assertEquals(null, SamaVoices.sidForVoiceName(SamaVoices.FOLLOW_CHOICE_VOICE_NAME))
+         assertEquals(true, SamaVoices.isKnownVoiceName(SamaVoices.FOLLOW_CHOICE_VOICE_NAME))
+     }
++
++    @Test
++    fun ownWords() {
++        val words = listOf("Thich Nhat Hanh" to "tick not hawn", "Nhat" to "nyat", "metta" to "meh tah")
++        // Longest first, whole words only, any case.
++        assertEquals("A talk by tick not hawn on meh tah.", SamaVoices.normalize("A talk by Thich Nhat Hanh on Metta.", words))
++        assertEquals("nyat, not Nhatrang", SamaVoices.normalize("Nhat, not Nhatrang", words))
++        // A "say it like" spelling can use numbers; they're read out after the swap.
++        assertEquals("route sixty-six", SamaVoices.normalize("R66", listOf("R66" to "route 66")))
++        assertEquals("unchanged", SamaVoices.normalize("unchanged", emptyList()))
++    }
+ }

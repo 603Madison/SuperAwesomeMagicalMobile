@@ -14,16 +14,18 @@ import android.content.pm.PackageManager
  * the phone rather than the internet. They're left out of our WireGuard tunnels and allowed
  * through the kill switch; everything else stays protected.
  *
- * - Android Auto: wireless Android Auto talks to the car's head unit over the car's own Wi-Fi.
- *   Inside the VPN that traffic is sent into the tunnel or blocked, and it fails to connect.
+ * - Android Auto, and AARE (our car system, D55): wireless car connections talk to the head unit
+ *   (or a wireless adapter such as a smartbox) over its own Wi-Fi. Inside the VPN that traffic is
+ *   sent into the tunnel or blocked, and it fails to connect.
  * - Android's Wi-Fi sign-in app: it shows a hotel or café login page, which only the Wi-Fi
  *   network itself can serve. Letting it through means the VPN never has to be paused for a
  *   login page (which used to switch off protection for whatever network was in use).
  */
 object VpnExemptions {
     const val ANDROID_AUTO = "com.google.android.projection.gearhead"
+    const val AARE = "net.prototux.aare"
     const val WIFI_SIGN_IN = "com.android.captiveportallogin"
-    val PACKAGES = listOf(ANDROID_AUTO, WIFI_SIGN_IN)
+    val PACKAGES = listOf(ANDROID_AUTO, AARE, WIFI_SIGN_IN)
 
     /**
      * The exempt apps that are installed. WireGuard refuses to start a tunnel whose exclusion list

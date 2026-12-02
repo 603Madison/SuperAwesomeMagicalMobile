@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 09:47:34 -0500
+Subject: [PATCH] Lock screen: "You're all caught up" when there are no
+ notifications
+
+Like SuperAwesomeMagicalLinux's lock screen (D67): when nothing is in the
+notification list, a "You're all caught up" line with the double tick
+sits under the date. It's a row of the keyguard slice (like the next
+alarm), fed by ActiveNotificationsInteractor, so the notification list's
+lock screen layout, the always-on display and the bouncer are untouched.
+Not shown with media playing, or when notifications are hidden on the
+lock screen.
+
+Change-Id: I8b2c4d6e8f0a1b3c5d7e9f1a2b4c6d8e0f1a3b5c
+
+diff --git a/packages/SystemUI/res/values/sama_strings.xml b/packages/SystemUI/res/values/sama_strings.xml
+index daf463403..36f31827c 100644
+--- a/packages/SystemUI/res/values/sama_strings.xml
++++ b/packages/SystemUI/res/values/sama_strings.xml
+@@ -7,4 +7,7 @@
+     <string name="sama_greeting_evening">Good evening</string>
+     <!-- "Good evening, Madison": the greeting, then the person's first name. -->
+     <string name="sama_greeting_with_name"><xliff:g id="greeting" example="Good evening">%1$s</xliff:g>, <xliff:g id="name" example="Madison">%2$s</xliff:g></string>
++    <!-- D67: on the lock screen, beside the date when there are no notifications. Short: the
++         line gives each item half its width. -->
++    <string name="sama_keyguard_caught_up">All caught up</string>
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
+index d10a16b22..5cc47fa75 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
+@@ -59,6 +59,10 @@ import com.android.systemui.dagger.qualifiers.Background;
+ import com.android.systemui.media.NotificationMediaManager;
+ import com.android.systemui.plugins.statusbar.StatusBarStateController;
+ import com.android.systemui.res.R;
++import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor;
++import com.android.systemui.util.kotlin.JavaAdapter;
++
++import kotlinx.coroutines.Job;
+ import com.android.systemui.settings.UserTracker;
+ import com.android.systemui.statusbar.StatusBarState;
+ import com.android.systemui.statusbar.phone.DozeParameters;
+@@ -170,6 +174,19 @@ public class KeyguardSliceProvider extends SliceProvider implements
+     private String mSamaLastGreeting = "";
+     @Inject
+     public SysuiColorExtractor mSamaColorExtractor;
++
++    // SuperAwesomeMagicalMobile (D67): "You're all caught up" with a double tick under the date
++    // when there are no notifications at all, like SuperAwesomeMagicalLinux's lock screen. A slice
++    // row, so the notification list's lock screen layout is untouched.
++    public static final String KEYGUARD_SAMA_CAUGHT_UP_URI =
++            "content://com.android.systemui.keyguard/sama_caught_up";
++    private final Uri mSamaCaughtUpUri = Uri.parse(KEYGUARD_SAMA_CAUGHT_UP_URI);
++    private volatile boolean mSamaCaughtUp;
++    private Job mSamaCaughtUpJob;
++    @Inject
++    public ActiveNotificationsInteractor mSamaActiveNotifications;
++    @Inject
++    public JavaAdapter mSamaJavaAdapter;
+     @Inject
+     @Background
+     Handler mBgHandler;
+@@ -249,6 +266,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                 }
+                 addNextAlarmLocked(builder);
+                 addZenModeLocked(builder);
++                addSamaCaughtUpLocked(builder);
+                 addPrimaryActionLocked(builder);
+                 slice = builder.build();
+             }
+@@ -303,6 +321,24 @@ public class KeyguardSliceProvider extends SliceProvider implements
+         builder.addRow(primaryActionRow);
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile (D67): "You're all caught up" when nothing is in the notification
++     * list. Not with media showing, and not when notifications are hidden on the lock screen (then
++     * we can't say there's nothing to see).
++     */
++    private void addSamaCaughtUpLocked(ListBuilder builder) {
++        if (!mSamaCaughtUp || needsMediaLocked()) return;
++        if (Settings.Secure.getIntForUser(getContext().getContentResolver(),
++                Settings.Secure.LOCK_SCREEN_SHOW_NOTIFICATIONS, 1,
++                android.os.UserHandle.USER_CURRENT) == 0) {
++            return;
++        }
++        IconCompat tick = IconCompat.createWithResource(getContext(), R.drawable.ic_sama_caught_up);
++        builder.addRow(new RowBuilder(mSamaCaughtUpUri)
++                .setTitle(getContext().getString(R.string.sama_keyguard_caught_up))
++                .addEndItem(tick, ListBuilder.ICON_IMAGE));
++    }
++
+     protected void addNextAlarmLocked(ListBuilder builder) {
+         if (TextUtils.isEmpty(mNextAlarm)) {
+             return;
+@@ -365,6 +401,16 @@ public class KeyguardSliceProvider extends SliceProvider implements
+             KeyguardSliceProvider.sInstance = this;
+             registerClockUpdate();
+             updateClockLocked();
++            if (mSamaActiveNotifications != null && mSamaJavaAdapter != null) {
++                mSamaCaughtUpJob = mSamaJavaAdapter.alwaysCollectFlow(
++                        mSamaActiveNotifications.getAreAnyNotificationsPresent(), present -> {
++                            final boolean caughtUp = !present;
++                            if (caughtUp != mSamaCaughtUp) {
++                                mSamaCaughtUp = caughtUp;
++                                notifyChange();
++                            }
++                        });
++            }
+         }
+         return true;
+     }
+@@ -381,6 +427,10 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                 mKeyguardUpdateMonitor.removeCallback(mKeyguardUpdateMonitorCallback);
+                 getContext().unregisterReceiver(mIntentReceiver);
+             }
++            if (mSamaCaughtUpJob != null) {
++                mSamaCaughtUpJob.cancel(null);
++                mSamaCaughtUpJob = null;
++            }
+             KeyguardSliceProvider.sInstance = null;
+         }
+     }

@@ -1,0 +1,101 @@
+From 13b52f7774e65b8f73595b0bfee3ad5465229988 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 09:43:51 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: join wireless adapters by name
+ when their BSSID is wrong
+
+Some wireless Android Auto adapters ("smartboxes") send a BSSID that
+isn't the one their access point uses. A WifiNetworkSpecifier pinned to
+it never matches, and the join fails as "network not found" after the
+timeout. The owner's smartbox failed this way.
+
+- Before joining: if a recent Wi-Fi scan shows the network's name but no
+  access point at the sent BSSID, join by name only.
+- If a pinned join fails as unavailable, remember that network and join
+  it by name only from then on. (The head unit stops waiting after about
+  45 s, too soon to retry inside the same attempt.)
+
+Pinning is still the default, so Android can skip its approval dialog
+for head units that send the right BSSID.
+---
+ .../transport/wireless/HeadUnitNetwork.kt     | 50 +++++++++++++++++--
+ 1 file changed, 47 insertions(+), 3 deletions(-)
+
+diff --git a/app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt b/app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt
+index 22e00b6..a29b162 100644
+--- a/app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt
++++ b/app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt
+@@ -70,8 +70,25 @@ internal class HeadUnitNetwork(
+         findExisting(credentials)?.let { return it }
+         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return joinLegacy(credentials)
+ 
++        // SuperAwesomeMagicalMobile: some wireless adapters ("smartboxes") send a BSSID that isn't
++        // the one their access point uses, so a request pinned to it never matches and times out.
++        // Pin it only when nothing says it's wrong; after a pinned join fails, that network is
++        // joined by name from then on (the head unit stops waiting after ~45 s, too soon to retry
++        // within the same attempt).
++        val pin = matchBssid && credentials.bssid != null &&
++            !isUnpinned(credentials.ssid) && bssidSeenOrUnknown(credentials)
++        val result = joinWithSpecifier(credentials, pin)
++        if (pin && result is JoinResult.Failed && result.status == WppStatus.WIFI_NETWORK_UNAVAILABLE && !released) {
++            unpin(credentials.ssid)
++            log.w("wireless: couldn't join \"${credentials.ssid}\" at BSSID ${credentials.bssid}; " +
++                "the next attempt joins it by name only")
++        }
++        return result
++    }
++
++    private fun joinWithSpecifier(credentials: WifiCredentials, pinBssid: Boolean): JoinResult {
+         val specifier = try {
+-            specifier(credentials)
++            specifier(credentials, pinBssid)
+         } catch (e: IllegalArgumentException) {
+             return JoinResult.Failed(WppStatus.WIFI_INCORRECT_CREDENTIALS, "unusable credentials: ${e.message}")
+         }
+@@ -208,10 +225,10 @@ internal class HeadUnitNetwork(
+     }
+ 
+     @RequiresApi(Build.VERSION_CODES.Q)
+-    private fun specifier(c: WifiCredentials): WifiNetworkSpecifier {
++    private fun specifier(c: WifiCredentials, pinBssid: Boolean): WifiNetworkSpecifier {
+         val builder = WifiNetworkSpecifier.Builder().setSsid(c.ssid)
+         val bssid = c.bssid
+-        if (matchBssid && bssid != null) builder.setBssid(MacAddress.fromString(bssid))
++        if (pinBssid && bssid != null) builder.setBssid(MacAddress.fromString(bssid))
+         when (c.security) {
+             WifiSecurity.OPEN -> {}
+             // A transition-mode (WPA2/WPA3) access point accepts a WPA2 PSK, also from phones without SAE.
+@@ -222,6 +239,33 @@ internal class HeadUnitNetwork(
+         return builder.build()
+     }
+ 
++    /**
++     * False when a recent Wi-Fi scan shows the head unit's network name but none of its access
++     * points at the BSSID it sent: pinning that BSSID could never match. True when it matches, or
++     * when we can't tell (no scan results, or no location permission to read them).
++     */
++    @Suppress("DEPRECATION") // ScanResult.SSID: the plain name, which is what the head unit sends
++    private fun bssidSeenOrUnknown(c: WifiCredentials): Boolean {
++        val want = c.bssid ?: return true
++        if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return true
++        val results = try { wifi?.scanResults } catch (e: SecurityException) { null } ?: return true
++        val sameName = results.filter { it.SSID == c.ssid }
++        if (sameName.isEmpty()) return true
++        if (sameName.any { it.BSSID.equals(want, ignoreCase = true) }) return true
++        log.w("wireless: \"${c.ssid}\" is on the air at ${sameName.joinToString { it.BSSID }}, not at $want; joining it by name")
++        return false
++    }
++
++    private val unpinnedPrefs get() = context.getSharedPreferences("head_unit_networks", Context.MODE_PRIVATE)
++
++    /** Networks whose sent BSSID didn't work once: joined by name only from then on. */
++    private fun isUnpinned(ssid: String) = unpinnedPrefs.getStringSet("unpinned", emptySet())!!.contains(ssid)
++
++    private fun unpin(ssid: String) {
++        val set = unpinnedPrefs.getStringSet("unpinned", emptySet())!!.toMutableSet()
++        if (set.add(ssid)) unpinnedPrefs.edit().putStringSet("unpinned", set).apply()
++    }
++
+     /**
+      * If the phone already is on that SSID (a saved network, or a previous session's request still
+      * up), a specifier request could make Android tear that connection down and rebuild it; use

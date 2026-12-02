@@ -149,13 +149,21 @@ ensure_viewer_password() {
 
 viewer_url() { local ip; ip=$(hostname -I 2>/dev/null | awk '{print $1}'); echo "https://${ip:-<this machine>}:$VIEW_PORT"; }
 
+# Build jobs run at low CPU and disk priority, so SSH and other interactive use stay responsive
+# while a build writes its images (owner, 2026-12-02). The container's processes inherit it from
+# podman. Emulator jobs keep normal priority: the emulator's hang detector is timing-sensitive.
+low_priority() {
+  case "$1" in sync|apply|emu|pixel|m|all) printf '%s\n' nice -n 10 ionice -c2 -n7 ;; esac
+}
+
 run_fg() {
   [ "$1" = view ] && die "the viewer only runs in the background: $0 start view"
   [ "$1" = m ] && [ $# -lt 2 ] && die "usage: $0 m <module...>"
   preflight; check_emulator_free "$1"
   local tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-it)
   mapfile -t args < <(podman_args)
-  exec podman run --rm "${tty[@]}" "${args[@]}" "$IMAGE" /sama/sama-build inner "$@"
+  mapfile -t pre < <(low_priority "$1")
+  exec "${pre[@]}" podman run --rm "${tty[@]}" "${args[@]}" "$IMAGE" /sama/sama-build inner "$@"
 }
 
 run_bg() {
@@ -167,7 +175,8 @@ run_bg() {
   fi
   [ "$job" = view ] && ensure_viewer_password
   mapfile -t args < <(podman_args; job_args "$job")
-  podman run -d --name "$name" "${args[@]}" "$IMAGE" /sama/sama-build inner "$job" >/dev/null
+  mapfile -t pre < <(low_priority "$job")
+  "${pre[@]}" podman run -d --name "$name" "${args[@]}" "$IMAGE" /sama/sama-build inner "$job" >/dev/null
   log "started '$job' in container $name"
   log "follow it with: tail -f $LOGS/$job-latest.log"
   if [ "$job" = view ]; then
