@@ -295,7 +295,8 @@ envsetup() {
   # The emulator builds into its own output folder (out-emu), the Pixel into out/. Sharing one
   # made each switch between them delete the other's files as stale and rebuild almost
   # everything (4-5 hours each way); apart, both stay incremental (2026-12-02).
-  export OUT_DIR="$SRC/$EMU_OUT"
+  # Relative to the tree (we're in it): siso can't open its config under an absolute OUT_DIR.
+  export OUT_DIR="$EMU_OUT"
   # shellcheck disable=SC1091
   source build/envsetup.sh >/dev/null
   breakfast "$EMU_TARGET" eng || die "breakfast $EMU_TARGET failed"
