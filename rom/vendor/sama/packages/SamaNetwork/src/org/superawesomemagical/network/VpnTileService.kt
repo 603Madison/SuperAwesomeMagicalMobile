@@ -28,6 +28,8 @@ class VpnTileService : TileService() {
         tile.icon = Icon.createWithResource(this, R.drawable.ic_vpn)
         tile.label = getString(R.string.tile_label)
         tile.subtitle = when {
+            engine.pausedUntil() != null -> getString(R.string.tile_paused_here)
+            engine.unreachable || Tunnels.lastError != null -> getString(R.string.tile_cant_connect)
             engine.signInNetwork != null -> getString(R.string.tile_paused)
             Tunnels.current != null -> Tunnels.current
             vpnOn -> getString(R.string.tile_on)

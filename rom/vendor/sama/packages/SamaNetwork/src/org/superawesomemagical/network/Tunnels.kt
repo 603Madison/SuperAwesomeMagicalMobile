@@ -24,6 +24,11 @@ object Tunnels {
     @Volatile var lastError: String? = null
         private set
 
+    // Traffic counters at the last [check], and how many checks in a row saw no answer.
+    private var lastTx = -1L
+    private var lastRx = -1L
+    private var silentChecks = 0
+
     private class NamedTunnel(private val name: String) : Tunnel {
         override fun getName() = name
         override fun onStateChange(newState: Tunnel.State) {}
@@ -46,6 +51,7 @@ object Tunnels {
             tunnel = t
             current = name
             lastError = null
+            resetCheck()
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't bring up $name", e)
             lastError = e.message ?: e.javaClass.simpleName
@@ -63,6 +69,48 @@ object Tunnels {
         }
         tunnel = null
         current = null
+        resetCheck()
         done()
     }
+
+    private fun resetCheck() {
+        lastTx = -1
+        lastRx = -1
+        silentChecks = 0
+    }
+
+    /**
+     * Whether the server answers the tunnel that's up. WireGuard has no "connected" state, so this
+     * watches the traffic: true after a handshake in the last 3 minutes or any answer since the
+     * last check; false when the phone kept sending with no answer for two checks in a row; null
+     * when it can't tell yet (no tunnel, or nothing sent).
+     */
+    fun check(done: (Boolean?) -> Unit) = worker.execute {
+        val t = tunnel
+        val result: Boolean? = if (t == null) null else try {
+            val stats = backend.getStatistics(t)
+            val now = System.currentTimeMillis()
+            val recentHandshake = stats.peers().any { key ->
+                val at = stats.peer(key)?.latestHandshakeEpochMillis() ?: 0
+                at > 0 && now - at < HANDSHAKE_FRESH_MILLIS
+            }
+            val tx = stats.totalTx()
+            val rx = stats.totalRx()
+            val sent = lastTx >= 0 && tx > lastTx
+            val answered = lastRx >= 0 && rx > lastRx
+            lastTx = tx
+            lastRx = rx
+            when {
+                recentHandshake || answered -> { silentChecks = 0; true }
+                sent -> if (++silentChecks >= 2) false else null
+                else -> null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't read the tunnel's statistics", e)
+            null
+        }
+        done(result)
+    }
+
+    private const val HANDSHAKE_FRESH_MILLIS = 180_000L
 }

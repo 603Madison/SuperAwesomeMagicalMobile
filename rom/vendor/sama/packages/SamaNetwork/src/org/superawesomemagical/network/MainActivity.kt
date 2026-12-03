@@ -65,6 +65,21 @@ class MainFragment : PreferenceFragmentCompat() {
             summary = statusLine(ctx)
             isSelectable = false
         })
+        // The escape hatch: no VPN on this network for an hour, or back on now.
+        val engine = SamaNetworkApp.engine
+        val key = engine.networkKey
+        if (engine.pausedUntil() != null) {
+            screen.addPreference(Preference(ctx).apply {
+                title = getString(R.string.resume_title)
+                setOnPreferenceClickListener { engine.resume(); rebuild(); true }
+            })
+        } else if (key != null && Rules.engineEnabled(ctx) && Rules.forNetwork(ctx, key) != Rules.NONE) {
+            screen.addPreference(Preference(ctx).apply {
+                title = getString(R.string.pause_here_title)
+                summary = getString(R.string.pause_here_summary)
+                setOnPreferenceClickListener { engine.pauseHere(); rebuild(); true }
+            })
+        }
         screen.addPreference(SwitchPreferenceCompat(ctx).apply {
             title = getString(R.string.engine_title)
             summary = getString(R.string.engine_summary)
@@ -206,9 +221,13 @@ class MainFragment : PreferenceFragmentCompat() {
     private fun statusLine(ctx: Context): String {
         val engine = SamaNetworkApp.engine
         val network = engine.networkLabel ?: return getString(R.string.status_no_network)
+        val paused = engine.pausedUntil()
         val vpn = when {
+            paused != null -> getString(R.string.vpn_paused_until,
+                android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(paused)))
             engine.signInNetwork != null -> getString(R.string.tile_paused)
             Tunnels.lastError != null -> getString(R.string.vpn_failed, Tunnels.lastError)
+            engine.unreachable -> getString(R.string.vpn_unreachable, Tunnels.current ?: "")
             Tunnels.current != null -> getString(R.string.vpn_wireguard_on, Tunnels.current)
             engine.alwaysOnPackage() != null -> appLabel(ctx, engine.alwaysOnPackage()!!)
             else -> getString(R.string.vpn_off)

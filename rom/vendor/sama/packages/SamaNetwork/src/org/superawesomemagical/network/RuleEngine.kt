@@ -3,6 +3,7 @@
 
 package org.superawesomemagical.network
 
+import android.app.AlarmManager
 import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
@@ -44,6 +45,15 @@ class RuleEngine(private val context: Context) {
     /** The name of a Wi-Fi network waiting for its sign-in page, or null. */
     @Volatile var signInNetwork: String? = null
         private set
+
+    /** True while the WireGuard profile in use can't connect ([Tunnels.check]). */
+    @Volatile var unreachable = false
+        private set
+
+    /** The WireGuard profile the current rule uses, or null. */
+    @Volatile private var profile: String? = null
+
+    private val healthCheck = Runnable { checkHealth() }
 
     // FLAG_INCLUDE_LOCATION_INFO: without it Android hides the Wi-Fi network's name and id from
     // callbacks, so per-network rules couldn't match. NETWORK_SETTINGS lets us see them without
@@ -128,12 +138,42 @@ class RuleEngine(private val context: Context) {
 
     private fun simName(subId: Int) = sims().firstOrNull { it.first == subId }?.second
 
+    /** When the VPN pause on the current network ends, or null if it isn't paused. */
+    fun pausedUntil(): Long? = networkKey?.let { Rules.pausedUntil(context, it) }
+
+    /** The escape hatch: no VPN on the current network for an hour. It comes back by itself. */
+    fun pauseHere() {
+        val key = networkKey ?: return
+        val until = System.currentTimeMillis() + PAUSE_MILLIS
+        Rules.pause(context, key, until)
+        context.getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP, until, VpnActionReceiver.pending(context, VpnActionReceiver.PAUSE_ENDED))
+        apply()
+    }
+
+    fun resume() {
+        Rules.resume(context)
+        context.getSystemService(AlarmManager::class.java)
+            ?.cancel(VpnActionReceiver.pending(context, VpnActionReceiver.PAUSE_ENDED))
+        apply()
+    }
+
+    /** Starts the VPN again (WireGuard looks the server up again, too). */
+    fun retry() = handler.post {
+        Notices.hideUnreachable(context)
+        unreachable = false
+        apply()
+    }
+
     /** Applies the current network's rule. Call after any rule or profile change. */
     fun apply() = handler.post {
         refreshTile()
-        if (!Rules.engineEnabled(context)) return@post
+        if (!Rules.engineEnabled(context)) return@post stopHealthChecks()
         val key = networkKey ?: return@post // no network: leave things as they are
-        val rule = Rules.forNetwork(context, key)
+        val pausedUntil = Rules.pausedUntil(context, key)
+        if (pausedUntil != null) Notices.showPaused(context, networkLabel ?: "", pausedUntil)
+        else Notices.hidePaused(context)
+        val rule = if (pausedUntil != null) Rules.NONE else Rules.forNetwork(context, key)
         val lockdown = Rules.killSwitch(context)
         // A Wi-Fi login page: Android's sign-in app is exempt from the VPN and the kill switch
         // ([VpnExemptions]), so the page loads while protection stays on. Just tell the person.
@@ -143,18 +183,61 @@ class RuleEngine(private val context: Context) {
         Log.i(TAG, "Network ${networkLabel ?: "?"}: rule $rule, kill switch $lockdown")
         when {
             rule.startsWith("wg:") && Profiles.exists(context, rule.removePrefix("wg:")) -> {
+                profile = rule.removePrefix("wg:")
                 setAlwaysOn(context.packageName, lockdown)
-                Tunnels.up(context, rule.removePrefix("wg:")) { refreshTile() }
+                Tunnels.up(context, rule.removePrefix("wg:")) {
+                    refreshTile()
+                    handler.post { startHealthChecks() }
+                }
             }
             rule.startsWith("app:") -> {
+                stopHealthChecks()
                 Tunnels.down { refreshTile() }
                 setAlwaysOn(rule.removePrefix("app:"), lockdown)
             }
             else -> {
+                stopHealthChecks()
                 Tunnels.down { refreshTile() }
                 // Only undo an always-on VPN we set; one the person set themselves stays.
                 if (Rules.managed(context)) setAlwaysOn(null, false)
             }
+        }
+    }
+
+    private fun startHealthChecks() {
+        handler.removeCallbacks(healthCheck)
+        // It didn't even start; or it still can't connect and the notice should name this network.
+        if (Tunnels.lastError != null) return setUnreachable(true, renotify = true)
+        if (unreachable) setUnreachable(true, renotify = true)
+        handler.postDelayed(healthCheck, FAST_CHECK_MILLIS)
+    }
+
+    private fun stopHealthChecks() {
+        handler.removeCallbacks(healthCheck)
+        profile = null
+        setUnreachable(false)
+    }
+
+    private fun checkHealth() {
+        if (Tunnels.current == null) return
+        Tunnels.check { ok ->
+            handler.post {
+                if (ok != null) setUnreachable(!ok)
+                handler.postDelayed(healthCheck, if (unreachable || ok == null) FAST_CHECK_MILLIS else SLOW_CHECK_MILLIS)
+            }
+        }
+    }
+
+    private fun setUnreachable(on: Boolean, renotify: Boolean = false) {
+        if (on && (!unreachable || renotify)) {
+            Notices.showUnreachable(context, profile ?: "", networkLabel ?: "")
+        } else if (unreachable) {
+            Notices.hideUnreachable(context)
+        }
+        if (on != unreachable) {
+            unreachable = on
+            Log.i(TAG, if (on) "VPN ${profile ?: "?"} isn't answering" else "VPN answers again")
+            refreshTile()
         }
     }
 
@@ -181,5 +264,8 @@ class RuleEngine(private val context: Context) {
 
     private companion object {
         const val TAG = "SamaRuleEngine"
+        const val PAUSE_MILLIS = 60 * 60 * 1000L
+        const val FAST_CHECK_MILLIS = 20_000L
+        const val SLOW_CHECK_MILLIS = 60_000L
     }
 }

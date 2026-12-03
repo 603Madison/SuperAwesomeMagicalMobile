@@ -20,6 +20,7 @@ Colour scheme
 VPN
 • Settings → Network & internet → VPN and network rules is simpler: one Wi-Fi rule for every network, and + Add an exception for networks you trust, like home.
 • Each Wi-Fi network shows once (it used to show twice).
+• If your VPN can't connect, a notification says so, with Try again and Pause for 1 hour on that network.
 
 Recent changes
 • Settings → System → Recent changes lists settings you changed lately, in plain words, with Undo.

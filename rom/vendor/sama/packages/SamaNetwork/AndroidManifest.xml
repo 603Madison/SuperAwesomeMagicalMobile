@@ -65,6 +65,11 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
 
+        <!-- The buttons on the VPN notices (Try again, Pause, Turn back on). -->
+        <receiver
+            android:name=".VpnActionReceiver"
+            android:exported="false" />
+
         <service
             android:name=".VpnTileService"
             android:exported="true"

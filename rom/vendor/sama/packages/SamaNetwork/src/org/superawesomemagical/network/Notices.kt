@@ -9,11 +9,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.text.format.DateFormat
+import java.util.Date
 
 /** Plain-language notifications, so a paused VPN is never a mystery. */
 object Notices {
     private const val CHANNEL = "vpn"
     private const val SIGN_IN = 1
+    private const val UNREACHABLE = 2
+    private const val PAUSED = 3
 
     private fun manager(context: Context): NotificationManager {
         val nm = context.getSystemService(NotificationManager::class.java)!!
@@ -39,4 +43,53 @@ object Notices {
     }
 
     fun hideSignIn(context: Context) = manager(context).cancel(SIGN_IN)
+
+    /**
+     * "VPN can't connect on <network>", with Try again and Pause for 1 hour. Pausing needs the
+     * phone unlocked, so nobody can turn the VPN off from the lock screen.
+     */
+    fun showUnreachable(context: Context, profile: String, network: String) {
+        val text = context.getString(R.string.notice_unreachable_text, profile)
+        val retry = Notification.Action.Builder(null, context.getString(R.string.notice_retry),
+            VpnActionReceiver.pending(context, VpnActionReceiver.RETRY)).build()
+        val pause = Notification.Action.Builder(null, context.getString(R.string.notice_pause),
+            VpnActionReceiver.pending(context, VpnActionReceiver.PAUSE))
+            .setAuthenticationRequired(true)
+            .build()
+        manager(context).notify(UNREACHABLE, Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_vpn)
+            .setContentTitle(context.getString(R.string.notice_unreachable_title, network))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(context))
+            .addAction(retry)
+            .addAction(pause)
+            .setOnlyAlertOnce(true)
+            .build())
+    }
+
+    fun hideUnreachable(context: Context) = manager(context).cancel(UNREACHABLE)
+
+    /** "VPN paused on <network> until 3:15 PM", with Turn back on. */
+    fun showPaused(context: Context, network: String, until: Long) {
+        val time = DateFormat.getTimeFormat(context).format(Date(until))
+        val text = context.getString(R.string.notice_paused_text, time)
+        val resume = Notification.Action.Builder(null, context.getString(R.string.notice_resume),
+            VpnActionReceiver.pending(context, VpnActionReceiver.RESUME)).build()
+        manager(context).notify(PAUSED, Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_vpn)
+            .setContentTitle(context.getString(R.string.notice_paused_title, network))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(context))
+            .addAction(resume)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build())
+    }
+
+    fun hidePaused(context: Context) = manager(context).cancel(PAUSED)
+
+    private fun openApp(context: Context) = PendingIntent.getActivity(context, 0,
+        Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 }

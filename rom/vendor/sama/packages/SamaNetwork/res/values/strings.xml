@@ -66,6 +66,13 @@
     <string name="vpn_wireguard_on">WireGuard %1$s on</string>
     <string name="vpn_app_on">%1$s</string>
     <string name="vpn_failed">VPN couldn\'t start: %1$s</string>
+    <string name="vpn_unreachable">%1$s isn\'t answering</string>
+    <string name="vpn_paused_until">VPN paused here until %1$s</string>
+
+    <!-- The escape hatch -->
+    <string name="pause_here_title">Pause the VPN here for 1 hour</string>
+    <string name="pause_here_summary">For when the VPN can\'t connect. It comes back on by itself, and other networks keep their rules.</string>
+    <string name="resume_title">Turn the VPN back on now</string>
 
     <!-- QR codes -->
     <string name="scan_hint">Point the camera at a WireGuard QR code</string>
@@ -76,9 +83,18 @@
     <string name="tile_label">VPN</string>
     <string name="tile_on">On</string>
     <string name="tile_paused">Wi-Fi needs sign-in</string>
+    <string name="tile_cant_connect">Can\'t connect</string>
+    <string name="tile_paused_here">Paused</string>
 
     <!-- Notifications -->
     <string name="notice_channel">VPN</string>
     <string name="notice_sign_in_title">Sign in to %1$s</string>
     <string name="notice_sign_in_text">This Wi-Fi needs you to sign in first: use Android\'s \"Sign in to network\" notification. Your VPN stays on; only the sign-in page skips it.</string>
+    <string name="notice_unreachable_title">VPN can\'t connect on %1$s</string>
+    <string name="notice_unreachable_text">%1$s isn\'t answering, so there\'s no internet on this network right now. Try again, or pause the VPN here for an hour.</string>
+    <string name="notice_retry">Try again</string>
+    <string name="notice_pause">Pause for 1 hour</string>
+    <string name="notice_paused_title">VPN paused on %1$s</string>
+    <string name="notice_paused_text">Until %1$s. It comes back on by itself. Other networks still use their VPN.</string>
+    <string name="notice_resume">Turn back on</string>
 </resources>

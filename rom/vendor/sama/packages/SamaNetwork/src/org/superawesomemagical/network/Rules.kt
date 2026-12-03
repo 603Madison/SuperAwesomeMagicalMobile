@@ -18,6 +18,8 @@ object Rules {
     private const val ENGINE = "engine_enabled"
     private const val KILL_SWITCH = "kill_switch"
     private const val MANAGED = "managed_always_on"
+    private const val PAUSED_NETWORK = "paused_network"
+    private const val PAUSED_UNTIL = "paused_until"
 
     private fun prefs(context: Context) =
         context.createDeviceProtectedStorageContext().getSharedPreferences("rules", 0)
@@ -76,6 +78,23 @@ object Rules {
     fun killSwitch(context: Context) = prefs(context).getBoolean(KILL_SWITCH, true)
     fun setKillSwitch(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean(KILL_SWITCH, on).apply()
+
+    /**
+     * The VPN escape hatch: no VPN on one network (a rule key) until a time (wall clock). Other
+     * networks keep their rules. Only one network is paused at a time.
+     */
+    fun pause(context: Context, key: String, until: Long) =
+        prefs(context).edit().putString(PAUSED_NETWORK, key).putLong(PAUSED_UNTIL, until).apply()
+
+    /** When the pause on [key] ends, or null if it isn't paused (or the pause is over). */
+    fun pausedUntil(context: Context, key: String): Long? {
+        val p = prefs(context)
+        val until = p.getLong(PAUSED_UNTIL, 0)
+        return if (p.getString(PAUSED_NETWORK, null) == key && until > System.currentTimeMillis()) until else null
+    }
+
+    fun resume(context: Context) =
+        prefs(context).edit().remove(PAUSED_NETWORK).remove(PAUSED_UNTIL).apply()
 
     /** Whether the always-on VPN setting currently in force was set by us. */
     fun managed(context: Context) = prefs(context).getBoolean(MANAGED, false)

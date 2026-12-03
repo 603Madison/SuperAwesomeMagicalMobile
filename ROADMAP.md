@@ -160,7 +160,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check.
 - [x] Handle captive-portal logins: the sign-in page skips the VPN; the kill switch stays on (D37, D51).
 - [x] Keep wireless Android Auto out of the tunnel (D51).
-- [ ] A clear "VPN can't connect" escape hatch.
+- [x] A clear "VPN can't connect" escape hatch: a notice with Try again and Pause for 1 hour on that network (D37, 2026-12-03).
 - [x] A VPN quick settings tile showing the network and VPN (D37). A status bar shield: later.
 
 **🔒 GrapheneOS wave 2: privacy controls**
