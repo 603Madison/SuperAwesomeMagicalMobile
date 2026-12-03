@@ -1,0 +1,263 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 13:52:13 -0500
+Subject: [PATCH] SAM Store: Open source and Closed source tags (D75)
+
+Every app shows a small tag. An app from a repository is open source
+when its metadata links to its source code; the few that don't are
+loaded into a small set (a new AppDao query) at start and after every
+repository update. Google Play apps (pseudo repo -1) will be closed
+source unless some repository lists the same package with its source.
+The details screen reads the app's own metadata.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/app/src/main/kotlin/org/fdroid/App.kt b/app/src/main/kotlin/org/fdroid/App.kt
+index 4828e3465..6cdec03c9 100644
+--- a/app/src/main/kotlin/org/fdroid/App.kt
++++ b/app/src/main/kotlin/org/fdroid/App.kt
+@@ -53,6 +53,11 @@ class App : Application(), Configuration.Provider, SingletonImageLoader.Factory
+ 
+   @Inject lateinit var downloadRequestFetcherFactory: DownloadRequestFetcher.Factory
+ 
++  // SuperAwesomeMagicalMobile (SAM Store): the Open source / Closed source tags.
++  @Inject lateinit var db: org.fdroid.database.FDroidDatabase
++
++  @Inject lateinit var repoUpdateManager: org.fdroid.repo.RepoUpdateManager
++
+   override val workManagerConfiguration: Configuration
+     get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+ 
+@@ -104,6 +109,7 @@ class App : Application(), Configuration.Provider, SingletonImageLoader.Factory
+     // don't show self-update notification unless we enable it first
+     SelfUpdateReceiver.disable(this)
+ 
++    org.fdroid.sama.SourceTags.start(db, repoUpdateManager)
+     RepoUpdateWorker.scheduleOrCancel(applicationContext, settingsManager.repoUpdates)
+     AppUpdateWorker.scheduleOrCancel(applicationContext, settingsManager.autoUpdateApps)
+   }
+diff --git a/app/src/main/kotlin/org/fdroid/sama/SourceTag.kt b/app/src/main/kotlin/org/fdroid/sama/SourceTag.kt
+new file mode 100644
+index 000000000..cffead055
+--- /dev/null
++++ b/app/src/main/kotlin/org/fdroid/sama/SourceTag.kt
+@@ -0,0 +1,41 @@
++// SuperAwesomeMagicalMobile: SAM Store (D75). GPL-3.0-or-later, like the rest of this app.
++package org.fdroid.sama
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import org.fdroid.R
++
++/** A small "Open source" or "Closed source" tag; nothing while it isn't known yet. */
++@Composable
++fun SourceTag(repoId: Long, packageName: String, modifier: Modifier = Modifier) {
++  val withoutSource by SourceTags.withoutSource.collectAsState()
++  val openPackages by SourceTags.openPackages.collectAsState()
++  val open = SourceTags.isOpenSource(repoId, packageName, withoutSource, openPackages) ?: return
++  SourceTagChip(open, modifier)
++}
++
++@Composable
++fun SourceTagChip(open: Boolean, modifier: Modifier = Modifier) {
++  val colors = MaterialTheme.colorScheme
++  val (background, foreground) =
++    if (open) colors.secondaryContainer to colors.onSecondaryContainer
++    else colors.tertiaryContainer to colors.onTertiaryContainer
++  Text(
++    text = stringResource(if (open) R.string.sama_open_source else R.string.sama_closed_source),
++    style = MaterialTheme.typography.labelSmall,
++    color = foreground,
++    modifier =
++      modifier
++        .background(background, RoundedCornerShape(50))
++        .padding(horizontal = 8.dp, vertical = 2.dp),
++  )
++}
+diff --git a/app/src/main/kotlin/org/fdroid/sama/SourceTags.kt b/app/src/main/kotlin/org/fdroid/sama/SourceTags.kt
+new file mode 100644
+index 000000000..450f096ee
+--- /dev/null
++++ b/app/src/main/kotlin/org/fdroid/sama/SourceTags.kt
+@@ -0,0 +1,74 @@
++// SuperAwesomeMagicalMobile: SAM Store (D75). GPL-3.0-or-later, like the rest of this app.
++package org.fdroid.sama
++
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.filter
++import kotlinx.coroutines.launch
++import mu.KotlinLogging
++import org.fdroid.database.FDroidDatabase
++import org.fdroid.repo.RepoUpdateManager
++
++/**
++ * The "Open source" and "Closed source" tags on every app.
++ *
++ * An app from a repository is open source when its metadata links to its source code (F-Droid's
++ * own repository requires this). The few that don't are loaded once into a small set, and again
++ * after every repository update. Google Play apps (repoId [PLAY_REPO_ID]) are closed source unless
++ * a repository lists the same package with its source code.
++ */
++object SourceTags {
++  /** The pseudo repository id of apps from Google Play. */
++  const val PLAY_REPO_ID = -1L
++
++  private val log = KotlinLogging.logger {}
++  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++  private lateinit var db: FDroidDatabase
++
++  private val _withoutSource = MutableStateFlow<Set<String>?>(null)
++  /** "repoId:packageName" of repository apps without a source code link; null until loaded. */
++  val withoutSource: StateFlow<Set<String>?> = _withoutSource.asStateFlow()
++
++  private val _openPackages = MutableStateFlow<Set<String>>(emptySet())
++  /** Package names some repository lists with a source code link (to tag Play apps). */
++  val openPackages: StateFlow<Set<String>> = _openPackages.asStateFlow()
++
++  fun start(db: FDroidDatabase, repoUpdateManager: RepoUpdateManager) {
++    this.db = db
++    refresh()
++    scope.launch {
++      repoUpdateManager.isUpdating.distinctUntilChanged().filter { !it }.collect { refresh() }
++    }
++  }
++
++  fun refresh() {
++    if (!::db.isInitialized) return
++    scope.launch {
++      try {
++        val without = db.getAppDao().getAppsWithoutSourceCode().toSet()
++        _withoutSource.value = without
++        _openPackages.value = db.getAppDao().getOpenSourcePackageNames().toSet()
++      } catch (e: Exception) {
++        log.error(e) { "Couldn't load the source tags" }
++      }
++    }
++  }
++
++  /** True for open source, false for closed source, null while it isn't known yet. */
++  fun isOpenSource(
++    repoId: Long,
++    packageName: String,
++    withoutSource: Set<String>?,
++    openPackages: Set<String>,
++  ): Boolean? =
++    if (repoId == PLAY_REPO_ID) {
++      packageName in openPackages
++    } else {
++      withoutSource?.let { "$repoId:$packageName" !in it }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fdroid/ui/details/AppDetailsHeader.kt b/app/src/main/kotlin/org/fdroid/ui/details/AppDetailsHeader.kt
+index bdd61d484..7545d2a4b 100644
+--- a/app/src/main/kotlin/org/fdroid/ui/details/AppDetailsHeader.kt
++++ b/app/src/main/kotlin/org/fdroid/ui/details/AppDetailsHeader.kt
+@@ -158,6 +158,11 @@ fun AppDetailsHeader(
+           lineHeight = 26.sp,
+         )
+       }
++      // SuperAwesomeMagicalMobile (SAM Store): Open source / Closed source, from the metadata.
++      org.fdroid.sama.SourceTagChip(
++        open = !item.app.sourceCode.isNullOrBlank(),
++        modifier = Modifier.padding(vertical = 4.dp),
++      )
+       item.app.authorName?.let { authorName ->
+         SelectionContainer {
+           if (item.authorHasMoreThanOneApp) {
+diff --git a/app/src/main/kotlin/org/fdroid/ui/lists/AppListRow.kt b/app/src/main/kotlin/org/fdroid/ui/lists/AppListRow.kt
+index 7cf0f884c..3ccdc1c3a 100644
+--- a/app/src/main/kotlin/org/fdroid/ui/lists/AppListRow.kt
++++ b/app/src/main/kotlin/org/fdroid/ui/lists/AppListRow.kt
+@@ -2,6 +2,7 @@ package org.fdroid.ui.lists
+ 
+ import android.content.res.Configuration.UI_MODE_NIGHT_YES
+ import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.material3.BadgedBox
+ import androidx.compose.material3.ListItem
+@@ -26,7 +27,17 @@ import org.fdroid.ui.utils.InstalledBadge
+ fun AppListRow(item: AppListItem, isSelected: Boolean, modifier: Modifier = Modifier) {
+   ListItem(
+     headlineContent = { Text(item.name) },
+-    supportingContent = { Text(item.summary) },
++    supportingContent = {
++      Column {
++        Text(item.summary)
++        // SuperAwesomeMagicalMobile (SAM Store): Open source / Closed source.
++        org.fdroid.sama.SourceTag(
++          item.repoId,
++          item.packageName,
++          Modifier.padding(top = 4.dp),
++        )
++      }
++    },
+     leadingContent = {
+       BadgedBox(badge = { if (item.isInstalled) InstalledBadge() }) {
+         AsyncShimmerImage(
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index d8eab7a26..0743ab6bf 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -617,4 +617,7 @@ Thanks to the F-Droid project, which builds and checks the apps in its repositor
+     <string name="icon_intro">Select an icon and name for this app. This is shown on the home screen and app drawer.\n\nNote: Notifications will always use the default icon and name.</string>
+     <string name="icon_calculator">Calculator</string>
+ 
++    <!-- SuperAwesomeMagicalMobile: SAM Store (D75) -->
++    <string name="sama_open_source">Open source</string>
++    <string name="sama_closed_source">Closed source</string>
+ </resources>
+diff --git a/libs/database/src/main/java/org/fdroid/database/AppDao.kt b/libs/database/src/main/java/org/fdroid/database/AppDao.kt
+index 50c48acbd..738888803 100644
+--- a/libs/database/src/main/java/org/fdroid/database/AppDao.kt
++++ b/libs/database/src/main/java/org/fdroid/database/AppDao.kt
+@@ -44,6 +44,15 @@ import org.fdroid.index.v2.ReflectionDiffer.applyDiff
+ private const val NEW_DAYS = 14L
+ 
+ public interface AppDao {
++  /**
++   * SuperAwesomeMagicalMobile (SAM Store, D75): the apps whose metadata has no link to their
++   * source code, as "repoId:packageName". Everything else from a repo is tagged Open source.
++   */
++  public fun getAppsWithoutSourceCode(): List<String>
++
++  /** SAM Store (D75): package names some repository lists with a link to their source code. */
++  public fun getOpenSourcePackageNames(): List<String>
++
+   /**
+    * Inserts an app into the DB. This is usually from a full index v2 via [MetadataV2].
+    *
+@@ -426,6 +435,18 @@ internal interface AppDaoInt : AppDao {
+   /** Used for updating best locales. */
+   @Query("SELECT * FROM ${AppMetadata.TABLE}") fun getAppMetadata(): List<AppMetadata>
+ 
++  @Query(
++    """SELECT repoId || ':' || packageName FROM ${AppMetadata.TABLE}
++        WHERE sourceCode IS NULL OR TRIM(sourceCode) = ''"""
++  )
++  override fun getAppsWithoutSourceCode(): List<String>
++
++  @Query(
++    """SELECT DISTINCT packageName FROM ${AppMetadata.TABLE}
++        WHERE sourceCode IS NOT NULL AND TRIM(sourceCode) != ''"""
++  )
++  override fun getOpenSourcePackageNames(): List<String>
++
+   /** used for diffing */
+   @Query(
+     """SELECT * FROM ${LocalizedFile.TABLE}

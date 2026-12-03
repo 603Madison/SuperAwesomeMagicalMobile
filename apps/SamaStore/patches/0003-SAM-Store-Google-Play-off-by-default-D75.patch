@@ -1,0 +1,803 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 14:01:35 -0500
+Subject: [PATCH] SAM Store: Google Play, off by default (D75)
+
+Settings > Google Play > "Show apps from Google Play", off by default;
+turning it on first says plainly what changes. With it on:
+- Search shows Google Play results under their own heading, after the
+  repositories' results, each with its Open/Closed source tag.
+- A Google Play app's page shows its details, suggests the repository
+  copy when one exists with source code, and installs it: the base APK
+  and splits for this phone, each checked against Play's checksum, in
+  one Android install session.
+
+Google Play goes through Aurora OSS's gplayapi library (GPL-3.0)
+without any account: web endpoints for search and details, an
+anonymous device check-in for downloads, all straight to Google.
+
+Also: follow the phone's colours (D74) by default.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index a41a13d5b..fe7fdbf06 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -102,6 +102,8 @@ dependencies {
+   implementation(project(":libs:database"))
+   implementation(project(":libs:download"))
+   implementation(libs.kotlinx.serialization.json)
++  // SuperAwesomeMagicalMobile (SAM Store, D75): Google Play, from Aurora OSS (GPL-3.0)
++  implementation(libs.gplayapi)
+   implementation(platform(libs.androidx.compose.bom))
+   implementation(libs.androidx.core.ktx)
+   implementation(libs.androidx.appcompat)
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 31b7ca70d..024e415bd 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -201,6 +201,15 @@
+             </intent-filter>
+         </receiver>
+ 
++        <!-- SuperAwesomeMagicalMobile (SAM Store, D75): results of installing a Google Play app. -->
++        <receiver
++            android:name="org.fdroid.sama.play.PlayInstaller$StatusReceiver"
++            android:exported="false">
++            <intent-filter>
++                <action android:name="org.superawesomemagical.store.PLAY_INSTALL_STATUS" />
++            </intent-filter>
++        </receiver>
++
+         <receiver
+             android:name="org.fdroid.updates.SelfUpdateReceiver"
+             android:exported="false">
+diff --git a/app/src/main/kotlin/org/fdroid/App.kt b/app/src/main/kotlin/org/fdroid/App.kt
+index 6cdec03c9..e5cb95ce3 100644
+--- a/app/src/main/kotlin/org/fdroid/App.kt
++++ b/app/src/main/kotlin/org/fdroid/App.kt
+@@ -109,6 +109,7 @@ class App : Application(), Configuration.Provider, SingletonImageLoader.Factory
+     // don't show self-update notification unless we enable it first
+     SelfUpdateReceiver.disable(this)
+ 
++    org.fdroid.sama.play.PlayStore.init(this)
+     org.fdroid.sama.SourceTags.start(db, repoUpdateManager)
+     RepoUpdateWorker.scheduleOrCancel(applicationContext, settingsManager.repoUpdates)
+     AppUpdateWorker.scheduleOrCancel(applicationContext, settingsManager.autoUpdateApps)
+diff --git a/app/src/main/kotlin/org/fdroid/sama/play/PlayAppDetails.kt b/app/src/main/kotlin/org/fdroid/sama/play/PlayAppDetails.kt
+new file mode 100644
+index 000000000..b1c7b1166
+--- /dev/null
++++ b/app/src/main/kotlin/org/fdroid/sama/play/PlayAppDetails.kt
+@@ -0,0 +1,185 @@
++// SuperAwesomeMagicalMobile: SAM Store (D75). GPL-3.0-or-later, like the rest of this app.
++package org.fdroid.sama.play
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.lazy.LazyRow
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.automirrored.filled.ArrowBack
++import androidx.compose.material3.Button
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.Scaffold
++import androidx.compose.material3.Text
++import androidx.compose.material3.TopAppBar
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.AnnotatedString
++import androidx.compose.ui.text.fromHtml
++import androidx.compose.ui.unit.dp
++import com.aurora.gplayapi.model.App
++import kotlinx.coroutines.launch
++import org.fdroid.R
++import org.fdroid.sama.SourceTagChip
++import org.fdroid.sama.SourceTags
++import org.fdroid.ui.navigation.NavigationKey
++import org.fdroid.ui.utils.AsyncShimmerImage
++import org.fdroid.ui.utils.BigLoadingIndicator
++
++/** One Google Play app: what it is, the Open/Closed source tag, and Install or Open. */
++@OptIn(ExperimentalMaterial3Api::class)
++@Composable
++fun PlayAppDetails(packageName: String, onNav: (NavigationKey) -> Unit, onBack: () -> Unit) {
++  var app by remember(packageName) { mutableStateOf<App?>(null) }
++  var error by remember(packageName) { mutableStateOf<String?>(null) }
++  LaunchedEffect(packageName) {
++    try {
++      app = PlayStore.details(packageName)
++    } catch (e: Exception) {
++      error = e.message ?: e.javaClass.simpleName
++    }
++  }
++  Scaffold(
++    topBar = {
++      TopAppBar(
++        title = { Text(stringResource(R.string.sama_play_from)) },
++        navigationIcon = {
++          IconButton(onClick = onBack) {
++            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
++          }
++        },
++      )
++    }
++  ) { padding ->
++    val loaded = app
++    when {
++      loaded != null -> PlayAppContent(loaded, padding, onNav)
++      error != null ->
++        Text(
++          stringResource(R.string.sama_play_error, error!!),
++          modifier = Modifier.padding(padding).padding(16.dp),
++        )
++      else -> BigLoadingIndicator(Modifier.padding(padding))
++    }
++  }
++}
++
++@Composable
++private fun PlayAppContent(app: App, padding: PaddingValues, onNav: (NavigationKey) -> Unit) {
++  val context = LocalContext.current
++  val scope = rememberCoroutineScope()
++  val states by PlayInstaller.states.collectAsState()
++  val openPackages by SourceTags.openPackages.collectAsState()
++  val isOpenSource = app.packageName in openPackages
++  val state = states[app.packageName]
++  val installed = state == PlayInstaller.State.Done || PlayInstaller.isInstalled(context, app.packageName)
++
++  Column(
++    modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
++    verticalArrangement = Arrangement.spacedBy(12.dp),
++  ) {
++    Row(verticalAlignment = Alignment.CenterVertically) {
++      AsyncShimmerImage(
++        model = app.iconArtwork.url,
++        contentDescription = null,
++        modifier = Modifier.size(72.dp).clip(MaterialTheme.shapes.large),
++      )
++      Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
++        Text(app.displayName, style = MaterialTheme.typography.headlineSmall)
++        if (app.developerName.isNotEmpty()) {
++          Text(app.developerName, style = MaterialTheme.typography.bodyMedium)
++        }
++        SourceTagChip(open = isOpenSource)
++      }
++    }
++
++    if (isOpenSource) {
++      // The same app is in a repository with its source code: suggest that copy.
++      Text(stringResource(R.string.sama_play_also_in_repo), style = MaterialTheme.typography.bodyMedium)
++      OutlinedButton(onClick = { onNav(NavigationKey.AppDetails(app.packageName)) }) {
++        Text(stringResource(R.string.sama_play_open_repo_version))
++      }
++    }
++
++    when (state) {
++      is PlayInstaller.State.Downloading ->
++        LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
++      PlayInstaller.State.Installing ->
++        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
++      else -> {
++        if (installed) {
++          Button(
++            onClick = {
++              context.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
++                context.startActivity(it)
++              }
++            },
++            modifier = Modifier.fillMaxWidth(),
++          ) {
++            Text(stringResource(R.string.sama_play_open))
++          }
++        } else {
++          Button(
++            onClick = { scope.launch { PlayInstaller.install(context, app) } },
++            modifier = Modifier.fillMaxWidth(),
++          ) {
++            Text(stringResource(R.string.sama_play_install))
++          }
++        }
++        if (state is PlayInstaller.State.Failed) {
++          Text(
++            stringResource(R.string.sama_play_install_failed, state.message),
++            color = MaterialTheme.colorScheme.error,
++          )
++        }
++      }
++    }
++
++    Text(stringResource(R.string.sama_play_note), style = MaterialTheme.typography.bodySmall)
++
++    if (app.shortDescription.isNotEmpty()) {
++      Text(app.shortDescription, style = MaterialTheme.typography.titleMedium)
++    }
++    if (app.screenshots.isNotEmpty()) {
++      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++        items(app.screenshots) { shot ->
++          AsyncShimmerImage(
++            model = shot.url,
++            contentDescription = null,
++            modifier = Modifier.height(220.dp).clip(MaterialTheme.shapes.medium),
++          )
++        }
++      }
++    }
++    if (app.description.isNotEmpty()) {
++      Text(AnnotatedString.fromHtml(app.description), style = MaterialTheme.typography.bodyMedium)
++    }
++    Spacer(Modifier.height(24.dp))
++  }
++}
+diff --git a/app/src/main/kotlin/org/fdroid/sama/play/PlayInstaller.kt b/app/src/main/kotlin/org/fdroid/sama/play/PlayInstaller.kt
+new file mode 100644
+index 000000000..6490ca80b
+--- /dev/null
++++ b/app/src/main/kotlin/org/fdroid/sama/play/PlayInstaller.kt
+@@ -0,0 +1,167 @@
++// SuperAwesomeMagicalMobile: SAM Store (D75). GPL-3.0-or-later, like the rest of this app.
++package org.fdroid.sama.play
++
++import android.app.PendingIntent
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.pm.PackageInstaller
++import android.content.pm.PackageManager
++import android.os.Build
++import com.aurora.gplayapi.model.App
++import com.aurora.gplayapi.model.AppFile
++import java.io.File
++import java.security.MessageDigest
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.withContext
++import mu.KotlinLogging
++import okhttp3.Request
++
++/**
++ * Installs an app from Google Play: downloads its base APK and splits, checks each one against
++ * the SHA-256 (or SHA-1) Play gave, and installs them together through Android's installer.
++ * Android then checks the signature, as for any app.
++ */
++object PlayInstaller {
++  private val log = KotlinLogging.logger {}
++  private const val ACTION_STATUS = "org.superawesomemagical.store.PLAY_INSTALL_STATUS"
++
++  sealed interface State {
++    data class Downloading(val progress: Float) : State
++
++    data object Installing : State
++
++    data class Failed(val message: String) : State
++
++    data object Done : State
++  }
++
++  private val _states = MutableStateFlow<Map<String, State>>(emptyMap())
++  /** Install state per package name; absent when nothing is happening. */
++  val states: StateFlow<Map<String, State>> = _states.asStateFlow()
++
++  private fun set(packageName: String, state: State?) =
++    _states.update { if (state == null) it - packageName else it + (packageName to state) }
++
++  fun isInstalled(context: Context, packageName: String): Boolean =
++    try {
++      context.packageManager.getPackageInfo(packageName, 0)
++      true
++    } catch (e: PackageManager.NameNotFoundException) {
++      false
++    }
++
++  suspend fun install(context: Context, app: App) {
++    val pkg = app.packageName
++    set(pkg, State.Downloading(0f))
++    try {
++      val apks =
++        withContext(Dispatchers.IO) {
++          val files = PlayStore.files(app)
++          if (files.none { it.type == AppFile.Type.BASE }) error("Google Play sent no APK")
++          val dir = File(context.cacheDir, "play/$pkg").apply {
++            deleteRecursively()
++            mkdirs()
++          }
++          val total = files.sumOf { it.size }.coerceAtLeast(1)
++          var done = 0L
++          files.mapIndexed { i, f ->
++            val out = File(dir, "$i.apk")
++            download(f, out) { n ->
++              done += n
++              set(pkg, State.Downloading(done.toFloat() / total))
++            }
++            out
++          }
++        }
++      set(pkg, State.Installing)
++      withContext(Dispatchers.IO) { commit(context, pkg, apks) }
++    } catch (e: Exception) {
++      log.error(e) { "Couldn't install $pkg from Google Play" }
++      set(pkg, State.Failed(e.message ?: e.javaClass.simpleName))
++    }
++  }
++
++  private fun download(file: AppFile, out: File, onBytes: (Long) -> Unit) {
++    val expected = file.sha256.ifEmpty { file.sha1 }.lowercase()
++    if (expected.isEmpty()) error("Google Play sent no checksum for ${file.name}")
++    val digest = MessageDigest.getInstance(if (file.sha256.isNotEmpty()) "SHA-256" else "SHA-1")
++    PlayStore.http.newCall(Request.Builder().url(file.url).build()).execute().use { response ->
++      if (!response.isSuccessful) error("Download failed (${response.code})")
++      val body = response.body ?: error("Empty download")
++      body.byteStream().use { input ->
++        out.outputStream().use { output ->
++          val buf = ByteArray(64 * 1024)
++          while (true) {
++            val n = input.read(buf)
++            if (n < 0) break
++            digest.update(buf, 0, n)
++            output.write(buf, 0, n)
++            onBytes(n.toLong())
++          }
++        }
++      }
++    }
++    val actual = digest.digest().joinToString("") { "%02x".format(it) }
++    if (actual != expected) {
++      out.delete()
++      error("${file.name} didn't match Google Play's checksum")
++    }
++  }
++
++  private fun commit(context: Context, pkg: String, apks: List<File>) {
++    val installer = context.packageManager.packageInstaller
++    val params =
++      PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
++        setAppPackageName(pkg)
++        setInstallReason(PackageManager.INSTALL_REASON_USER)
++        if (Build.VERSION.SDK_INT >= 31) {
++          setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
++        }
++        if (Build.VERSION.SDK_INT >= 33) {
++          setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
++        }
++      }
++    val id = installer.createSession(params)
++    installer.openSession(id).use { session ->
++      apks.forEachIndexed { i, apk ->
++        session.openWrite("$i.apk", 0, apk.length()).use { out ->
++          apk.inputStream().use { it.copyTo(out) }
++          session.fsync(out)
++        }
++      }
++      val intent = Intent(ACTION_STATUS).setPackage(context.packageName).putExtra(EXTRA_PKG, pkg)
++      val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
++      session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
++    }
++  }
++
++  private const val EXTRA_PKG = "sama_package"
++
++  /** Android's answer for a commit: done, failed, or "ask the person" (a confirmation screen). */
++  class StatusReceiver : BroadcastReceiver() {
++    override fun onReceive(context: Context, intent: Intent) {
++      val pkg = intent.getStringExtra(EXTRA_PKG) ?: return
++      when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
++        PackageInstaller.STATUS_PENDING_USER_ACTION -> {
++          @Suppress("DEPRECATION")
++          val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
++          context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
++        }
++        PackageInstaller.STATUS_SUCCESS -> {
++          set(pkg, State.Done)
++          File(context.cacheDir, "play/$pkg").deleteRecursively()
++        }
++        else -> {
++          val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "failed"
++          set(pkg, State.Failed(message))
++          File(context.cacheDir, "play/$pkg").deleteRecursively()
++        }
++      }
++    }
++  }
++}
+diff --git a/app/src/main/kotlin/org/fdroid/sama/play/PlaySettingsItem.kt b/app/src/main/kotlin/org/fdroid/sama/play/PlaySettingsItem.kt
+new file mode 100644
+index 000000000..93c2bcf6f
+--- /dev/null
++++ b/app/src/main/kotlin/org/fdroid/sama/play/PlaySettingsItem.kt
+@@ -0,0 +1,62 @@
++// SuperAwesomeMagicalMobile: SAM Store (D75). GPL-3.0-or-later, like the rest of this app.
++package org.fdroid.sama.play
++
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import org.fdroid.R
++import org.fdroid.ui.utils.FDroidSwitchRow
++
++/**
++ * Settings > Google Play: off by default. Turning it on first says plainly what changes: searches
++ * also go to Google, and Play apps are usually closed source.
++ */
++@Composable
++fun PlaySettingsItem() {
++  val enabled by PlayStore.enabled.collectAsState()
++  var confirm by remember { mutableStateOf(false) }
++  Column(Modifier.padding(horizontal = 16.dp)) {
++    FDroidSwitchRow(
++      text = stringResource(R.string.sama_play_switch),
++      checked = enabled,
++      onCheckedChange = { on -> if (on) confirm = true else PlayStore.setEnabled(false) },
++    )
++    Text(
++      stringResource(R.string.sama_play_switch_summary),
++      style = MaterialTheme.typography.bodySmall,
++      modifier = Modifier.padding(bottom = 8.dp),
++    )
++  }
++  if (confirm) {
++    AlertDialog(
++      onDismissRequest = { confirm = false },
++      title = { Text(stringResource(R.string.sama_play_confirm_title)) },
++      text = { Text(stringResource(R.string.sama_play_confirm_text)) },
++      confirmButton = {
++        TextButton(
++          onClick = {
++            PlayStore.setEnabled(true)
++            confirm = false
++          }
++        ) {
++          Text(stringResource(R.string.sama_play_confirm_on))
++        }
++      },
++      dismissButton = {
++        TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) }
++      },
++    )
++  }
++}
+diff --git a/app/src/main/kotlin/org/fdroid/sama/play/PlayStore.kt b/app/src/main/kotlin/org/fdroid/sama/play/PlayStore.kt
+new file mode 100644
+index 000000000..58463fb98
+--- /dev/null
++++ b/app/src/main/kotlin/org/fdroid/sama/play/PlayStore.kt
+@@ -0,0 +1,88 @@
++// SuperAwesomeMagicalMobile: SAM Store (D75). GPL-3.0-or-later, like the rest of this app.
++package org.fdroid.sama.play
++
++import android.content.Context
++import com.aurora.gplayapi.PlayClient
++import com.aurora.gplayapi.android.NativeDeviceProperties
++import com.aurora.gplayapi.device.DeviceRegistry
++import com.aurora.gplayapi.engine.OkHttpEngine
++import com.aurora.gplayapi.model.App
++import com.aurora.gplayapi.model.AppFile
++import com.aurora.gplayapi.session.DefaultPlaySessions
++import com.aurora.gplayapi.web.WebPlayClient
++import java.util.Locale
++import java.util.concurrent.TimeUnit
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import okhttp3.OkHttpClient
++
++/**
++ * Google Play in SAM Store (D75): off until the person turns it on in Settings.
++ *
++ * It uses Aurora OSS's gplayapi library without any account: search and details go to
++ * play.google.com's web endpoints, downloads use an anonymous device check-in. Everything goes
++ * straight to Google; no other server is involved. The device identity is this phone's own (so
++ * Play serves the right APK splits), read once per process.
++ */
++object PlayStore {
++  private const val PREFS = "sama_google_play"
++  private const val KEY_ENABLED = "enabled"
++
++  private lateinit var appContext: Context
++  private val _enabled = MutableStateFlow(false)
++  /** Whether Google Play is on (off by default). */
++  val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
++
++  fun init(context: Context) {
++    appContext = context.applicationContext
++    _enabled.value = prefs().getBoolean(KEY_ENABLED, false)
++  }
++
++  fun setEnabled(on: Boolean) {
++    prefs().edit().putBoolean(KEY_ENABLED, on).apply()
++    _enabled.value = on
++  }
++
++  private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++
++  internal val http: OkHttpClient by lazy {
++    OkHttpClient.Builder()
++      .connectTimeout(30, TimeUnit.SECONDS)
++      .readTimeout(60, TimeUnit.SECONDS)
++      .build()
++  }
++  private val engine by lazy { OkHttpEngine(http) }
++  private val device by lazy {
++    DeviceRegistry.parse("this-phone", NativeDeviceProperties.read(appContext))
++  }
++  private val client by lazy {
++    PlayClient(engine, DefaultPlaySessions(engine, device, Locale.getDefault()))
++  }
++  private val web by lazy { WebPlayClient(engine, Locale.getDefault()) }
++
++  /** Apps matching [query], in Google's order. */
++  suspend fun search(query: String): List<App> {
++    check(enabled.value) { "Google Play is off" }
++    return web.search.results(query).clusters.flatMap { it.apps }.distinctBy { it.packageName }
++  }
++
++  /** Everything about one app, as an app store needs it (versions, files, permissions). */
++  suspend fun details(packageName: String): App {
++    check(enabled.value) { "Google Play is off" }
++    return client.apps.details(packageName)
++  }
++
++  /** The APKs to install: the base APK and the splits for this phone. */
++  suspend fun files(app: App, installedCertificateHash: String? = null): List<AppFile> {
++    check(enabled.value) { "Google Play is off" }
++    return client.delivery
++      .resolve(
++        packageName = app.packageName,
++        versionCode = app.versionCode,
++        offerType = app.offerType,
++        certificateHash = installedCertificateHash,
++      )
++      .filter { it.type == AppFile.Type.BASE || it.type == AppFile.Type.SPLIT }
++  }
++}
+diff --git a/app/src/main/kotlin/org/fdroid/search/SearchManager.kt b/app/src/main/kotlin/org/fdroid/search/SearchManager.kt
+index 862bc0bed..214395f81 100644
+--- a/app/src/main/kotlin/org/fdroid/search/SearchManager.kt
++++ b/app/src/main/kotlin/org/fdroid/search/SearchManager.kt
+@@ -123,6 +123,33 @@ constructor(
+         }
+       }
+       _searchResults.value = SearchResults(timedApps.value, timedCategories.value)
++      // SuperAwesomeMagicalMobile (SAM Store, D75): Google Play results, only when Play is on.
++      // Shown below the repositories' results once they arrive; a newer search wins.
++      if (org.fdroid.sama.play.PlayStore.enabled.value) {
++        val localApps = timedApps.value
++        val playApps =
++          try {
++            org.fdroid.sama.play.PlayStore.search(sanitized).map { app ->
++              AppListItem(
++                repoId = org.fdroid.sama.SourceTags.PLAY_REPO_ID,
++                packageName = app.packageName,
++                name = app.displayName,
++                summary = app.developerName,
++                lastUpdated = 0,
++                isInstalled = installedAppsCache.isInstalled(app.packageName),
++                isCompatible = true,
++                iconModel = app.iconArtwork.url,
++              )
++            }
++          } catch (e: Exception) {
++            log.error(e) { "Google Play search failed" }
++            emptyList()
++          }
++        val current = _searchResults.value
++        if (current != null && current.apps === localApps) {
++          _searchResults.value = current.copy(playApps = playApps)
++        }
++      }
+       log.debug {
+         val numResults = _searchResults.value?.apps?.size ?: 0
+         "Search for $query had $numResults results " +
+diff --git a/app/src/main/kotlin/org/fdroid/settings/SettingsConstants.kt b/app/src/main/kotlin/org/fdroid/settings/SettingsConstants.kt
+index 514a979cd..27da566f0 100644
+--- a/app/src/main/kotlin/org/fdroid/settings/SettingsConstants.kt
++++ b/app/src/main/kotlin/org/fdroid/settings/SettingsConstants.kt
+@@ -15,7 +15,8 @@ object SettingsConstants {
+   const val PREF_DEFAULT_THEME = "followSystem"
+ 
+   const val PREF_KEY_DYNAMIC_COLORS = "dynamicColors"
+-  const val PREF_DEFAULT_DYNAMIC_COLORS = false
++  // SuperAwesomeMagicalMobile: follow the phone's colour scheme (D74) by default.
++  const val PREF_DEFAULT_DYNAMIC_COLORS = true
+ 
+   enum class AutoUpdateValues(val workerEnabled: Boolean) {
+     OnlyWifi(true),
+diff --git a/app/src/main/kotlin/org/fdroid/ui/Main.kt b/app/src/main/kotlin/org/fdroid/ui/Main.kt
+index fbbee9052..40654b08b 100644
+--- a/app/src/main/kotlin/org/fdroid/ui/Main.kt
++++ b/app/src/main/kotlin/org/fdroid/ui/Main.kt
+@@ -71,6 +71,16 @@ fun Main(onListeningForIntent: () -> Unit = {}) {
+     discoverEntry(navigator)
+     myAppsEntry(navigator, isBigScreen)
+     appDetailsEntry(navigator, isBigScreen)
++    // SuperAwesomeMagicalMobile (SAM Store, D75): an app from Google Play.
++    entry<NavigationKey.PlayAppDetails>(
++      metadata = ListDetailSceneStrategy.detailPane("appdetails")
++    ) { key ->
++      org.fdroid.sama.play.PlayAppDetails(
++        packageName = key.packageName,
++        onNav = { navKey -> navigator.navigate(navKey) },
++        onBack = { navigator.goBack() },
++      )
++    }
+     appListEntry(navigator, isBigScreen)
+     repoEntry(navigator, isBigScreen)
+     entry<NavigationKey.Search>(
+diff --git a/app/src/main/kotlin/org/fdroid/ui/navigation/NavigationKey.kt b/app/src/main/kotlin/org/fdroid/ui/navigation/NavigationKey.kt
+index 4322902a2..9ba91178b 100644
+--- a/app/src/main/kotlin/org/fdroid/ui/navigation/NavigationKey.kt
++++ b/app/src/main/kotlin/org/fdroid/ui/navigation/NavigationKey.kt
+@@ -37,6 +37,9 @@ sealed interface NavigationKey : NavKey {
+ 
+   @Serializable data class AppDetails(val packageName: String) : NavigationKey
+ 
++  /** SuperAwesomeMagicalMobile (SAM Store, D75): an app from Google Play. */
++  @Serializable data class PlayAppDetails(val packageName: String) : NavigationKey
++
+   @Serializable data class AppList(val type: AppListType) : NavigationKey
+ 
+   @Serializable data object Repos : NavigationKey
+diff --git a/app/src/main/kotlin/org/fdroid/ui/search/SearchResults.kt b/app/src/main/kotlin/org/fdroid/ui/search/SearchResults.kt
+index 1d99d8671..66c66e449 100644
+--- a/app/src/main/kotlin/org/fdroid/ui/search/SearchResults.kt
++++ b/app/src/main/kotlin/org/fdroid/ui/search/SearchResults.kt
+@@ -39,7 +39,12 @@ import org.fdroid.ui.lists.AppListType
+ import org.fdroid.ui.navigation.NavigationKey
+ import org.fdroid.ui.utils.BigLoadingIndicator
+ 
+-data class SearchResults(val apps: List<AppListItem>, val categories: List<CategoryItem>)
++data class SearchResults(
++  val apps: List<AppListItem>,
++  val categories: List<CategoryItem>,
++  /** SuperAwesomeMagicalMobile (SAM Store): Google Play results; null while Play is off. */
++  val playApps: List<AppListItem>? = null,
++)
+ 
+ @Composable
+ @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@@ -79,7 +84,11 @@ fun SearchResults(
+         item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime)) }
+       }
+     }
+-  } else if (searchResults.apps.isEmpty() && textFieldState.text.isSearchable()) {
++  } else if (
++    searchResults.apps.isEmpty() &&
++      searchResults.playApps.isNullOrEmpty() &&
++      textFieldState.text.isSearchable()
++  ) {
+     Column(modifier = modifier.padding(paddingValues)) {
+       if (searchResults.categories.isNotEmpty()) {
+         CategoriesFlowRow(searchResults.categories, onNav)
+@@ -125,6 +134,30 @@ fun SearchResults(
+             },
+         )
+       }
++      // SuperAwesomeMagicalMobile (SAM Store, D75): apps from Google Play, under their own heading.
++      val playApps = searchResults.playApps
++      if (!playApps.isNullOrEmpty()) {
++        item(key = "playHeader", contentType = "appsHeader") {
++          Column {
++            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
++            Text(
++              text = stringResource(R.string.sama_play_from),
++              style = MaterialTheme.typography.labelLarge,
++              modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp),
++            )
++          }
++        }
++        items(playApps, key = { "play:" + it.packageName }, contentType = { "app" }) { item ->
++          AppListRow(
++            item = item,
++            isSelected = false,
++            modifier =
++              Modifier.fillMaxWidth().animateItem().clickable {
++                onNav(NavigationKey.PlayAppDetails(item.packageName))
++              },
++          )
++        }
++      }
+       item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.systemBars)) }
+       item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime)) }
+     }
+diff --git a/app/src/main/kotlin/org/fdroid/ui/settings/Settings.kt b/app/src/main/kotlin/org/fdroid/ui/settings/Settings.kt
+index 7c9ee24b3..ee559f7fa 100644
+--- a/app/src/main/kotlin/org/fdroid/ui/settings/Settings.kt
++++ b/app/src/main/kotlin/org/fdroid/ui/settings/Settings.kt
+@@ -217,6 +217,12 @@ fun Settings(
+           summary = { Text(stringResource(R.string.icon_summary)) },
+           onClick = { showAppIconDialog = true },
+         )
++        // SuperAwesomeMagicalMobile (SAM Store, D75): Google Play, off by default.
++        preferenceCategory(
++          key = "pref_category_sama_play",
++          title = { Text(stringResource(R.string.sama_play_title)) },
++        )
++        item(key = "sama_play_switch") { org.fdroid.sama.play.PlaySettingsItem() }
+         preferenceCategory(
+           key = "pref_category_updates",
+           title = { Text(stringResource(R.string.updates)) },
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 0743ab6bf..d3196caed 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -620,4 +620,18 @@ Thanks to the F-Droid project, which builds and checks the apps in its repositor
+     <!-- SuperAwesomeMagicalMobile: SAM Store (D75) -->
+     <string name="sama_open_source">Open source</string>
+     <string name="sama_closed_source">Closed source</string>
++    <string name="sama_play_title">Google Play</string>
++    <string name="sama_play_switch">Show apps from Google Play</string>
++    <string name="sama_play_switch_summary">Off: only apps from your repositories, which are open source. On: search also shows apps from Google Play, without signing in to Google.</string>
++    <string name="sama_play_confirm_title">Turn on Google Play?</string>
++    <string name="sama_play_confirm_text">Your searches and downloads from Google Play go to Google, like with the Play Store app (no Google account is used). Most Google Play apps are closed source: nobody outside the developer can check what they do. Each app is tagged Open source or Closed source.</string>
++    <string name="sama_play_confirm_on">Turn on</string>
++    <string name="sama_play_from">From Google Play</string>
++    <string name="sama_play_error">Couldn\'t load this app from Google Play: %1$s</string>
++    <string name="sama_play_also_in_repo">This app is also in one of your repositories, with its source code. Installing it from there is usually better.</string>
++    <string name="sama_play_open_repo_version">See it in your repositories</string>
++    <string name="sama_play_install">Install</string>
++    <string name="sama_play_open">Open</string>
++    <string name="sama_play_install_failed">Couldn\'t install it: %1$s</string>
++    <string name="sama_play_note">From Google Play. Google sees this download. Android checks the app\'s signature when it installs.</string>
+ </resources>
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index a863275e1..0fbdc3bbf 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -17,6 +17,8 @@ kotlinxCoroutinesTest = "1.11.0"
+ 
+ ktor = "3.5.0"
+ okhttp = "4.12.0"
++# SuperAwesomeMagicalMobile (SAM Store, D75): Google Play, from Aurora OSS (GPL-3.0)
++gplayapi = "4.0.0"
+ room = "2.8.4"
+ glide = "5.0.7"
+ coilCompose = "3.5.0"
+@@ -146,6 +148,7 @@ ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+ ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+ ktor-client-encoding = { module = "io.ktor:ktor-client-encoding", version.ref = "ktor" }
+ okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
++gplayapi = { module = "com.auroraoss:gplayapi", version.ref = "gplayapi" }
+ goncalossilva-resources = { module = "com.goncalossilva:resources", version.ref = "goncalossilvaResources" }
+ 
+ junit = { module = "junit:junit", version.ref = "junit" }

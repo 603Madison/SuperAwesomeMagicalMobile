@@ -1,0 +1,307 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 13:48:49 -0500
+Subject: [PATCH] SAM Store: our name, app id and icon (D75)
+
+F-Droid's name and logo are trademarks, so this fork is SAM Store
+(org.superawesomemagical.store) with its own icon: a white bag with a
+green download arrow on SAM purple. Strings that mean the app say SAM
+Store; strings about the F-Droid repository and project keep its name,
+and the About screen credits F-Droid and Aurora OSS.
+
+Crash reports never go to F-Droid: the person picks a recipient.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 05a47e1d9..a41a13d5b 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -16,11 +16,12 @@ android {
+   compileSdk = libs.versions.compileSdk.get().toInt()
+ 
+   defaultConfig {
+-    applicationId = "org.fdroid"
++    // SuperAwesomeMagicalMobile: SAM Store (D75), our own app id, so it never clashes with F-Droid.
++    applicationId = "org.superawesomemagical.store"
+     minSdk = 24
+     targetSdk = 37
+     versionCode = 2000053
+-    versionName = "2.0.3"
++    versionName = "2.0.3-sama1"
+ 
+     testInstrumentationRunner = "org.fdroid.HiltTestRunner"
+   }
+@@ -36,7 +37,8 @@ android {
+   }
+ 
+   buildTypes {
+-    all { buildConfigField("String", "ACRA_REPORT_EMAIL", "\"reports@f-droid.org\"") }
++    // SuperAwesomeMagicalMobile: crash reports never go to F-Droid; the person picks a recipient.
++    all { buildConfigField("String", "ACRA_REPORT_EMAIL", "\"\"") }
+     getByName("release") {
+       isMinifyEnabled = true
+       isShrinkResources = true
+@@ -54,10 +56,7 @@ android {
+       dimension = "variant"
+       applicationIdSuffix = ".basic"
+     }
+-    create("full") {
+-      dimension = "variant"
+-      applicationIdSuffix = ".fdroid"
+-    }
++    create("full") { dimension = "variant" }
+     create("default") { dimension = "release" }
+     create("nightly") {
+       dimension = "release"
+diff --git a/app/src/main/kotlin/org/fdroid/ui/About.kt b/app/src/main/kotlin/org/fdroid/ui/About.kt
+index e3bf6c78e..c388c02a0 100644
+--- a/app/src/main/kotlin/org/fdroid/ui/About.kt
++++ b/app/src/main/kotlin/org/fdroid/ui/About.kt
+@@ -99,7 +99,7 @@ fun AboutContent(
+ private fun AboutHeader(version: String, modifier: Modifier = Modifier) {
+   Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier.fillMaxWidth()) {
+     Image(
+-      painter = painterResource(id = R.drawable.ic_launcher_foreground),
++      painter = painterResource(id = R.drawable.ic_store_logo),
+       contentDescription = null, // decorative element
+       modifier = Modifier.fillMaxWidth(0.25f).aspectRatio(1f).semantics { hideFromAccessibility() },
+     )
+diff --git a/app/src/main/res/drawable/ic_launcher_foreground.xml b/app/src/main/res/drawable/ic_launcher_foreground.xml
+index f8471d868..b8ea2332b 100644
+--- a/app/src/main/res/drawable/ic_launcher_foreground.xml
++++ b/app/src/main/res/drawable/ic_launcher_foreground.xml
+@@ -1,47 +1,25 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalMobile: SAM Store's icon, a rounded bag with a download arrow (D75). -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="108dp"
+     android:height="108dp"
+-    android:viewportWidth="48"
+-    android:viewportHeight="48">
+-    <group
+-        android:scaleX="0.45"
+-        android:scaleY="0.45"
+-        android:translateX="13.2"
+-        android:translateY="13.2">
+-        <path
+-            android:pathData="M45.411,3.75 L41.161,9.25"
+-            android:strokeWidth="2.5"
+-            android:strokeColor="#aeea00"
+-            android:strokeLineCap="round"
+-            android:strokeLineJoin="miter" />
+-        <path
+-            android:pathData="M2.589,3.75 L6.839,9.25"
+-            android:strokeWidth="2.5"
+-            android:strokeColor="#aeea00"
+-            android:strokeLineCap="round"
+-            android:strokeLineJoin="miter" />
+-        <path
+-            android:fillColor="#aeea00"
+-            android:pathData="M8,7.25L40,7.25A3,3 0,0 1,43 10.25L43,17.25A3,3 0,0 1,40 20.25L8,20.25A3,3 0,0 1,5 17.25L5,10.25A3,3 0,0 1,8 7.25z" />
+-        <path
+-            android:fillColor="#1976d2"
+-            android:pathData="M8,21.25L40,21.25A3,3 0,0 1,43 24.25L43,44.25A3,3 0,0 1,40 47.25L8,47.25A3,3 0,0 1,5 44.25L5,24.25A3,3 0,0 1,8 21.25z" />
+-        <path
+-            android:fillColor="#0d47a1"
+-            android:pathData="m24,28c-2.881,0 -5.32,1.985 -6.033,4.65h3.213C21.734,31.665 22.775,31 24,31c1.813,0 3.25,1.437 3.25,3.25 0,1.813 -1.437,3.25 -3.25,3.25 -1.307,0 -2.411,-0.753 -2.93,-1.85h-3.154c0.642,2.766 3.132,4.85 6.084,4.85 3.434,0 6.25,-2.816 6.25,-6.25 0,-3.434 -2.816,-6.25 -6.25,-6.25z" />
+-        <path
+-            android:fillAlpha="0.403922"
+-            android:fillColor="#00000000"
+-            android:pathData="M14.45,34.25a9.55,9.55 0,1 0,19.1 0a9.55,9.55 0,1 0,-19.1 0z"
+-            android:strokeWidth="1.9"
+-            android:strokeColor="#0d47a1"
+-            android:strokeLineCap="round"
+-            android:strokeLineJoin="miter" />
+-        <path
+-            android:fillColor="#ffffff"
+-            android:pathData="M11,14.375a3.375,3.375 0,1 0,6.75 0a3.375,3.375 0,1 0,-6.75 0z" />
+-        <path
+-            android:fillColor="#ffffff"
+-            android:pathData="M30.5,14.375a3.375,3.375 0,1 0,6.75 0a3.375,3.375 0,1 0,-6.75 0z" />
+-    </group>
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <!-- the bag -->
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M37,42H71A4,4 0,0 1,75 46L73,76A6,6 0,0 1,67 82H41A6,6 0,0 1,35 76L33,46A4,4 0,0 1,37 42Z" />
++    <!-- the handle -->
++    <path
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="4.5"
++        android:strokeLineCap="round"
++        android:pathData="M44,46V38A10,10 0,0 1,64 38V46" />
++    <!-- the download arrow, SAM green -->
++    <path
++        android:strokeColor="#FF0B7A4F"
++        android:strokeWidth="5"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M54,52V71M46,63L54,71L62,63" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_launcher_monochrome.xml b/app/src/main/res/drawable/ic_launcher_monochrome.xml
+index 941e9bdab..362add371 100644
+--- a/app/src/main/res/drawable/ic_launcher_monochrome.xml
++++ b/app/src/main/res/drawable/ic_launcher_monochrome.xml
+@@ -1,12 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalMobile: SAM Store's themed icon: the bag outline and arrow. -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="108dp"
+     android:height="108dp"
+     android:viewportWidth="108"
+     android:viewportHeight="108">
+     <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M70.24,49.95H37.76c-1.68,0 -3.04,1.36 -3.04,3.04v20.3c0,1.68 1.36,3.04 3.04,3.04h32.48c1.68,0 3.04,-1.36 3.04,-3.04v-20.3c0,-1.68 -1.36,-3.04 -3.04,-3.04z" />
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="4"
++        android:strokeLineJoin="round"
++        android:pathData="M37,42H71A4,4 0,0 1,75 46L73,76A6,6 0,0 1,67 82H41A6,6 0,0 1,35 76L33,46A4,4 0,0 1,37 42Z" />
+     <path
+-        android:fillColor="#FF000000"
+-        android:pathData="m76.51,31.18c-0.56,-0.43 -1.35,-0.32 -1.78,0.23l-3.49,4.51c-0.32,-0.12 -0.66,-0.18 -1,-0.18H37.76c-0.34,0 -0.68,0.06 -1,0.18l-3.49,-4.51c-1.02,-1.43 -3.13,0.2 -2.01,1.55l3.66,4.74c-0.14,0.35 -0.21,0.72 -0.21,1.09l0.01,7.1c0,1.68 1.36,3.04 3.04,3.04h32.48c1.68,0 3.04,-1.36 3.04,-3.04v-7.11c-0,-0.37 -0.07,-0.74 -0.21,-1.09l3.66,-4.74c0.42,-0.55 0.33,-1.34 -0.22,-1.77z" />
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="4"
++        android:strokeLineCap="round"
++        android:pathData="M44,42V38A10,10 0,0 1,64 38V42" />
++    <path
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="4.5"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M54,52V71M46,63L54,71L62,63" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_store_logo.xml b/app/src/main/res/drawable/ic_store_logo.xml
+new file mode 100644
+index 000000000..fda7bbd69
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_store_logo.xml
+@@ -0,0 +1,25 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalMobile: SAM Store's logo for screens (the icon on its purple circle). -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="108dp"
++    android:height="108dp"
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <path
++        android:fillColor="#FF5B3FD1"
++        android:pathData="M54,6A48,48 0,1 1,53.99 6Z" />
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M37,42H71A4,4 0,0 1,75 46L73,76A6,6 0,0 1,67 82H41A6,6 0,0 1,35 76L33,46A4,4 0,0 1,37 42Z" />
++    <path
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="4.5"
++        android:strokeLineCap="round"
++        android:pathData="M44,46V38A10,10 0,0 1,64 38V46" />
++    <path
++        android:strokeColor="#FF0B7A4F"
++        android:strokeWidth="5"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M54,52V71M46,63L54,71L62,63" />
++</vector>
+diff --git a/app/src/main/res/values-night/ic_launcher_background.xml b/app/src/main/res/values-night/ic_launcher_background.xml
+index cdde88fb8..cb76b982b 100644
+--- a/app/src/main/res/values-night/ic_launcher_background.xml
++++ b/app/src/main/res/values-night/ic_launcher_background.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <color name="ic_launcher_background">#000000</color>
++    <color name="ic_launcher_background">#3A2890</color>
+ </resources>
+diff --git a/app/src/main/res/values/ic_launcher_background.xml b/app/src/main/res/values/ic_launcher_background.xml
+index c5d5899fd..b8907d097 100644
+--- a/app/src/main/res/values/ic_launcher_background.xml
++++ b/app/src/main/res/values/ic_launcher_background.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <color name="ic_launcher_background">#FFFFFF</color>
+-</resources>
+\ No newline at end of file
++    <color name="ic_launcher_background">#5B3FD1</color>
++</resources>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 83817d0bd..d8eab7a26 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -2,7 +2,7 @@
+ <resources>
+ 
+     <!-- The Android strings follow the Material Design writing style: https://m3.material.io/foundations/content-design and https://m1.material.io/style/writing.html The guidelines are only available in English, but they are intended to apply to all languages. -->
+-    <string name="app_name_full">F-Droid</string>
++    <string name="app_name_full">SAM Store</string>
+     <string name="app_name_basic">F-Droid Basic</string>
+     <!-- The app name of nightly builds, shortened to fit reduced space for app names -->
+     <string name="app_name_full_nightly">F-Nightly</string>
+@@ -176,11 +176,15 @@
+ 
+     <string name="app_details_anti_features_title">What are Anti-Features?</string>
+     <string name="app_details_anti_features_text">Some apps come with behaviors you didn’t ask for — and might not want. Things like ads, tracking, or dependence on proprietary services. We call these Anti-Features.
+-\n\nApps in F-Droid are clearly labeled when they contain Anti-Features, so you can make an informed choice.</string>
++\n\nApps from F-Droid repos are clearly labeled when they contain Anti-Features, so you can make an informed choice.</string>
+ 
+-    <string name="about_title_full">About F-Droid</string>
++    <string name="about_title_full">About SAM Store</string>
+     <string name="about_title_basic">About F-Droid Basic</string>
+-    <string name="about_text">Apps on F-Droid are free and open source software (FOSS), they respect your privacy, and they\'re available for anyone to see the source code, build on and improve.\n\nApp distribution is transparent, privacy-respecting, and accountable, setting a standard that challenges the mobile ecosystem to do better.\n\nF-Droid\'s impact is measured not just in apps published, but in the freedom, trust, and digital rights it helps protect.\n\nHelp F-Droid to protect community-powered innovation and continue our mission of openness, privacy, and user empowerment.</string>
++    <string name="about_text">SAM Store is the app store of SuperAwesomeMagicalMobile. It\'s built on the F-Droid app, so apps come from F-Droid repositories first: free and open source software that respects your privacy, and that anyone can check and improve.
++
++Google Play is off unless you turn it on in Settings. Every app is tagged Open source or Closed source, so you always know which is which.
++
++Thanks to the F-Droid project, which builds and checks the apps in its repository, and to Aurora OSS for the Google Play library.</string>
+     <string name="about_license_text">This program is Free Software. You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or any later version.</string>
+     <string name="about_version">Version</string>
+     <string name="about_forum">Support forum</string>
+@@ -322,7 +326,7 @@
+ 
+     <string name="search_my_apps_hint">Search installed apps</string>
+ 
+-    <string name="local_repo_running">F-Droid is ready to swap</string>
++    <string name="local_repo_running">SAM Store is ready to swap</string>
+     <string name="touch_to_configure_local_repo">Touch to view details and allow others to swap your apps.</string>
+     <string name="deleting_repo">Deleting current repo…</string>
+     <string name="linking_apks">Linking APKs into the repo…</string>
+@@ -433,7 +437,7 @@
+     <string name="nearby_splash__document_tree">Search USB OTG for repos and mirrors.</string>
+     <!-- This is a button label for a small button, the text needs to be under 10 characters, the shorter the better. Also, a literal translation probably will miss the point. "Try it" is more a saying than two words. Google has been pushing these short buttons, like "Got it" and "Try now" so this button is trying to match those buttons in Android. -->
+     <string name="nearby_splash__request_permission">Search now</string>
+-    <string name="nearby_splach__external_storage_permission_explainer">F-Droid can search for repos and mirrors on your SD Card, but needs your permission to do so.</string>
++    <string name="nearby_splach__external_storage_permission_explainer">SAM Store can search for repos and mirrors on your SD Card, but needs your permission to do so.</string>
+     <string name="nearby_splace__external_storage_permission_button">Try it</string>
+ 
+     <string name="swap_join_same_wifi">Join the same Wi-Fi as your friend</string>
+@@ -454,7 +458,7 @@
+     <string name="swap_view_available_networks">Tap to open available networks</string>
+     <string name="swap_switch_to_wifi">Tap to switch to a Wi-Fi network</string>
+     <string name="open_qr_code_scanner">Open QR scanner</string>
+-    <string name="swap_welcome">Welcome to F-Droid!</string>
++    <string name="swap_welcome">Welcome to SAM Store!</string>
+     <string name="swap_confirm_connect">Do you want to get apps from %1$s now?</string>
+     <string name="swap_scan_or_type_url">One person needs to scan the code, or type the URL of the other in a browser.
+     </string>
+@@ -483,7 +487,7 @@
+     <string name="swap_wifi_device_name">Device name</string>
+     <string name="swap_cant_find_peers">Can\'t find who you\'re looking for?</string>
+     <!-- This is a button label, it must be the right size, or the layout gets messed up. It should be less than 15 characters. -->
+-    <string name="swap_send_fdroid">Send F-Droid</string>
++    <string name="swap_send_fdroid">Send SAM Store</string>
+     <string name="apps">Apps</string>
+     <!-- This is a screen title, it should be maximum 25 characters -->
+     <string name="swap_connecting">Connecting</string>
+@@ -511,8 +515,8 @@
+     <string name="theme_dark">Dark</string>
+     <string name="theme_follow_system">Follow system</string>
+ 
+-    <string name="crash_dialog_title">F-Droid has crashed</string>
+-    <string name="crash_dialog_title_old">F-Droid had crashed</string>
++    <string name="crash_dialog_title">SAM Store has crashed</string>
++    <string name="crash_dialog_title_old">SAM Store had crashed</string>
+ 
+     <string name="crash_report_text">An unexpected error occurred.
+         This is not your fault.
