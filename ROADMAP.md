@@ -151,7 +151,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Publish docs for self-hosting our update server and F-Droid repo.
 
 **Trusted networks and auto-VPN** (details in [`docs/features.md`](docs/features.md#trusted-networks-and-auto-vpn))
-- [x] A VPN rule for each network: mobile data, each saved Wi-Fi network, and all other Wi-Fi networks (D37). Per-SIM rules: later.
+- [x] A VPN rule for each network: mobile data (and each SIM), Wi-Fi, and Wi-Fi exceptions picked from saved networks (D37; exceptions 2026-12-03).
 - [x] Per-app VPN for each WireGuard profile (D37).
 - [x] A custom MAC address for each saved Wi-Fi network (D38).
 - [x] Built-in WireGuard profiles (paste or file import; QR later), plus switching any VPN app on and off (D37).
@@ -256,7 +256,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] **Lock screen:** our own clock faces, plus a calm "now and next" glance (next event, running timer, weather) that helps with time blindness. *Done so far: the default clock is Lexend, extra-bold, purple hours and green minutes (D41); the date line and a "Good morning, <name>" greeting like SAM Linux (D67). "You're all caught up" under the date when there are no notifications (2026-12-02).*
 - [~] **Shade and menus like SAM Linux (D67):** done: the power button and Power off in red, the shade's time and date in blue, "You're all caught up" with a double tick in a soft circle. The volume panel already matches. To come: the home screen.
 - [x] **Wallpapers (D66):** 76 wallpapers (drawn, public domain and CC0), a daily spotlight, and four live wallpapers with an unlock animation.
-- [ ] **"Wallpaper and style" picker:** palettes, fonts, icon shapes, clock faces, in one place.
+- [~] **"Wallpaper and style" picker:** palettes, fonts, icon shapes, clock faces, in one place. *Palettes done: SAM Linux's eight colour schemes in Settings → Display → Colour scheme (D74). To come: fonts, icon shapes, clock faces, and one place for all of them.*
 - [ ] **Driving mode:** when Android Auto connects, the phone switches to a calm driving lock screen and batches non-urgent notifications.
 
 ## Phase 7: SuperAwesomeMagical Messages

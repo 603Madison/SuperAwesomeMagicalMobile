@@ -81,6 +81,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D71 | What's new: one notification after each update, plain-language notes, patch level | ✅ |
 | D72 | Reminders that keep coming back until you tap Done | ✅ |
 | D73 | Notification digest: chosen apps' notifications arrive together at set times | ✅ |
+| D74 | SuperAwesomeMagicalLinux's colour schemes for the whole phone (Settings → Display → Colour scheme) | ✅ |
 
 ---
 
@@ -258,12 +259,13 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What:** a built-in app, shown in Settings → Network & internet as "VPN and network rules":
   - **WireGuard profiles**, added by pasting a config or opening a `.conf` file, and editable as text.
   - **Per-app VPN** for each profile: all apps, only chosen apps, or all except chosen apps (WireGuard's `IncludedApplications`/`ExcludedApplications`).
-  - **A rule for each network**: mobile data, each saved Wi-Fi network, and "Other Wi-Fi networks". A rule is No VPN, a WireGuard profile, or any installed VPN app.
+  - **A rule for each network**: mobile data, Wi-Fi, and Wi-Fi exceptions (saved networks with their own rule). A rule is No VPN, a WireGuard profile, or any installed VPN app.
   - **Kill switch** (on by default): on networks that use a VPN, nothing leaves the phone outside it.
 - **How:** a persistent, platform-signed system app (`vendor/sama/packages/SamaNetwork`). It drives Android's own always-on VPN setting, so the kill switch is the system's lockdown mode and Settings → VPN shows what's in force. Tunnels use the official WireGuard tunnel library (Apache-2.0) with its userspace backend. Wi-Fi rules match the saved network (name *and* security type), never the name alone (D26's rule).
 - **It only undoes what it did:** an always-on VPN the person set by hand stays unless a rule replaces it.
 - **Added 2026-11-14:** QR-code import (camera, or a picture of a QR code), a VPN quick settings tile (in the default layout), and a rule per SIM when there are two or more.
 - **Changed 2026-11-19 (D51):** sign-in pages no longer pause the VPN. Pausing it turned the kill switch off for every network, which the security review rated High. Now only Android's sign-in page skips the VPN, and a notice points to it.
+- **Changed 2026-12-03 (owner's request):** one **Wi-Fi** rule covers every Wi-Fi network, and **Add an exception (+)** picks a saved network to give its own rule (usually No VPN for home). The old screen listed every saved network, each one twice: Android lists a network saved as WPA2 *and* WPA3 once per security type. Those now count as one network, and a rule saved under either name is kept. Adding the first WireGuard profile makes it the Wi-Fi rule, unless a Wi-Fi rule was already picked; existing rules don't change.
 - **Later:** the kernel WireGuard backend (faster, easier on the battery), the status-bar shield, and the smarter trust checks from D26 (router pinning, the homelab certificate check).
 
 ### D38: A custom MAC address for each saved Wi-Fi network ✅
@@ -482,6 +484,13 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (2026-12-02, ROADMAP Phase 6, notification batching):** *Settings → Notifications → Notification digest*. Pick apps and delivery times (default 9:00, 13:00, 18:00); their notifications wait quietly and arrive together at the next time. One silent line says how many are waiting and until when.
 - **Never held:** calls, alarms, reminders, navigation, transport, ongoing and full-screen notifications, and apps not picked.
 - **How:** a notification listener in SAM Home snoozes them with Android's own snooze until the next delivery time; nothing is copied or stored. SAM Home grants itself notification access only while the digest is on, and gives it back when it's switched off.
+
+### D74: SuperAwesomeMagicalLinux's colour schemes ✅
+- **What (2026-12-03, ROADMAP Phase 6, "Wallpaper and style" palettes):** *Settings → Display → Colour scheme* offers SAM Linux's eight schemes: SuperAwesomeMagical (the default, purple, green and blue), Aurora, Clear sky, Driftwood, Evergreen, Harbor, Lupine and Maple. Each has light and dark colours; the picker shows four swatches for each, in the current mode.
+- **Where it shows:** quick settings, the shade, the lock screen, Settings and every app that follows the system's colours (Material You).
+- **How:** `tools/gen-color-schemes.py` turns SAM Linux's scheme files into a table in SystemUI (`SamaColorSchemes.java`, all 29 Material colour roles) and the picker's swatches in SAM Home. SystemUI's theme (`AuroraTheme`, D41) uses the scheme in the secure setting `sama_color_scheme`, and changes it the moment the setting changes. The default scheme is exactly the old Aurora theme.
+- **Wallpaper colours:** a scheme only applies to SAM colours. Picking one switches *Wallpaper & style* back from wallpaper colours to SAM colours.
+- **Settings history (D70)** records scheme changes, so they can be undone.
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.
