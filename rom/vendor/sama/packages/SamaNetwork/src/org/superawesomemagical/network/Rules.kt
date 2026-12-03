@@ -42,6 +42,20 @@ object Rules {
 
     fun hasOwnRule(context: Context, key: String) = prefs(context).contains(key)
 
+    /**
+     * Keeps one rule for a Wi-Fi network that was listed under several keys ([WifiNetworks]):
+     * [key]'s own rule if it has one, otherwise the first of [others] that has one.
+     */
+    fun fold(context: Context, key: String, others: List<String>) {
+        val p = prefs(context)
+        val found = others.filter { p.contains(it) }
+        if (found.isEmpty()) return
+        p.edit().apply {
+            if (!p.contains(key)) putString(key, p.getString(found.first(), NONE))
+            found.forEach { remove(it) }
+        }.apply()
+    }
+
     fun set(context: Context, key: String, rule: String?) {
         prefs(context).edit().apply { if (rule == null) remove(key) else putString(key, rule) }
             .apply()

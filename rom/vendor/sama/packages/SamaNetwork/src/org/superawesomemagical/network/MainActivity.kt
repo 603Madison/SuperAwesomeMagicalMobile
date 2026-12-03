@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
-import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.text.InputType
 import android.widget.EditText
@@ -100,6 +99,7 @@ class MainFragment : PreferenceFragmentCompat() {
         }
         profiles.addPreference(Preference(ctx).apply {
             title = getString(R.string.profile_add)
+            setIcon(R.drawable.ic_add)
             setOnPreferenceClickListener { askHowToAdd(); true }
         })
 
@@ -117,9 +117,6 @@ class MainFragment : PreferenceFragmentCompat() {
         }
         rules.addPreference(rulePreference(ctx, Rules.WIFI_DEFAULT,
             getString(R.string.rule_wifi_default), getString(R.string.rule_wifi_default_summary)))
-        for ((key, ssid) in savedWifiNetworks(ctx)) {
-            rules.addPreference(rulePreference(ctx, Rules.wifiKey(key), ssid, null))
-        }
         rules.addPreference(SwitchPreferenceCompat(ctx).apply {
             title = getString(R.string.kill_switch_title)
             summary = getString(R.string.kill_switch_summary)
@@ -131,10 +128,79 @@ class MainFragment : PreferenceFragmentCompat() {
                 true
             }
         })
-        rules.addPreference(Preference(ctx).apply {
+
+        // Wi-Fi exceptions: saved networks with their own rule, and + to add one.
+        val exceptions = PreferenceCategory(ctx).apply { title = getString(R.string.exceptions_category) }
+        screen.addPreference(exceptions)
+        val saved = WifiNetworks.saved(ctx)
+        for (network in saved.filter { Rules.hasOwnRule(ctx, it.key) }) {
+            exceptions.addPreference(Preference(ctx).apply {
+                title = displayName(network)
+                summary = labelFor(ctx, Rules.get(ctx, network.key), ruleChoices(ctx))
+                setOnPreferenceClickListener { chooseException(network, isNew = false); true }
+            })
+        }
+        exceptions.addPreference(Preference(ctx).apply {
+            title = getString(R.string.exception_add)
+            setIcon(R.drawable.ic_add)
+            setOnPreferenceClickListener { askForException(); true }
+        })
+        exceptions.addPreference(Preference(ctx).apply {
             summary = getString(R.string.rules_footer)
             isSelectable = false
         })
+    }
+
+    private fun displayName(network: SavedWifi) =
+        if (network.open) getString(R.string.wifi_open_name, network.name) else network.name
+
+    /** Lists the saved networks that don't have their own rule yet. */
+    private fun askForException() {
+        val ctx = requireContext()
+        val saved = WifiNetworks.saved(ctx)
+        val candidates = saved.filterNot { Rules.hasOwnRule(ctx, it.key) }
+        if (candidates.isEmpty()) {
+            return toast(getString(if (saved.isEmpty()) R.string.exception_no_networks else R.string.exception_all_done))
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.exception_pick_network)
+            .setItems(candidates.map { displayName(it) }.toTypedArray()) { _, which ->
+                chooseException(candidates[which], isNew = true)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Picks the rule for one Wi-Fi exception, or removes it. */
+    private fun chooseException(network: SavedWifi, isNew: Boolean) {
+        val ctx = requireContext()
+        val choices = ruleChoices(ctx)
+        // A new exception suggests the first rule that differs from Wi-Fi's (usually No VPN).
+        val wifiRule = Rules.get(ctx, Rules.WIFI_DEFAULT)
+        val selected = if (isNew) {
+            choices.indexOfFirst { it.first != wifiRule }
+        } else {
+            choices.indexOfFirst { it.first == Rules.get(ctx, network.key) }
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(displayName(network))
+            .setSingleChoiceItems(choices.map { it.second }.toTypedArray(), selected) { d, which ->
+                Rules.set(ctx, network.key, choices[which].first)
+                SamaNetworkApp.engine.apply()
+                d.dismiss()
+                rebuild()
+            }
+            .apply {
+                if (!isNew) {
+                    setNeutralButton(R.string.exception_remove) { _, _ ->
+                        Rules.set(ctx, network.key, null)
+                        SamaNetworkApp.engine.apply()
+                        rebuild()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun statusLine(ctx: Context): String {
@@ -155,9 +221,9 @@ class MainFragment : PreferenceFragmentCompat() {
         Preference(ctx).apply {
             this.title = title
             val choices = ruleChoices(ctx)
-            val follows = key.startsWith("wifi:") || key.startsWith("mobile:")
+            val follows = key.startsWith("mobile:")
             val current = if (follows && !Rules.hasOwnRule(ctx, key)) {
-                null // follows "Other Wi-Fi networks" or "Mobile data"
+                null // follows "Mobile data"
             } else {
                 Rules.get(ctx, key)
             }
@@ -204,14 +270,6 @@ class MainFragment : PreferenceFragmentCompat() {
         } catch (e: Exception) {
             pkg
         }
-
-    /** Saved Wi-Fi networks as (network key, name), sorted by name. */
-    @Suppress("DEPRECATION")
-    private fun savedWifiNetworks(ctx: Context): List<Pair<String, String>> =
-        (ctx.getSystemService(WifiManager::class.java)?.configuredNetworks ?: emptyList())
-            .map { it.key to (it.SSID ?: "").trim('"') }
-            .distinctBy { it.first }
-            .sortedBy { it.second.lowercase() }
 
     private fun askHowToAdd() {
         val ctx = requireContext()
@@ -298,6 +356,12 @@ class MainFragment : PreferenceFragmentCompat() {
                     problem != null -> toast(getString(R.string.profile_config_invalid, problem))
                     else -> {
                         Profiles.save(ctx, n, t)
+                        // Wi-Fi uses the VPN by default: the first profile becomes Wi-Fi's rule,
+                        // unless the person has already picked one (No VPN included).
+                        if (!Rules.hasOwnRule(ctx, Rules.WIFI_DEFAULT)) {
+                            Rules.set(ctx, Rules.WIFI_DEFAULT, "wg:$n")
+                            toast(getString(R.string.wifi_uses_new_profile, n))
+                        }
                         SamaNetworkApp.engine.apply()
                         rebuild()
                     }

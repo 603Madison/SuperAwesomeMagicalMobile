@@ -12,7 +12,6 @@ import android.net.NetworkRequest
 import android.net.TelephonyNetworkSpecifier
 import android.net.VpnManager
 import android.net.wifi.WifiInfo
-import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.UserHandle
@@ -30,7 +29,6 @@ import android.util.Log
  */
 class RuleEngine(private val context: Context) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)!!
-    private val wifi = context.getSystemService(WifiManager::class.java)!!
     private val vpn = context.getSystemService(VpnManager::class.java)!!
     private val handler = Handler(HandlerThread("SamaNetworkRules").apply { start() }.looper)
     private val user = UserHandle.myUserId()
@@ -108,11 +106,9 @@ class RuleEngine(private val context: Context) {
         caps == null -> null to null
         caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> {
             val info = caps.transportInfo as? WifiInfo
-            @Suppress("DEPRECATION")
-            val config = info?.let { i -> wifi.configuredNetworks?.firstOrNull { it.networkId == i.networkId } }
-            @Suppress("DEPRECATION")
-            val name = (config?.SSID ?: info?.ssid ?: "Wi-Fi").trim('"')
-            Rules.wifiKey(config?.key ?: name) to name
+            val saved = info?.let { i -> WifiNetworks.saved(context).firstOrNull { it.networkId == i.networkId } }
+            val name = saved?.name ?: (info?.ssid ?: "Wi-Fi").trim('"')
+            (saved?.key ?: Rules.wifiKey(name)) to name
         }
         caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
             val subId = (caps.networkSpecifier as? TelephonyNetworkSpecifier)?.subscriptionId

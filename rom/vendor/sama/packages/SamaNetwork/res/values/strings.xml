@@ -28,12 +28,22 @@
     <string name="rules_category">Which VPN each network uses</string>
     <string name="rule_mobile">Mobile data</string>
     <string name="rule_mobile_sim">Mobile data: %1$s</string>
-    <string name="rule_wifi_default">Other Wi-Fi networks</string>
-    <string name="rule_wifi_default_summary">Any Wi-Fi network without its own rule below: café, hotel, airport</string>
+    <string name="rule_wifi_default">Wi-Fi</string>
+    <string name="rule_wifi_default_summary">Every Wi-Fi network, except your exceptions below</string>
     <string name="rule_none">No VPN</string>
     <string name="rule_wireguard">WireGuard: %1$s</string>
     <string name="rule_app">%1$s</string>
-    <string name="rules_footer">Your home network can be trusted (no VPN) while every other Wi-Fi network goes through your VPN. A rule takes effect as soon as you join that network.</string>
+    <string name="rules_footer">Add an exception for a network you trust, like home, so it skips the VPN. Café, hotel and airport Wi-Fi keep using it. A rule takes effect as soon as you join that network.</string>
+
+    <!-- Wi-Fi exceptions -->
+    <string name="exceptions_category">Wi-Fi exceptions</string>
+    <string name="exception_add">Add an exception</string>
+    <string name="exception_pick_network">Which saved network?</string>
+    <string name="exception_remove">Remove exception</string>
+    <string name="exception_no_networks">There are no saved Wi-Fi networks yet. Join one first, then add it here.</string>
+    <string name="exception_all_done">Every saved Wi-Fi network already has its own rule.</string>
+    <string name="wifi_open_name">%1$s (no password)</string>
+    <string name="wifi_uses_new_profile">Wi-Fi now uses %1$s. To skip the VPN on a network you trust, like home, add an exception.</string>
 
     <!-- Profile screen -->
     <string name="profile_config">Config</string>
