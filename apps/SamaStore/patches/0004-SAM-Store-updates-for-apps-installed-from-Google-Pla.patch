@@ -1,0 +1,208 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 14:04:07 -0500
+Subject: [PATCH] SAM Store: updates for apps installed from Google Play (D75)
+
+SAM Store remembers which apps it installed from Google Play. While
+Play is on, My apps checks their newest versions in one request and
+lists "Google Play updates" with Update on each (same install path).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/app/src/main/kotlin/org/fdroid/sama/play/PlayInstaller.kt b/app/src/main/kotlin/org/fdroid/sama/play/PlayInstaller.kt
+index 6490ca80b..d2988df3f 100644
+--- a/app/src/main/kotlin/org/fdroid/sama/play/PlayInstaller.kt
++++ b/app/src/main/kotlin/org/fdroid/sama/play/PlayInstaller.kt
+@@ -153,6 +153,8 @@ object PlayInstaller {
+           context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+         }
+         PackageInstaller.STATUS_SUCCESS -> {
++          PlayUpdates.track(context, pkg)
++          PlayUpdates.forget(pkg)
+           set(pkg, State.Done)
+           File(context.cacheDir, "play/$pkg").deleteRecursively()
+         }
+diff --git a/app/src/main/kotlin/org/fdroid/sama/play/PlayStore.kt b/app/src/main/kotlin/org/fdroid/sama/play/PlayStore.kt
+index 58463fb98..237df6535 100644
+--- a/app/src/main/kotlin/org/fdroid/sama/play/PlayStore.kt
++++ b/app/src/main/kotlin/org/fdroid/sama/play/PlayStore.kt
+@@ -73,6 +73,12 @@ object PlayStore {
+     return client.apps.details(packageName)
+   }
+ 
++  /** Details for several apps in one request (for update checks); missing apps are left out. */
++  suspend fun details(packageNames: List<String>): List<App> {
++    check(enabled.value) { "Google Play is off" }
++    return client.apps.details(packageNames)
++  }
++
+   /** The APKs to install: the base APK and the splits for this phone. */
+   suspend fun files(app: App, installedCertificateHash: String? = null): List<AppFile> {
+     check(enabled.value) { "Google Play is off" }
+diff --git a/app/src/main/kotlin/org/fdroid/sama/play/PlayUpdates.kt b/app/src/main/kotlin/org/fdroid/sama/play/PlayUpdates.kt
+new file mode 100644
+index 000000000..d339d4ab2
+--- /dev/null
++++ b/app/src/main/kotlin/org/fdroid/sama/play/PlayUpdates.kt
+@@ -0,0 +1,135 @@
++// SuperAwesomeMagicalMobile: SAM Store (D75). GPL-3.0-or-later, like the rest of this app.
++package org.fdroid.sama.play
++
++import android.content.Context
++import android.content.pm.PackageManager
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.material3.Button
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import com.aurora.gplayapi.model.App
++import com.aurora.gplayapi.model.Restriction
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.launch
++import mu.KotlinLogging
++import org.fdroid.R
++import org.fdroid.sama.SourceTagChip
++import org.fdroid.ui.utils.AsyncShimmerImage
++
++/**
++ * Updates for apps SAM Store installed from Google Play: one bulk request for their newest
++ * versions, compared with what's installed. Only while Google Play is on.
++ */
++object PlayUpdates {
++  private val log = KotlinLogging.logger {}
++  private const val PREFS = "sama_google_play"
++  private const val KEY_INSTALLED = "installed_from_play"
++
++  data class Update(val app: App, val installedVersion: String)
++
++  private val _updates = MutableStateFlow<List<Update>>(emptyList())
++  val updates: StateFlow<List<Update>> = _updates.asStateFlow()
++
++  fun track(context: Context, packageName: String) {
++    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++    val set = prefs.getStringSet(KEY_INSTALLED, emptySet()).orEmpty() + packageName
++    prefs.edit().putStringSet(KEY_INSTALLED, set).apply()
++  }
++
++  fun forget(packageName: String) = _updates.update { list -> list.filter { it.app.packageName != packageName } }
++
++  suspend fun check(context: Context) {
++    if (!PlayStore.enabled.value) {
++      _updates.value = emptyList()
++      return
++    }
++    val pm = context.packageManager
++    val installed =
++      context
++        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++        .getStringSet(KEY_INSTALLED, emptySet())
++        .orEmpty()
++        .mapNotNull { pkg ->
++          try {
++            pkg to pm.getPackageInfo(pkg, 0)
++          } catch (e: PackageManager.NameNotFoundException) {
++            null // uninstalled since
++          }
++        }
++        .toMap()
++    if (installed.isEmpty()) return
++    try {
++      _updates.value =
++        PlayStore.details(installed.keys.toList())
++          .filter { app ->
++            val info = installed[app.packageName] ?: return@filter false
++            app.restriction == Restriction.AVAILABLE && app.versionCode > info.longVersionCode
++          }
++          .map { Update(it, installed[it.packageName]?.versionName ?: "") }
++    } catch (e: Exception) {
++      log.error(e) { "Couldn't check Google Play updates" }
++    }
++  }
++}
++
++/** My apps: "Google Play updates", with Update on each. Nothing while there are none. */
++@Composable
++fun PlayUpdatesSection(onOpen: (String) -> Unit) {
++  val context = LocalContext.current
++  val scope = rememberCoroutineScope()
++  val enabled by PlayStore.enabled.collectAsState()
++  val updates by PlayUpdates.updates.collectAsState()
++  val states by PlayInstaller.states.collectAsState()
++  LaunchedEffect(enabled) { PlayUpdates.check(context) }
++  if (!enabled || updates.isEmpty()) return
++  Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++    Text(stringResource(R.string.sama_play_updates), style = MaterialTheme.typography.labelLarge)
++    updates.forEach { update ->
++      val app = update.app
++      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
++        AsyncShimmerImage(
++          model = app.iconArtwork.url,
++          contentDescription = null,
++          modifier = Modifier.size(40.dp).clip(MaterialTheme.shapes.medium),
++        )
++        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
++          Text(app.displayName, style = MaterialTheme.typography.bodyLarge)
++          Text(
++            "${update.installedVersion} → ${app.versionName}",
++            style = MaterialTheme.typography.bodySmall,
++          )
++          SourceTagChip(open = false, modifier = Modifier.padding(top = 2.dp))
++        }
++        when (val state = states[app.packageName]) {
++          is PlayInstaller.State.Downloading ->
++            LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.size(64.dp, 4.dp))
++          PlayInstaller.State.Installing -> LinearProgressIndicator(modifier = Modifier.size(64.dp, 4.dp))
++          else ->
++            Button(onClick = { scope.launch { PlayInstaller.install(context, app) } }) {
++              Text(stringResource(R.string.sama_play_update))
++            }
++        }
++      }
++    }
++  }
++}
+diff --git a/app/src/main/kotlin/org/fdroid/ui/apps/MyAppsList.kt b/app/src/main/kotlin/org/fdroid/ui/apps/MyAppsList.kt
+index bef22f6e7..0b680c985 100644
+--- a/app/src/main/kotlin/org/fdroid/ui/apps/MyAppsList.kt
++++ b/app/src/main/kotlin/org/fdroid/ui/apps/MyAppsList.kt
+@@ -75,6 +75,10 @@ fun MyAppsList(
+     modifier =
+       modifier.then(if (currentPackageName == null) Modifier else Modifier.selectableGroup()),
+   ) {
++    // SuperAwesomeMagicalMobile (SAM Store, D75): updates for apps installed from Google Play.
++    item(key = "sama-play-updates", contentType = "samaPlayUpdates") {
++      org.fdroid.sama.play.PlayUpdatesSection(onOpen = {})
++    }
+     // Updates header with Update all button
+     if (
+       updatableApps != null &&
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index d3196caed..a074212f8 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -634,4 +634,6 @@ Thanks to the F-Droid project, which builds and checks the apps in its repositor
+     <string name="sama_play_open">Open</string>
+     <string name="sama_play_install_failed">Couldn\'t install it: %1$s</string>
+     <string name="sama_play_note">From Google Play. Google sees this download. Android checks the app\'s signature when it installs.</string>
++    <string name="sama_play_updates">Google Play updates</string>
++    <string name="sama_play_update">Update</string>
+ </resources>
