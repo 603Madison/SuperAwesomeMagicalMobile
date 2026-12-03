@@ -107,6 +107,7 @@ object RecentChanges {
             } ?: raw
             "stay_on_while_plugged_in" -> if (raw == "0") "Off" else "On"
             "sama_carrier_name", "private_dns_specifier", "preferred_network_mode" -> raw
+            "sama_color_scheme" -> ColorSchemePreviews.ALL.firstOrNull { it.id == raw }?.label ?: raw
             else -> when (raw) { "0" -> "Off"; "1" -> "On"; else -> raw }
         }
     }
@@ -177,5 +178,6 @@ object RecentChanges {
         "dtmf_tone" to "Dial pad tones",
         "lockscreen_sounds_enabled" to "Screen lock sound",
         "vibrate_when_ringing" to "Vibrate for calls",
+        "sama_color_scheme" to "Colour scheme",
     )
 }

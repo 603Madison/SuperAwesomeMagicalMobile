@@ -132,6 +132,22 @@
             </intent-filter>
         </service>
 
+        <!-- Colour scheme (D74): Settings > Display > Colour scheme. -->
+        <activity
+            android:name=".ColorSchemeActivity"
+            android:label="@string/color_scheme"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.display" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/color_scheme_summary" />
+        </activity>
+
         <!-- Calm mode (ROADMAP Phase 6): add it from the quick settings editor. -->
         <service
             android:name=".CalmModeTile"

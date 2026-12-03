@@ -14,6 +14,13 @@ Reminders
 Notification digest
 • Settings → Notifications → Notification digest. Choose apps whose notifications should wait and arrive together at times you pick (like 9, 1 and 6). Calls, alarms and reminders always come straight through.
 
+Colour scheme
+• Settings → Display → Colour scheme. Pick one of SuperAwesomeMagicalLinux's eight colour schemes for the whole phone: menus, quick settings, the lock screen and apps that follow your colours.
+
+VPN
+• Settings → Network & internet → VPN and network rules is simpler: one Wi-Fi rule for every network, and + Add an exception for networks you trust, like home.
+• Each Wi-Fi network shows once (it used to show twice).
+
 Recent changes
 • Settings → System → Recent changes lists settings you changed lately, in plain words, with Undo.
 

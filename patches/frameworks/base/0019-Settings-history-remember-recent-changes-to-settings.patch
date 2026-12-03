@@ -22,7 +22,7 @@ Change-Id: I1f3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b
 
 diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
 new file mode 100644
-index 000000000..f1e446326
+index 000000000..8a0652fff
 --- /dev/null
 +++ b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
 @@ -0,0 +1,181 @@
@@ -84,7 +84,7 @@ index 000000000..f1e446326
 +            "lock_screen_allow_private_notifications", "accessibility_display_daltonizer_enabled",
 +            "accessibility_display_daltonizer", "accessibility_display_inversion_enabled",
 +            "notification_badging", "default_input_method", "doze_always_on",
-+            "screensaver_enabled", "sama_lockscreen_greeting");
++            "screensaver_enabled", "sama_lockscreen_greeting", "sama_color_scheme");
 +    private static final Set<String> SYSTEM = Set.of(
 +            "screen_off_timeout", "font_scale", "accelerometer_rotation", "haptic_feedback_enabled",
 +            "sound_effects_enabled", "screen_brightness_mode", "dtmf_tone",
