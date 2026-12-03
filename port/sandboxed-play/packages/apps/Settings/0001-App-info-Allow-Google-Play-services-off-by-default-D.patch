@@ -1,0 +1,144 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 13:56:26 -0500
+Subject: [PATCH] App info: Allow Google Play services, off by default (D76)
+
+A switch in each app's App info, shown once Play services is installed
+(not for system apps or Google's own). With it off, the app can't see
+Play services or the Play Store. Changing it restarts the app.
+
+Needs the sandboxed Play framework changes (port/sandboxed-play).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I59fc80022c3286191a5cbdf333827a5c51e18e6d
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 828d59b..a2e8de0 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -142,4 +142,7 @@
+     <string name="sama_hide_from_apps_title">Hide developer options from apps</string>
+     <string name="sama_hide_from_apps_summary">Pick apps that shouldn\'t see that developer mode is on</string>
+     <string name="sama_hide_from_apps_footer">Apps you turn on here are told that developer options, USB debugging and wireless debugging are off. They also receive your location without the \"mock\" flag when you use Android\'s built-in mock location. Useful for apps that refuse to run or nag when they notice developer mode. Everything else still sees the truth, and determined apps have other ways to tell.</string>
++    <!-- D76: App info > Allow Google Play services (sandboxed Google Play per app) -->
++    <string name="sama_allow_google_play_title">Allow Google Play services</string>
++    <string name="sama_allow_google_play_summary">Off: this app can\'t see Google Play services or the Play Store, like on a phone without Google. Turn on only for apps that need it. Changing this restarts the app.</string>
+ </resources>
+diff --git a/res/xml/app_info_settings.xml b/res/xml/app_info_settings.xml
+index 78b9552..c2805ac 100644
+--- a/res/xml/app_info_settings.xml
++++ b/res/xml/app_info_settings.xml
+@@ -159,6 +159,13 @@
+                 "com.android.settings.applications.appinfo.HibernationSwitchPreferenceController" />
+     </PreferenceCategory>
+ 
++    <!-- SuperAwesomeMagicalMobile (D76): sandboxed Google Play per app, off by default. -->
++    <SwitchPreferenceCompat
++        android:key="sama_allow_google_play"
++        android:title="@string/sama_allow_google_play_title"
++        android:summary="@string/sama_allow_google_play_summary"
++        settings:controller="com.android.settings.applications.appinfo.SamaGooglePlayPreferenceController" />
++
+     <!-- Advanced apps settings -->
+     <PreferenceCategory
+         android:key="advanced_app_info"
+diff --git a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+index 33f4363..1538120 100644
+--- a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
++++ b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+@@ -176,6 +176,8 @@ public class AppInfoDashboardFragment extends DashboardFragment
+                 .setParentFragment(this);
+ 
+         use(AppPermissionPreferenceController.class).setParentFragment(this);
++        // SuperAwesomeMagicalMobile (D76)
++        use(SamaGooglePlayPreferenceController.class).setParentFragment(this);
+         use(AppPermissionPreferenceController.class).setPackageName(packageName);
+         use(ManageAgentAppFunctionAccessPreferenceController.class).setParentFragment(this);
+         use(ManageTargetAppFunctionAccessPreferenceController.class).setParentFragment(this);
+diff --git a/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java b/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java
+new file mode 100644
+index 0000000..ae1b02c
+--- /dev/null
++++ b/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java
+@@ -0,0 +1,81 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.applications.appinfo;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.content.pm.PackageManager;
++import android.ext.PackageId;
++import android.ext.settings.app.AswAllowGooglePlay;
++import android.os.UserHandle;
++
++import androidx.preference.Preference;
++import androidx.preference.TwoStatePreference;
++
++import com.android.settings.R;
++
++/**
++ * SuperAwesomeMagicalMobile (D76): App info > Allow Google Play services. Off by default; with it
++ * off, the app can't see Play services or the Play Store. Shown only once Play services is
++ * installed, and not for system apps or Google's own apps. Changing it restarts the app.
++ */
++public class SamaGooglePlayPreferenceController extends AppInfoPreferenceControllerBase
++        implements Preference.OnPreferenceChangeListener {
++
++    public SamaGooglePlayPreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    private ApplicationInfo appInfo() {
++        return mAppEntry != null ? mAppEntry.info : null;
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        ApplicationInfo ai = appInfo();
++        if (ai == null || ai.isSystemApp() || ai.ext().getPackageId() != PackageId.UNKNOWN
++                || !isPlayServicesInstalled()) {
++            return CONDITIONALLY_UNAVAILABLE;
++        }
++        return AVAILABLE;
++    }
++
++    private boolean isPlayServicesInstalled() {
++        try {
++            ApplicationInfo gms = mContext.getPackageManager().getApplicationInfo(
++                    PackageId.GMS_CORE_NAME, PackageManager.ApplicationInfoFlags.of(0));
++            return gms.ext().getPackageId() == PackageId.GMS_CORE;
++        } catch (PackageManager.NameNotFoundException e) {
++            return false;
++        }
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        ApplicationInfo ai = appInfo();
++        if (ai == null || !(preference instanceof TwoStatePreference p)) {
++            return;
++        }
++        int userId = UserHandle.getUserId(ai.uid);
++        GosPackageState ps = GosPackageState.get(ai.packageName, userId);
++        p.setChecked(AswAllowGooglePlay.I.get(mContext, userId, ai, ps));
++    }
++
++    @Override
++    public boolean onPreferenceChange(Preference preference, Object newValue) {
++        ApplicationInfo ai = appInfo();
++        if (ai == null) {
++            return false;
++        }
++        int userId = UserHandle.getUserId(ai.uid);
++        GosPackageState.Editor ed = GosPackageState.edit(ai.packageName, userId);
++        AswAllowGooglePlay.I.set(ed, (Boolean) newValue);
++        // The app restarts, so it sees the change everywhere at once.
++        return ed.setKillUidAfterApply(true).apply();
++    }
++}

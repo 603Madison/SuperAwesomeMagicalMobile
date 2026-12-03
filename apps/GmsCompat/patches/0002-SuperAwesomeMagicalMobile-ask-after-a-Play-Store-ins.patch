@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 13:57:33 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: ask after a Play Store install
+ (D76)
+
+Sandboxed Google Play is per app and off by default. After the Play
+Store installs an app, one notification asks "Let <app> use Google
+Play services?" with Allow (it sets the app's switch). Ignoring it
+leaves the switch off; it's always in the app's App info.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 1b1097f..8ab2c55 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -234,4 +234,8 @@ Some carriers require an entitlement check (GSMA TS.43 with EAP-AKA authenticati
+     <string name="sama_not_installed_title">Google Play isn\'t installed</string>
+     <string name="sama_not_installed_text">Google\'s apps aren\'t on this phone, and nothing from Google runs. If you want them, install Google Play services and the Play Store once (the phone only accepts them signed by Google). They run as ordinary apps, with no special access. After that, the Play Store keeps them updated, and you can install apps like Google Messages from it.</string>
+     <string name="sama_settings_summary">Google\'s apps as ordinary apps, only if you install them</string>
++    <string name="sama_allow_gp_channel">New apps from the Play Store</string>
++    <string name="sama_allow_gp_title">Let %1$s use Google Play services?</string>
++    <string name="sama_allow_gp_text">Apps can\'t see Google Play services until you allow it. Allow only if this app needs it, for example to sign in with Google or get notifications. You can change it any time in the app\'s App info.</string>
++    <string name="sama_allow_gp_allow">Allow</string>
+ </resources>
+diff --git a/src/org/superawesomemagical/gmscompat/App.java b/src/org/superawesomemagical/gmscompat/App.java
+index 4080ab6..f0e18dd 100644
+--- a/src/org/superawesomemagical/gmscompat/App.java
++++ b/src/org/superawesomemagical/gmscompat/App.java
+@@ -40,6 +40,8 @@ public class App extends Application {
+             Notifications.createNotificationChannels();
+ 
+             new ConfigUpdateReceiver(ctx);
++            // SuperAwesomeMagicalMobile (D76)
++            SamaAllowGooglePlayPrompt.INSTANCE.register(ctx);
+         }
+     }
+ 
+diff --git a/src/org/superawesomemagical/gmscompat/Notifications.kt b/src/org/superawesomemagical/gmscompat/Notifications.kt
+index 2c23365..c5c3849 100644
+--- a/src/org/superawesomemagical/gmscompat/Notifications.kt
++++ b/src/org/superawesomemagical/gmscompat/Notifications.kt
+@@ -63,6 +63,8 @@ object Notifications {
+             ch(CH_APP_CRASHED, R.string.notif_ch_app_crash, IMPORTANCE_HIGH),
+             ch(CH_MANAGE_PLAY_INTEGRITY_API, R.string.notif_ch_manage_play_integrity_api, IMPORTANCE_HIGH).apply { isBlockable = true },
+             ch(CH_SIGN_IN_WITH_GOOGLE, R.string.sign_in_with_google_notif_ch, IMPORTANCE_HIGH).apply { isBlockable = true },
++            // SuperAwesomeMagicalMobile (D76)
++            ch(SamaAllowGooglePlayPrompt.CHANNEL, R.string.sama_allow_gp_channel, NotificationManager.IMPORTANCE_DEFAULT).apply { isBlockable = true },
+         )
+ 
+         App.notificationManager().createNotificationChannels(list)
+diff --git a/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt b/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt
+new file mode 100644
+index 0000000..042a635
+--- /dev/null
++++ b/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt
+@@ -0,0 +1,66 @@
++// SuperAwesomeMagicalMobile (D76). MIT, like the rest of this app.
++package org.superawesomemagical.gmscompat
++
++import android.app.Notification
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.content.pm.GosPackageState
++import android.content.pm.GosPackageStateFlag
++import android.content.pm.PackageManager
++import android.ext.PackageId
++import android.ext.settings.app.AswAllowGooglePlay
++
++/**
++ * Sandboxed Google Play is per app and off by default (D76). After the Play Store installs an app,
++ * this asks once: "Let <app> use Google Play services?" with Allow. Ignoring it leaves the switch
++ * off; it's always in the app's App info.
++ */
++object SamaAllowGooglePlayPrompt {
++    const val CHANNEL = "sama_allow_google_play"
++
++    fun register(ctx: Context) {
++        val filter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }
++        ctx.registerReceiver(object : BroadcastReceiver() {
++            override fun onReceive(context: Context, intent: Intent) {
++                if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
++                val pkg = intent.data?.schemeSpecificPart ?: return
++                App.bgExecutor().execute { maybeAsk(pkg) }
++            }
++        }, filter, Context.RECEIVER_EXPORTED)
++    }
++
++    private fun maybeAsk(pkg: String) {
++        val ctx = App.ctx()
++        val pm = ctx.packageManager
++        val info = try {
++            pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
++        } catch (e: PackageManager.NameNotFoundException) {
++            return
++        }
++        // Not for system apps or Google's own apps; only for apps the Play Store installed.
++        if (info.isSystemApp || info.ext().packageId != PackageId.UNKNOWN) return
++        val installer = try {
++            pm.getInstallSourceInfo(pkg).installingPackageName
++        } catch (e: PackageManager.NameNotFoundException) {
++            null
++        }
++        if (installer != PackageId.PLAY_STORE_NAME) return
++        val userId = ctx.userId
++        if (AswAllowGooglePlay.I.get(ctx, userId, info, GosPackageState.get(pkg, userId))) return
++
++        val label = pm.getApplicationLabel(info)
++        val id = Notifications.generateUniqueNotificationId()
++        val allow = PendingActionReceiver.makeWriteGosPackageStateAndCancelNotif(
++            ctx, pkg, GosPackageStateFlag.SAMA_ALLOW_GOOGLE_PLAY, true, id)
++        Notifications.builder(CHANNEL)
++            .setSmallIcon(R.drawable.ic_configuration_required)
++            .setContentTitle(ctx.getString(R.string.sama_allow_gp_title, label))
++            .setContentText(ctx.getText(R.string.sama_allow_gp_text))
++            .setStyle(Notification.BigTextStyle())
++            .setAutoCancel(true)
++            .addAction(Notification.Action.Builder(null, ctx.getText(R.string.sama_allow_gp_allow), allow).build())
++            .show(id)
++    }
++}
