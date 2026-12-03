@@ -113,7 +113,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Auto-reboot after 72h locked (D39). Google's own version ships through Play services, so de-Googled phones need ours.
 - [x] Private screenshots (strip identifying metadata).
 - [x] A 1-second delay before "Allow" can be tapped on permission prompts (D39). The ADB authorization prompt: later.
-- [ ] Fingerprint limited to 5 attempts; passwords up to 128 characters.
+- [~] Fingerprint limited to 5 attempts; passwords up to 128 characters. *Checked 2026-12-03: Android 17 already allows 64-character passwords (128 would change a public API constant, not worth it); on the Pixel 7 the fingerprint sensor's own firmware enforces lockout, so it's not an Android setting. Revisit with the Communicator.*
 - [ ] Native debugging (ptrace) blocked for bundled apps.
 - [x] Location indicator for *all* location access.
 - [ ] Wi-Fi MAC randomization options and DHCP state flushing.
