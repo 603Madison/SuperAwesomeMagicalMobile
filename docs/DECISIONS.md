@@ -83,6 +83,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D73 | Notification digest: chosen apps' notifications arrive together at set times | ✅ |
 | D74 | SuperAwesomeMagicalLinux's colour schemes for the whole phone (Settings → Display → Colour scheme) | ✅ |
 | D75 | SAM Store: one store for F-Droid repos and (opt-in) Google Play, with Open source / Closed source tags | ✅ |
+| D76 | Sandboxed Google Play per app: each app's "Allow Google Play services" switch, off by default | ✅ |
 
 ---
 
@@ -504,6 +505,13 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **How:** a fork of the official F-Droid client 2.x (GPL-3.0; Kotlin and Compose; actively maintained), with Google Play through Aurora OSS's `gplayapi` library and sign-in code adapted from Aurora Store (both GPL-3.0). Kept as patches on pinned upstream commits in `apps/SamaStore`, like AARE; the app stays GPL-3.0.
 - **Why this base:** F-Droid is already our store and FOSS comes first, so Play is an add-on to it rather than the other way round. Droid-ify was the other candidate, but it's on hold through 2026; Aurora Store's screens all assume Play.
 - **Names:** F-Droid's name and logo are trademarks, so the app is SAM Store (`org.superawesomemagical.store`) with our icon. f-droid.org stays the default repo, next to our own.
+
+### D76: Sandboxed Google Play per app, off by default ✅
+- **What (owner's request, 2026-12-03):** "an 'enable sandboxed Google Play' option for any apps, off by default." (For the Wendy's app, and Google Messages.)
+- **How it works for people:** with Play services installed, each app has an **Allow Google Play services** switch in its App info, **off** by default. With it off, the app can't see Google's apps at all, so it behaves exactly as on a phone without them: no Google sign-in, push, location or Play Integrity through Play services. Turn it on only for the apps that need it.
+- **After a Play Store install:** one quiet notification asks "Let <app> use Google Play services?" with **Allow**. Ignoring it leaves the switch off.
+- **How:** a per-app switch on the ported per-app state (`AppSwitch`, `GosPackageState`). Android's app-visibility filter (`AppsFilter`) hides Play services, the Play Store and Google Services Framework from apps whose switch is off. System apps aren't affected, and Google's own apps can still see everything (the Play Store has to, to install and update).
+- **When:** right after the port's first emulator build works (D53).
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.

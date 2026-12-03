@@ -185,6 +185,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Opt-in experience**
 - [ ] Google app source: our mirror, or bring your own. The OS only accepts APKs signed with Google's key.
 - [ ] Setup asks "Do you need Google apps? Most people don't." The default is **No**.
+- [ ] **Per-app switch (D76):** "Allow Google Play services" in each app's App info, off by default; apps with it off can't see Google's apps. A notification offers it after a Play Store install.
 - [ ] An option to install into Private Space (a "Google box").
 - [ ] 🔒 Reroute Play's location requests to our network location.
 
