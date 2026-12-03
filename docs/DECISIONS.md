@@ -18,7 +18,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D8 | Camera: Open Camera bundled, GCam not bundled, camera-button picker | ✅ |
 | D9 | Root: user-enableable, off by default, hardened design | ✅ |
 | D10 | Sandboxed Google Play: port it, **opt-in only** | ✅ |
-| D11 | Messages: GrapheneOS Messaging base if licensed, else Fossify Messages; Matrix is required | 🔀 |
+| D11 | Messages: GrapheneOS Messaging as the default once it's licensed (still unlicensed 2026-12-03), else Fossify Messages; Google Messages for RCS as an opt-in switch; Matrix is required | 🔀 |
 | D12 | Repo license: Apache-2.0 | ✅ |
 | D13 | Public name without "Android": renamed to SuperAwesomeMagicalMobile | ✅ |
 | D14 | Emulator first; nothing reaches the phone untested | ✅ |
@@ -61,7 +61,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D51 | Android Auto and the Wi-Fi sign-in page skip the built-in VPN; the kill switch stays on during sign-in | ✅ |
 | D52 | Security review, 2026-11-19: findings and fixes in [security-review-2026-11-19.md](security-review-2026-11-19.md) | ✅ |
 | D53 | Sandboxed Play port: upstream commits staged in `port/`, internal names kept, user-visible names ours, config ships in our OTAs | ✅ |
-| D54 | Where Google's apps are installed from: asked again 2026-12-03 (recommended: bring your own, installed once over adb; Play updates them after) | ⏳ |
+| D54 | Where Google's apps are installed from: bring your own, installed once over adb (walked through); the Play Store updates them after | ✅ |
 | D55 | AARE, built in, replaces Google's Android Auto as the plan; the sandboxed Play port is paused as a fallback | ✅ |
 | D56 | Fossify Calendar, Clock, File Manager, Calculator and Contacts are the standard apps; LineageOS's Phone app stays | ✅ |
 | D57 | The Pixel 7 build leaves out Google's AI, Now Playing and hotword apps; release keys and our own AVB key | ✅ |
@@ -131,6 +131,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Preferred base:** GrapheneOS Messaging. It's modern, standalone, and will get RCS. **Blocker:** as of 2026-11-08 it has no license file, and most of its code has no license headers.
 - **Fallback:** Fossify Messages (GPL-3.0).
 - **Requirement:** Matrix built in, starting with SMS sync through your homeserver. Details in [messaging.md](messaging.md).
+- **Owner, 2026-12-03:** the default SMS app should be GrapheneOS Messaging; people who want RCS can switch to Google Messages on sandboxed Google Play (D10). **Re-checked the same day:** still no LICENSE file (latest commit 2026-12-02), so it can't go in a ROM we publish yet. Until it's licensed the default stays LineageOS's Messaging (the AOSP app it started from). Switching to Google Messages is Android's own *Default apps → SMS app* choice; nothing extra is needed.
 
 ### D12: Repo license: Apache-2.0 ✅
 - **Decided 2026-11-08** (switched from AGPL-3.0). It matches AOSP and LineageOS, lets features flow both ways, and includes a patent grant. AGPL's network clause doesn't mean much for a phone OS.
@@ -365,11 +366,11 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Credit:** in [NOTICE](../NOTICE) and each commit's author line.
 - **Restarted 2026-12-03 (owner's request, for RCS through Google Messages):** the 64 framework commits rebased cleanly onto our current patches (0001-0020), plus one of ours with our package names. Upstream had no newer compat fixes. The app (MIT) is pinned in `apps/GmsCompat/UPSTREAM` with our patch; `build/build-gmscompat` stages it for the tree. AppSearch needs upstream's small SafeParcel visibility change (in `port/sandboxed-play/packages/modules/AppSearch`). Everything moves into the build after the colour-scheme and VPN release is out.
 
-### D54: Where Google's apps are installed from ⏳ (asked again 2026-12-03)
+### D54: Where Google's apps are installed from ✅ (decided 2026-12-03)
 - **The question:** the compat layer only lets Play be installed or updated from one "first-party app source", from the shell, or by Play itself (after the first install, Play keeps itself updated).
 - **Options:** (a) our own mirror of Google's APKs in our app repo; (b) "bring your own": a small system installer screen that accepts Play, Play services and Android Auto APKs only if they're signed with Google's key. Option (b) avoids redistributing Google's apps.
 - **Needed by:** stage 6 of the port.
-- **2026-12-03:** the owner restarted the port for RCS through Google Messages ("I gotta have it"). Asked again, recommending (b) in its simplest form: download Google's APKs, install them once with adb (the compat layer always allows the shell), and from then on the Play Store updates them (`gmscompat_play_store_can_install_<package>` defaults to 1 here). The "first-party source" is a reserved name (`org.superawesomemagical.gmsinstaller`) for a later installer screen. The build follows (b) until the owner says otherwise.
+- **2026-12-03:** the owner restarted the port for RCS through Google Messages ("I gotta have it"). Asked again, recommending (b) in its simplest form: download Google's APKs, install them once with adb (the compat layer always allows the shell), and from then on the Play Store updates them (`gmscompat_play_store_can_install_<package>` defaults to 1 here). The "first-party source" is a reserved name (`org.superawesomemagical.gmsinstaller`) for a later installer screen. **Owner's answer (2026-12-03): "take the recommended path for now, you'll just have to walk me through the process."** So: bring your own APKs, installed once over adb with Claude walking the owner through it; the Play Store updates them after. An installer screen can come later.
 
 ### D55: AARE is our car system ✅
 - **What:** the owner doesn't want Google software on the phone (2026-11-19). So the plan is now **AARE** (open source, GPL-3.0), preinstalled as a system app, instead of Google's Android Auto.
