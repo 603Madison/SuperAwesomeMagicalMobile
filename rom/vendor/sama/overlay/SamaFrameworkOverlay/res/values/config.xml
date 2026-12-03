@@ -8,6 +8,11 @@
     <string name="config_headlineFontFamilyMedium" translatable="false">sans-serif-medium</string>
     <string name="config_clockFontFamily" translatable="false">lexend</string>
 
+    <!-- Do Not Disturb access from the start for AARE (D55), so its driving mode (Do Not
+         Disturb "priority only" while connected to the car, put back afterwards) works without
+         hunting for the permission. Camera2 is Android's own default. -->
+    <string name="config_defaultDndAccessPackages" translatable="false">com.android.camera2:net.prototux.aare</string>
+
     <!-- Dark by default, like SuperAwesomeMagicalLinux. 2 = MODE_NIGHT_YES. -->
     <integer name="config_defaultNightMode">2</integer>
 
