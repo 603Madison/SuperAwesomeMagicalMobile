@@ -82,6 +82,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D72 | Reminders that keep coming back until you tap Done | ✅ |
 | D73 | Notification digest: chosen apps' notifications arrive together at set times | ✅ |
 | D74 | SuperAwesomeMagicalLinux's colour schemes for the whole phone (Settings → Display → Colour scheme) | ✅ |
+| D75 | SAM Store: one store for F-Droid repos and (opt-in) Google Play, with Open source / Closed source tags | ✅ |
 
 ---
 
@@ -495,6 +496,14 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **How:** `tools/gen-color-schemes.py` turns SAM Linux's scheme files into a table in SystemUI (`SamaColorSchemes.java`, all 29 Material colour roles) and the picker's swatches in SAM Home. SystemUI's theme (`AuroraTheme`, D41) uses the scheme in the secure setting `sama_color_scheme`, and changes it the moment the setting changes. The default scheme is exactly the old Aurora theme.
 - **Wallpaper colours:** a scheme only applies to SAM colours. Picking one switches *Wallpaper & style* back from wallpaper colours to SAM colours.
 - **Settings history (D70)** records scheme changes, so they can be undone.
+
+### D75: SAM Store, one app store ✅
+- **What (owner's request, 2026-12-03):** "an app store that blends F-Droid and Aurora Store together. I'm tired of having 2 app stores." One store, **SAM Store**, replaces F-Droid as the preinstalled store (D7) once it's tested.
+- **F-Droid repos by default.** Google Play is **off** until the person turns it on in the store's settings and signs in (their Google account, straight to Google; or anonymous, through Aurora OSS's token dispenser, which the screen says plainly).
+- **Tags on every app:** **Open source** when an F-Droid-format repo lists it with its source code; **Closed source** for Play apps that no such repo lists.
+- **How:** a fork of the official F-Droid client 2.x (GPL-3.0; Kotlin and Compose; actively maintained), with Google Play through Aurora OSS's `gplayapi` library and sign-in code adapted from Aurora Store (both GPL-3.0). Kept as patches on pinned upstream commits in `apps/SamaStore`, like AARE; the app stays GPL-3.0.
+- **Why this base:** F-Droid is already our store and FOSS comes first, so Play is an add-on to it rather than the other way round. Droid-ify was the other candidate, but it's on hold through 2026; Aurora Store's screens all assume Play.
+- **Names:** F-Droid's name and logo are trademarks, so the app is SAM Store (`org.superawesomemagical.store`) with our icon. f-droid.org stays the default repo, next to our own.
 
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.
