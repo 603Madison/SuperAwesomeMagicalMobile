@@ -62,6 +62,8 @@ IMAGE="${IMAGE:-localhost/sama-build:ubuntu-24.04}"
 SRC="$SAMA_ROOT/lineage"
 LOGS="$SAMA_ROOT/logs"
 EMU_TARGET="sdk_phone_x86_64"
+# The emulator's output folder inside the tree (the Pixel uses out/).
+EMU_OUT="out-emu"
 MIN_FREE_GB=300
 VIEW_PORT="${VIEW_PORT:-6080}"
 VIEW_DIR="$SAMA_ROOT/.viewer"
@@ -193,7 +195,7 @@ stop_job() {
     case "$job" in
       view|boot|all|privacy)
         # Shut the emulator down properly first, so its data isn't left half-written.
-        podman exec "$name" "$CROOT/lineage/out/host/linux-x86/bin/adb" emu kill >/dev/null 2>&1 || true
+        podman exec "$name" "$CROOT/lineage/$EMU_OUT/host/linux-x86/bin/adb" emu kill >/dev/null 2>&1 || true
         timeout 60 podman wait "$name" >/dev/null 2>&1 || true ;;
     esac
   fi
@@ -290,6 +292,10 @@ envsetup() {
   # envsetup.sh and breakfast are not written for 'set -eu'
   set +eu
   cd "$SRC"
+  # The emulator builds into its own output folder (out-emu), the Pixel into out/. Sharing one
+  # made each switch between them delete the other's files as stale and rebuild almost
+  # everything (4-5 hours each way); apart, both stay incremental (2026-12-02).
+  export OUT_DIR="$SRC/$EMU_OUT"
   # shellcheck disable=SC1091
   source build/envsetup.sh >/dev/null
   breakfast "$EMU_TARGET" eng || die "breakfast $EMU_TARGET failed"

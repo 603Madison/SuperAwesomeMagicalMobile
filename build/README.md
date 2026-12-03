@@ -116,7 +116,8 @@ Rebuilds after small changes are much faster.
 
 - **"Build sandboxing disabled due to nsjail error"** is expected. The build's own sandbox can't nest inside a rootless container. The build still works.
 - **The emulator crashes with most GPU modes.** The emulator bundled with `lineage-24.0` (36.3.10) segfaults when run without a window using `-gpu swiftshader_indirect` or `-gpu guest`. The boot test uses `-gpu swangle_indirect`, which works.
-- **A crashed emulator leaves a lock file** (`out/target/product/emu64x/multiinstance.lock`) that stops the next start. The boot test deletes it first.
+- **A crashed emulator leaves a lock file** (`out-emu/target/product/emu64x/multiinstance.lock`) that stops the next start. The boot test deletes it first.
+- **Two output folders (2026-12-02):** the emulator jobs (emu, boot, view, privacy, m) build into `out-emu/`, the Pixel job into `out/`. With one shared folder, each switch between them deleted the other's files as stale and rebuilt almost everything (4-5 hours each way); apart, both stay incremental. They need about 150 GB each.
 - **The emulator's usage reporting is off** (`-no-metrics`), so the boot test sends nothing to Google.
 - **The viewer opens the emulator window 100 pixels in from the corner,** and the emulator ignores settings that say otherwise. The viewer moves it to the corner with `xdotool`.
 - **The emulator warns about running inside a VM** ("nested virtualization") in a pop-up. The viewer turns that off with `-no-nested-warnings`. It runs fine.
