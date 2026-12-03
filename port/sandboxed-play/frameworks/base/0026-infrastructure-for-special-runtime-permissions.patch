@@ -1,33 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Thu, 9 Feb 2023 18:53:11 +0200
-Subject: [PATCH 26/64] infrastructure for special runtime permissions
+Subject: [PATCH] infrastructure for special runtime permissions
 
 Squashed with 8320ef57c9d47c6933c753b69c0279a960752014 by
 Andrew Gunnerson <accounts+github@chiller3.com>
----
- core/api/system-current.txt                   |  3 ++
- .../java/android/app/ActivityThreadHooks.java |  3 ++
- core/java/android/app/AppBindArgs.java        |  2 +
- .../content/pm/AppPermissionUtils.java        |  4 ++
- .../android/content/pm/IPackageInstaller.aidl |  3 ++
- .../android/content/pm/PackageInstaller.java  | 38 +++++++++++----
- .../pm/SpecialRuntimePermAppUtils.java        | 27 +++++++++++
- .../android/content/pm/SrtPermissions.java    | 23 +++++++++
- .../content/pm/IPackageManagerNative.aidl     |  6 +++
- .../server/ext/PackageManagerHooks.java       |  5 +-
- .../server/pm/InstallPackageHelper.java       | 25 ++++++++--
- .../server/pm/PackageInstallerService.java    | 13 +++++
- .../server/pm/PackageInstallerSession.java    | 18 +++++++
- .../server/pm/PackageManagerService.java      |  1 +
- .../PermissionManagerServiceInternal.java     | 19 +++++++-
- .../permission/SpecialRuntimePermUtils.java   | 48 +++++++++++++++++++
- .../permission/AppIdPermissionPolicy.kt       | 42 +++++++++++++++-
- .../access/permission/PermissionService.kt    | 37 ++++++++++++--
- 18 files changed, 296 insertions(+), 21 deletions(-)
- create mode 100644 core/java/android/content/pm/SpecialRuntimePermAppUtils.java
- create mode 100644 core/java/android/content/pm/SrtPermissions.java
- create mode 100644 services/core/java/com/android/server/pm/permission/SpecialRuntimePermUtils.java
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index 66b393413..cefba23af 100644

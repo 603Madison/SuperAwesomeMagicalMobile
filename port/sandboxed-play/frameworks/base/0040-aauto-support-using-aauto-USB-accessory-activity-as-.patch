@@ -1,12 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Wed, 20 Dec 2023 12:23:08 +0200
-Subject: [PATCH 40/64] aauto: support using aauto USB accessory activity as a
+Subject: [PATCH] aauto: support using aauto USB accessory activity as a
  default activity
 
----
- .../usb/UsbProfileGroupSettingsManager.java       | 15 ++++++++++++---
- 1 file changed, 12 insertions(+), 3 deletions(-)
 
 diff --git a/services/usb/java/com/android/server/usb/UsbProfileGroupSettingsManager.java b/services/usb/java/com/android/server/usb/UsbProfileGroupSettingsManager.java
 index 04152296b..c5c1a6e26 100644

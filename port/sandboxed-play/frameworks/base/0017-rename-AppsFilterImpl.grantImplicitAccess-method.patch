@@ -1,15 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Tue, 30 Apr 2024 19:14:11 +0300
-Subject: [PATCH 17/64] rename AppsFilterImpl.grantImplicitAccess method
+Subject: [PATCH] rename AppsFilterImpl.grantImplicitAccess method
 
 This is done to have the build break in case grantImplicitAccess() starts to get used in more
 places, which might weaken AppsFilter-based app isolation via PackageHooks.
----
- .../core/java/com/android/server/pm/AppsFilterImpl.java   | 2 +-
- .../java/com/android/server/pm/PackageManagerService.java | 2 +-
- .../src/com/android/server/pm/AppsFilterImplTest.java     | 8 ++++----
- 3 files changed, 6 insertions(+), 6 deletions(-)
 
 diff --git a/services/core/java/com/android/server/pm/AppsFilterImpl.java b/services/core/java/com/android/server/pm/AppsFilterImpl.java
 index 6d5c50486..beb92c7e6 100644

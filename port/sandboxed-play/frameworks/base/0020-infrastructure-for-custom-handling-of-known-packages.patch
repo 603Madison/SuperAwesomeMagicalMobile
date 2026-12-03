@@ -1,48 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Wed, 20 Dec 2023 13:04:44 +0200
-Subject: [PATCH 20/64] infrastructure for custom handling of known packages
+Subject: [PATCH] infrastructure for custom handling of known packages
 
----
- core/api/system-current.txt                   |  44 ++++
- core/java/android/app/AppGlobals.java         |  12 ++
- core/java/android/content/IntentFilter.java   |   9 +
- .../android/content/pm/ApplicationInfo.java   |  17 ++
- core/java/android/ext/AppInfoExt.java         |  85 ++++++++
- core/java/android/ext/AppInfoExtFlag.java     |  20 ++
- core/java/android/ext/PackageId.java          |  57 +++++
- .../android/ext/settings/ExtSettings.java     |  11 +
- core/java/android/provider/Settings.java      |   5 +-
- .../internal/pm/parsing/PackageParser2.java   |   4 +-
- .../pm/parsing/pkg/PackageExtDefault.java     |  13 ++
- .../pm/parsing/pkg/PackageExtIface.java       |   8 +
- .../internal/pm/parsing/pkg/PackageImpl.java  |  39 ++++
- .../pm/pkg/component/ParsedServiceUtils.java  |   2 +
- .../pm/pkg/parsing/PackageParsingHooks.java   |  71 +++++++
- .../pm/pkg/parsing/ParsingPackage.java        |  11 +
- .../pm/pkg/parsing/ParsingPackageUtils.java   |  76 ++++++-
- .../android/server/pm/pkg/AndroidPackage.java |   5 +
- core/res/res/values/config_ext.xml            |   3 +
- core/res/res/values/public-ext.xml            |   2 +
- proto/Android.bp                              |   5 +-
- services/Android.bp                           |   1 +
- .../com/android/server/ext/AppCompatConf.java | 195 ++++++++++++++++++
- .../android/server/ext/SystemServerExt.java   |   2 +
- .../com/android/server/pm/ext/PackageExt.java |  74 +++++++
- .../android/server/pm/ext/PackageExtInit.java | 154 ++++++++++++++
- .../server/pm/ext/PackageHooksRegistry.java   |  14 ++
- .../java/com/android/server/SystemServer.java |   9 +
- 28 files changed, 940 insertions(+), 8 deletions(-)
- create mode 100644 core/java/android/ext/AppInfoExt.java
- create mode 100644 core/java/android/ext/AppInfoExtFlag.java
- create mode 100644 core/java/android/ext/PackageId.java
- create mode 100644 core/java/com/android/internal/pm/parsing/pkg/PackageExtDefault.java
- create mode 100644 core/java/com/android/internal/pm/parsing/pkg/PackageExtIface.java
- create mode 100644 core/java/com/android/internal/pm/pkg/parsing/PackageParsingHooks.java
- create mode 100644 services/core/java/com/android/server/ext/AppCompatConf.java
- create mode 100644 services/core/java/com/android/server/pm/ext/PackageExt.java
- create mode 100644 services/core/java/com/android/server/pm/ext/PackageExtInit.java
- create mode 100644 services/core/java/com/android/server/pm/ext/PackageHooksRegistry.java
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index 314da11fa..2b11ac50b 100644

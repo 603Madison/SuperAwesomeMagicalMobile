@@ -1,0 +1,6 @@
+# The GmsCompat app (MIT) our patches apply to: the compat layer for sandboxed Google Play (D10, D53).
+# build/build-gmscompat clones this and checks the commit. Only source code is fetched from here;
+# the phone never talks to upstream's servers.
+url=https://github.com/GrapheneOS/platform_packages_apps_GmsCompat.git
+branch=17
+commit=dfa825dc74281ff8d6db90731f8facb44b3238c9

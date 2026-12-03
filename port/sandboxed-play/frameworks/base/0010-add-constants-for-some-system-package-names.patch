@@ -1,15 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Wed, 15 Nov 2023 17:26:29 +0200
-Subject: [PATCH 10/64] add constants for some system package names
+Subject: [PATCH] add constants for some system package names
 
----
- core/api/system-current.txt                   | 24 ++++++++
- core/java/android/ext/KnownSystemPackage.java | 26 +++++++++
- .../java/android/ext/KnownSystemPackages.java | 55 +++++++++++++++++++
- 3 files changed, 105 insertions(+)
- create mode 100644 core/java/android/ext/KnownSystemPackage.java
- create mode 100644 core/java/android/ext/KnownSystemPackages.java
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index 98531c04e..b3567540f 100644

@@ -1,11 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Sat, 18 Feb 2023 07:44:06 +0200
-Subject: [PATCH 05/64] add getContext() method to ContentResolver
+Subject: [PATCH] add getContext() method to ContentResolver
 
----
- core/java/android/content/ContentResolver.java | 5 +++++
- 1 file changed, 5 insertions(+)
 
 diff --git a/core/java/android/content/ContentResolver.java b/core/java/android/content/ContentResolver.java
 index 93900e24a..8e4a79552 100644

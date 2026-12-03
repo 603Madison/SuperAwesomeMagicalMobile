@@ -1,19 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Tue, 4 Oct 2022 18:02:35 +0300
-Subject: [PATCH 28/64] notify the user when sensors access is denied by
+Subject: [PATCH] notify the user when sensors access is denied by
  OTHER_SENSORS perm
 
 Notification is not shown if OTHER_SENSORS was explicitly denied by the user.
----
- .../SystemNotificationChannels.java           |   5 +
- core/res/res/values/public-ext.xml            |   8 +
- core/res/res/values/strings.xml               |  10 ++
- proto/src/system_messages.proto               |   4 +
- ...gSpecialRuntimePermissionNotification.java | 164 ++++++++++++++++++
- .../server/pm/PackageManagerNative.java       |   9 +
- 6 files changed, 200 insertions(+)
- create mode 100644 services/core/java/com/android/server/ext/MissingSpecialRuntimePermissionNotification.java
 
 diff --git a/core/java/com/android/internal/notification/SystemNotificationChannels.java b/core/java/com/android/internal/notification/SystemNotificationChannels.java
 index 3d77b0c68..f67c40cf4 100644

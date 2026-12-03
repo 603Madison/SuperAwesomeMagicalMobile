@@ -1,11 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Sat, 6 Jun 2026 17:34:21 +0000
-Subject: [PATCH 46/64] add a method to check for Play Store APK source stamp
+Subject: [PATCH] add a method to check for Play Store APK source stamp
 
----
- .../android/content/pm/ApplicationInfo.java   | 28 +++++++++++++++++++
- 1 file changed, 28 insertions(+)
 
 diff --git a/core/java/android/content/pm/ApplicationInfo.java b/core/java/android/content/pm/ApplicationInfo.java
 index dca890893..57af3320f 100644

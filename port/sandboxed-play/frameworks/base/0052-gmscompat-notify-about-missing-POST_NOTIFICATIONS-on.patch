@@ -1,13 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Tue, 4 Aug 2026 08:22:20 +0000
-Subject: [PATCH 52/64] gmscompat: notify about missing POST_NOTIFICATIONS only
- for GmsCore
+Subject: [PATCH] gmscompat: notify about missing POST_NOTIFICATIONS only for
+ GmsCore
 
 Other GMS components (e.g. Play Store) handle lack of POST_NOTIFICATIONS themselves.
----
- core/java/android/app/NotificationManager.java | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/core/java/android/app/NotificationManager.java b/core/java/android/app/NotificationManager.java
 index 30e6cf239..2556da6f6 100644

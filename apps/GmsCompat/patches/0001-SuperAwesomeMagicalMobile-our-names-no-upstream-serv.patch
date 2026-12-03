@@ -1,0 +1,1419 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 13:40:24 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: our names, no upstream servers,
+ config in the image
+
+- Package names are ours (D53): org.superawesomemagical.gmscompat,
+  .lib and .config. Internal class names stay as upstream wrote them.
+- No calls to upstream's app store: GmsCompatConfig is built into the
+  system image (a Soong module here) and updated with our OTA updates.
+- No log viewer app or upstream issue tracker: a Google app's crash
+  notice opens that app's settings.
+- No web usage guide: when Google's apps aren't installed, the screen
+  explains how to add them.
+- Settings > Apps > Sandboxed Google Play opens this app.
+- The library is signed with the ROM's default key, as it only comes
+  with OS updates.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/Android.bp b/Android.bp
+index e2cd612..d436456 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -40,21 +40,36 @@ android_app {
+     required: [
+         "GmsCompatConfig",
+         "GmsCompatLib",
+-        "etc_default-permissions_app.grapheneos.gmscompat.xml",
+-        "etc_sysconfig_app.grapheneos.gmscompat.xml",
++        "etc_default-permissions_org.superawesomemagical.gmscompat.xml",
++        "etc_sysconfig_org.superawesomemagical.gmscompat.xml",
+     ],
+ }
+ 
+ prebuilt_etc {
+-    name: "etc_default-permissions_app.grapheneos.gmscompat.xml",
+-    src: "etc/default-permissions/app.grapheneos.gmscompat.xml",
++    name: "etc_default-permissions_org.superawesomemagical.gmscompat.xml",
++    src: "etc/default-permissions/org.superawesomemagical.gmscompat.xml",
+     sub_dir: "default-permissions",
+     filename_from_src: true,
+ }
+ 
+ prebuilt_etc {
+-    name: "etc_sysconfig_app.grapheneos.gmscompat.xml",
+-    src: "etc/sysconfig/app.grapheneos.gmscompat.xml",
++    name: "etc_sysconfig_org.superawesomemagical.gmscompat.xml",
++    src: "etc/sysconfig/org.superawesomemagical.gmscompat.xml",
+     sub_dir: "sysconfig",
+     filename_from_src: true,
+ }
++
++// SuperAwesomeMagicalMobile: the config holder, built into the system image and updated with our OTA
++// updates (D53). An APK whose only content is gmscompat_config (read by GmsCompatConfigParser);
++// upstream builds it with Gradle and updates it through its own store.
++android_app {
++    name: "GmsCompatConfig",
++    manifest: "config-holder/sama/AndroidManifest.xml",
++    resource_dirs: ["config-holder/app/res"],
++    srcs: ["config-holder/sama/Empty.java"],
++    java_resources: ["gmscompat_config"],
++    sdk_version: "current",
++    optimize: {
++        enabled: false,
++    },
++}
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 7649a9d..3774f86 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+-    package="app.grapheneos.gmscompat"
++    package="org.superawesomemagical.gmscompat"
+     android:versionCode="1011"
+     android:versionName="1"
+ >
+@@ -10,25 +10,24 @@
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+   <!-- needed to be able to create TempServiceBinding to any package-->
+     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+-    <uses-permission android:name="app.grapheneos.logviewer.SHOW_ERROR_REPORT" />
+     <!-- needed for config fragments for updating permissions for Android Auto, etc. -->
+     <uses-permission android:name="android.permission.UPDATE_AND_INVALIDATE_PERMISSION_STATE" />
+ 
+     <permission
+-        android:name="app.grapheneos.gmscompat.SHOW_UI"
++        android:name="org.superawesomemagical.gmscompat.SHOW_UI"
+         android:protectionLevel="signature|privileged" />
+ 
+     <!-- held only by GMS components that use GmsCompat -->
+     <permission
+-        android:name="app.grapheneos.gmscompat.permission.CLIENT"
++        android:name="org.superawesomemagical.gmscompat.permission.CLIENT"
+         android:protectionLevel="internal" />
+ 
+     <!-- held only by our package -->
+     <permission
+-        android:name="app.grapheneos.gmscompat.permission.SELF"
++        android:name="org.superawesomemagical.gmscompat.permission.SELF"
+         android:protectionLevel="signature" />
+ 
+-    <uses-permission android:name="app.grapheneos.gmscompat.permission.SELF" />
++    <uses-permission android:name="org.superawesomemagical.gmscompat.permission.SELF" />
+ 
+     <!-- These permissions are normally declared in GSF and GmsCore. They were moved here because
+     of an issue with permissions that have "normal" protectionLevel. If the app that declares a
+@@ -65,7 +64,7 @@
+         <service
+             android:name=".GmsCompatService"
+             android:exported="true"
+-            android:permission="app.grapheneos.gmscompat.permission.CLIENT"
++            android:permission="org.superawesomemagical.gmscompat.permission.CLIENT"
+             android:directBootAware="true" />
+ 
+         <!-- intentionally not protected by permission, it's bound by GMS clients -->
+@@ -76,7 +75,7 @@
+ 
+         <provider
+             android:name=".GservicesProvider"
+-            android:authorities="app.grapheneos.gmscompat.gservices"
++            android:authorities="org.superawesomemagical.gmscompat.gservices"
+             android:exported="true"
+             android:directBootAware="true"
+             android:permission="com.google.android.providers.gsf.permission.READ_GSERVICES"
+@@ -92,16 +91,37 @@
+             android:name=".MainActivity"
+             android:exported="true"
+             android:launchMode="singleInstance"
+-            android:permission="app.grapheneos.gmscompat.SHOW_UI"
++            android:permission="org.superawesomemagical.gmscompat.SHOW_UI"
+             android:theme="@style/Theme.GmsCompat.Settings.FilterTouches"
+             android:label="@string/activity_name"
+         >
+             <intent-filter>
+-                <action android:name="app.grapheneos.gmscompat.SETTINGS_LINK" />
++                <action android:name="org.superawesomemagical.gmscompat.SETTINGS_LINK" />
+                 <category android:name="android.intent.category.DEFAULT" />
+             </intent-filter>
+         </activity>
+ 
++        <!-- SuperAwesomeMagicalMobile: Settings > Apps > Sandboxed Google Play. When Google's apps
++             aren't installed, it explains how to add them. -->
++        <activity-alias
++            android:name=".SettingsEntry"
++            android:targetActivity=".MainActivity"
++            android:exported="true"
++            android:permission="org.superawesomemagical.gmscompat.SHOW_UI"
++            android:label="@string/activity_name">
++            <intent-filter>
++                <action android:name="com.android.settings.action.IA_SETTINGS" />
++            </intent-filter>
++            <meta-data android:name="com.android.settings.category"
++                android:value="com.android.settings.category.ia.apps" />
++            <meta-data android:name="com.android.settings.title"
++                android:resource="@string/activity_name" />
++            <meta-data android:name="com.android.settings.summary"
++                android:resource="@string/sama_settings_summary" />
++            <meta-data android:name="com.android.settings.icon"
++                android:resource="@drawable/ic_sama_sandbox" />
++        </activity-alias>
++
+         <activity
+             android:name=".location.StubResolutionActivity"
+             android:exported="true" />
+diff --git a/config-holder/app/build.gradle.kts b/config-holder/app/build.gradle.kts
+index d2e1916..a576750 100644
+--- a/config-holder/app/build.gradle.kts
++++ b/config-holder/app/build.gradle.kts
+@@ -12,7 +12,7 @@ java {
+ }
+ 
+ android {
+-    namespace = "app.grapheneos.gmscompat.config"
++    namespace = "org.superawesomemagical.gmscompat.config"
+ 
+     compileSdk = 37
+     buildToolsVersion = "37.0.0"
+diff --git a/config-holder/sama/AndroidManifest.xml b/config-holder/sama/AndroidManifest.xml
+new file mode 100644
+index 0000000..fc91cd0
+--- /dev/null
++++ b/config-holder/sama/AndroidManifest.xml
+@@ -0,0 +1,12 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalMobile: Soong build of the config holder. Keep versionCode in step with
++     config-holder/app/build.gradle.kts (the config version GmsCompat reports). -->
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    package="org.superawesomemagical.gmscompat.config"
++    android:versionCode="179"
++    android:versionName="179">
++    <uses-sdk android:minSdkVersion="32" />
++    <application
++        android:label="@string/app_name"
++        android:hasCode="false" />
++</manifest>
+diff --git a/config-holder/sama/Empty.java b/config-holder/sama/Empty.java
+new file mode 100644
+index 0000000..ce17f7e
+--- /dev/null
++++ b/config-holder/sama/Empty.java
+@@ -0,0 +1,7 @@
++// SuperAwesomeMagicalMobile: Soong merges java_resources into the APK through the dex jar, so the
++// config holder needs one class. The manifest says hasCode="false", so it's never loaded.
++package org.superawesomemagical.gmscompat.config;
++
++final class Empty {
++    private Empty() {}
++}
+diff --git a/etc/default-permissions/app.grapheneos.gmscompat.xml b/etc/default-permissions/org.superawesomemagical.gmscompat.xml
+similarity index 75%
+rename from etc/default-permissions/app.grapheneos.gmscompat.xml
+rename to etc/default-permissions/org.superawesomemagical.gmscompat.xml
+index 1021335..bc522f7 100644
+--- a/etc/default-permissions/app.grapheneos.gmscompat.xml
++++ b/etc/default-permissions/org.superawesomemagical.gmscompat.xml
+@@ -1,6 +1,6 @@
+ <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+ <exceptions>
+-    <exception package="app.grapheneos.gmscompat">
++    <exception package="org.superawesomemagical.gmscompat">
+         <permission name="android.permission.POST_NOTIFICATIONS" fixed="true"/>
+     </exception>
+ </exceptions>
+diff --git a/etc/sysconfig/app.grapheneos.gmscompat.xml b/etc/sysconfig/app.grapheneos.gmscompat.xml
+deleted file mode 100644
+index be440bd..0000000
+--- a/etc/sysconfig/app.grapheneos.gmscompat.xml
++++ /dev/null
+@@ -1,4 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<config>
+-    <allow-in-power-save package="app.grapheneos.gmscompat" />
+-</config>
+diff --git a/etc/sysconfig/org.superawesomemagical.gmscompat.xml b/etc/sysconfig/org.superawesomemagical.gmscompat.xml
+new file mode 100644
+index 0000000..c935c0d
+--- /dev/null
++++ b/etc/sysconfig/org.superawesomemagical.gmscompat.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<config>
++    <allow-in-power-save package="org.superawesomemagical.gmscompat" />
++</config>
+diff --git a/jarjar-rules.txt b/jarjar-rules.txt
+index a6f5f0d..407bac0 100644
+--- a/jarjar-rules.txt
++++ b/jarjar-rules.txt
+@@ -1,3 +1,3 @@
+ # Needed to avoid conflicts with the framework safeparcel instance. Using it directly is possible,
+ # but that requires extensive changes to AppSearch module
+-rule android.app.appsearch.safeparcel.* app.grapheneos.gmscompat.safeparcel.@1
++rule android.app.appsearch.safeparcel.* org.superawesomemagical.gmscompat.safeparcel.@1
+diff --git a/lib/Android.bp b/lib/Android.bp
+index 1a46cb2..4986ee3 100644
+--- a/lib/Android.bp
++++ b/lib/Android.bp
+@@ -1,7 +1,8 @@
+ android_app {
+     name: "GmsCompatLib",
+     platform_apis: true,
+-    certificate: "gmscompat_lib",
++    // SuperAwesomeMagicalMobile: signed with the ROM's default key. Upstream uses its own key so the
++    // library can be updated outside OS updates; ours only comes with OS updates.
+     srcs: [
+         "src/**/*.java",
+         "src/**/*.aidl",
+diff --git a/lib/AndroidManifest.xml b/lib/AndroidManifest.xml
+index cfaa5bd..0176d37 100644
+--- a/lib/AndroidManifest.xml
++++ b/lib/AndroidManifest.xml
+@@ -2,7 +2,7 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     android:versionCode="102"
+     android:versionName="102"
+-    package="app.grapheneos.gmscompat.lib">
++    package="org.superawesomemagical.gmscompat.lib">
+ 
+     <application
+         android:label="@string/app_label"
+diff --git a/lib/jarjar-rules.txt b/lib/jarjar-rules.txt
+index e5e4025..d3e62a5 100644
+--- a/lib/jarjar-rules.txt
++++ b/lib/jarjar-rules.txt
+@@ -1,3 +1,3 @@
+ # Needed to avoid conflicts with the framework safeparcel instance. Using it directly is possible,
+ # but that requires extensive changes to AppSearch module
+-rule android.app.appsearch.safeparcel.* app.grapheneos.gmscompat.safeparcel.lib.@1
++rule android.app.appsearch.safeparcel.* org.superawesomemagical.gmscompat.safeparcel.lib.@1
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/GmsCompatLibImpl.java b/lib/src/org/superawesomemagical/gmscompat/lib/GmsCompatLibImpl.java
+similarity index 93%
+rename from lib/src/app/grapheneos/gmscompat/lib/GmsCompatLibImpl.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/GmsCompatLibImpl.java
+index 5a62c79..40bc097 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/GmsCompatLibImpl.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/GmsCompatLibImpl.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib;
++package org.superawesomemagical.gmscompat.lib;
+ 
+ import android.annotation.Nullable;
+ import android.app.appsearch.safeparcel.SafeParcelReader;
+@@ -22,9 +22,9 @@ import java.text.ParseException;
+ import java.util.Arrays;
+ import java.util.function.Function;
+ 
+-import app.grapheneos.gmscompat.lib.playintegrity.PlayIntegrityUtils;
+-import app.grapheneos.gmscompat.lib.sysservice.SystemServiceOverridesRegistry;
+-import app.grapheneos.gmscompat.lib.util.BinderUtils;
++import org.superawesomemagical.gmscompat.lib.playintegrity.PlayIntegrityUtils;
++import org.superawesomemagical.gmscompat.lib.sysservice.SystemServiceOverridesRegistry;
++import org.superawesomemagical.gmscompat.lib.util.BinderUtils;
+ 
+ /**
+  * GmsCompatLibrary code is loaded into processes of apps that use GmsCompat.
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/playintegrity/ClassicPlayIntegrityServiceWrapper.java b/lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/ClassicPlayIntegrityServiceWrapper.java
+similarity index 96%
+rename from lib/src/app/grapheneos/gmscompat/lib/playintegrity/ClassicPlayIntegrityServiceWrapper.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/ClassicPlayIntegrityServiceWrapper.java
+index 321a47b..8ea2143 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/playintegrity/ClassicPlayIntegrityServiceWrapper.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/ClassicPlayIntegrityServiceWrapper.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.playintegrity;
++package org.superawesomemagical.gmscompat.lib.playintegrity;
+ 
+ import android.os.Binder;
+ import android.os.Bundle;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/playintegrity/PlayIntegrityServiceWrapper.java b/lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/PlayIntegrityServiceWrapper.java
+similarity index 94%
+rename from lib/src/app/grapheneos/gmscompat/lib/playintegrity/PlayIntegrityServiceWrapper.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/PlayIntegrityServiceWrapper.java
+index 3950e6a..1c474ea 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/playintegrity/PlayIntegrityServiceWrapper.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/PlayIntegrityServiceWrapper.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.playintegrity;
++package org.superawesomemagical.gmscompat.lib.playintegrity;
+ 
+ import android.annotation.Nullable;
+ import android.content.Context;
+@@ -16,7 +16,7 @@ import com.android.internal.gmscompat.GmsCompatApp;
+ import com.android.internal.os.BackgroundThread;
+ 
+ import static android.app.compat.gms.GmsCompat.appContext;
+-import static app.grapheneos.gmscompat.lib.playintegrity.PlayIntegrityUtils.isPlayIntegrityBlocked;
++import static org.superawesomemagical.gmscompat.lib.playintegrity.PlayIntegrityUtils.isPlayIntegrityBlocked;
+ 
+ abstract class PlayIntegrityServiceWrapper extends BinderWrapper {
+     final String TAG;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/playintegrity/PlayIntegrityUtils.java b/lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/PlayIntegrityUtils.java
+similarity index 92%
+rename from lib/src/app/grapheneos/gmscompat/lib/playintegrity/PlayIntegrityUtils.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/PlayIntegrityUtils.java
+index cfa1aef..004c974 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/playintegrity/PlayIntegrityUtils.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/PlayIntegrityUtils.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.playintegrity;
++package org.superawesomemagical.gmscompat.lib.playintegrity;
+ 
+ import android.content.Context;
+ import android.content.Intent;
+@@ -10,7 +10,7 @@ import android.os.IBinder;
+ 
+ import java.util.function.UnaryOperator;
+ 
+-import app.grapheneos.gmscompat.lib.util.ServiceConnectionWrapper;
++import org.superawesomemagical.gmscompat.lib.util.ServiceConnectionWrapper;
+ 
+ import static android.app.compat.gms.GmsCompat.appContext;
+ 
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/playintegrity/StandardPlayIntegrityServiceWrapper.java b/lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/StandardPlayIntegrityServiceWrapper.java
+similarity index 96%
+rename from lib/src/app/grapheneos/gmscompat/lib/playintegrity/StandardPlayIntegrityServiceWrapper.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/StandardPlayIntegrityServiceWrapper.java
+index d208bcc..8343be4 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/playintegrity/StandardPlayIntegrityServiceWrapper.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/playintegrity/StandardPlayIntegrityServiceWrapper.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.playintegrity;
++package org.superawesomemagical.gmscompat.lib.playintegrity;
+ 
+ import android.os.Binder;
+ import android.os.Bundle;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/sysservice/GmcActivityManager.java b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/GmcActivityManager.java
+similarity index 96%
+rename from lib/src/app/grapheneos/gmscompat/lib/sysservice/GmcActivityManager.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/sysservice/GmcActivityManager.java
+index 1cae5b6..1d8c39a 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/sysservice/GmcActivityManager.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/GmcActivityManager.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.sysservice;
++package org.superawesomemagical.gmscompat.lib.sysservice;
+ 
+ import android.app.ForegroundServiceStartNotAllowedException;
+ import android.app.IActivityManager;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/sysservice/GmcCarrierConfigLoader.java b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/GmcCarrierConfigLoader.java
+similarity index 97%
+rename from lib/src/app/grapheneos/gmscompat/lib/sysservice/GmcCarrierConfigLoader.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/sysservice/GmcCarrierConfigLoader.java
+index de87a38..f006956 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/sysservice/GmcCarrierConfigLoader.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/GmcCarrierConfigLoader.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.sysservice;
++package org.superawesomemagical.gmscompat.lib.sysservice;
+ 
+ import android.os.IBinder;
+ import android.os.PersistableBundle;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/sysservice/SystemServiceOverridesRegistry.java b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/SystemServiceOverridesRegistry.java
+similarity index 88%
+rename from lib/src/app/grapheneos/gmscompat/lib/sysservice/SystemServiceOverridesRegistry.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/sysservice/SystemServiceOverridesRegistry.java
+index 3c64414..ad4e307 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/sysservice/SystemServiceOverridesRegistry.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/SystemServiceOverridesRegistry.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.sysservice;
++package org.superawesomemagical.gmscompat.lib.sysservice;
+ 
+ import android.app.ActivityManager;
+ import android.app.ActivityThread;
+@@ -17,8 +17,8 @@ import com.android.internal.telephony.ICarrierConfigLoader;
+ 
+ import java.util.function.Function;
+ 
+-import app.grapheneos.gmscompat.lib.GmsCompatLibImpl;
+-import app.grapheneos.gmscompat.lib.sysservice.client.ClientServiceOverridesRegistry;
++import org.superawesomemagical.gmscompat.lib.GmsCompatLibImpl;
++import org.superawesomemagical.gmscompat.lib.sysservice.client.ClientServiceOverridesRegistry;
+ 
+ public class SystemServiceOverridesRegistry {
+ 
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/sysservice/client/ClientServiceOverridesRegistry.java b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/ClientServiceOverridesRegistry.java
+similarity index 88%
+rename from lib/src/app/grapheneos/gmscompat/lib/sysservice/client/ClientServiceOverridesRegistry.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/ClientServiceOverridesRegistry.java
+index e6a3748..01a7ed5 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/sysservice/client/ClientServiceOverridesRegistry.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/ClientServiceOverridesRegistry.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.sysservice.client;
++package org.superawesomemagical.gmscompat.lib.sysservice.client;
+ 
+ import android.app.IActivityManager;
+ import android.content.pm.IPackageManager;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/sysservice/client/GclActivityManager.java b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/GclActivityManager.java
+similarity index 97%
+rename from lib/src/app/grapheneos/gmscompat/lib/sysservice/client/GclActivityManager.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/GclActivityManager.java
+index 9064444..32cfae7 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/sysservice/client/GclActivityManager.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/GclActivityManager.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.sysservice.client;
++package org.superawesomemagical.gmscompat.lib.sysservice.client;
+ 
+ import android.app.AppGlobals;
+ import android.app.ContentProviderHolder;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/sysservice/client/GclPackageManager.java b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/GclPackageManager.java
+similarity index 94%
+rename from lib/src/app/grapheneos/gmscompat/lib/sysservice/client/GclPackageManager.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/GclPackageManager.java
+index 29c8b3e..33ef3f7 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/sysservice/client/GclPackageManager.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/GclPackageManager.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.sysservice.client;
++package org.superawesomemagical.gmscompat.lib.sysservice.client;
+ 
+ import android.app.ActivityThread;
+ import android.content.pm.ApplicationInfo;
+@@ -12,7 +12,7 @@ import android.os.IBinder;
+ import android.os.RemoteException;
+ import android.util.Log;
+ 
+-import app.grapheneos.gmscompat.lib.util.Certs;
++import org.superawesomemagical.gmscompat.lib.util.Certs;
+ 
+ class GclPackageManager extends IPackageManager.Stub.Proxy {
+     static final String TAG = "GclPackageManager";
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/sysservice/client/ShimGmsFontProvider.java b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/ShimGmsFontProvider.java
+similarity index 95%
+rename from lib/src/app/grapheneos/gmscompat/lib/sysservice/client/ShimGmsFontProvider.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/ShimGmsFontProvider.java
+index d7482d6..653a560 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/sysservice/client/ShimGmsFontProvider.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/sysservice/client/ShimGmsFontProvider.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.sysservice.client;
++package org.superawesomemagical.gmscompat.lib.sysservice.client;
+ 
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+@@ -20,7 +20,7 @@ import java.io.File;
+ import java.io.FileNotFoundException;
+ import java.util.Arrays;
+ 
+-import app.grapheneos.gmscompat.lib.util.BaseIContentProvider;
++import org.superawesomemagical.gmscompat.lib.util.BaseIContentProvider;
+ 
+ // This provider prevents crashes of apps that depend on GmsCore font provider when GmsCore is
+ // missing or disabled.
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/util/BaseIContentProvider.java b/lib/src/org/superawesomemagical/gmscompat/lib/util/BaseIContentProvider.java
+similarity index 98%
+rename from lib/src/app/grapheneos/gmscompat/lib/util/BaseIContentProvider.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/util/BaseIContentProvider.java
+index 33fe8eb..0b0765f 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/util/BaseIContentProvider.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/util/BaseIContentProvider.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.util;
++package org.superawesomemagical.gmscompat.lib.util;
+ 
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/util/BinderUtils.java b/lib/src/org/superawesomemagical/gmscompat/lib/util/BinderUtils.java
+similarity index 89%
+rename from lib/src/app/grapheneos/gmscompat/lib/util/BinderUtils.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/util/BinderUtils.java
+index 87aa60a..079b934 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/util/BinderUtils.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/util/BinderUtils.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.util;
++package org.superawesomemagical.gmscompat.lib.util;
+ 
+ import android.annotation.Nullable;
+ import android.os.IBinder;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/util/Certs.java b/lib/src/org/superawesomemagical/gmscompat/lib/util/Certs.java
+similarity index 97%
+rename from lib/src/app/grapheneos/gmscompat/lib/util/Certs.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/util/Certs.java
+index c60193c..132cadc 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/util/Certs.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/util/Certs.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.util;
++package org.superawesomemagical.gmscompat.lib.util;
+ 
+ import android.content.pm.Signature;
+ import android.util.Base64;
+diff --git a/lib/src/app/grapheneos/gmscompat/lib/util/ServiceConnectionWrapper.java b/lib/src/org/superawesomemagical/gmscompat/lib/util/ServiceConnectionWrapper.java
+similarity index 95%
+rename from lib/src/app/grapheneos/gmscompat/lib/util/ServiceConnectionWrapper.java
+rename to lib/src/org/superawesomemagical/gmscompat/lib/util/ServiceConnectionWrapper.java
+index 390fee3..a876817 100644
+--- a/lib/src/app/grapheneos/gmscompat/lib/util/ServiceConnectionWrapper.java
++++ b/lib/src/org/superawesomemagical/gmscompat/lib/util/ServiceConnectionWrapper.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.lib.util;
++package org.superawesomemagical.gmscompat.lib.util;
+ 
+ import android.content.ComponentName;
+ import android.content.ServiceConnection;
+diff --git a/res/drawable/ic_sama_sandbox.xml b/res/drawable/ic_sama_sandbox.xml
+new file mode 100644
+index 0000000..7133a9e
+--- /dev/null
++++ b/res/drawable/ic_sama_sandbox.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalMobile: a box with a play triangle in it, for Settings > Apps. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24"
++    android:tint="?android:attr/colorControlNormal">
++    <path
++        android:pathData="M7,4H17A3,3 0,0 1,20 7V17A3,3 0,0 1,17 20H7A3,3 0,0 1,4 17V7A3,3 0,0 1,7 4Z"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="2"
++        android:strokeLineJoin="round" />
++    <path
++        android:pathData="M10.5,9L15,12L10.5,15Z"
++        android:fillColor="#FFFFFFFF"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="1.5"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 29adbe3..1b1097f 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">GmsCompat</string>
++    <string name="app_name">Sandboxed Google Play</string>
+     <string name="activity_name">Sandboxed Google Play</string>
+     <string name="reroute_location_requests_to_os_apis">Reroute location requests to the OS</string>
+     <string name="open_app_info">Open app info</string>
+@@ -82,7 +82,7 @@ To receive them quicker, set “Battery usage” to “Unrestricted” in Play s
+ 
+     <string name="notif_ch_app_crash">App crash</string>
+     <string name="notif_gms_crash_title">%1$s has crashed</string>
+-    <string name="notif_gms_crash_text">Tap to see the details</string>
++    <string name="notif_gms_crash_text">Tap to open its app settings</string>
+     <string name="notif_gms_crash_report">Report to developers</string>
+ 
+     <string name="notif_gmscore_power_exemption">
+@@ -229,4 +229,9 @@ Some carriers require an entitlement check (GSMA TS.43 with EAP-AKA authenticati
+     <string name="notif_rcs_needs_baseline_perms_text">Some apps are missing permissions for RCS, and activation might not complete. Tap to open Play services special permissions for more information.</string>
+     <string name="notif_rcs_needs_baseline_perms_text_icc">Your carrier may require ICC authentication for RCS setup. Tap to open Play services special permissions for more information.</string>
+     <string name="notif_rcs_needs_baseline_perms_text_icc_and_other_perms">Your carrier may require ICC authentication for RCS setup, and other permissions are needed. Tap to open Play services special permissions for more information.</string>
++
++    <!-- SuperAwesomeMagicalMobile -->
++    <string name="sama_not_installed_title">Google Play isn\'t installed</string>
++    <string name="sama_not_installed_text">Google\'s apps aren\'t on this phone, and nothing from Google runs. If you want them, install Google Play services and the Play Store once (the phone only accepts them signed by Google). They run as ordinary apps, with no special access. After that, the Play Store keeps them updated, and you can install apps like Google Messages from it.</string>
++    <string name="sama_settings_summary">Google\'s apps as ordinary apps, only if you install them</string>
+ </resources>
+diff --git a/src/com/google/android/gms/common/ConnectionResult.java b/src/com/google/android/gms/common/ConnectionResult.java
+index 084d3f2..5782e8d 100644
+--- a/src/com/google/android/gms/common/ConnectionResult.java
++++ b/src/com/google/android/gms/common/ConnectionResult.java
+@@ -6,7 +6,7 @@ import android.app.appsearch.safeparcel.SafeParcelable;
+ import android.os.Parcel;
+ import android.os.Parcelable;
+ 
+-import app.grapheneos.gmscompat.UtilsKt;
++import org.superawesomemagical.gmscompat.UtilsKt;
+ 
+ // https://developers.google.com/android/reference/com/google/android/gms/common/ConnectionResult
+ @SafeParcelable.Class(creator = "ConnectionResultCreator")
+diff --git a/src/com/google/android/gms/common/api/Status.java b/src/com/google/android/gms/common/api/Status.java
+index 06e9b5b..0e48a34 100644
+--- a/src/com/google/android/gms/common/api/Status.java
++++ b/src/com/google/android/gms/common/api/Status.java
+@@ -8,7 +8,7 @@ import android.os.Parcelable;
+ 
+ import com.google.android.gms.common.ConnectionResult;
+ 
+-import app.grapheneos.gmscompat.UtilsKt;
++import org.superawesomemagical.gmscompat.UtilsKt;
+ 
+ // https://developers.google.com/android/reference/com/google/android/gms/common/api/Status
+ @SafeParcelable.Class(creator = "StatusCreator")
+diff --git a/src/com/google/android/gms/location/LocationRequest.java b/src/com/google/android/gms/location/LocationRequest.java
+index 9aa9038..774ef0f 100644
+--- a/src/com/google/android/gms/location/LocationRequest.java
++++ b/src/com/google/android/gms/location/LocationRequest.java
+@@ -6,7 +6,7 @@ import android.os.WorkSource;
+ 
+ import com.google.android.gms.RoSafeParcelable;
+ 
+-import app.grapheneos.gmscompat.UtilsKt;
++import org.superawesomemagical.gmscompat.UtilsKt;
+ 
+ // https://developers.google.com/android/reference/com/google/android/gms/location/LocationRequest
+ @SafeParcelable.Class(creator = "LocationRequestCreator")
+diff --git a/src/com/google/android/gms/location/LocationSettingsRequest.java b/src/com/google/android/gms/location/LocationSettingsRequest.java
+index 2e6cda1..84e8b66 100644
+--- a/src/com/google/android/gms/location/LocationSettingsRequest.java
++++ b/src/com/google/android/gms/location/LocationSettingsRequest.java
+@@ -5,7 +5,7 @@ import android.os.Parcelable;
+ 
+ import java.util.List;
+ 
+-import app.grapheneos.gmscompat.UtilsKt;
++import org.superawesomemagical.gmscompat.UtilsKt;
+ import com.google.android.gms.RoSafeParcelable;
+ 
+ // https://developers.google.com/android/reference/com/google/android/gms/location/LocationSettingsRequest.Builder
+diff --git a/src/app/grapheneos/gmscompat/App.java b/src/org/superawesomemagical/gmscompat/App.java
+similarity index 98%
+rename from src/app/grapheneos/gmscompat/App.java
+rename to src/org/superawesomemagical/gmscompat/App.java
+index b786834..4080ab6 100644
+--- a/src/app/grapheneos/gmscompat/App.java
++++ b/src/org/superawesomemagical/gmscompat/App.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.app.Application;
+ import android.app.NotificationManager;
+diff --git a/src/app/grapheneos/gmscompat/BaseCollapsingToolbarFragment.kt b/src/org/superawesomemagical/gmscompat/BaseCollapsingToolbarFragment.kt
+similarity index 97%
+rename from src/app/grapheneos/gmscompat/BaseCollapsingToolbarFragment.kt
+rename to src/org/superawesomemagical/gmscompat/BaseCollapsingToolbarFragment.kt
+index b1ccd38..bd93d39 100644
+--- a/src/app/grapheneos/gmscompat/BaseCollapsingToolbarFragment.kt
++++ b/src/org/superawesomemagical/gmscompat/BaseCollapsingToolbarFragment.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.os.Bundle
+ import androidx.navigation.fragment.findNavController
+diff --git a/src/app/grapheneos/gmscompat/BinderClientOfGmsCore2Gca.kt b/src/org/superawesomemagical/gmscompat/BinderClientOfGmsCore2Gca.kt
+similarity index 99%
+rename from src/app/grapheneos/gmscompat/BinderClientOfGmsCore2Gca.kt
+rename to src/org/superawesomemagical/gmscompat/BinderClientOfGmsCore2Gca.kt
+index 9457ec1..817dc40 100644
+--- a/src/app/grapheneos/gmscompat/BinderClientOfGmsCore2Gca.kt
++++ b/src/org/superawesomemagical/gmscompat/BinderClientOfGmsCore2Gca.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.app.Notification
+ import android.app.PendingIntent
+diff --git a/src/app/grapheneos/gmscompat/BinderDefSupplier.kt b/src/org/superawesomemagical/gmscompat/BinderDefSupplier.kt
+similarity index 95%
+rename from src/app/grapheneos/gmscompat/BinderDefSupplier.kt
+rename to src/org/superawesomemagical/gmscompat/BinderDefSupplier.kt
+index f33450e..c71b53c 100644
+--- a/src/app/grapheneos/gmscompat/BinderDefSupplier.kt
++++ b/src/org/superawesomemagical/gmscompat/BinderDefSupplier.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.content.Context
+ import android.os.Binder
+diff --git a/src/app/grapheneos/gmscompat/BinderDefs.kt b/src/org/superawesomemagical/gmscompat/BinderDefs.kt
+similarity index 96%
+rename from src/app/grapheneos/gmscompat/BinderDefs.kt
+rename to src/org/superawesomemagical/gmscompat/BinderDefs.kt
+index bd55f26..65ed2e5 100644
+--- a/src/app/grapheneos/gmscompat/BinderDefs.kt
++++ b/src/org/superawesomemagical/gmscompat/BinderDefs.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.Manifest
+ import android.app.ActivityManager
+@@ -10,8 +10,8 @@ import android.util.ArrayMap
+ import android.util.ArraySet
+ import android.util.Log
+ import androidx.core.content.edit
+-import app.grapheneos.gmscompat.App.MainProcessPrefs
+-import app.grapheneos.gmscompat.location.GLocationService
++import org.superawesomemagical.gmscompat.App.MainProcessPrefs
++import org.superawesomemagical.gmscompat.location.GLocationService
+ import com.android.internal.gmscompat.GmsInfo
+ import com.android.internal.gmscompat.GmcBinderDefs.BinderDefStateListener
+ 
+diff --git a/src/app/grapheneos/gmscompat/BinderGms2Gca.kt b/src/org/superawesomemagical/gmscompat/BinderGms2Gca.kt
+similarity index 89%
+rename from src/app/grapheneos/gmscompat/BinderGms2Gca.kt
+rename to src/org/superawesomemagical/gmscompat/BinderGms2Gca.kt
+index be60a9c..1942078 100644
+--- a/src/app/grapheneos/gmscompat/BinderGms2Gca.kt
++++ b/src/org/superawesomemagical/gmscompat/BinderGms2Gca.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.app.ApplicationErrorReport
+ import android.app.Notification
+@@ -7,7 +7,6 @@ import android.content.Context
+ import android.content.Intent
+ import android.content.pm.PackageManager
+ import android.content.pm.StringParceledListSlice
+-import android.ext.LogViewerApp
+ import android.ext.PackageId
+ import android.net.Uri
+ import android.os.Binder
+@@ -21,7 +20,7 @@ import android.os.SystemClock
+ import android.provider.Settings
+ import android.util.ArrayMap
+ import android.util.Log
+-import app.grapheneos.gmscompat.GmsCompatConfigParser.configHolderInfo
++import org.superawesomemagical.gmscompat.GmsCompatConfigParser.configHolderInfo
+ import com.android.internal.gmscompat.GmsCompatConfig
+ import com.android.internal.gmscompat.GmsInfo
+ import com.android.internal.gmscompat.GmsInfo.PACKAGE_GMS_CORE
+@@ -332,33 +331,10 @@ object BinderGms2Gca : IGms2Gca.Stub() {
+         return this.config
+     }
+ 
++    // SuperAwesomeMagicalMobile: GmsCompatConfig is part of the system image and is updated with
++    // our OTA updates, so there's no app store to ask for a newer one (D53).
+     private fun requestConfigUpdate(configUpdateCallback: Consumer<Boolean>) {
+-        val ctx = App.ctx()
+-        val cr = ctx.contentResolver
+-        val authority = "app.grapheneos.apps.RpcProvider"
+-        val method = "update_package"
+-        val pkgName = ConfigUpdateReceiver.CONFIG_HOLDER_PACKAGE
+-
+-        // otherwise synchronous waiting for callback would deadlock
+-        check(Thread.currentThread() !== App.mainThread())
+-
+-        val handler = Handler(ctx.mainLooper) { msg ->
+-            val configUpdated = msg.arg1 != 0
+-            configUpdateCallback.accept(configUpdated)
+-            return@Handler true
+-        }
+-
+-        val callback = Messenger(handler)
+-        val extras = Bundle().apply {
+-            putParcelable("callback", callback)
+-        }
+-
+-        try {
+-            cr.call(authority, method, pkgName, extras)
+-        } catch (e: Exception) {
+-            handler.obtainMessage().sendToTarget() // Message.arg1 is 0 by default
+-            Log.d("requestConfigUpdate", "unable to call " + authority, e)
+-        }
++        configUpdateCallback.accept(false)
+     }
+ 
+     private fun shouldIgnoreCrash(stackTrace: String): Boolean {
+@@ -380,20 +356,10 @@ object BinderGms2Gca : IGms2Gca.Stub() {
+ 
+         val ctx = App.ctx()
+ 
+-        val intent = Intent(Intent.ACTION_APP_ERROR)
+-        intent.putExtra(Intent.EXTRA_BUG_REPORT, aer)
+-        val configVersion = ctx.packageManager.getPackageInfo(ConfigUpdateReceiver.CONFIG_HOLDER_PACKAGE,
+-                PackageManager.PackageInfoFlags.of(0L)).longVersionCode
+-        intent.putExtra(LogViewerApp.EXTRA_SHOW_REPORT_BUTTON, true)
+-        intent.putExtra(Intent.EXTRA_TEXT, "GmsCompatConfig version: $configVersion")
+-        intent.setPackage(LogViewerApp.getPackageName());
+-
+-        val reportAction = run {
+-            val url = "https://github.com/GrapheneOS/os-issue-tracker/issues"
+-            val urlIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+-            val label = ctx.getText(R.string.notif_gms_crash_report)
+-            Notification.Action.Builder(null, label, activityPendingIntent(urlIntent)).build()
+-        }
++        // SuperAwesomeMagicalMobile: there's no log viewer app or upstream issue tracker here.
++        // Tapping the notice opens the crashed app's info page.
++        val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
++                Uri.fromParts("package", aer.packageName, null))
+ 
+         Notifications.builder(Notifications.CH_APP_CRASHED).run {
+             setContentTitle(ctx.getString(R.string.notif_gms_crash_title, getApplicationLabel(ctx, aer.packageName)))
+@@ -402,7 +368,6 @@ object BinderGms2Gca : IGms2Gca.Stub() {
+             setShowWhen(true)
+             setAutoCancel(true)
+             setSmallIcon(R.drawable.ic_crash_report)
+-            addAction(reportAction)
+             show(Notifications.generateUniqueNotificationId())
+         }
+     }
+diff --git a/src/app/grapheneos/gmscompat/ConfigUpdateReceiver.java b/src/org/superawesomemagical/gmscompat/ConfigUpdateReceiver.java
+similarity index 86%
+rename from src/app/grapheneos/gmscompat/ConfigUpdateReceiver.java
+rename to src/org/superawesomemagical/gmscompat/ConfigUpdateReceiver.java
+index 2544ed8..61a5eb4 100644
+--- a/src/app/grapheneos/gmscompat/ConfigUpdateReceiver.java
++++ b/src/org/superawesomemagical/gmscompat/ConfigUpdateReceiver.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.content.BroadcastReceiver;
+ import android.content.Context;
+@@ -9,10 +9,10 @@ import android.util.Log;
+ import com.android.internal.gmscompat.GmsCompatApp;
+ 
+ import static android.os.PatternMatcher.PATTERN_LITERAL;
+-import static app.grapheneos.gmscompat.Const.IS_DEV_BUILD;
++import static org.superawesomemagical.gmscompat.Const.IS_DEV_BUILD;
+ 
+ public class ConfigUpdateReceiver extends BroadcastReceiver {
+-    public static final String CONFIG_HOLDER_PACKAGE = "app.grapheneos.gmscompat.config";
++    public static final String CONFIG_HOLDER_PACKAGE = "org.superawesomemagical.gmscompat.config";
+     public static final String CONFIG_HOLDER_PACKAGE_DEV = CONFIG_HOLDER_PACKAGE + ".dev";
+ 
+     public ConfigUpdateReceiver(Context ctx) {
+diff --git a/src/app/grapheneos/gmscompat/Const.java b/src/org/superawesomemagical/gmscompat/Const.java
+similarity index 78%
+rename from src/app/grapheneos/gmscompat/Const.java
+rename to src/org/superawesomemagical/gmscompat/Const.java
+index 64d7675..41d0381 100644
+--- a/src/app/grapheneos/gmscompat/Const.java
++++ b/src/org/superawesomemagical/gmscompat/Const.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.app.compat.gms.GmsCompat;
+ 
+diff --git a/src/app/grapheneos/gmscompat/GmsClientCompatService.java b/src/org/superawesomemagical/gmscompat/GmsClientCompatService.java
+similarity index 93%
+rename from src/app/grapheneos/gmscompat/GmsClientCompatService.java
+rename to src/org/superawesomemagical/gmscompat/GmsClientCompatService.java
+index 20fcbd1..7c24445 100644
+--- a/src/app/grapheneos/gmscompat/GmsClientCompatService.java
++++ b/src/org/superawesomemagical/gmscompat/GmsClientCompatService.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.app.Service;
+ import android.content.Intent;
+diff --git a/src/app/grapheneos/gmscompat/GmsCompatConfigParser.java b/src/org/superawesomemagical/gmscompat/GmsCompatConfigParser.java
+similarity index 99%
+rename from src/app/grapheneos/gmscompat/GmsCompatConfigParser.java
+rename to src/org/superawesomemagical/gmscompat/GmsCompatConfigParser.java
+index 4444200..6abc943 100644
+--- a/src/app/grapheneos/gmscompat/GmsCompatConfigParser.java
++++ b/src/org/superawesomemagical/gmscompat/GmsCompatConfigParser.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.Manifest;
+ import android.annotation.Nullable;
+@@ -31,7 +31,7 @@ import java.util.regex.PatternSyntaxException;
+ import java.util.zip.ZipEntry;
+ import java.util.zip.ZipFile;
+ 
+-import static app.grapheneos.gmscompat.Const.IS_DEV_BUILD;
++import static org.superawesomemagical.gmscompat.Const.IS_DEV_BUILD;
+ 
+ public class GmsCompatConfigParser {
+     private static final String TAG = "GmsCompatConfigParser";
+diff --git a/src/app/grapheneos/gmscompat/GmsCompatNavGraph.kt b/src/org/superawesomemagical/gmscompat/GmsCompatNavGraph.kt
+similarity index 78%
+rename from src/app/grapheneos/gmscompat/GmsCompatNavGraph.kt
+rename to src/org/superawesomemagical/gmscompat/GmsCompatNavGraph.kt
+index 8218033..36bd7eb 100644
+--- a/src/app/grapheneos/gmscompat/GmsCompatNavGraph.kt
++++ b/src/org/superawesomemagical/gmscompat/GmsCompatNavGraph.kt
+@@ -1,11 +1,11 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraph
+ import androidx.navigation.createGraph
+ import androidx.navigation.fragment.fragment
+-import app.grapheneos.gmscompat.configui.aauto.AndroidAutoConfigWrapperFragment
+-import app.grapheneos.gmscompat.configui.gmscore.GmsCoreConfigWrapperFragment
++import org.superawesomemagical.gmscompat.configui.aauto.AndroidAutoConfigWrapperFragment
++import org.superawesomemagical.gmscompat.configui.gmscore.GmsCoreConfigWrapperFragment
+ 
+ object GmsCompatNavGraph {
+     fun create(controller: NavController): NavGraph {
+diff --git a/src/app/grapheneos/gmscompat/GmsCompatService.java b/src/org/superawesomemagical/gmscompat/GmsCompatService.java
+similarity index 92%
+rename from src/app/grapheneos/gmscompat/GmsCompatService.java
+rename to src/org/superawesomemagical/gmscompat/GmsCompatService.java
+index 30b5527..8134cbf 100644
+--- a/src/app/grapheneos/gmscompat/GmsCompatService.java
++++ b/src/org/superawesomemagical/gmscompat/GmsCompatService.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.app.Service;
+ import android.content.Intent;
+diff --git a/src/app/grapheneos/gmscompat/GservicesProvider.java b/src/org/superawesomemagical/gmscompat/GservicesProvider.java
+similarity index 99%
+rename from src/app/grapheneos/gmscompat/GservicesProvider.java
+rename to src/org/superawesomemagical/gmscompat/GservicesProvider.java
+index 3571392..a2a5616 100644
+--- a/src/app/grapheneos/gmscompat/GservicesProvider.java
++++ b/src/org/superawesomemagical/gmscompat/GservicesProvider.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.content.Context;
+ import android.content.pm.ApplicationInfo;
+diff --git a/src/app/grapheneos/gmscompat/MainActivity.kt b/src/org/superawesomemagical/gmscompat/MainActivity.kt
+similarity index 87%
+rename from src/app/grapheneos/gmscompat/MainActivity.kt
+rename to src/org/superawesomemagical/gmscompat/MainActivity.kt
+index 9a90659..701a164 100644
+--- a/src/app/grapheneos/gmscompat/MainActivity.kt
++++ b/src/org/superawesomemagical/gmscompat/MainActivity.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.app.compat.gms.GmsCompat
+ import android.content.Intent
+@@ -11,8 +11,6 @@ import androidx.navigation.NavController
+ import androidx.navigation.fragment.NavHostFragment
+ import androidx.navigation.ui.navigateUp
+ 
+-const val USAGE_GUIDE_URL = "https://grapheneos.org/usage#sandboxed-google-play"
+-
+ // MainActivity will have no collapsing toolbar; the Fragments will
+ class MainActivity : SettingsTransitionActivity() {
+ 
+@@ -52,9 +50,13 @@ class MainActivity : SettingsTransitionActivity() {
+         setContentView(R.layout.main_activity)
+ 
+         if (!GmsCompat.isEnabledFor(PackageId.GMS_CORE_NAME, userId)) {
+-            val uri = Uri.parse(USAGE_GUIDE_URL)
+-            startActivity(Intent(Intent.ACTION_VIEW, uri))
+-            finishAndRemoveTask()
++            // SuperAwesomeMagicalMobile: explain how to add Google's apps, instead of a web page.
++            android.app.AlertDialog.Builder(this)
++                .setTitle(R.string.sama_not_installed_title)
++                .setMessage(R.string.sama_not_installed_text)
++                .setPositiveButton(android.R.string.ok, null)
++                .setOnDismissListener { finishAndRemoveTask() }
++                .show()
+             return
+         }
+ 
+diff --git a/src/app/grapheneos/gmscompat/MainFragment.kt b/src/org/superawesomemagical/gmscompat/MainFragment.kt
+similarity index 98%
+rename from src/app/grapheneos/gmscompat/MainFragment.kt
+rename to src/org/superawesomemagical/gmscompat/MainFragment.kt
+index f25a976..9e21e75 100644
+--- a/src/app/grapheneos/gmscompat/MainFragment.kt
++++ b/src/org/superawesomemagical/gmscompat/MainFragment.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.Manifest.permission
+ import android.app.AlertDialog
+@@ -35,10 +35,6 @@ class MainFragment : SettingsBasePreferenceFragment() {
+         val ctx = preferenceManager.context
+         val screen = preferenceManager.createPreferenceScreen(ctx)
+ 
+-        screen.addPref().apply {
+-            title = getString(R.string.usage_guide)
+-            intent = Intent(Intent.ACTION_VIEW, Uri.parse(USAGE_GUIDE_URL))
+-        }
+         screen.addPref().apply {
+             title = getString(R.string.component_system_settings, getString(R.string.play_services))
+             intent = appSettingsIntent(PackageId.GMS_CORE_NAME)
+diff --git a/src/app/grapheneos/gmscompat/NavRoute.kt b/src/org/superawesomemagical/gmscompat/NavRoute.kt
+similarity index 97%
+rename from src/app/grapheneos/gmscompat/NavRoute.kt
+rename to src/org/superawesomemagical/gmscompat/NavRoute.kt
+index a869c37..4fc5e5d 100644
+--- a/src/app/grapheneos/gmscompat/NavRoute.kt
++++ b/src/org/superawesomemagical/gmscompat/NavRoute.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.content.Intent
+ import android.os.Bundle
+diff --git a/src/app/grapheneos/gmscompat/NotableInterface.kt b/src/org/superawesomemagical/gmscompat/NotableInterface.kt
+similarity index 96%
+rename from src/app/grapheneos/gmscompat/NotableInterface.kt
+rename to src/org/superawesomemagical/gmscompat/NotableInterface.kt
+index af588d7..027f72b 100644
+--- a/src/app/grapheneos/gmscompat/NotableInterface.kt
++++ b/src/org/superawesomemagical/gmscompat/NotableInterface.kt
+@@ -1,9 +1,9 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.Manifest
+ import android.app.ActivityManager
+ import android.content.Context
+-import app.grapheneos.gmscompat.Const.IS_DEV_BUILD
++import org.superawesomemagical.gmscompat.Const.IS_DEV_BUILD
+ import com.android.internal.gmscompat.GmsInfo
+ 
+ enum class NotableInterface(val ifaceName: String) {
+diff --git a/src/app/grapheneos/gmscompat/Notifications.kt b/src/org/superawesomemagical/gmscompat/Notifications.kt
+similarity index 97%
+rename from src/app/grapheneos/gmscompat/Notifications.kt
+rename to src/org/superawesomemagical/gmscompat/Notifications.kt
+index 88f3fc4..2c23365 100644
+--- a/src/app/grapheneos/gmscompat/Notifications.kt
++++ b/src/org/superawesomemagical/gmscompat/Notifications.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.app.Notification
+ import android.app.NotificationChannel
+@@ -13,10 +13,10 @@ import android.os.Bundle
+ import android.os.PowerManager
+ import android.provider.Settings
+ import android.util.Log
+-import app.grapheneos.gmscompat.App.MainProcessPrefs
+-import app.grapheneos.gmscompat.configui.IssueCheck
+-import app.grapheneos.gmscompat.configui.getAllIssueRes
+-import app.grapheneos.gmscompat.configui.gmscore.rcsIssueChecks
++import org.superawesomemagical.gmscompat.App.MainProcessPrefs
++import org.superawesomemagical.gmscompat.configui.IssueCheck
++import org.superawesomemagical.gmscompat.configui.getAllIssueRes
++import org.superawesomemagical.gmscompat.configui.gmscore.rcsIssueChecks
+ import com.android.internal.gmscompat.GmsInfo
+ import java.util.concurrent.atomic.AtomicInteger
+ 
+diff --git a/src/app/grapheneos/gmscompat/PendingActionReceiver.java b/src/org/superawesomemagical/gmscompat/PendingActionReceiver.java
+similarity index 98%
+rename from src/app/grapheneos/gmscompat/PendingActionReceiver.java
+rename to src/org/superawesomemagical/gmscompat/PendingActionReceiver.java
+index 0f0f731..b6ca913 100644
+--- a/src/app/grapheneos/gmscompat/PendingActionReceiver.java
++++ b/src/org/superawesomemagical/gmscompat/PendingActionReceiver.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.app.PendingIntent;
+ import android.content.BroadcastReceiver;
+diff --git a/src/app/grapheneos/gmscompat/PersistentFgService.java b/src/org/superawesomemagical/gmscompat/PersistentFgService.java
+similarity index 99%
+rename from src/app/grapheneos/gmscompat/PersistentFgService.java
+rename to src/org/superawesomemagical/gmscompat/PersistentFgService.java
+index d5741a0..fb4d545 100644
+--- a/src/app/grapheneos/gmscompat/PersistentFgService.java
++++ b/src/org/superawesomemagical/gmscompat/PersistentFgService.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.app.Notification;
+ import android.app.PendingIntent;
+diff --git a/src/app/grapheneos/gmscompat/PrivSettings.kt b/src/org/superawesomemagical/gmscompat/PrivSettings.kt
+similarity index 98%
+rename from src/app/grapheneos/gmscompat/PrivSettings.kt
+rename to src/org/superawesomemagical/gmscompat/PrivSettings.kt
+index db82a52..42a25e0 100644
+--- a/src/app/grapheneos/gmscompat/PrivSettings.kt
++++ b/src/org/superawesomemagical/gmscompat/PrivSettings.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.content.Context
+ import android.content.Intent
+diff --git a/src/app/grapheneos/gmscompat/TempServiceBinding.java b/src/org/superawesomemagical/gmscompat/TempServiceBinding.java
+similarity index 98%
+rename from src/app/grapheneos/gmscompat/TempServiceBinding.java
+rename to src/org/superawesomemagical/gmscompat/TempServiceBinding.java
+index 083790e..c4a8ccd 100644
+--- a/src/app/grapheneos/gmscompat/TempServiceBinding.java
++++ b/src/org/superawesomemagical/gmscompat/TempServiceBinding.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat;
++package org.superawesomemagical.gmscompat;
+ 
+ import android.annotation.Nullable;
+ import android.content.ComponentName;
+diff --git a/src/app/grapheneos/gmscompat/Utils.kt b/src/org/superawesomemagical/gmscompat/Utils.kt
+similarity index 98%
+rename from src/app/grapheneos/gmscompat/Utils.kt
+rename to src/org/superawesomemagical/gmscompat/Utils.kt
+index 493958f..f2f6189 100644
+--- a/src/app/grapheneos/gmscompat/Utils.kt
++++ b/src/org/superawesomemagical/gmscompat/Utils.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat
++package org.superawesomemagical.gmscompat
+ 
+ import android.app.AppOpsManager
+ import android.app.PendingIntent
+@@ -14,7 +14,7 @@ import androidx.fragment.app.Fragment
+ import androidx.navigation.NavController
+ import androidx.navigation.fragment.findNavController
+ import androidx.navigation.navOptions
+-import app.grapheneos.gmscompat.Const.ENABLE_LOGGING
++import org.superawesomemagical.gmscompat.Const.ENABLE_LOGGING
+ import com.android.internal.gmscompat.GmsInfo
+ import java.lang.reflect.Modifier
+ import java.util.UUID
+diff --git a/src/app/grapheneos/gmscompat/configui/BaseGosConfigFragment.kt b/src/org/superawesomemagical/gmscompat/configui/BaseGosConfigFragment.kt
+similarity index 97%
+rename from src/app/grapheneos/gmscompat/configui/BaseGosConfigFragment.kt
+rename to src/org/superawesomemagical/gmscompat/configui/BaseGosConfigFragment.kt
+index 5c6be0c..160aab0 100644
+--- a/src/app/grapheneos/gmscompat/configui/BaseGosConfigFragment.kt
++++ b/src/org/superawesomemagical/gmscompat/configui/BaseGosConfigFragment.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.configui
++package org.superawesomemagical.gmscompat.configui
+ 
+ import android.app.compat.gms.GmsUtils
+ import android.content.BroadcastReceiver
+@@ -22,9 +22,9 @@ import androidx.preference.PreferenceGroup
+ import androidx.preference.PreferenceScreen
+ import androidx.preference.SwitchPreferenceCompat
+ import com.android.settingslib.widget.SettingsBasePreferenceFragment
+-import app.grapheneos.gmscompat.R
+-import app.grapheneos.gmscompat.getAppInfoOrNull
+-import app.grapheneos.gmscompat.pressBack
++import org.superawesomemagical.gmscompat.R
++import org.superawesomemagical.gmscompat.getAppInfoOrNull
++import org.superawesomemagical.gmscompat.pressBack
+ 
+ /**
+  * Base fragment for specifying a configuration fragment for the given [packageName] with handling
+diff --git a/src/app/grapheneos/gmscompat/configui/IssueCheck.kt b/src/org/superawesomemagical/gmscompat/configui/IssueCheck.kt
+similarity index 97%
+rename from src/app/grapheneos/gmscompat/configui/IssueCheck.kt
+rename to src/org/superawesomemagical/gmscompat/configui/IssueCheck.kt
+index bcdd089..512c6e6 100644
+--- a/src/app/grapheneos/gmscompat/configui/IssueCheck.kt
++++ b/src/org/superawesomemagical/gmscompat/configui/IssueCheck.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.configui
++package org.superawesomemagical.gmscompat.configui
+ 
+ import android.content.Context
+ import android.content.pm.PackageManager.PERMISSION_GRANTED
+@@ -7,7 +7,7 @@ import android.os.Bundle
+ import android.provider.Telephony
+ import android.os.Process
+ import androidx.annotation.StringRes
+-import app.grapheneos.gmscompat.getAppInfoOrNull
++import org.superawesomemagical.gmscompat.getAppInfoOrNull
+ 
+ sealed class IssueCheck {
+ 
+diff --git a/src/app/grapheneos/gmscompat/configui/PreferenceFragmentUtils.kt b/src/org/superawesomemagical/gmscompat/configui/PreferenceFragmentUtils.kt
+similarity index 97%
+rename from src/app/grapheneos/gmscompat/configui/PreferenceFragmentUtils.kt
+rename to src/org/superawesomemagical/gmscompat/configui/PreferenceFragmentUtils.kt
+index 38800e7..8cde3c1 100644
+--- a/src/app/grapheneos/gmscompat/configui/PreferenceFragmentUtils.kt
++++ b/src/org/superawesomemagical/gmscompat/configui/PreferenceFragmentUtils.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.configui
++package org.superawesomemagical.gmscompat.configui
+ 
+ import android.content.Context
+ import android.view.Menu
+diff --git a/src/app/grapheneos/gmscompat/configui/aauto/AndroidAutoConfig.kt b/src/org/superawesomemagical/gmscompat/configui/aauto/AndroidAutoConfig.kt
+similarity index 92%
+rename from src/app/grapheneos/gmscompat/configui/aauto/AndroidAutoConfig.kt
+rename to src/org/superawesomemagical/gmscompat/configui/aauto/AndroidAutoConfig.kt
+index 984cdfc..e774eee 100644
+--- a/src/app/grapheneos/gmscompat/configui/aauto/AndroidAutoConfig.kt
++++ b/src/org/superawesomemagical/gmscompat/configui/aauto/AndroidAutoConfig.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.configui.aauto
++package org.superawesomemagical.gmscompat.configui.aauto
+ 
+ import android.Manifest
+ import android.app.compat.gms.AndroidAutoPackageFlag
+@@ -12,12 +12,12 @@ import android.service.notification.NotificationListenerService
+ import androidx.preference.Preference
+ import androidx.preference.PreferenceGroup
+ import androidx.preference.PreferenceScreen
+-import app.grapheneos.gmscompat.R
+-import app.grapheneos.gmscompat.BaseCollapsingToolbarFragment
+-import app.grapheneos.gmscompat.configui.BaseGosConfigFragment
+-import app.grapheneos.gmscompat.configui.IssueCheck
+-import app.grapheneos.gmscompat.configui.addPref
+-import app.grapheneos.gmscompat.configui.addCategory
++import org.superawesomemagical.gmscompat.R
++import org.superawesomemagical.gmscompat.BaseCollapsingToolbarFragment
++import org.superawesomemagical.gmscompat.configui.BaseGosConfigFragment
++import org.superawesomemagical.gmscompat.configui.IssueCheck
++import org.superawesomemagical.gmscompat.configui.addPref
++import org.superawesomemagical.gmscompat.configui.addCategory
+ 
+ private const val CONFIG_PKG_NAME = PackageId.ANDROID_AUTO_NAME
+ 
+diff --git a/src/app/grapheneos/gmscompat/configui/gmscore/GmsCoreConfig.kt b/src/org/superawesomemagical/gmscompat/configui/gmscore/GmsCoreConfig.kt
+similarity index 87%
+rename from src/app/grapheneos/gmscompat/configui/gmscore/GmsCoreConfig.kt
+rename to src/org/superawesomemagical/gmscompat/configui/gmscore/GmsCoreConfig.kt
+index e986b81..02936da 100644
+--- a/src/app/grapheneos/gmscompat/configui/gmscore/GmsCoreConfig.kt
++++ b/src/org/superawesomemagical/gmscompat/configui/gmscore/GmsCoreConfig.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.configui.gmscore
++package org.superawesomemagical.gmscompat.configui.gmscore
+ 
+ import android.Manifest
+ import android.app.compat.gms.GmsCorePackageFlag
+@@ -9,14 +9,14 @@ import androidx.preference.Preference
+ import androidx.preference.PreferenceScreen
+ import androidx.navigation.fragment.findNavController
+ import androidx.navigation.toRoute
+-import app.grapheneos.gmscompat.BaseCollapsingToolbarFragment
+-import app.grapheneos.gmscompat.NavRoute
+-import app.grapheneos.gmscompat.Notifications
+-import app.grapheneos.gmscompat.R
+-import app.grapheneos.gmscompat.configui.BaseGosConfigFragment
+-import app.grapheneos.gmscompat.configui.IssueCheck
+-import app.grapheneos.gmscompat.configui.addCategory
+-import app.grapheneos.gmscompat.configui.addPref
++import org.superawesomemagical.gmscompat.BaseCollapsingToolbarFragment
++import org.superawesomemagical.gmscompat.NavRoute
++import org.superawesomemagical.gmscompat.Notifications
++import org.superawesomemagical.gmscompat.R
++import org.superawesomemagical.gmscompat.configui.BaseGosConfigFragment
++import org.superawesomemagical.gmscompat.configui.IssueCheck
++import org.superawesomemagical.gmscompat.configui.addCategory
++import org.superawesomemagical.gmscompat.configui.addPref
+ 
+ private const val TAG = "GmsCoreConfig"
+ 
+diff --git a/src/app/grapheneos/gmscompat/location/Client.kt b/src/org/superawesomemagical/gmscompat/location/Client.kt
+similarity index 96%
+rename from src/app/grapheneos/gmscompat/location/Client.kt
+rename to src/org/superawesomemagical/gmscompat/location/Client.kt
+index 7d970b1..f629793 100644
+--- a/src/app/grapheneos/gmscompat/location/Client.kt
++++ b/src/org/superawesomemagical/gmscompat/location/Client.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.location
++package org.superawesomemagical.gmscompat.location
+ 
+ import android.Manifest
+ import android.content.Context
+diff --git a/src/app/grapheneos/gmscompat/location/GLocationForwarder.kt b/src/org/superawesomemagical/gmscompat/location/GLocationForwarder.kt
+similarity index 98%
+rename from src/app/grapheneos/gmscompat/location/GLocationForwarder.kt
+rename to src/org/superawesomemagical/gmscompat/location/GLocationForwarder.kt
+index 1778c0b..4a507dd 100644
+--- a/src/app/grapheneos/gmscompat/location/GLocationForwarder.kt
++++ b/src/org/superawesomemagical/gmscompat/location/GLocationForwarder.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.location
++package org.superawesomemagical.gmscompat.location
+ 
+ import android.app.PendingIntent
+ import android.content.Context
+diff --git a/src/app/grapheneos/gmscompat/location/GLocationService.kt b/src/org/superawesomemagical/gmscompat/location/GLocationService.kt
+similarity index 98%
+rename from src/app/grapheneos/gmscompat/location/GLocationService.kt
+rename to src/org/superawesomemagical/gmscompat/location/GLocationService.kt
+index 627c633..87c5bd4 100644
+--- a/src/app/grapheneos/gmscompat/location/GLocationService.kt
++++ b/src/org/superawesomemagical/gmscompat/location/GLocationService.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.location
++package org.superawesomemagical.gmscompat.location
+ 
+ import android.app.PendingIntent
+ import android.content.Context
+@@ -10,8 +10,8 @@ import android.os.DeadObjectException
+ import android.os.IBinder
+ import android.util.Log
+ import androidx.annotation.Keep
+-import app.grapheneos.gmscompat.BinderDefSupplier
+-import app.grapheneos.gmscompat.logd
++import org.superawesomemagical.gmscompat.BinderDefSupplier
++import org.superawesomemagical.gmscompat.logd
+ import com.android.internal.gmscompat.GmsCompatApp
+ import com.google.android.gms.common.api.CommonStatusCodes
+ import com.google.android.gms.common.api.Status
+diff --git a/src/app/grapheneos/gmscompat/location/Listeners.kt b/src/org/superawesomemagical/gmscompat/location/Listeners.kt
+similarity index 95%
+rename from src/app/grapheneos/gmscompat/location/Listeners.kt
+rename to src/org/superawesomemagical/gmscompat/location/Listeners.kt
+index 46f124e..1fbfce0 100644
+--- a/src/app/grapheneos/gmscompat/location/Listeners.kt
++++ b/src/org/superawesomemagical/gmscompat/location/Listeners.kt
+@@ -1,8 +1,8 @@
+-package app.grapheneos.gmscompat.location
++package org.superawesomemagical.gmscompat.location
+ 
+ import android.util.ArrayMap
+ import android.util.Log
+-import app.grapheneos.gmscompat.logd
++import org.superawesomemagical.gmscompat.logd
+ 
+ // all registered listeners. key is either Binder or PendingIntent
+ typealias Listeners = ArrayMap<Any, OsLocationListener>
+diff --git a/src/app/grapheneos/gmscompat/location/OsLocationListener.kt b/src/org/superawesomemagical/gmscompat/location/OsLocationListener.kt
+similarity index 97%
+rename from src/app/grapheneos/gmscompat/location/OsLocationListener.kt
+rename to src/org/superawesomemagical/gmscompat/location/OsLocationListener.kt
+index 44d8b81..10dfb74 100644
+--- a/src/app/grapheneos/gmscompat/location/OsLocationListener.kt
++++ b/src/org/superawesomemagical/gmscompat/location/OsLocationListener.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.location
++package org.superawesomemagical.gmscompat.location
+ 
+ import android.location.Location
+ import android.location.LocationListener
+@@ -8,8 +8,8 @@ import android.os.SystemClock
+ import android.util.Log
+ import androidx.collection.IntObjectMap
+ import androidx.collection.MutableIntObjectMap
+-import app.grapheneos.gmscompat.Const
+-import app.grapheneos.gmscompat.logd
++import org.superawesomemagical.gmscompat.Const
++import org.superawesomemagical.gmscompat.logd
+ import com.google.android.gms.location.LocationAvailability
+ import com.google.android.gms.location.LocationRequest
+ import java.util.Collections
+diff --git a/src/app/grapheneos/gmscompat/location/OsLocationProvider.kt b/src/org/superawesomemagical/gmscompat/location/OsLocationProvider.kt
+similarity index 98%
+rename from src/app/grapheneos/gmscompat/location/OsLocationProvider.kt
+rename to src/org/superawesomemagical/gmscompat/location/OsLocationProvider.kt
+index 2798d02..481c4f6 100644
+--- a/src/app/grapheneos/gmscompat/location/OsLocationProvider.kt
++++ b/src/org/superawesomemagical/gmscompat/location/OsLocationProvider.kt
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.location
++package org.superawesomemagical.gmscompat.location
+ 
+ import android.location.LastLocationRequest
+ import android.location.Location
+diff --git a/src/app/grapheneos/gmscompat/location/StubResolutionActivity.java b/src/org/superawesomemagical/gmscompat/location/StubResolutionActivity.java
+similarity index 92%
+rename from src/app/grapheneos/gmscompat/location/StubResolutionActivity.java
+rename to src/org/superawesomemagical/gmscompat/location/StubResolutionActivity.java
+index b99168c..1b47467 100644
+--- a/src/app/grapheneos/gmscompat/location/StubResolutionActivity.java
++++ b/src/org/superawesomemagical/gmscompat/location/StubResolutionActivity.java
+@@ -1,4 +1,4 @@
+-package app.grapheneos.gmscompat.location;
++package org.superawesomemagical.gmscompat.location;
+ 
+ import android.annotation.Nullable;
+ import android.app.Activity;
+@@ -6,7 +6,7 @@ import android.os.Bundle;
+ import android.util.Log;
+ import android.widget.Toast;
+ 
+-import app.grapheneos.gmscompat.R;
++import org.superawesomemagical.gmscompat.R;
+ 
+ public class StubResolutionActivity extends Activity {
+     private static final String TAG = "StubResolutionActivity";

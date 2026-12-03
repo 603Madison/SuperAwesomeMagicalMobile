@@ -1,12 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Fri, 5 Jun 2026 08:50:07 +0000
-Subject: [PATCH 45/64] SourceStampVerifier: add an option to require a
- specific source stamp
+Subject: [PATCH] SourceStampVerifier: add an option to require a specific
+ source stamp
 
----
- .../android/util/apk/SourceStampVerifier.java | 19 ++++++++++++++++++-
- 1 file changed, 18 insertions(+), 1 deletion(-)
 
 diff --git a/core/java/android/util/apk/SourceStampVerifier.java b/core/java/android/util/apk/SourceStampVerifier.java
 index 11d7a005a..94ff47614 100644

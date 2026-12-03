@@ -1,12 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 18 Dec 2023 19:28:43 +0200
-Subject: [PATCH 42/64] aauto: support allowing association with "automotive
+Subject: [PATCH] aauto: support allowing association with "automotive
  projection" devices
 
----
- .../association/AssociationRequestsProcessor.java    | 12 +++++++++++-
- 1 file changed, 11 insertions(+), 1 deletion(-)
 
 diff --git a/services/companion/java/com/android/server/companion/association/AssociationRequestsProcessor.java b/services/companion/java/com/android/server/companion/association/AssociationRequestsProcessor.java
 index f067df109..697572c99 100644

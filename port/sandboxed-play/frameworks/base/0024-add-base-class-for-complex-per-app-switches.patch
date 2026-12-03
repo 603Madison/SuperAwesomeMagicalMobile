@@ -1,12 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Sun, 24 Sep 2023 13:12:49 +0300
-Subject: [PATCH 24/64] add base class for complex per-app switches
+Subject: [PATCH] add base class for complex per-app switches
 
----
- .../android/ext/settings/app/AppSwitch.java   | 175 ++++++++++++++++++
- 1 file changed, 175 insertions(+)
- create mode 100644 core/java/android/ext/settings/app/AppSwitch.java
 
 diff --git a/core/java/android/ext/settings/app/AppSwitch.java b/core/java/android/ext/settings/app/AppSwitch.java
 new file mode 100644

@@ -1,17 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Sat, 23 Dec 2023 20:21:17 +0200
-Subject: [PATCH 34/64] add a method for sending BOOT_COMPLETED broadcast to a
+Subject: [PATCH] add a method for sending BOOT_COMPLETED broadcast to a
  specific package
 
 Android Auto requires this broadcast to be sent to complete its initialization.
----
- core/api/system-current.txt                    |  1 +
- .../android/content/pm/IPackageManager.aidl    |  3 +++
- .../android/content/pm/PackageManager.java     | 13 +++++++++++++
- .../com/android/server/pm/BroadcastHelper.java |  2 +-
- .../server/pm/PackageManagerService.java       | 18 ++++++++++++++++++
- 5 files changed, 36 insertions(+), 1 deletion(-)
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index aca41e6ba..2e85d5c9d 100644

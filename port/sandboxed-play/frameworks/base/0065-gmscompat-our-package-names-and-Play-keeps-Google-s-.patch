@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 13:35:47 -0500
+Subject: [PATCH] gmscompat: our package names, and Play keeps Google's apps
+ updated
+
+User-visible names are ours (D53): the compat app is
+org.superawesomemagical.gmscompat (and .lib), the setup wizard is
+LineageOS's, and the app-compat config holder is ours (not shipped yet).
+
+There's no first-party store with Google's apps here (D54), so the
+first-party source is a reserved name nothing matches yet, and the
+Play Store may update Play services, itself, Android Auto and Pixel
+Health unless gmscompat_play_store_can_install_<package> is set to 0.
+Google's apps are installed once from the shell (adb), and the OS
+still only accepts them signed with Google's key.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Ib57d6edc4fe7a4bb99699093d68d9702eca3d5d1
+
+diff --git a/core/java/android/ext/KnownSystemPackages.java b/core/java/android/ext/KnownSystemPackages.java
+index 839f04c07..122272222 100644
+--- a/core/java/android/ext/KnownSystemPackages.java
++++ b/core/java/android/ext/KnownSystemPackages.java
+@@ -37,7 +37,7 @@ public final class KnownSystemPackages {
+         mediaProvider = "com.android.providers.media.module";
+         permissionController = "com.android.permissioncontroller";
+         settings = "com.android.settings";
+-        setupWizard = "app.grapheneos.setupwizard";
++        setupWizard = "org.lineageos.setupwizard";
+         shell = "com.android.shell";
+         systemUi = res.getString(R.string.config_systemUi);
+     }
+diff --git a/core/java/com/android/internal/gmscompat/GmsCompatApp.java b/core/java/com/android/internal/gmscompat/GmsCompatApp.java
+index 70950e9da..5ad1c7e23 100644
+--- a/core/java/com/android/internal/gmscompat/GmsCompatApp.java
++++ b/core/java/com/android/internal/gmscompat/GmsCompatApp.java
+@@ -18,11 +18,11 @@ import static com.android.internal.gmscompat.GmsHooks.inMainGmsCoreProcess;
+ 
+ public final class GmsCompatApp {
+     private static final String TAG = "GmsCompat/GCA";
+-    public static final String PKG_NAME = "app.grapheneos.gmscompat";
++    public static final String PKG_NAME = "org.superawesomemagical.gmscompat";
+     // permission that is held only by GmsCompatApp
+-    public static final String SELF_PERMISSION = "app.grapheneos.gmscompat.permission.SELF";
++    public static final String SELF_PERMISSION = "org.superawesomemagical.gmscompat.permission.SELF";
+     // permission that is held only by GMS components that use GmsCompat
+-    public static final String CLIENT_PERMISSION = "app.grapheneos.gmscompat.permission.CLIENT";
++    public static final String CLIENT_PERMISSION = "org.superawesomemagical.gmscompat.permission.CLIENT";
+     public static final String CONFIG_UPDATED_BROADCAST = PKG_NAME + ".CONFIG_UPDATED";
+ 
+     @SuppressWarnings("FieldCanBeLocal") // written to field to prevent GC from collecting it
+diff --git a/core/java/com/android/internal/gmscompat/GmsCompatLib.java b/core/java/com/android/internal/gmscompat/GmsCompatLib.java
+index 78f60cba5..587d131a6 100644
+--- a/core/java/com/android/internal/gmscompat/GmsCompatLib.java
++++ b/core/java/com/android/internal/gmscompat/GmsCompatLib.java
+@@ -20,14 +20,14 @@ public class GmsCompatLib {
+             int flags = Context.CONTEXT_INCLUDE_CODE
+                     // GmsCompatLib is part of system image
+                     | Context.CONTEXT_IGNORE_SECURITY;
+-            libCtx = appContext.createPackageContext("app.grapheneos.gmscompat.lib", flags);
++            libCtx = appContext.createPackageContext("org.superawesomemagical.gmscompat.lib", flags);
+         } catch (PackageManager.NameNotFoundException e) {
+             throw new IllegalStateException(e);
+         }
+ 
+         IGmsCompatLib lib;
+         try {
+-            Class cls = libCtx.getClassLoader().loadClass("app.grapheneos.gmscompat.lib.GmsCompatLibImpl");
++            Class cls = libCtx.getClassLoader().loadClass("org.superawesomemagical.gmscompat.lib.GmsCompatLibImpl");
+             lib = (IGmsCompatLib) cls.getDeclaredConstructor().newInstance();
+         } catch (ReflectiveOperationException e) {
+             throw new IllegalStateException(e);
+diff --git a/core/java/com/android/internal/gmscompat/PlayStoreHooks.java b/core/java/com/android/internal/gmscompat/PlayStoreHooks.java
+index e92cd7935..ab4704eda 100644
+--- a/core/java/com/android/internal/gmscompat/PlayStoreHooks.java
++++ b/core/java/com/android/internal/gmscompat/PlayStoreHooks.java
+@@ -420,7 +420,9 @@ public final class PlayStoreHooks {
+             case PackageId.PLAY_STORE_NAME:
+             case PackageId.ANDROID_AUTO_NAME:
+             case PackageId.PIXEL_HEALTH_NAME:
+-                return Settings.Global.getInt(cr, "gmscompat_play_store_can_install_" + pkgName, 0) == 1;
++                // SuperAwesomeMagicalMobile: there's no first-party store with Google's apps, so the
++                // Play Store keeps them updated unless this is set to 0 (D54).
++                return Settings.Global.getInt(cr, "gmscompat_play_store_can_install_" + pkgName, 1) == 1;
+         }
+         return true;
+     }
+diff --git a/core/res/res/values/config_ext.xml b/core/res/res/values/config_ext.xml
+index 9fd40ab92..efb9856aa 100644
+--- a/core/res/res/values/config_ext.xml
++++ b/core/res/res/values/config_ext.xml
+@@ -3,6 +3,9 @@
+     <bool name="setting_default_allow_disabling_hardening_via_app_compat_config">true</bool>
+     <java-symbol type="bool" name="setting_default_allow_disabling_hardening_via_app_compat_config" />
+ 
+-    <string name="config_first_party_app_source_package_name">app.grapheneos.apps</string>
++    <!-- SuperAwesomeMagicalMobile: reserved for our own installer for Google's apps (D54). Until it
++         exists, nothing matches, and Google's apps are installed from the shell (adb) once, then
++         kept updated by the Play Store. -->
++    <string name="config_first_party_app_source_package_name">org.superawesomemagical.gmsinstaller</string>
+     <java-symbol type="string" name="config_first_party_app_source_package_name" />
+ </resources>
+diff --git a/services/core/java/com/android/server/ext/AppCompatConf.java b/services/core/java/com/android/server/ext/AppCompatConf.java
+index eb8e196b1..3c2042fa9 100644
+--- a/services/core/java/com/android/server/ext/AppCompatConf.java
++++ b/services/core/java/com/android/server/ext/AppCompatConf.java
+@@ -25,7 +25,7 @@ import java.util.zip.ZipFile;
+ public class AppCompatConf {
+     private static final String TAG = AppCompatConf.class.getSimpleName();
+ 
+-    private static final String CONFIG_HOLDER_PKG_NAME = "app.grapheneos.AppCompatConfig";
++    private static final String CONFIG_HOLDER_PKG_NAME = "org.superawesomemagical.AppCompatConfig";
+ 
+     public static class Configs {
+         public final long versionCode;

@@ -1,19 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Thu, 9 Feb 2023 19:02:24 +0200
-Subject: [PATCH 27/64] add special runtime permission for other sensors
+Subject: [PATCH] add special runtime permission for other sensors
 
----
- core/api/current.txt                          |  2 ++
- .../android/ext/settings/ExtSettings.java     |  3 +++
- core/java/android/provider/Settings.java      |  4 +++-
- .../pm/pkg/parsing/ParsingPackage.java        |  2 ++
- .../pm/pkg/parsing/ParsingPackageUtils.java   |  4 ++++
- core/res/AndroidManifest.xml                  | 12 ++++++++++
- core/res/res/values/public-ext.xml            |  8 +++++++
- core/res/res/values/strings.xml               | 12 ++++++++++
- .../permission/SpecialRuntimePermUtils.java   | 24 +++++++++++++++++++
- 9 files changed, 70 insertions(+), 1 deletion(-)
 
 diff --git a/core/api/current.txt b/core/api/current.txt
 index 572012ca4..f02db2b81 100644

@@ -1,13 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 25 Dec 2023 21:22:23 +0200
-Subject: [PATCH 39/64] aauto: add definition of restricted
+Subject: [PATCH] aauto: add definition of restricted
  READ_PRIVILEGED_PHONE_STATE permission
 
----
- core/api/system-current.txt  | 1 +
- core/res/AndroidManifest.xml | 4 ++++
- 2 files changed, 5 insertions(+)
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index 88a38403b..18f9a622c 100644

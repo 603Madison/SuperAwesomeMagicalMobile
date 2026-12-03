@@ -1,16 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 27 Mar 2023 16:00:00 +0300
-Subject: [PATCH 16/64] add hooks for modifying PackageManagerService behavior
+Subject: [PATCH] add hooks for modifying PackageManagerService behavior
 
----
- .../server/ext/PackageManagerHooks.java       | 59 +++++++++++++++++++
- .../com/android/server/pm/AppsFilterBase.java |  7 +++
- .../server/pm/PackageManagerService.java      | 13 ++++
- .../java/com/android/server/pm/Settings.java  |  8 ++-
- .../access/permission/PermissionService.kt    |  8 +++
- 5 files changed, 93 insertions(+), 2 deletions(-)
- create mode 100644 services/core/java/com/android/server/ext/PackageManagerHooks.java
 
 diff --git a/services/core/java/com/android/server/ext/PackageManagerHooks.java b/services/core/java/com/android/server/ext/PackageManagerHooks.java
 new file mode 100644

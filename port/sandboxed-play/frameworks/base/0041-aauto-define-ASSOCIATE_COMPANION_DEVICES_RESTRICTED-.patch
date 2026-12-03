@@ -1,13 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 18 Dec 2023 19:28:25 +0200
-Subject: [PATCH 41/64] aauto: define ASSOCIATE_COMPANION_DEVICES_RESTRICTED
+Subject: [PATCH] aauto: define ASSOCIATE_COMPANION_DEVICES_RESTRICTED
  permission
 
----
- core/res/AndroidManifest.xml                  |  4 +++
- .../CompanionDeviceManagerService.java        | 28 ++++++++++++++++++-
- 2 files changed, 31 insertions(+), 1 deletion(-)
 
 diff --git a/core/res/AndroidManifest.xml b/core/res/AndroidManifest.xml
 index b725bd2ea..f583d2d00 100644

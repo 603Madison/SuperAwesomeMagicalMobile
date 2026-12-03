@@ -1,11 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 3 Aug 2026 14:14:30 +0000
-Subject: [PATCH 49/64] gmscompat: mark all FIDO activities as opaque
+Subject: [PATCH] gmscompat: mark all FIDO activities as opaque
 
----
- core/java/com/android/internal/gmscompat/GmsHooks.java | 5 ++++-
- 1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/core/java/com/android/internal/gmscompat/GmsHooks.java b/core/java/com/android/internal/gmscompat/GmsHooks.java
 index 3fce37b11..e268a3f6b 100644

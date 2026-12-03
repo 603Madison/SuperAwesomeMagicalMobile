@@ -1,15 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Sun, 31 Jul 2022 18:24:34 +0300
-Subject: [PATCH 25/64] infrastructure for spoofing self permission checks
+Subject: [PATCH] infrastructure for spoofing self permission checks
 
----
- core/api/system-current.txt                   |  5 ++
- core/java/android/app/AppOpsManager.java      | 39 ++++++++++-
- .../content/pm/AppPermissionUtils.java        | 65 +++++++++++++++++++
- .../android/permission/PermissionManager.java | 27 +++++++-
- 4 files changed, 132 insertions(+), 4 deletions(-)
- create mode 100644 core/java/android/content/pm/AppPermissionUtils.java
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index 4aebf8097..66b393413 100644

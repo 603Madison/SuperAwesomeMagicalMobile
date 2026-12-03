@@ -1,12 +1,23 @@
 # Sandboxed Google Play and Android Auto: the port (Phase 4)
 
-> **⏸️ Paused 2026-11-19 (D55):** the owner doesn't want Google software on the phone, so the car plan is now AARE. This port stays here, at stage 1, as an opt-in fallback for cars that need Google's Android Auto.
+> **▶️ Restarted 2026-12-03** for RCS through Google Messages (owner: "I gotta have it"). It was paused on 2026-11-19 (D55) while AARE became the car plan.
 >
 > **TL;DR**
-> - We're porting GrapheneOS's sandboxed Google Play layer ("GmsCompat") and its Android Auto support. It lets Play and Android Auto run as **ordinary, unprivileged apps**. That's what makes Android Auto possible here (D22, D23).
-> - **Stage 1 of 6 is done:** the framework changes apply cleanly on our tree (64 commits, saved in `frameworks/base/`). They **aren't built into the ROM yet**: `build/sama-build` doesn't read this folder.
-> - **Nothing here talks to GrapheneOS's servers,** and nothing user-visible will carry their name (CLAUDE.md). Internal class names (e.g. `GosPackageState`) stay as upstream wrote them, which keeps rebases simple and credits the source.
-> - Started 2026-11-19, at the owner's request ("Start the port now").
+> - We're porting GrapheneOS's sandboxed Google Play layer ("GmsCompat"). It lets Play services, the Play Store and apps like Google Messages run as **ordinary, unprivileged apps**. It's opt-in: nothing from Google is on the phone until you install it.
+> - **Done:** stage 1 (the framework commits, rebased onto our patches 0001-0020 on 2026-12-03, plus our renaming commit) and stage 3 (the app, with our names: `apps/GmsCompat`, staged by `build/build-gmscompat`). Stage 4 is done too: the config ships in the image.
+> - **Next:** move `frameworks/base/` and `packages/modules/AppSearch/` from this folder into `patches/`, wire `build-gmscompat` into `sama-build apply`, then build and test in the emulator (stages 2, 5 and 6). That happens after the colour-scheme and VPN release is out, so a port problem can't hold it up.
+> - **Nothing here talks to GrapheneOS's servers,** and nothing user-visible carries their name (CLAUDE.md). Internal class names (e.g. `GosPackageState`) stay as upstream wrote them, which keeps rebases simple and credits the source.
+
+## Installing Google's apps (once the build has it)
+
+The compat layer allows Google's apps from the shell (adb), from a reserved "first-party source" name nothing uses yet, or from the Play Store itself (D54).
+
+1. Download **Google Play services** and **Google Play Store** for arm64 (the Pixel 7). They must be Google's own signed APKs; the phone refuses anything else.
+2. Install them over adb: Play services first, then the Play Store. Use `adb install-multiple` if an app comes as several split APKs.
+3. Open the Play Store and sign in. From then on the Play Store keeps both updated.
+4. Install **Google Messages** from the Play Store and make it the default SMS app. Turn on RCS in its settings.
+
+Not needed: Google Services Framework (the compat layer refuses it; Play services covers it).
 
 ## Where it comes from
 
@@ -39,10 +50,10 @@ Applied with `git am -3`, in upstream order, on top of our own frameworks/base p
 
 ## The stages
 
-- [x] **1. Framework commits** apply on our tree.
+- [x] **1. Framework commits** apply on our tree (rebased 2026-12-03).
 - [ ] **2. Compile** `framework`, `services` and the API files (`m update-api` will be needed for the new `@SystemApi`s), then fix what breaks against our own patches.
-- [ ] **3. The app:** add GmsCompat (MIT) as `vendor/sama/packages/GmsCompat`. Rename every **user-visible** identifier: `app.grapheneos.gmscompat` → `org.superawesomemagical.gmscompat` (app, config holder, permissions, and the framework's `PackageId`). Remove the "report to GrapheneOS's issue tracker" link and point the usage guide at our docs. Remove the config update call to their app store.
-- [ ] **4. Config:** build `GmsCompatConfig` into the system image. It updates with our OTAs, never from their servers.
+- [x] **3. The app:** `apps/GmsCompat` (UPSTREAM pin, our patch, MIT LICENSE). Package names `org.superawesomemagical.gmscompat` (+ `.lib`, `.config`), in the framework too. No log viewer or upstream issue-tracker link (a crash notice opens the app's settings), no web usage guide (the screen explains how to add Google's apps), no app-store config update call. Settings → Apps → Sandboxed Google Play. AppSearch needs upstream's SafeParcel visibility change (here, under `packages/modules/AppSearch`).
+- [x] **4. Config:** `GmsCompatConfig` is a Soong module in our patch, built into the system image and updated with our OTAs.
 - [ ] **5. Other repos:** the SELinux policy for the compat process, Settings (Apps → "Sandboxed Google Play" and the Android Auto switches), default permissions, and the build flags (`is_dev_build`).
 - [ ] **6. Test:** install Play in the emulator, sign in, then Android Auto with Google's Desktop Head Unit (DHU) over adb. Then the owner's car, wired and wireless. Run the privacy check with Play **not** installed: it must still pass.
 

@@ -1,13 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Thu, 15 Oct 2026 15:36:56 +0000
-Subject: [PATCH 59/64] gmscompat: don't exit on binder failure of
+Subject: [PATCH] gmscompat: don't exit on binder failure of
  UncaughtExceptionPreHandler
 
----
- core/java/com/android/internal/gmscompat/GmsCompatApp.java | 4 ++++
- core/java/com/android/internal/gmscompat/GmsHooks.java     | 6 +++++-
- 2 files changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/core/java/com/android/internal/gmscompat/GmsCompatApp.java b/core/java/com/android/internal/gmscompat/GmsCompatApp.java
 index 2807b81ca..70950e9da 100644

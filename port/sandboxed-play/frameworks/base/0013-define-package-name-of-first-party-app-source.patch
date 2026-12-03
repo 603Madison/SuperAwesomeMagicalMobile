@@ -1,13 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Wed, 3 Jan 2024 15:26:50 +0200
-Subject: [PATCH 13/64] define package name of first-party app source
+Subject: [PATCH] define package name of first-party app source
 
----
- core/java/android/util/PackageUtils.java | 4 ++++
- core/res/res/values/config_ext.xml       | 2 ++
- core/res/res/values/public-ext.xml       | 2 ++
- 3 files changed, 8 insertions(+)
 
 diff --git a/core/java/android/util/PackageUtils.java b/core/java/android/util/PackageUtils.java
 index 533d341bd..6dc86a0c7 100644

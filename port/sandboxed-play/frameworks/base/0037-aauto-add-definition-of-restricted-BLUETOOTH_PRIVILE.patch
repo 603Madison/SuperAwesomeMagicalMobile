@@ -1,13 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 18 Dec 2023 16:57:49 +0200
-Subject: [PATCH 37/64] aauto: add definition of restricted
- BLUETOOTH_PRIVILEGED permission
+Subject: [PATCH] aauto: add definition of restricted BLUETOOTH_PRIVILEGED
+ permission
 
----
- core/api/system-current.txt  | 1 +
- core/res/AndroidManifest.xml | 4 ++++
- 2 files changed, 5 insertions(+)
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index 2e85d5c9d..b98f6fc33 100644

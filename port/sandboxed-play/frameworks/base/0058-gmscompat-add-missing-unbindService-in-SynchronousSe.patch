@@ -1,12 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Thu, 15 Oct 2026 15:19:21 +0000
-Subject: [PATCH 58/64] gmscompat: add missing unbindService() in
+Subject: [PATCH] gmscompat: add missing unbindService() in
  SynchronousServiceBinding
 
----
- .../gmscompat/util/SynchronousServiceBinding.java     | 11 +++++++++--
- 1 file changed, 9 insertions(+), 2 deletions(-)
 
 diff --git a/core/java/com/android/internal/gmscompat/util/SynchronousServiceBinding.java b/core/java/com/android/internal/gmscompat/util/SynchronousServiceBinding.java
 index 0373b4e6e..9709bf422 100644

@@ -1,14 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Fri, 19 Jun 2026 20:30:35 +0000
-Subject: [PATCH 02/64] define resource ID ranges for GrapheneOS framework
- resources
+Subject: [PATCH] define resource ID ranges for GrapheneOS framework resources
 
 AOSP resource IDs must not be changed since packages that are extracted from stock OS rely on them.
----
- core/res/res/values/public-ext.xml | 17 +++++++++++++++++
- 1 file changed, 17 insertions(+)
- create mode 100644 core/res/res/values/public-ext.xml
 
 diff --git a/core/res/res/values/public-ext.xml b/core/res/res/values/public-ext.xml
 new file mode 100644

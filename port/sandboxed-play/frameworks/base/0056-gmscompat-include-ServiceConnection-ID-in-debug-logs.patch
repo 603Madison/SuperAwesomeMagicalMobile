@@ -1,12 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Tue, 13 Oct 2026 13:12:50 +0000
-Subject: [PATCH 56/64] gmscompat: include ServiceConnection ID in debug logs
+Subject: [PATCH] gmscompat: include ServiceConnection ID in debug logs
 
----
- core/java/android/app/LoadedApk.java                   | 6 +++---
- core/java/com/android/internal/gmscompat/GmcDebug.java | 4 ++--
- 2 files changed, 5 insertions(+), 5 deletions(-)
 
 diff --git a/core/java/android/app/LoadedApk.java b/core/java/android/app/LoadedApk.java
 index c7a249605..3dc64ec9d 100644

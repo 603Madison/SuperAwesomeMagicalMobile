@@ -1,23 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Fri, 18 Aug 2023 12:21:13 +0300
-Subject: [PATCH 18/64] AppBindArgs: infrastructure for passing extra args to
- app process init
+Subject: [PATCH] AppBindArgs: infrastructure for passing extra args to app
+ process init
 
----
- core/java/android/app/ActivityThread.java     | 19 ++++++-
- .../java/android/app/ActivityThreadHooks.java | 42 +++++++++++++++
- core/java/android/app/AppBindArgs.java        |  8 +++
- core/java/android/app/IApplicationThread.aidl |  2 +-
- .../server/am/ActivityManagerService.java     |  4 ++
- .../am/NativeApplicationThreadWrapper.java    |  1 +
- .../server/ext/PackageManagerHooks.java       | 53 ++++++++++++++++++-
- .../server/pm/PackageManagerService.java      |  1 +
- .../server/am/AsyncProcessStartTest.java      |  4 +-
- .../server/am/ProcessObserverTest.java        |  4 +-
- 10 files changed, 129 insertions(+), 9 deletions(-)
- create mode 100644 core/java/android/app/ActivityThreadHooks.java
- create mode 100644 core/java/android/app/AppBindArgs.java
 
 diff --git a/core/java/android/app/ActivityThread.java b/core/java/android/app/ActivityThread.java
 index b7d9f6530..1dd683ddd 100644

@@ -1,20 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Sun, 31 Jul 2022 15:22:06 +0300
-Subject: [PATCH 32/64] infrastructure for the Storage Scopes feature
+Subject: [PATCH] infrastructure for the Storage Scopes feature
 
----
- core/api/system-current.txt                   |  18 ++
- .../java/android/app/ActivityThreadHooks.java |   2 +
- core/java/android/app/Instrumentation.java    |   2 +
- core/java/android/app/StorageScope.java       | 159 +++++++++++++
- core/java/android/app/WallpaperManager.java   |  12 +
- .../content/pm/AppPermissionUtils.java        |  28 ++-
- .../internal/app/StorageScopesAppHooks.java   | 211 ++++++++++++++++++
- .../ExternalStorageProvider.java              |  18 ++
- 8 files changed, 447 insertions(+), 3 deletions(-)
- create mode 100644 core/java/android/app/StorageScope.java
- create mode 100644 core/java/com/android/internal/app/StorageScopesAppHooks.java
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index a52bb09d1..aca41e6ba 100644

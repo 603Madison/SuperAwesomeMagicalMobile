@@ -1,11 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Thu, 22 Oct 2026 02:32:53 +0000
-Subject: [PATCH 63/64] gmscompat: fix an IThirdPartyPayService GmsCore crash
+Subject: [PATCH] gmscompat: fix an IThirdPartyPayService GmsCore crash
 
----
- .../com/android/server/am/ActivityManagerService.java  | 10 +++++++++-
- 1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
 index 9cb68708e..70c80ade9 100644

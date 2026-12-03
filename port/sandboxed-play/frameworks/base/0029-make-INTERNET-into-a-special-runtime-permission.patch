@@ -1,15 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Daniel Micay <danielmicay@gmail.com>
 Date: Sun, 17 Mar 2019 17:59:15 +0200
-Subject: [PATCH 29/64] make INTERNET into a special runtime permission
+Subject: [PATCH] make INTERNET into a special runtime permission
 
----
- core/api/current.txt                                   |  1 +
- core/res/AndroidManifest.xml                           | 10 +++++++++-
- core/res/res/values/public-ext.xml                     |  4 ++++
- core/res/res/values/strings.xml                        |  5 +++++
- .../server/pm/permission/SpecialRuntimePermUtils.java  |  1 +
- 5 files changed, 20 insertions(+), 1 deletion(-)
 
 diff --git a/core/api/current.txt b/core/api/current.txt
 index f02db2b81..a06e66ff8 100644

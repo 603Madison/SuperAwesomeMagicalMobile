@@ -1,15 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Fri, 9 Oct 2026 06:08:33 +0000
-Subject: [PATCH 54/64] gmscompat: improve support for dev-build-only test
- packages
+Subject: [PATCH] gmscompat: improve support for dev-build-only test packages
 
----
- .../android/app/compat/gms/GmsCompat.java     | 103 ++++++++----------
- core/java/android/ext/PackageId.java          |   5 +
- .../com/android/server/pm/AppsFilterImpl.java |   3 +-
- .../android/server/pm/ext/PackageExtInit.java |  10 +-
- 4 files changed, 60 insertions(+), 61 deletions(-)
 
 diff --git a/core/java/android/app/compat/gms/GmsCompat.java b/core/java/android/app/compat/gms/GmsCompat.java
 index cdc408fca..ee3f5dfac 100644

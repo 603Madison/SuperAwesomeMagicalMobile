@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: inthewaves <inthewaves@pm.me>
 Date: Sun, 2 Aug 2026 00:40:51 -0700
-Subject: [PATCH 48/64] gmscompat: retain RPC provider connection for OOM
- adjustment
+Subject: [PATCH] gmscompat: retain RPC provider connection for OOM adjustment
 
 If GmsCompat's oom_score_adj is greater than the oom_score_adj of a foreground app that depends on
 GmsCore, GmsCompat is more likely to get killed first under system memory pressure which will
@@ -22,9 +21,6 @@ Test: Running above command with foreground app that doesn't depends on GmsCore 
 app.grapheneos.gmscompat has a oom_score_adj of 200
 
 [^1]: https://github.com/GrapheneOS/platform_frameworks_base/blob/2026072900/services/core/java/com/android/server/am/ContentProviderHelper.java#L1856
----
- .../internal/gmscompat/GmsCompatApp.java      | 26 +++++++++++++++++--
- 1 file changed, 24 insertions(+), 2 deletions(-)
 
 diff --git a/core/java/com/android/internal/gmscompat/GmsCompatApp.java b/core/java/com/android/internal/gmscompat/GmsCompatApp.java
 index 086e21aa7..e0a098442 100644

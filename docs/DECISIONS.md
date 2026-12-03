@@ -61,7 +61,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D51 | Android Auto and the Wi-Fi sign-in page skip the built-in VPN; the kill switch stays on during sign-in | ✅ |
 | D52 | Security review, 2026-11-19: findings and fixes in [security-review-2026-11-19.md](security-review-2026-11-19.md) | ✅ |
 | D53 | Sandboxed Play port: upstream commits staged in `port/`, internal names kept, user-visible names ours, config ships in our OTAs | ✅ |
-| D54 | Where Google's apps are installed from: on hold while AARE is the plan (D55) | ⏸️ |
+| D54 | Where Google's apps are installed from: asked again 2026-12-03 (recommended: bring your own, installed once over adb; Play updates them after) | ⏳ |
 | D55 | AARE, built in, replaces Google's Android Auto as the plan; the sandboxed Play port is paused as a fallback | ✅ |
 | D56 | Fossify Calendar, Clock, File Manager, Calculator and Contacts are the standard apps; LineageOS's Phone app stays | ✅ |
 | D57 | The Pixel 7 build leaves out Google's AI, Now Playing and hotword apps; release keys and our own AVB key | ✅ |
@@ -363,11 +363,13 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Names:** internal class names stay as upstream wrote them (simpler rebases, and it credits the source). Everything a user can see is ours: package names (`org.superawesomemagical.gmscompat`), labels and links.
 - **No upstream servers:** the compat config is built into the system image and updated with our OTAs. Their app store's update call is removed.
 - **Credit:** in [NOTICE](../NOTICE) and each commit's author line.
+- **Restarted 2026-12-03 (owner's request, for RCS through Google Messages):** the 64 framework commits rebased cleanly onto our current patches (0001-0020), plus one of ours with our package names. Upstream had no newer compat fixes. The app (MIT) is pinned in `apps/GmsCompat/UPSTREAM` with our patch; `build/build-gmscompat` stages it for the tree. AppSearch needs upstream's small SafeParcel visibility change (in `port/sandboxed-play/packages/modules/AppSearch`). Everything moves into the build after the colour-scheme and VPN release is out.
 
-### D54: Where Google's apps are installed from ⏸️ (on hold: D55)
+### D54: Where Google's apps are installed from ⏳ (asked again 2026-12-03)
 - **The question:** the compat layer only lets Play be installed or updated from one "first-party app source", from the shell, or by Play itself (after the first install, Play keeps itself updated).
 - **Options:** (a) our own mirror of Google's APKs in our app repo; (b) "bring your own": a small system installer screen that accepts Play, Play services and Android Auto APKs only if they're signed with Google's key. Option (b) avoids redistributing Google's apps.
 - **Needed by:** stage 6 of the port.
+- **2026-12-03:** the owner restarted the port for RCS through Google Messages ("I gotta have it"). Asked again, recommending (b) in its simplest form: download Google's APKs, install them once with adb (the compat layer always allows the shell), and from then on the Play Store updates them (`gmscompat_play_store_can_install_<package>` defaults to 1 here). The "first-party source" is a reserved name (`org.superawesomemagical.gmsinstaller`) for a later installer screen. The build follows (b) until the owner says otherwise.
 
 ### D55: AARE is our car system ✅
 - **What:** the owner doesn't want Google software on the phone (2026-11-19). So the plan is now **AARE** (open source, GPL-3.0), preinstalled as a system app, instead of Google's Android Auto.

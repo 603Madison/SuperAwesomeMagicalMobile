@@ -1,13 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Wed, 19 Aug 2026 17:37:00 +0000
-Subject: [PATCH 53/64] gmscompat: fix
- PackageInstaller.installPackageArchived() stub
+Subject: [PATCH] gmscompat: fix PackageInstaller.installPackageArchived() stub
 
 Play Store expects EXTRA_STATUS_MESSAGE to always be present.
----
- core/java/android/content/pm/PackageInstaller.java | 1 +
- 1 file changed, 1 insertion(+)
 
 diff --git a/core/java/android/content/pm/PackageInstaller.java b/core/java/android/content/pm/PackageInstaller.java
 index ab0b04781..7bb640f7f 100644

@@ -1,14 +1,11 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Tue, 20 Oct 2026 03:09:59 +0000
-Subject: [PATCH 61/64] gmscompat: add missing declaration of gmscompat process
+Subject: [PATCH] gmscompat: add missing declaration of gmscompat process
 
 Recent versions of GSA (Google Search app) started declaring the list of processes explicitly via
 the <processes> tag, which requires all app processes to be listed. Otherwise package installation
 fails with the INSTALL_FAILED_PROCESS_NOT_DEFINED error.
----
- .../server/pm/ext/GmsCompatPkgParsingHooks.java     | 13 +++++++++++++
- 1 file changed, 13 insertions(+)
 
 diff --git a/services/core/java/com/android/server/pm/ext/GmsCompatPkgParsingHooks.java b/services/core/java/com/android/server/pm/ext/GmsCompatPkgParsingHooks.java
 index 5c9216efc..fdf1e2329 100644

@@ -1,18 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Tue, 28 Jul 2026 17:36:22 +0000
-Subject: [PATCH 50/64] gmscompat: prevent GmsCore from being frozen by the
- cached app freezer
+Subject: [PATCH] gmscompat: prevent GmsCore from being frozen by the cached
+ app freezer
 
----
- .../internal/gmscompat/GmsCompatApp.java      | 10 ++++++++--
- .../android/internal/gmscompat/GmsHooks.java  | 19 +++++++++++++++++++
- .../android/internal/gmscompat/IGms2Gca.aidl  |  3 ++-
- .../client/GmsCompatClientService.java        |  3 ++-
- .../client/GmsCorePersistentService.java      |  3 +++
- .../android/server/pm/ext/GmsCoreHooks.java   | 18 ++++++++++++------
- 6 files changed, 46 insertions(+), 10 deletions(-)
- create mode 100644 core/java/com/android/internal/gmscompat/client/GmsCorePersistentService.java
 
 diff --git a/core/java/com/android/internal/gmscompat/GmsCompatApp.java b/core/java/com/android/internal/gmscompat/GmsCompatApp.java
 index e0a098442..b9e6528b1 100644

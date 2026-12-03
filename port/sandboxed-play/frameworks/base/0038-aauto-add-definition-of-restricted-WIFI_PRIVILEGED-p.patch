@@ -1,13 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 18 Dec 2023 16:57:56 +0200
-Subject: [PATCH 38/64] aauto: add definition of restricted WIFI_PRIVILEGED
+Subject: [PATCH] aauto: add definition of restricted WIFI_PRIVILEGED
  permission
 
----
- core/api/system-current.txt  | 1 +
- core/res/AndroidManifest.xml | 4 ++++
- 2 files changed, 5 insertions(+)
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index b98f6fc33..88a38403b 100644

@@ -1,11 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 7 Oct 2024 14:54:03 +0300
-Subject: [PATCH 08/64] add Bundle.toStringDeep()
+Subject: [PATCH] add Bundle.toStringDeep()
 
----
- core/java/android/os/Bundle.java | 10 ++++++++++
- 1 file changed, 10 insertions(+)
 
 diff --git a/core/java/android/os/Bundle.java b/core/java/android/os/Bundle.java
 index a2bb4a02a..db27dd5f4 100644

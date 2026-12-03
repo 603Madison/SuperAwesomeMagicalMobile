@@ -1,13 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Wed, 15 Nov 2023 17:27:18 +0200
-Subject: [PATCH 19/64] add helper class for launching non-standard Settings
- intents
+Subject: [PATCH] add helper class for launching non-standard Settings intents
 
----
- core/java/android/ext/SettingsIntents.java | 23 ++++++++++++++++++++++
- 1 file changed, 23 insertions(+)
- create mode 100644 core/java/android/ext/SettingsIntents.java
 
 diff --git a/core/java/android/ext/SettingsIntents.java b/core/java/android/ext/SettingsIntents.java
 new file mode 100644

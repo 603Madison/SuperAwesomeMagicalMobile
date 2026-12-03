@@ -1,12 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Wed, 21 Oct 2026 05:10:12 +0000
-Subject: [PATCH 62/64] gmscompat: add debug-build option to bypass installer
- checks for GMS packages
+Subject: [PATCH] gmscompat: add debug-build option to bypass installer checks
+ for GMS packages
 
----
- .../server/pm/PackageInstallerSession.java    | 21 +++++++++++++++----
- 1 file changed, 17 insertions(+), 4 deletions(-)
 
 diff --git a/services/core/java/com/android/server/pm/PackageInstallerSession.java b/services/core/java/com/android/server/pm/PackageInstallerSession.java
 index 94d5fb38c..ef9f7847e 100644

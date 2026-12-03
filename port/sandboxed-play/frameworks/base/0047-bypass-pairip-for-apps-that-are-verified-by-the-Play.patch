@@ -1,15 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Fri, 5 Jun 2026 07:53:46 +0000
-Subject: [PATCH 47/64] bypass pairip for apps that are verified by the Play
- Store source stamp
+Subject: [PATCH] bypass pairip for apps that are verified by the Play Store
+ source stamp
 
----
- core/java/android/app/Instrumentation.java    |  2 +
- .../java/android/content/ContentProvider.java |  4 +-
- .../com/android/internal/app/PairipHooks.java | 93 +++++++++++++++++++
- 3 files changed, 98 insertions(+), 1 deletion(-)
- create mode 100644 core/java/com/android/internal/app/PairipHooks.java
 
 diff --git a/core/java/android/app/Instrumentation.java b/core/java/android/app/Instrumentation.java
 index a6f4a551b..44ed49b58 100644

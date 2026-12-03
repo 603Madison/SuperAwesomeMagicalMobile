@@ -1,15 +1,11 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Tue, 13 Oct 2026 13:19:57 +0000
-Subject: [PATCH 57/64] gmscompat: improve handling of Play Store install
+Subject: [PATCH] gmscompat: improve handling of Play Store install
  confirmation dialogs
 
 This change together with the corresponding GmsCompat app change fixes "action required"
 notification not being removed after Play Store process death.
----
- .../android/internal/gmscompat/IGms2Gca.aidl  |  2 +-
- .../internal/gmscompat/PlayStoreHooks.java    | 37 +++++++++++++++++++
- 2 files changed, 38 insertions(+), 1 deletion(-)
 
 diff --git a/core/java/com/android/internal/gmscompat/IGms2Gca.aidl b/core/java/com/android/internal/gmscompat/IGms2Gca.aidl
 index e9aa9024b..a0b5363fd 100644

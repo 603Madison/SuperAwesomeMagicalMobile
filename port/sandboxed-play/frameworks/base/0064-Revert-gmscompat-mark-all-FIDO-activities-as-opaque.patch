@@ -1,12 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Daniel Micay <daniel.micay@grapheneos.org>
 Date: Fri, 30 Oct 2026 14:31:38 -0400
-Subject: [PATCH 64/64] Revert "gmscompat: mark all FIDO activities as opaque"
+Subject: [PATCH] Revert "gmscompat: mark all FIDO activities as opaque"
 
 This reverts commit ff5058b735b5f68942077e0124dc04c2c70f2d38.
----
- core/java/com/android/internal/gmscompat/GmsHooks.java | 5 +----
- 1 file changed, 1 insertion(+), 4 deletions(-)
 
 diff --git a/core/java/com/android/internal/gmscompat/GmsHooks.java b/core/java/com/android/internal/gmscompat/GmsHooks.java
 index 1768626a0..47bd87018 100644

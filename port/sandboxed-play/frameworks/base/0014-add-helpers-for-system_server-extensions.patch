@@ -1,20 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Sun, 31 Jul 2022 10:06:14 +0300
-Subject: [PATCH 14/64] add helpers for system_server extensions
+Subject: [PATCH] add helpers for system_server extensions
 
----
- .../SystemNotificationChannels.java           |  15 +++
- .../server/ext/DelayedConditionalAction.java  | 122 ++++++++++++++++++
- .../android/server/ext/IntentReceiver.java    | 103 +++++++++++++++
- .../java/com/android/server/ext/SseUtils.java |  23 ++++
- .../android/server/ext/SystemServerExt.java   |  37 ++++++
- .../java/com/android/server/SystemServer.java |   2 +
- 6 files changed, 302 insertions(+)
- create mode 100644 services/core/java/com/android/server/ext/DelayedConditionalAction.java
- create mode 100644 services/core/java/com/android/server/ext/IntentReceiver.java
- create mode 100644 services/core/java/com/android/server/ext/SseUtils.java
- create mode 100644 services/core/java/com/android/server/ext/SystemServerExt.java
 
 diff --git a/core/java/com/android/internal/notification/SystemNotificationChannels.java b/core/java/com/android/internal/notification/SystemNotificationChannels.java
 index 415aaa024..3d77b0c68 100644

@@ -1,14 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Wed, 29 Jul 2026 13:09:05 +0000
-Subject: [PATCH 51/64] gmscompat: switch privSettingsPutStrings() to
+Subject: [PATCH] gmscompat: switch privSettingsPutStrings() to
  StringParceledListSlice
 
 The keys and values arrays are getting too large to be transferred directly.
----
- .../internal/gmscompat/GmsCompatApp.java      | 30 ++++++++++++++-----
- .../android/internal/gmscompat/IGms2Gca.aidl  |  3 +-
- 2 files changed, 25 insertions(+), 8 deletions(-)
 
 diff --git a/core/java/com/android/internal/gmscompat/GmsCompatApp.java b/core/java/com/android/internal/gmscompat/GmsCompatApp.java
 index b9e6528b1..340792245 100644

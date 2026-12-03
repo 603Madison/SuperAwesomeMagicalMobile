@@ -1,21 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 18 Dec 2023 19:28:01 +0200
-Subject: [PATCH 23/64] PackageHooks: infrastructure for per-package hooks in
+Subject: [PATCH] PackageHooks: infrastructure for per-package hooks in
  system_server
 
----
- .../com/android/server/am/ActiveServices.java |  5 +
- .../server/am/ActiveServicesHooks.java        | 25 +++++
- .../server/ext/PackageManagerHooks.java       |  9 ++
- .../com/android/server/pm/ext/PackageExt.java |  7 ++
- .../android/server/pm/ext/PackageHooks.java   | 92 +++++++++++++++++++
- .../server/pm/ext/PackageHooksRegistry.java   |  6 ++
- .../permission/AppIdPermissionPolicy.kt       | 46 ++++++++--
- .../access/permission/PermissionService.kt    |  7 ++
- 8 files changed, 190 insertions(+), 7 deletions(-)
- create mode 100644 services/core/java/com/android/server/am/ActiveServicesHooks.java
- create mode 100644 services/core/java/com/android/server/pm/ext/PackageHooks.java
 
 diff --git a/services/core/java/com/android/server/am/ActiveServices.java b/services/core/java/com/android/server/am/ActiveServices.java
 index 32c6f6f03..539634594 100644

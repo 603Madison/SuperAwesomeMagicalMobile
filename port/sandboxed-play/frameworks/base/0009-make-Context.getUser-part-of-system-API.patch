@@ -1,16 +1,11 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 13 Jan 2025 18:25:03 +0200
-Subject: [PATCH 09/64] make Context.getUser() part of system API
+Subject: [PATCH] make Context.getUser() part of system API
 
 It's useful for APIs that require specifying the user explicitly.
 
 Change-Id: I4c682e85e632e389b6c03e344d6c99d73aa9d579
----
- core/api/module-lib-current.txt        | 1 -
- core/api/system-current.txt            | 1 +
- core/java/android/content/Context.java | 2 +-
- 3 files changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/core/api/module-lib-current.txt b/core/api/module-lib-current.txt
 index dfdc94c68..31deb2add 100644

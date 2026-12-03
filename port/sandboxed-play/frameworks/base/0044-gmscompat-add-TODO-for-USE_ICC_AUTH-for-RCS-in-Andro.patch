@@ -1,12 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: inthewaves <inthewaves@pm.me>
 Date: Wed, 18 Feb 2026 21:02:52 -0800
-Subject: [PATCH 44/64] gmscompat: add TODO for USE_ICC_AUTH for RCS in Android
- 17
+Subject: [PATCH] gmscompat: add TODO for USE_ICC_AUTH for RCS in Android 17
 
----
- core/java/android/app/ContextImpl.java | 5 +++++
- 1 file changed, 5 insertions(+)
 
 diff --git a/core/java/android/app/ContextImpl.java b/core/java/android/app/ContextImpl.java
 index 138415bb8..90218032d 100644

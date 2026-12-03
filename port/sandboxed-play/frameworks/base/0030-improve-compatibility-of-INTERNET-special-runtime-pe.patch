@@ -1,16 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Sun, 31 Jul 2022 18:00:35 +0300
-Subject: [PATCH 30/64] improve compatibility of INTERNET special runtime
- permission
+Subject: [PATCH] improve compatibility of INTERNET special runtime permission
 
----
- core/api/system-current.txt                   |  1 +
- core/java/android/app/DownloadManager.java    | 23 +++++++++++++
- .../pm/SpecialRuntimePermAppUtils.java        | 12 ++++++-
- .../android/content/pm/SrtPermissions.java    |  8 +++++
- .../permission/SpecialRuntimePermUtils.java   | 34 +++++++++++++++++++
- 5 files changed, 77 insertions(+), 1 deletion(-)
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index cefba23af..a52bb09d1 100644

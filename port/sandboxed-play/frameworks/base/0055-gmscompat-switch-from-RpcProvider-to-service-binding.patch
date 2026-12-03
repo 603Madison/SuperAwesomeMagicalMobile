@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Fri, 9 Oct 2026 06:06:53 +0000
-Subject: [PATCH 55/64] gmscompat: switch from RpcProvider to service bindings
- and broadcasts
+Subject: [PATCH] gmscompat: switch from RpcProvider to service bindings and
+ broadcasts
 
 Previously, service binders were provided through the RpcProvider in GmsCompat app. The previous
 approach had the following issues, which are resolved with the new approach:
@@ -16,47 +16,6 @@ Additional changes:
 main GmsCore process
 - related improvements to the partial reimplementation of the android.provider.Settings API
 - removal of unused code for limiting max allowed GmsCore and Play Store versions
----
- core/java/android/app/Activity.java           |   7 +-
- core/java/android/app/LoadedApk.java          |  32 ++
- .../java/android/app/NotificationManager.java |   6 +-
- .../android/app/compat/gms/GmsCompat.java     |   4 +-
- .../app/compat/gms/GmsModuleHooks.java        |  15 +-
- .../java/android/content/ContentResolver.java |   9 +-
- .../content/pm/AppPermissionUtils.java        |   4 +-
- .../android/content/pm/PackageInstaller.java  |  14 -
- .../android/credentials/CredentialOption.java |   9 +-
- core/java/android/provider/Settings.java      |   8 +-
- .../internal/gmscompat/GmcBinderDefs.java     |  18 +-
- ...2Gms.java => GmcConfigChangeListener.java} |  61 ++-
- .../gmscompat/GmcMediaProjectionService.java  |   9 +-
- .../gmscompat/GmcPrivSettingsHooks.java       | 182 +++++++++
- .../internal/gmscompat/GmsCompatApp.java      | 356 ++++-------------
- .../android/internal/gmscompat/GmsHooks.java  |  79 ++--
- .../gmscompat/IClientOfGmsCore2Gca.aidl       |   4 -
- .../android/internal/gmscompat/IGca2Gms.aidl  |  16 -
- .../android/internal/gmscompat/IGms2Gca.aidl  |  12 +-
- .../internal/gmscompat/PlayStoreHooks.java    |  50 +--
- .../dynamite/GmsDynamiteClientHooks.java      |   1 -
- .../fileservice/GmsCoreFileProxyService.java  |  20 +
- .../GmsCoreFileServerClientHooks.java         |  94 ++---
- .../sysservice/GmcPackageManager.java         |   2 +-
- .../gmscompat/util/GmcActivityUtils.java      |  13 +-
- .../util/SynchronousServiceBinding.java       | 374 ++++++++++++++++++
- .../server/pm/PackageInstallerSession.java    |   8 +-
- .../server/pm/ext/AndroidAutoHooks.java       |   7 +-
- .../server/pm/ext/GCarrierSettingsHooks.java  |   2 +-
- .../server/pm/ext/GmsCompatPackageHooks.java  |  31 ++
- .../pm/ext/GmsCompatPkgParsingHooks.java      |   6 +-
- .../android/server/pm/ext/GmsCoreHooks.java   |  22 +-
- .../server/pm/ext/PackageHooksRegistry.java   |   8 +-
- 33 files changed, 889 insertions(+), 594 deletions(-)
- rename core/java/com/android/internal/gmscompat/{BinderGca2Gms.java => GmcConfigChangeListener.java} (57%)
- create mode 100644 core/java/com/android/internal/gmscompat/GmcPrivSettingsHooks.java
- delete mode 100644 core/java/com/android/internal/gmscompat/IGca2Gms.aidl
- create mode 100644 core/java/com/android/internal/gmscompat/fileservice/GmsCoreFileProxyService.java
- create mode 100644 core/java/com/android/internal/gmscompat/util/SynchronousServiceBinding.java
- create mode 100644 services/core/java/com/android/server/pm/ext/GmsCompatPackageHooks.java
 
 diff --git a/core/java/android/app/Activity.java b/core/java/android/app/Activity.java
 index d7baf9e23..6e818cf7a 100644

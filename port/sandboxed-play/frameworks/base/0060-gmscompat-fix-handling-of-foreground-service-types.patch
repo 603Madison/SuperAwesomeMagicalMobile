@@ -1,14 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Tue, 20 Oct 2026 02:53:31 +0000
-Subject: [PATCH 60/64] gmscompat: fix handling of foreground service types
+Subject: [PATCH] gmscompat: fix handling of foreground service types
 
----
- .../android/app/GmsCompatServiceHooks.java    | 116 ++++++++++++++++++
- core/java/android/app/Service.java            |  22 ++--
- .../pm/ext/GmsCompatPkgParsingHooks.java      |   7 +-
- 3 files changed, 128 insertions(+), 17 deletions(-)
- create mode 100644 core/java/android/app/GmsCompatServiceHooks.java
 
 diff --git a/core/java/android/app/GmsCompatServiceHooks.java b/core/java/android/app/GmsCompatServiceHooks.java
 new file mode 100644

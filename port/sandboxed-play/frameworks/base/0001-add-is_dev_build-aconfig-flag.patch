@@ -1,11 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 20 Oct 2025 22:53:06 +0300
-Subject: [PATCH 01/64] add is_dev_build aconfig flag
+Subject: [PATCH] add is_dev_build aconfig flag
 
----
- core/java/android/os/flags.aconfig | 9 +++++++++
- 1 file changed, 9 insertions(+)
 
 diff --git a/core/java/android/os/flags.aconfig b/core/java/android/os/flags.aconfig
 index deb576d1c..883a0a028 100644

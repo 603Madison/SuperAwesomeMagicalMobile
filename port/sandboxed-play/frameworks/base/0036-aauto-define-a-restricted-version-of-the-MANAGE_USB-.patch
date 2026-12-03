@@ -1,15 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Mon, 18 Dec 2023 14:53:20 +0200
-Subject: [PATCH 36/64] aauto: define a restricted version of the MANAGE_USB
+Subject: [PATCH] aauto: define a restricted version of the MANAGE_USB
  permission
 
----
- .../android/hardware/usb/IUsbManager.aidl     |  8 ++--
- core/res/AndroidManifest.xml                  |  4 ++
- .../com/android/server/usb/UsbService.java    | 45 ++++++++++++++++---
- .../server/usb/UsbUserPermissionManager.java  | 13 ++++++
- 4 files changed, 59 insertions(+), 11 deletions(-)
 
 diff --git a/core/java/android/hardware/usb/IUsbManager.aidl b/core/java/android/hardware/usb/IUsbManager.aidl
 index 31c4bb9a8..8c6997a3f 100644

@@ -1,31 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
 Date: Sun, 12 Feb 2023 19:38:02 +0200
-Subject: [PATCH 11/64] extsettings: add a set of helper classes for defining
- system settings
+Subject: [PATCH] extsettings: add a set of helper classes for defining system
+ settings
 
----
- core/api/system-current.txt                   |  70 +++++++
- .../android/ext/settings/BoolSetting.java     |  76 ++++++++
- .../android/ext/settings/BoolSysProperty.java |  32 ++++
- .../android/ext/settings/ExtSettings.java     |  41 ++++
- .../java/android/ext/settings/IntSetting.java | 111 +++++++++++
- .../android/ext/settings/IntSysProperty.java  |  39 ++++
- core/java/android/ext/settings/Setting.java   | 179 ++++++++++++++++++
- .../android/ext/settings/StringSetting.java   |  72 +++++++
- .../ext/settings/StringSysProperty.java       |  32 ++++
- core/java/android/provider/Settings.java      |  18 ++
- core/res/res/values/config_ext.xml            |   3 +
- 11 files changed, 673 insertions(+)
- create mode 100644 core/java/android/ext/settings/BoolSetting.java
- create mode 100644 core/java/android/ext/settings/BoolSysProperty.java
- create mode 100644 core/java/android/ext/settings/ExtSettings.java
- create mode 100644 core/java/android/ext/settings/IntSetting.java
- create mode 100644 core/java/android/ext/settings/IntSysProperty.java
- create mode 100644 core/java/android/ext/settings/Setting.java
- create mode 100644 core/java/android/ext/settings/StringSetting.java
- create mode 100644 core/java/android/ext/settings/StringSysProperty.java
- create mode 100644 core/res/res/values/config_ext.xml
 
 diff --git a/core/api/system-current.txt b/core/api/system-current.txt
 index b3567540f..314da11fa 100644

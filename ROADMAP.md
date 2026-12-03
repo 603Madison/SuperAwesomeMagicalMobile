@@ -178,8 +178,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** an opted-in user gets working Android Auto in your car (wired and wireless) and RCS through Google Messages, and uninstalling removes every trace.
 
 **Port**
-- [ ] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19, then paused the same day** in favour of AARE (D55): the 64 framework commits apply on our tree (stage 1 of 6), kept in [`port/sandboxed-play/`](port/sandboxed-play/README.md) as a fallback.
-- [ ] 🔒 Update channel for GmsCompatConfig, shipped through our own updates.
+- [~] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19, paused for AARE (D55), restarted 2026-12-03 for RCS through Google Messages.** Stages 1 and 3 done: the framework commits rebased onto our current patches, and the app staged with our names (`apps/GmsCompat`, `build/build-gmscompat`). Next: build and test in the emulator ([`port/sandboxed-play/`](port/sandboxed-play/README.md)).
+- [x] 🔒 GmsCompatConfig ships in the system image and updates with our own OTAs (no upstream store), 2026-12-03.
 
 **Opt-in experience**
 - [ ] Google app source: our mirror, or bring your own. The OS only accepts APKs signed with Google's key.
