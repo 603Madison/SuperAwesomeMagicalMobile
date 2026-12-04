@@ -1,0 +1,8 @@
+// The app compatibility config's message format, from GrapheneOS's AppCompatConfig
+// (generator/proto, commit d48a1d338f8a, MIT: see LICENSE here). The sandboxed Google Play port's
+// framework changes (D53) build it into framework-protos; we don't ship a config holder yet, so
+// the framework finds none and leaves every app on its defaults.
+filegroup {
+    name: "app_compat_config_proto-src",
+    srcs: ["app_compat_config.proto"],
+}
