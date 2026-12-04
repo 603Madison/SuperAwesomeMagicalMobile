@@ -229,8 +229,10 @@ class RuleEngine(private val context: Context) {
     }
 
     private fun setUnreachable(on: Boolean, renotify: Boolean = false) {
-        if (on && (!unreachable || renotify)) {
-            Notices.showUnreachable(context, profile ?: "", networkLabel ?: "")
+        if (on) {
+            // Shown once, and again only when the network changed (renotify); a check that
+            // still fails leaves it as it is.
+            if (!unreachable || renotify) Notices.showUnreachable(context, profile ?: "", networkLabel ?: "")
         } else if (unreachable) {
             Notices.hideUnreachable(context)
         }
