@@ -40,16 +40,34 @@ object Tunnels {
         GoBackend.setAlwaysOnCallback { onAlwaysOn() }
     }
 
-    /** Brings [name] up, replacing any other profile. Reloads the config if it's already up. */
+    /** The config text of the running tunnel, to skip re-applying the same one. */
+    private var appliedConfig: String? = null
+
+    /**
+     * Brings [name] up, replacing any other profile. Reloads the config if it changed. When the
+     * same profile is already up with the same config, it does nothing: restarting it would race
+     * with the running tunnel (Android starting us as the always-on VPN re-applies the rules) and
+     * can close it, which, with the kill switch on, leaves the network without internet.
+     */
     fun up(context: Context, name: String, done: () -> Unit = {}) = worker.execute {
         try {
             val config = Profiles.runningConfig(context, name) ?: error("there's no profile $name")
+            val text = config.toWgQuickString()
+            val running = tunnel
+            if (running != null && running.getName() == name && text == appliedConfig &&
+                backend.getState(running) == Tunnel.State.UP) {
+                current = name
+                lastError = null
+                done()
+                return@execute
+            }
             val old = tunnel
             if (old != null && old.getName() != name) backend.setState(old, Tunnel.State.DOWN, null)
             val t = if (old?.getName() == name) old else NamedTunnel(name)
             backend.setState(t, Tunnel.State.UP, config)
             tunnel = t
             current = name
+            appliedConfig = text
             lastError = null
             resetCheck()
         } catch (e: Exception) {
@@ -69,6 +87,7 @@ object Tunnels {
         }
         tunnel = null
         current = null
+        appliedConfig = null
         resetCheck()
         done()
     }
@@ -82,12 +101,18 @@ object Tunnels {
     /**
      * Whether the server answers the tunnel that's up. WireGuard has no "connected" state, so this
      * watches the traffic: true after a handshake in the last 3 minutes or any answer since the
-     * last check; false when the phone kept sending with no answer for two checks in a row; null
-     * when it can't tell yet (no tunnel, or nothing sent).
+     * last check; false when the tunnel isn't running, or the phone kept sending with no answer
+     * for two checks in a row; null when it can't tell yet (no tunnel, or nothing sent).
      */
     fun check(done: (Boolean?) -> Unit) = worker.execute {
         val t = tunnel
         val result: Boolean? = if (t == null) null else try {
+            // The tunnel stopped (Android closed the VPN, or it never came up): that's "can't
+            // connect" right away, whatever the counters say.
+            if (backend.getState(t) != Tunnel.State.UP) {
+                silentChecks = 0
+                return@execute done(false)
+            }
             val stats = backend.getStatistics(t)
             val now = System.currentTimeMillis()
             val recentHandshake = stats.peers().any { key ->
