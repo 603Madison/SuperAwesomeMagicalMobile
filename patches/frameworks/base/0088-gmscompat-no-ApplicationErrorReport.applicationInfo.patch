@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 08:24:49 -0500
+Subject: [PATCH] gmscompat: no ApplicationErrorReport.applicationInfo
+
+That field comes from upstream's LogViewer feature, which we don't port.
+The compat app's crash notice only uses the package name.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I5aba652ea94025a3fbf87a0d942b1abf90c03725
+
+diff --git a/core/java/com/android/internal/gmscompat/GmsHooks.java b/core/java/com/android/internal/gmscompat/GmsHooks.java
+index 47bd87018..bca2e71b6 100644
+--- a/core/java/com/android/internal/gmscompat/GmsHooks.java
++++ b/core/java/com/android/internal/gmscompat/GmsHooks.java
+@@ -172,7 +172,8 @@ public final class GmsHooks {
+ 
+             ApplicationInfo ai = ctx.getApplicationInfo();
+             aer.packageName = ai.packageName;
+-            aer.applicationInfo = ai;
++            // SuperAwesomeMagicalMobile: ApplicationErrorReport.applicationInfo comes from upstream's
++            // LogViewer feature, which we don't port; the compat app only reads packageName.
+             aer.processName = Application.getProcessName();
+ 
+             // In some cases, GMS kills its process when it receives an uncaught exception, which
