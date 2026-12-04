@@ -1,32 +1,9 @@
-id: 2026-12-03
-Home screen
-• App icons are green, in the SAM style. Turn them off in Wallpaper & style → Themed icons.
-• New SAM greeting widget: "Good morning", your name, the date and your next alarm. Long-press the home screen → Widgets → SAM.
-
-Calm mode
-• A new quick settings tile. One tap: grey screen, calmer animations, no badges, no touch sounds or vibration. Tap again to put everything back.
-• Add it: pull down quick settings → pencil → drag Calm mode in.
-
-Reminders
-• A new Reminders app. It keeps reminding you every few minutes until you tap Done, even if you swipe it away.
-• The SAM greeting widget counts down to your next reminder.
-
-Notification digest
-• Settings → Notifications → Notification digest. Choose apps whose notifications should wait and arrive together at times you pick (like 9, 1 and 6). Calls, alarms and reminders always come straight through.
-
-Colour scheme
-• Settings → Display → Colour scheme. Pick one of SuperAwesomeMagicalLinux's eight colour schemes for the whole phone: menus, quick settings, the lock screen and apps that follow your colours.
-
-VPN
-• Settings → Network & internet → VPN and network rules is simpler: one Wi-Fi rule for every network, and + Add an exception for networks you trust, like home.
-• Each Wi-Fi network shows once (it used to show twice).
-• If your VPN can't connect, a notification says so, with Try again and Pause for 1 hour on that network.
-
-Recent changes
-• Settings → System → Recent changes lists settings you changed lately, in plain words, with Undo.
+id: 2026-12-05
+Google Play, only if you want it
+• You can now install Google Play services and the Play Store as ordinary apps, with no special access. Nothing from Google is on the phone until you install it.
+• Each app has "Allow Google Play services" in its App info, off by default. Apps with it off can't see Google at all. Turn it on only for apps that need it, like a food ordering app.
+• Google Messages can then do RCS chats.
+• Settings → Apps → Sandboxed Google Play shows what's set up and anything missing.
 
 Also in this update
-• The lock screen says "All caught up" when you have no notifications.
-• SAM Voice: Your own words, for names it says wrong (Settings → Text-to-speech output → gear).
-• Satellite in Preferred network type only appears if your carrier offers it.
-• Android Auto (AARE): connects to wireless adapters that send the wrong address, and skips the VPN.
+• Apps that ask for a network location get a working one instead of crashing.

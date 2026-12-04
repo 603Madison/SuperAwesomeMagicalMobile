@@ -179,13 +179,13 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** an opted-in user gets working Android Auto in your car (wired and wireless) and RCS through Google Messages, and uninstalling removes every trace.
 
 **Port**
-- [~] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19, paused for AARE (D55), restarted 2026-12-03 for RCS through Google Messages.** Stages 1 and 3 done: the framework commits rebased onto our current patches, and the app staged with our names (`apps/GmsCompat`, `build/build-gmscompat`). Next: build and test in the emulator ([`port/sandboxed-play/`](port/sandboxed-play/README.md)).
+- [~] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19, paused for AARE (D55), restarted 2026-12-03 for RCS through Google Messages.** Builds and runs (2026-12-04): Play services works sandboxed in the emulator, with the per-app switch. Next: the owner's phone (Google Messages and RCS), then Android Auto ([`port/sandboxed-play/`](port/sandboxed-play/README.md)).
 - [x] 🔒 GmsCompatConfig ships in the system image and updates with our own OTAs (no upstream store), 2026-12-03.
 
 **Opt-in experience**
 - [ ] Google app source: our mirror, or bring your own. The OS only accepts APKs signed with Google's key.
 - [ ] Setup asks "Do you need Google apps? Most people don't." The default is **No**.
-- [ ] **Per-app switch (D76):** "Allow Google Play services" in each app's App info, off by default; apps with it off can't see Google's apps. A notification offers it after a Play Store install.
+- [x] **Per-app switch (D76):** "Allow Google Play services" in each app's App info, off by default; apps with it off can't see Google's apps. A notification offers it after a Play Store install.
 - [ ] An option to install into Private Space (a "Google box").
 - [ ] 🔒 Reroute Play's location requests to our network location.
 

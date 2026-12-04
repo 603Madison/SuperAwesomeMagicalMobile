@@ -17,16 +17,17 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Change-Id: Ifb954269c41691349c05be31835d4a82fbfa190f
 
 diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
-index 828d59b..976b0bb 100644
+index 828d59b..5a2c70f 100644
 --- a/res/values/sama_strings.xml
 +++ b/res/values/sama_strings.xml
-@@ -142,4 +142,8 @@
+@@ -142,4 +142,9 @@
      <string name="sama_hide_from_apps_title">Hide developer options from apps</string>
      <string name="sama_hide_from_apps_summary">Pick apps that shouldn\'t see that developer mode is on</string>
      <string name="sama_hide_from_apps_footer">Apps you turn on here are told that developer options, USB debugging and wireless debugging are off. They also receive your location without the \"mock\" flag when you use Android\'s built-in mock location. Useful for apps that refuse to run or nag when they notice developer mode. Everything else still sees the truth, and determined apps have other ways to tell.</string>
 +    <!-- D76: App info > Allow Google Play services (sandboxed Google Play per app) -->
 +    <string name="sama_allow_google_play_title">Allow Google Play services</string>
 +    <string name="sama_allow_google_play_summary">Off: this app can\'t see Google Play services or the Play Store, like on a phone without Google. Turn on only for apps that need it. Changing this restarts the app.</string>
++    <string name="sama_allow_google_play_summary_on">On: this app can use Google Play services, sandboxed like any app. Changing this restarts the app.</string>
 +    <string name="sama_google_play_category">Google Play</string>
  </resources>
 diff --git a/res/xml/app_info_settings.xml b/res/xml/app_info_settings.xml
@@ -62,10 +63,10 @@ index 33f4363..1538120 100644
          use(ManageTargetAppFunctionAccessPreferenceController.class).setParentFragment(this);
 diff --git a/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java b/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java
 new file mode 100644
-index 0000000..df5fbf3
+index 0000000..5adceef
 --- /dev/null
 +++ b/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,92 @@
 +/*
 + * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
@@ -139,7 +140,10 @@ index 0000000..df5fbf3
 +        }
 +        int userId = UserHandle.getUserId(ai.uid);
 +        GosPackageState ps = GosPackageState.get(ai.packageName, userId);
-+        p.setChecked(AswAllowGooglePlay.I.get(mContext, userId, ai, ps));
++        boolean on = AswAllowGooglePlay.I.get(mContext, userId, ai, ps);
++        p.setChecked(on);
++        p.setSummary(on ? R.string.sama_allow_google_play_summary_on
++                : R.string.sama_allow_google_play_summary);
 +    }
 +
 +    @Override
@@ -175,10 +179,10 @@ index b0990c1..436cfb3 100644
          }
 diff --git a/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt b/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt
 new file mode 100644
-index 0000000..d841df5
+index 0000000..1333abb
 --- /dev/null
 +++ b/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,71 @@
 +/*
 + * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
@@ -222,7 +226,10 @@ index 0000000..d841df5
 +            object : SwitchPreferenceModel {
 +                override val title = context.getString(R.string.sama_allow_google_play_title)
 +                override val summary = {
-+                    context.getString(R.string.sama_allow_google_play_summary)
++                    context.getString(
++                        if (checked) R.string.sama_allow_google_play_summary_on
++                        else R.string.sama_allow_google_play_summary
++                    )
 +                }
 +                override val checked = { checked }
 +                override val onCheckedChange: (Boolean) -> Unit = { on ->
