@@ -8,6 +8,25 @@
 > - **Next:** move `frameworks/base/` and `packages/modules/AppSearch/` from this folder into `patches/`, wire `build-gmscompat` into `sama-build apply`, then build and test in the emulator (stages 2, 5 and 6). That happens after the colour-scheme and VPN release is out, so a port problem can't hold it up.
 > - **Nothing here talks to GrapheneOS's servers,** and nothing user-visible carries their name (CLAUDE.md). Internal class names (e.g. `GosPackageState`) stay as upstream wrote them, which keeps rebases simple and credits the source.
 
+## In the build since 2026-12-04 (stage 2: first compile)
+
+The port moved from this folder into `patches/` on 2026-12-04, after the colour-scheme and VPN release (panther-20261204-0706). This folder keeps the stage 1 record; `patches/` is the source of truth now.
+
+The first compile needed more than stage 1 had found:
+
+| Where | What | Why |
+|---|---|---|
+| `packages/modules/AppSearch` | upstream's SafeParcel visibility change, granting `//vendor:__subpackages__` | the compat app uses SafeParcel; Soong only lets packages outside vendor grant all of vendor |
+| `rom/vendor/sama/appcompat` | `app_compat_config.proto` from upstream's AppCompatConfig (MIT) | `framework-protos` builds it; no config holder ships, so apps keep their defaults |
+| `frameworks/base` | no `AppCompatConfig` in services' `required` | we don't ship the holder |
+| `apps/GmsCompat` | everything in `system_ext` | our product keeps `/system` GSI-only |
+| `libcore` (4 upstream commits) | File, IoBridge, DelegateLastClassLoader and Arrays.asList hooks | Dynamite modules and Play services' file server |
+| `frameworks/base` | upstream's `updatePermissionStateAndInvalidateCache`, `READ_DEVICE_SERIAL_NUMBER`, four fixups, and the ContentProvider redirector | called by the ported code |
+| `system/tools/aidl` (2 upstream commits) | public `Stub.Proxy` classes and transaction codes | the compat library extends them |
+| `build/sama-build` | `DISABLE_STUB_VALIDATION=true` | the port's system APIs fail Android's API lint; upstream builds only target-files, which skips it, and we don't publish an SDK |
+
+Not ported (yet): GmsCompat's Gservices redirect (it needs Contact Scopes) and the LogViewer app. If Play services needs the redirect, it comes next.
+
 ## Installing Google's apps (once the build has it)
 
 The compat layer allows Google's apps from the shell (adb), from a reserved "first-party source" name nothing uses yet, or from the Play Store itself (D54).
