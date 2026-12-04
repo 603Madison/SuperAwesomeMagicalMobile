@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SAM Home's screens: no title bar (Screens.kt draws the header and pads by the system
+         bars), and plain text in the main text colour, not the dimmer secondary one. -->
+    <style name="SamaScreen" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+</resources>

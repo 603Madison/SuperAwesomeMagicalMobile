@@ -51,7 +51,7 @@
             android:name=".RecentChangesActivity"
             android:label="@string/recent_changes"
             android:icon="@drawable/ic_recent_changes"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:theme="@style/SamaScreen"
             android:permission="android.permission.WRITE_SECURE_SETTINGS"
             android:exported="true">
             <intent-filter>
@@ -70,7 +70,7 @@
             android:name=".WhatsNewActivity"
             android:label="@string/whats_new"
             android:icon="@drawable/ic_recent_changes"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:theme="@style/SamaScreen"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
@@ -93,7 +93,7 @@
             android:name=".RemindersActivity"
             android:label="@string/reminders"
             android:icon="@mipmap/ic_launcher_reminders"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:theme="@style/SamaScreen"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -109,7 +109,7 @@
             android:name=".DigestActivity"
             android:label="@string/digest"
             android:icon="@drawable/ic_digest"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:theme="@style/SamaScreen"
             android:permission="android.permission.WRITE_SECURE_SETTINGS"
             android:exported="true">
             <intent-filter>
@@ -136,7 +136,7 @@
         <activity
             android:name=".ColorSchemeActivity"
             android:label="@string/color_scheme"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:theme="@style/SamaScreen"
             android:permission="android.permission.WRITE_SECURE_SETTINGS"
             android:exported="true">
             <intent-filter>

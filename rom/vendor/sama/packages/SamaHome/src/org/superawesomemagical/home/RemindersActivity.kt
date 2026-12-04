@@ -34,7 +34,7 @@ class RemindersActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(20))
         }
-        setContentView(ScrollView(this).apply { addView(list) })
+        Screens.show(this, title, list)
     }
 
     override fun onResume() {

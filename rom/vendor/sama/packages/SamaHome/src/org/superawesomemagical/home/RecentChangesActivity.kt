@@ -25,13 +25,12 @@ class RecentChangesActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = getString(R.string.recent_changes)
-        actionBar?.setDisplayHomeAsUpEnabled(true)
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val pad = dp(20)
             setPadding(pad, dp(8), pad, pad)
         }
-        setContentView(ScrollView(this).apply { addView(list) })
+        Screens.show(this, title, list)
     }
 
     override fun onResume() {
@@ -39,10 +38,6 @@ class RecentChangesActivity : Activity() {
         show()
     }
 
-    override fun onNavigateUp(): Boolean {
-        finish()
-        return true
-    }
 
     private fun show() {
         list.removeAllViews()

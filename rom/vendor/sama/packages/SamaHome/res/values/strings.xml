@@ -81,4 +81,5 @@
     <string name="color_scheme">Colour scheme</string>
     <string name="color_scheme_summary">SuperAwesomeMagicalLinux\'s colours for the whole phone</string>
     <string name="color_scheme_intro">The colours of SuperAwesomeMagicalLinux\'s schemes, for menus, quick settings, the lock screen and apps that follow the system colours. Changes apply in a moment.</string>
+    <string name="back">Back</string>
 </resources>

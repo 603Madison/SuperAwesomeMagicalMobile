@@ -26,19 +26,14 @@ class DigestActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = getString(R.string.digest)
-        actionBar?.setDisplayHomeAsUpEnabled(true)
         column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(20))
         }
-        setContentView(ScrollView(this).apply { addView(column) })
+        Screens.show(this, title, column)
         show()
     }
 
-    override fun onNavigateUp(): Boolean {
-        finish()
-        return true
-    }
 
     private fun show() {
         column.removeAllViews()

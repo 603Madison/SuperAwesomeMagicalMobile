@@ -16,7 +16,6 @@ class WhatsNewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = getString(R.string.whats_new)
-        actionBar?.setDisplayHomeAsUpEnabled(true)
         val pad = (20 * resources.displayMetrics.density).toInt()
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -39,12 +38,8 @@ class WhatsNewActivity : Activity() {
                 setLineSpacing(0f, 1.15f)
             })
         }
-        setContentView(ScrollView(this).apply { addView(column) })
+        Screens.show(this, title, column)
         WhatsNew.markSeen(this)
     }
 
-    override fun onNavigateUp(): Boolean {
-        finish()
-        return true
-    }
 }

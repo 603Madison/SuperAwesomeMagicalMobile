@@ -22,10 +22,10 @@ Change-Id: I1f3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b
 
 diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
 new file mode 100644
-index 000000000..8a0652fff
+index 000000000..ec45ab680
 --- /dev/null
 +++ b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,184 @@
 +/*
 + * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
@@ -124,6 +124,9 @@ index 000000000..8a0652fff
 +        try {
 +            final int type = SettingsState.getTypeFromKey(key);
 +            if (!isRecorded(type, name) || Objects.equals(oldValue, newValue)) return;
++            // A first value written by the system itself is a default (the settings database
++            // being filled in on first boot or after an update), not a change anyone made.
++            if (oldValue == null && "android".equals(packageName)) return;
 +            if (SettingsState.getDeviceIdFromKey(key) != android.content.Context.DEVICE_ID_DEFAULT) {
 +                return;
 +            }
