@@ -57,10 +57,10 @@ index 33f4363..1538120 100644
          use(ManageTargetAppFunctionAccessPreferenceController.class).setParentFragment(this);
 diff --git a/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java b/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java
 new file mode 100644
-index 0000000..ae1b02c
+index 0000000..df5fbf3
 --- /dev/null
 +++ b/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,89 @@
 +/*
 + * Copyright (C) 2026 SuperAwesomeMagicalMobile
 + * SPDX-License-Identifier: Apache-2.0
@@ -80,6 +80,7 @@ index 0000000..ae1b02c
 +import androidx.preference.TwoStatePreference;
 +
 +import com.android.settings.R;
++import com.android.settingslib.applications.ApplicationsState;
 +
 +/**
 + * SuperAwesomeMagicalMobile (D76): App info > Allow Google Play services. Off by default; with it
@@ -93,8 +94,13 @@ index 0000000..ae1b02c
 +        super(context, preferenceKey);
 +    }
 +
++    /**
++     * The app's info, read when needed: App info loads its app entry after the controllers are
++     * attached, so the one saved in setParentFragment() can still be null.
++     */
 +    private ApplicationInfo appInfo() {
-+        return mAppEntry != null ? mAppEntry.info : null;
++        ApplicationsState.AppEntry entry = mParent != null ? mParent.getAppEntry() : mAppEntry;
++        return entry != null ? entry.info : null;
 +    }
 +
 +    @Override
@@ -120,6 +126,8 @@ index 0000000..ae1b02c
 +    @Override
 +    public void updateState(Preference preference) {
 +        super.updateState(preference);
++        // Hidden at first while the app entry was loading; show it once it's known to apply.
++        preference.setVisible(getAvailabilityStatus() == AVAILABLE);
 +        ApplicationInfo ai = appInfo();
 +        if (ai == null || !(preference instanceof TwoStatePreference p)) {
 +            return;

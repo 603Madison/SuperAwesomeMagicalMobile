@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 15:08:57 -0500
+Subject: [PATCH] Sandboxed Google Play per app: also for starts and
+ instant-app-visible services (D76)
+
+Emulator test with a probe app: with its switch off, Play services was
+hidden from getPackageInfo(), but its services still resolved. AOSP
+keeps a filtered service when it's marked visibleToInstantApps (Play
+services marks many), and never filters activity starts. When the D76
+rule hides the target, both are now dropped too.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I134f8b706114553a287741052963e2850e1a1f65
+
+diff --git a/services/core/java/com/android/server/pm/ComputerEngine.java b/services/core/java/com/android/server/pm/ComputerEngine.java
+index d89a830ed..ec14fddf3 100644
+--- a/services/core/java/com/android/server/pm/ComputerEngine.java
++++ b/services/core/java/com/android/server/pm/ComputerEngine.java
+@@ -1275,6 +1275,13 @@ public class ComputerEngine implements Computer {
+                         mSettings.getSettingBase(UserHandle.getAppId(filterCallingUid));
+                 PackageStateInternal resolvedSetting =
+                         getPackageStateInternal(info.activityInfo.packageName, 0);
++                // SuperAwesomeMagicalMobile (D76): Play services and the Play Store stay hidden
++                // from apps whose "Allow Google Play services" switch is off, even for starts.
++                if (resolvedSetting != null && SamaGooglePlayVisibility.shouldHide(
++                        callingSetting, resolvedSetting, userId)) {
++                    resolveInfos.remove(i);
++                    continue;
++                }
+                 if (resolveForStart
+                         || !mAppsFilter.shouldFilterApplication(this,
+                         filterCallingUid, callingSetting, resolvedSetting, userId)) {
+@@ -1314,6 +1321,13 @@ public class ComputerEngine implements Computer {
+                         filterCallingUid, callingSetting, resolvedSetting, userId)) {
+                     continue;
+                 }
++                // SuperAwesomeMagicalMobile (D76): don't let FLAG_VISIBLE_TO_INSTANT_APP below
++                // expose Play services to apps whose switch is off.
++                if (resolvedSetting != null && SamaGooglePlayVisibility.shouldHide(
++                        callingSetting, resolvedSetting, userId)) {
++                    resolveInfos.remove(i);
++                    continue;
++                }
+             }
+             final boolean isEphemeralApp = info.serviceInfo.applicationInfo.isInstantApp();
+             // allow services that are defined in the provided package
