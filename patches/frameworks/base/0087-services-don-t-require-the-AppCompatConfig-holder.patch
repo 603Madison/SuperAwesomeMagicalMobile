@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 07:45:11 -0500
+Subject: [PATCH] services: don't require the AppCompatConfig holder
+
+We don't ship upstream's app compatibility config holder. Without one,
+AppCompatConf logs that it's missing and every app keeps its defaults.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Iddd0b25fbdbf39b3e1f4f0bbb43a9c3372e8afeb
+
+diff --git a/services/Android.bp b/services/Android.bp
+index de10b5bbd..27588c1e9 100644
+--- a/services/Android.bp
++++ b/services/Android.bp
+@@ -443,7 +443,8 @@ system_java_library {
+     },
+ 
+     required: [
+-        "AppCompatConfig",
++        // SuperAwesomeMagicalMobile: no "AppCompatConfig" holder; without one, every app keeps
++        // its default compatibility settings (rom/vendor/sama/appcompat).
+         "libukey2_jni_shared",
+         "submerge_java_shared",
+         "libtrust_token_jni",
