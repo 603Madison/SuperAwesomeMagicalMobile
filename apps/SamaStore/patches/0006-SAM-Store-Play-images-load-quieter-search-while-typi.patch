@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 20:49:04 -0500
+Subject: [PATCH] SAM Store: Play images load; quieter search while typing
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+From the first emulator test:
+- Google Play's icons and screenshots are plain https URLs, and the
+  image loader only had F-Droid's own fetchers. Add OkHttp's network
+  fetcher for those (repository images still use DownloadRequest).
+- A search replaced by a newer one (search as you type) is cancelled,
+  not an error.
+- While Google Play's results load and the repositories had none, say
+  "Searching Google Play…" instead of "No results".
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index fe7fdbf06..120110d43 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -127,6 +127,8 @@ dependencies {
+ 
+   implementation(libs.molecule.runtime)
+   implementation(libs.coil.compose)
++  // SuperAwesomeMagicalMobile (SAM Store): Google Play's icons and screenshots are plain URLs
++  implementation(libs.coil.network.okhttp)
+   implementation(libs.compose.hints)
+   implementation(libs.compose.preference)
+ 
+diff --git a/app/src/main/kotlin/org/fdroid/App.kt b/app/src/main/kotlin/org/fdroid/App.kt
+index e5cb95ce3..ea5312e19 100644
+--- a/app/src/main/kotlin/org/fdroid/App.kt
++++ b/app/src/main/kotlin/org/fdroid/App.kt
+@@ -136,6 +136,13 @@ class App : Application(), Configuration.Provider, SingletonImageLoader.Factory
+         val packageNameKeyer = Keyer<PackageName> { data, _ -> data.packageName }
+         add(packageNameKeyer)
+         add(LocalIconFetcher.Factory(context, downloadRequestFetcherFactory))
++        // SuperAwesomeMagicalMobile (SAM Store): Google Play's images are plain https URLs
++        // (Strings); repository images keep going through DownloadRequest above.
++        add(
++          coil3.network.okhttp.OkHttpNetworkFetcherFactory(
++            callFactory = { org.fdroid.sama.play.PlayStore.http }
++          )
++        )
+       }
+       .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+       .diskCache {
+diff --git a/app/src/main/kotlin/org/fdroid/search/SearchManager.kt b/app/src/main/kotlin/org/fdroid/search/SearchManager.kt
+index 214395f81..6e0027344 100644
+--- a/app/src/main/kotlin/org/fdroid/search/SearchManager.kt
++++ b/app/src/main/kotlin/org/fdroid/search/SearchManager.kt
+@@ -141,6 +141,8 @@ constructor(
+                 iconModel = app.iconArtwork.url,
+               )
+             }
++          } catch (e: kotlinx.coroutines.CancellationException) {
++            throw e // a newer search replaced this one
+           } catch (e: Exception) {
+             log.error(e) { "Google Play search failed" }
+             emptyList()
+diff --git a/app/src/main/kotlin/org/fdroid/ui/search/SearchResults.kt b/app/src/main/kotlin/org/fdroid/ui/search/SearchResults.kt
+index 66c66e449..aad35b746 100644
+--- a/app/src/main/kotlin/org/fdroid/ui/search/SearchResults.kt
++++ b/app/src/main/kotlin/org/fdroid/ui/search/SearchResults.kt
+@@ -21,6 +21,7 @@ import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.saveable.rememberSaveable
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+@@ -93,8 +94,15 @@ fun SearchResults(
+       if (searchResults.categories.isNotEmpty()) {
+         CategoriesFlowRow(searchResults.categories, onNav)
+       }
++      // SuperAwesomeMagicalMobile (SAM Store): Google Play's results take a few seconds.
++      val searchingPlay =
++        org.fdroid.sama.play.PlayStore.enabled.collectAsState().value &&
++          searchResults.playApps == null
+       Text(
+-        text = stringResource(R.string.search_no_results),
++        text =
++          stringResource(
++            if (searchingPlay) R.string.sama_play_searching else R.string.search_no_results
++          ),
+         textAlign = TextAlign.Center,
+         modifier = Modifier.padding(16.dp).fillMaxWidth(),
+       )
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index a074212f8..d613f8907 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -636,4 +636,5 @@ Thanks to the F-Droid project, which builds and checks the apps in its repositor
+     <string name="sama_play_note">From Google Play. Google sees this download. Android checks the app\'s signature when it installs.</string>
+     <string name="sama_play_updates">Google Play updates</string>
+     <string name="sama_play_update">Update</string>
++    <string name="sama_play_searching">Searching Google Play…</string>
+ </resources>
