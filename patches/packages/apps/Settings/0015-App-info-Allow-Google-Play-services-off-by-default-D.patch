@@ -7,22 +7,27 @@ A switch in each app's App info, shown once Play services is installed
 (not for system apps or Google's own). With it off, the app can't see
 Play services or the Play Store. Changing it restarts the app.
 
-Needs the sandboxed Play framework changes (port/sandboxed-play).
+App info is the Compose (SPA) page on this Settings, so the switch is
+there, under "Google Play"; the classic fragment's controller stays
+for when SPA is off, and reads its app entry lazily.
+
+Needs the sandboxed Play framework changes.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Change-Id: I59fc80022c3286191a5cbdf333827a5c51e18e6d
+Change-Id: Ifb954269c41691349c05be31835d4a82fbfa190f
 
 diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
-index 828d59b..a2e8de0 100644
+index 828d59b..976b0bb 100644
 --- a/res/values/sama_strings.xml
 +++ b/res/values/sama_strings.xml
-@@ -142,4 +142,7 @@
+@@ -142,4 +142,8 @@
      <string name="sama_hide_from_apps_title">Hide developer options from apps</string>
      <string name="sama_hide_from_apps_summary">Pick apps that shouldn\'t see that developer mode is on</string>
      <string name="sama_hide_from_apps_footer">Apps you turn on here are told that developer options, USB debugging and wireless debugging are off. They also receive your location without the \"mock\" flag when you use Android\'s built-in mock location. Useful for apps that refuse to run or nag when they notice developer mode. Everything else still sees the truth, and determined apps have other ways to tell.</string>
 +    <!-- D76: App info > Allow Google Play services (sandboxed Google Play per app) -->
 +    <string name="sama_allow_google_play_title">Allow Google Play services</string>
 +    <string name="sama_allow_google_play_summary">Off: this app can\'t see Google Play services or the Play Store, like on a phone without Google. Turn on only for apps that need it. Changing this restarts the app.</string>
++    <string name="sama_google_play_category">Google Play</string>
  </resources>
 diff --git a/res/xml/app_info_settings.xml b/res/xml/app_info_settings.xml
 index 78b9552..c2805ac 100644
@@ -148,5 +153,97 @@ index 0000000..df5fbf3
 +        AswAllowGooglePlay.I.set(ed, (Boolean) newValue);
 +        // The app restarts, so it sees the change everywhere at once.
 +        return ed.setKillUidAfterApply(true).apply();
++    }
++}
+diff --git a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+index b0990c1..436cfb3 100644
+--- a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
++++ b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+@@ -179,6 +179,13 @@ private fun AppInfoSettings(packageInfoPresenter: PackageInfoPresenter) {
+             }
+         }
+ 
++        // SuperAwesomeMagicalMobile (D76): sandboxed Google Play per app, off by default.
++        val samaGooglePlay = remember(app) { isSamaGooglePlaySwitchAvailable(context, app) }
++        if (samaGooglePlay) {
++            Category(title = stringResource(R.string.sama_google_play_category)) {
++                SamaGooglePlaySwitchPreference(app)
++            }
++        }
+         Category(title = stringResource(R.string.unused_apps_category)) {
+             HibernationSwitchPreference(app, isHibernationSwitchEnabledStateFlow)
+         }
+diff --git a/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt b/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt
+new file mode 100644
+index 0000000..d841df5
+--- /dev/null
++++ b/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt
+@@ -0,0 +1,68 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.spa.app.appinfo
++
++import android.content.Context
++import android.content.pm.ApplicationInfo
++import android.content.pm.GosPackageState
++import android.content.pm.PackageManager
++import android.ext.PackageId
++import android.ext.settings.app.AswAllowGooglePlay
++import android.os.UserHandle
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.platform.LocalContext
++import com.android.settings.R
++import com.android.settingslib.spa.widget.preference.SwitchPreference
++import com.android.settingslib.spa.widget.preference.SwitchPreferenceModel
++
++/**
++ * SuperAwesomeMagicalMobile (D76): App info > Allow Google Play services, off by default. With it
++ * off, the app can't see Play services or the Play Store. The caller shows it only when
++ * [isSamaGooglePlaySwitchAvailable]. Changing it restarts the app.
++ */
++@Composable
++fun SamaGooglePlaySwitchPreference(app: ApplicationInfo) {
++    val context = LocalContext.current
++    val userId = UserHandle.getUserId(app.uid)
++    var checked by remember(app) {
++        mutableStateOf(
++            AswAllowGooglePlay.I.get(context, userId, app, GosPackageState.get(app.packageName, userId))
++        )
++    }
++    SwitchPreference(
++        remember(app) {
++            object : SwitchPreferenceModel {
++                override val title = context.getString(R.string.sama_allow_google_play_title)
++                override val summary = {
++                    context.getString(R.string.sama_allow_google_play_summary)
++                }
++                override val checked = { checked }
++                override val onCheckedChange: (Boolean) -> Unit = { on ->
++                    val ed = GosPackageState.edit(app.packageName, userId)
++                    AswAllowGooglePlay.I.set(ed, on)
++                    // The app restarts, so it sees the change everywhere at once.
++                    if (ed.setKillUidAfterApply(true).apply()) checked = on
++                }
++            }
++        }
++    )
++}
++
++/** Shown once Play services is installed; not for system apps or Google's own apps. */
++fun isSamaGooglePlaySwitchAvailable(context: Context, app: ApplicationInfo): Boolean {
++    if (app.isSystemApp || app.ext().packageId != PackageId.UNKNOWN) return false
++    return try {
++        val gms = context.packageManager.getApplicationInfo(
++            PackageId.GMS_CORE_NAME, PackageManager.ApplicationInfoFlags.of(0))
++        gms.ext().packageId == PackageId.GMS_CORE
++    } catch (e: PackageManager.NameNotFoundException) {
++        false
 +    }
 +}
