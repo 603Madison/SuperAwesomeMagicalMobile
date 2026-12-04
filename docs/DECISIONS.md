@@ -510,7 +510,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (owner's request, 2026-12-03):** "an 'enable sandboxed Google Play' option for any apps, off by default." (For the Wendy's app, and Google Messages.)
 - **How it works for people:** with Play services installed, each app has an **Allow Google Play services** switch in its App info, **off** by default. With it off, the app can't see Google's apps at all, so it behaves exactly as on a phone without them: no Google sign-in, push, location or Play Integrity through Play services. Turn it on only for the apps that need it.
 - **After a Play Store install:** one quiet notification asks "Let <app> use Google Play services?" with **Allow**. Ignoring it leaves the switch off.
-- **How:** a per-app switch on the ported per-app state (`AppSwitch`, `GosPackageState`). Android's app-visibility filter (`AppsFilter`) hides Play services, the Play Store and Google Services Framework from apps whose switch is off. System apps aren't affected, and Google's own apps can still see everything (the Play Store has to, to install and update).
+- **How:** a per-app switch on the ported per-app state (`AppSwitch`, `GosPackageState`). Android's app-visibility filter (`AppsFilter`) hides Play services and the Play Store from apps whose switch is off. System apps aren't affected, and Google's own apps that the compat layer knows by their Google signature (Play services, the Play Store, Android Auto, **Google Messages**, ...) can always use them, so RCS needs no extra switch.
 - **When:** right after the port's first emulator build works (D53).
 
 ### D30: View the emulator in a browser on the home network ✅
