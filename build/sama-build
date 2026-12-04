@@ -114,6 +114,7 @@ podman_args() {
     -e HOME="$CROOT/.home" \
     -e SAMA_ROOT="$CROOT" \
     -e SAMA_HOST_ROOT="$SAMA_ROOT" \
+    -e SAMA_KEEP_GOING="${SAMA_KEEP_GOING:-0}" \
     -e LINEAGE_BRANCH="$LINEAGE_BRANCH" \
     -e JOBS="$JOBS" \
     -e SYNC_JOBS="$SYNC_JOBS" \
@@ -392,7 +393,9 @@ job_emu() {
   ccache -M "$CCACHE_SIZE" >/dev/null; ccache -o compression=true
   envsetup
   log "building $EMU_TARGET with -j$JOBS"
-  set +e; mka -j"$JOBS"; local rc=$?; set -e
+  # SAMA_KEEP_GOING=1: carry on past failures, so one run lists every compile error (for ports).
+  local keep=(); [ "${SAMA_KEEP_GOING:-0}" = 1 ] && keep=(-k)
+  set +e; mka "${keep[@]}" -j"$JOBS"; local rc=$?; set -e
   [ "$rc" -eq 0 ] || die "build failed (exit $rc); the first error is usually the first 'FAILED:' line above"
   set +e; mka -j"$JOBS" adb; set -e
   log "build done: $ANDROID_PRODUCT_OUT"
