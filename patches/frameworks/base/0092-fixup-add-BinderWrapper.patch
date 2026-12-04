@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sat, 26 Sep 2026 13:17:15 +0000
+Subject: [PATCH] fixup! add BinderWrapper
+
+Lack of addFrozenStateChangeCallback() override didn't cause any known issues.
+
+diff --git a/core/java/android/os/BinderWrapper.java b/core/java/android/os/BinderWrapper.java
+index 95fe9cc09..98ee0fa84 100644
+--- a/core/java/android/os/BinderWrapper.java
++++ b/core/java/android/os/BinderWrapper.java
+@@ -5,6 +5,7 @@ import android.annotation.Nullable;
+ import android.content.Context;
+ 
+ import java.io.FileDescriptor;
++import java.util.concurrent.Executor;
+ 
+ /** @hide */
+ public class BinderWrapper implements IBinder {
+@@ -67,6 +68,7 @@ public class BinderWrapper implements IBinder {
+     }
+ 
+     @Nullable
++    @Override
+     public IBinder getExtension() throws RemoteException {
+         return base.getExtension();
+     }
+@@ -76,6 +78,12 @@ public class BinderWrapper implements IBinder {
+         base.addFrozenStateChangeCallback(callback);
+     }
+ 
++    @Override
++    public void addFrozenStateChangeCallback(@NonNull Executor executor,
++            @NonNull FrozenStateChangeCallback callback) throws RemoteException {
++        base.addFrozenStateChangeCallback(executor, callback);
++    }
++
+     @Override
+     public boolean removeFrozenStateChangeCallback(@NonNull FrozenStateChangeCallback callback) {
+         return base.removeFrozenStateChangeCallback(callback);

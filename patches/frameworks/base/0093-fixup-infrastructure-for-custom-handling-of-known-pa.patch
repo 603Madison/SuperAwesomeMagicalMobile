@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Fri, 9 Oct 2026 05:57:32 +0000
+Subject: [PATCH] fixup! infrastructure for custom handling of known packages
+
+Export the getLongVersionCode() method which is used by the next commit.
+
+diff --git a/core/java/com/android/internal/pm/pkg/parsing/ParsingPackage.java b/core/java/com/android/internal/pm/pkg/parsing/ParsingPackage.java
+index 3beb71742..3a6648c0d 100644
+--- a/core/java/com/android/internal/pm/pkg/parsing/ParsingPackage.java
++++ b/core/java/com/android/internal/pm/pkg/parsing/ParsingPackage.java
+@@ -413,6 +413,8 @@ public interface ParsingPackage {
+ 
+     ParsingPackage setVersionCodeMajor(int vesionCodeMajor);
+ 
++    long getLongVersionCode();
++
+     ParsingPackage setVersionName(String versionName);
+ 
+     ParsingPackage setCompileSdkVersion(int compileSdkVersion);

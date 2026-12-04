@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Mon, 31 Mar 2025 12:08:06 +0300
+Subject: [PATCH] fixup! infrastructure for custom handling of known packages
+
+Remove unused Parcelable implementation.
+
+diff --git a/services/core/java/com/android/server/pm/ext/PackageExt.java b/services/core/java/com/android/server/pm/ext/PackageExt.java
+index 9795d23e2..99bc01524 100644
+--- a/services/core/java/com/android/server/pm/ext/PackageExt.java
++++ b/services/core/java/com/android/server/pm/ext/PackageExt.java
+@@ -2,7 +2,6 @@ package com.android.server.pm.ext;
+ 
+ import android.ext.AppInfoExt;
+ import android.ext.PackageId;
+-import android.os.Parcel;
+ 
+ import com.android.internal.pm.parsing.pkg.PackageExtIface;
+ import com.android.internal.pm.parsing.pkg.PackageImpl;
+@@ -61,21 +60,4 @@ public class PackageExt implements PackageExtIface {
+ 
+         return new AppInfoExt(packageId, flags, compatChanges);
+     }
+-
+-    public void writeToParcel(Parcel dest) {
+-        boolean def = this == DEFAULT;
+-        dest.writeBoolean(def);
+-        if (def) {
+-            return;
+-        }
+-        dest.writeInt(this.packageId);
+-        dest.writeInt(this.flags);
+-    }
+-
+-    public static PackageExt createFromParcel(PackageImpl pkg, Parcel p) {
+-        if (p.readBoolean()) {
+-            return DEFAULT;
+-        }
+-        return new PackageExt(p.readInt(), p.readInt());
+-    }
+ }

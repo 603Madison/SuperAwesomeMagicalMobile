@@ -301,6 +301,10 @@ envsetup() {
   # everything (4-5 hours each way); apart, both stay incremental (2026-12-02).
   # Relative to the tree (we're in it): siso can't open its config under an absolute OUT_DIR.
   export OUT_DIR="$EMU_OUT"
+  # Skip Android's public-API checks (API lint, "API changed"): we don't publish an SDK, and
+  # the sandboxed Play port (D53) adds system APIs upstream never flags. Upstream builds only
+  # target-files, which skips them too. Nothing that ships changes.
+  export DISABLE_STUB_VALIDATION=true
   # shellcheck disable=SC1091
   source build/envsetup.sh >/dev/null
   breakfast "$EMU_TARGET" eng || die "breakfast $EMU_TARGET failed"
@@ -489,6 +493,7 @@ job_pixel() {
   set +eu
   cd "$SRC"
   # shellcheck disable=SC1091
+  export DISABLE_STUB_VALIDATION=true  # as for the emulator (envsetup): no SDK, no API checks
   source build/envsetup.sh >/dev/null
   breakfast "$PIXEL_DEVICE" userdebug || die "breakfast $PIXEL_DEVICE failed"
   set -eu
