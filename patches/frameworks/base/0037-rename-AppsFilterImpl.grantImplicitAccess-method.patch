@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Tue, 30 Apr 2024 19:14:11 +0300
+Subject: [PATCH] rename AppsFilterImpl.grantImplicitAccess method
+
+This is done to have the build break in case grantImplicitAccess() starts to get used in more
+places, which might weaken AppsFilter-based app isolation via PackageHooks.
+
+diff --git a/services/core/java/com/android/server/pm/AppsFilterImpl.java b/services/core/java/com/android/server/pm/AppsFilterImpl.java
+index 6d5c50486..beb92c7e6 100644
+--- a/services/core/java/com/android/server/pm/AppsFilterImpl.java
++++ b/services/core/java/com/android/server/pm/AppsFilterImpl.java
+@@ -454,7 +454,7 @@ public final class AppsFilterImpl extends AppsFilterLocked implements Watchable,
+      * @param retainOnUpdate if the implicit access retained across package updates.
+      * @return {@code true} if implicit access was not already granted.
+      */
+-    public boolean grantImplicitAccess(int recipientUid, int visibleUid, boolean retainOnUpdate) {
++    public boolean grantImplicitAccess2(int recipientUid, int visibleUid, boolean retainOnUpdate) {
+         if (recipientUid == visibleUid) {
+             return false;
+         }
+diff --git a/services/core/java/com/android/server/pm/PackageManagerService.java b/services/core/java/com/android/server/pm/PackageManagerService.java
+index 339e7e681..aa90bed3b 100644
+--- a/services/core/java/com/android/server/pm/PackageManagerService.java
++++ b/services/core/java/com/android/server/pm/PackageManagerService.java
+@@ -8191,7 +8191,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+             if (Process.isPrivateComputeCoreUid(visibleUid)) {
+                 visibleUid = UserHandle.getUid(userId, visiblePackage.getUid());
+             }
+-            accessGranted = mAppsFilter.grantImplicitAccess(recipientUid, visibleUid,
++            accessGranted = mAppsFilter.grantImplicitAccess2(recipientUid, visibleUid,
+                     retainOnUpdate);
+         }
+ 
+diff --git a/services/tests/PackageManagerServiceTests/server/src/com/android/server/pm/AppsFilterImplTest.java b/services/tests/PackageManagerServiceTests/server/src/com/android/server/pm/AppsFilterImplTest.java
+index 49650fd41..816f5362a 100644
+--- a/services/tests/PackageManagerServiceTests/server/src/com/android/server/pm/AppsFilterImplTest.java
++++ b/services/tests/PackageManagerServiceTests/server/src/com/android/server/pm/AppsFilterImplTest.java
+@@ -1278,7 +1278,7 @@ public class AppsFilterImplTest {
+         watcher.verifyNoChangeReported("getVisibility");
+ 
+         // provider read
+-        appsFilter.grantImplicitAccess(hasProviderAppId, queriesProviderAppId,
++        appsFilter.grantImplicitAccess2(hasProviderAppId, queriesProviderAppId,
+                 false /* retainOnUpdate */);
+         watcher.verifyChangeReported("grantImplicitAccess");
+ 
+@@ -1350,7 +1350,7 @@ public class AppsFilterImplTest {
+         watcher.verifyNoChangeReported("get");
+ 
+         // provider read
+-        appsFilter.grantImplicitAccess(
++        appsFilter.grantImplicitAccess2(
+                 hasProviderAppId, queriesProviderAppId, false /* retainOnUpdate */);
+         watcher.verifyChangeReported("grantImplicitAccess");
+ 
+@@ -1413,7 +1413,7 @@ public class AppsFilterImplTest {
+         PackageSetting queriesProvider = simulateAddPackage(appsFilter,
+                 pkgQueriesProvider("com.yet.some.other.package", "com.some.authority"),
+                 queriesProviderAppId);
+-        appsFilter.grantImplicitAccess(
++        appsFilter.grantImplicitAccess2(
+                 hasProviderAppId, queriesProviderAppId, false /* retainOnUpdate */);
+ 
+         AppsFilterSnapshot snapshot = appsFilter.snapshot();
+@@ -1509,7 +1509,7 @@ public class AppsFilterImplTest {
+                 appsFilter.shouldFilterApplication(mSnapshot, callingUid,
+                         null /* callingSetting */, target, SYSTEM_USER));
+ 
+-        appsFilter.grantImplicitAccess(callingUid, target.getAppId(), false /* retainOnUpdate */);
++        appsFilter.grantImplicitAccess2(callingUid, target.getAppId(), false /* retainOnUpdate */);
+         watcher.verifyChangeReported("grantImplicitAccess");
+ 
+         // After implicit access was granted the app should be visible to the sdk sandbox uid.

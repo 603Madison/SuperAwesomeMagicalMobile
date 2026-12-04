@@ -13,6 +13,8 @@
 #   sama-build aare             build our AARE (car system, D55) from upstream + apps/AARE/patches
 #   sama-build voice            build SAM Voice (text-to-speech, D64) from upstream + apps/SamaVoice
 #   sama-build wallpapers       build SAM Wallpapers (the pack and daily spotlight, D66)
+#   sama-build gmscompat        stage the sandboxed Google Play compat app (D53) from apps/GmsCompat
+#   sama-build store            build SAM Store (D75) from the F-Droid client + apps/SamaStore
 #   sama-build export <project> save commits made in a source project (e.g. frameworks/base)
 #                               as patches in this repo's patches/ folder
 #   sama-build m <module...>    build single modules, e.g. 'm Settings SystemUI' (quick checks)
@@ -71,6 +73,7 @@ APPS_CACHE="$SAMA_ROOT/prebuilt-apps"
 AARE_CACHE="$SAMA_ROOT/prebuilt-aare"
 VOICE_CACHE="$SAMA_ROOT/prebuilt-voice"
 WALLPAPERS_CACHE="$SAMA_ROOT/prebuilt-wallpapers"
+GMSCOMPAT_CACHE="$SAMA_ROOT/prebuilt-gmscompat"
 REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
@@ -315,7 +318,7 @@ job_apply() {
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
     mkdir -p "$SRC/$rel"
-    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ "$d" "$SRC/$rel/"
+    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ --exclude /prebuilt/gmscompat/ "$d" "$SRC/$rel/"
   done
   if [ -d "$AARE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/aare"
@@ -328,6 +331,10 @@ job_apply() {
   if [ -d "$WALLPAPERS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/wallpapers"
     rsync -a --delete "$WALLPAPERS_CACHE/" "$SRC/vendor/sama/prebuilt/wallpapers/"
+  fi
+  if [ -d "$GMSCOMPAT_CACHE" ]; then
+    mkdir -p "$SRC/vendor/sama/prebuilt/gmscompat"
+    rsync -a --delete "$GMSCOMPAT_CACHE/" "$SRC/vendor/sama/prebuilt/gmscompat/"
   fi
   if [ -d "$APPS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/apps"
@@ -726,6 +733,8 @@ case "${1:-}" in
   aare)   SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-aare" ;;
   voice)  SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-voice" ;;
   wallpapers) SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-wallpapers" ;;
+  gmscompat) SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-gmscompat" ;;
+  store)  SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-store" ;;
   status) status ;;
   password) show_password ;;
   shell)  preflight; mapfile -t args < <(podman_args)

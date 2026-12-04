@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Micay <daniel.micay@grapheneos.org>
+Date: Fri, 30 Oct 2026 14:31:38 -0400
+Subject: [PATCH] Revert "gmscompat: mark all FIDO activities as opaque"
+
+This reverts commit ff5058b735b5f68942077e0124dc04c2c70f2d38.
+
+diff --git a/core/java/com/android/internal/gmscompat/GmsHooks.java b/core/java/com/android/internal/gmscompat/GmsHooks.java
+index 1768626a0..47bd87018 100644
+--- a/core/java/com/android/internal/gmscompat/GmsHooks.java
++++ b/core/java/com/android/internal/gmscompat/GmsHooks.java
+@@ -487,10 +487,7 @@ public final class GmsHooks {
+ 
+     // Activity#onCreate(Bundle)
+     public static void activityOnCreate(Activity activity) {
+-        if (GmsCompat.isGmsCore() && activity.getClass().getName().contains(".fido.")) {
+-            Log.i(TAG, "calling setTranslucent(false) for " + activity.getClass().getName());
+-            activity.setTranslucent(false);
+-        }
++
+     }
+ 
+     // ContentResolver#insert(Uri, ContentValues, Bundle)

@@ -1,0 +1,179 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 13:55:14 -0500
+Subject: [PATCH] Sandboxed Google Play per app, off by default (D76)
+
+Each app gets an "Allow Google Play services" switch (a GosPackageState
+flag, numbered 62 so upstream's next flags don't clash), off by default.
+App visibility filtering hides Play services and the Play Store from
+apps with it off, so they behave as on a phone without Google. System
+apps, shared-UID apps and Google's own apps aren't affected; only
+Google-signed packages count (PackageId comes from the certificate).
+
+Settings may change the switch, and so may the compat app (for its
+"Let <app> use Google Play services?" notice after a Play Store
+install). AswAllowGooglePlay is the switch for Settings' App info.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Id66c2995b443f2dd7080a99c03db772450307a2a
+
+diff --git a/core/java/android/content/pm/GosPackageStateFlag.java b/core/java/android/content/pm/GosPackageStateFlag.java
+index 79c05d167..2aa45d8a9 100644
+--- a/core/java/android/content/pm/GosPackageStateFlag.java
++++ b/core/java/android/content/pm/GosPackageStateFlag.java
+@@ -38,6 +38,8 @@ public interface GosPackageStateFlag {
+     /** @hide */ int BLOCK_PLAY_INTEGRITY_API = 28;
+     /** @hide */ int USE_EXEC_SPAWNING_NON_DEFAULT = 29;
+     /** @hide */ int USE_EXEC_SPAWNING = 30;
++    // SuperAwesomeMagicalMobile (D76): numbered from the top, so upstream's next flags don't clash.
++    /** @hide */ int SAMA_ALLOW_GOOGLE_PLAY = 62;
+ 
+     /** @hide */
+     @IntDef(value = {
+@@ -68,6 +70,7 @@ public interface GosPackageStateFlag {
+             BLOCK_PLAY_INTEGRITY_API,
+             USE_EXEC_SPAWNING_NON_DEFAULT,
+             USE_EXEC_SPAWNING,
++            SAMA_ALLOW_GOOGLE_PLAY,
+     })
+     @Retention(RetentionPolicy.SOURCE)
+     @interface Enum {}
+diff --git a/core/java/android/ext/settings/app/AswAllowGooglePlay.java b/core/java/android/ext/settings/app/AswAllowGooglePlay.java
+new file mode 100644
+index 000000000..00335780e
+--- /dev/null
++++ b/core/java/android/ext/settings/app/AswAllowGooglePlay.java
+@@ -0,0 +1,26 @@
++package android.ext.settings.app;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++
++/**
++ * SuperAwesomeMagicalMobile (D76): App info > Allow Google Play services. Off by default: an app
++ * can't see Play services or the Play Store until it's turned on.
++ *
++ * @hide
++ */
++public class AswAllowGooglePlay extends AppSwitch {
++    public static final AswAllowGooglePlay I = new AswAllowGooglePlay();
++
++    private AswAllowGooglePlay() {
++        gosPsFlag = GosPackageStateFlag.SAMA_ALLOW_GOOGLE_PLAY;
++    }
++
++    @Override
++    protected boolean getDefaultValueInner(Context ctx, int userId, ApplicationInfo appInfo,
++            GosPackageState ps, StateInfo si) {
++        return false;
++    }
++}
+diff --git a/services/core/java/com/android/server/pm/AppsFilterBase.java b/services/core/java/com/android/server/pm/AppsFilterBase.java
+index 5e3d5a265..5ef9e91a2 100644
+--- a/services/core/java/com/android/server/pm/AppsFilterBase.java
++++ b/services/core/java/com/android/server/pm/AppsFilterBase.java
+@@ -365,6 +365,12 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
+                 // if the caller is pcc uid, use the visibility of its app uid
+                 callingUid = UserHandle.getUid(userId, packageSetting.getAppId());
+             }
++            // SuperAwesomeMagicalMobile (D76): Play services and the Play Store are invisible to
++            // apps whose "Allow Google Play services" switch is off. Checked before the cache,
++            // which doesn't know about the switch.
++            if (SamaGooglePlayVisibility.shouldHide(callingSetting, targetPkgSetting, userId)) {
++                return true;
++            }
+             // use cache
+             if (mCacheReady && mCacheEnabled) {
+                 if (!shouldFilterApplicationUsingCache(callingUid,
+diff --git a/services/core/java/com/android/server/pm/GosPackageStatePermissions.java b/services/core/java/com/android/server/pm/GosPackageStatePermissions.java
+index 8dc9b77d2..89fa1f4f6 100644
+--- a/services/core/java/com/android/server/pm/GosPackageStatePermissions.java
++++ b/services/core/java/com/android/server/pm/GosPackageStatePermissions.java
+@@ -23,6 +23,7 @@ import java.util.Objects;
+ 
+ import static android.content.pm.GosPackageStateFlag.ALLOW_ACCESS_TO_OBB_DIRECTORY;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_NATIVE_DEBUGGING;
++import static android.content.pm.GosPackageStateFlag.SAMA_ALLOW_GOOGLE_PLAY;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_NATIVE_DEBUGGING_NON_DEFAULT;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_NATIVE_DEBUGGING_SUPPRESS_NOTIF;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_PLAY_INTEGRITY_API;
+@@ -119,6 +120,9 @@ class GosPackageStatePermissions {
+         builder()
+                 .readFlags(playIntegrityFlags)
+                 .readWriteFlag(SUPPRESS_PLAY_INTEGRITY_API_NOTIF)
++                // SuperAwesomeMagicalMobile (D76): the "Let <app> use Google Play services?"
++                // notification after a Play Store install
++                .readWriteFlag(SAMA_ALLOW_GOOGLE_PLAY)
+                 .readWriteFields(FIELD_PACKAGE_FLAGS)
+                 .apply(GmsCompatApp.PKG_NAME, computer);
+ 
+@@ -145,6 +149,8 @@ class GosPackageStatePermissions {
+                 USE_EXEC_SPAWNING_NON_DEFAULT,
+                 USE_EXEC_SPAWNING,
+                 ENABLE_EXPLOIT_PROTECTION_COMPAT_MODE,
++                // SuperAwesomeMagicalMobile (D76): App info > Allow Google Play services
++                SAMA_ALLOW_GOOGLE_PLAY,
+         };
+         builder()
+                 .readWriteFlags(settingsReadWriteFlags)
+diff --git a/services/core/java/com/android/server/pm/SamaGooglePlayVisibility.java b/services/core/java/com/android/server/pm/SamaGooglePlayVisibility.java
+new file mode 100644
+index 000000000..faa2d95d2
+--- /dev/null
++++ b/services/core/java/com/android/server/pm/SamaGooglePlayVisibility.java
+@@ -0,0 +1,53 @@
++package com.android.server.pm;
++
++import android.annotation.Nullable;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++import android.ext.PackageId;
++
++import com.android.server.pm.ext.PackageExt;
++import com.android.server.pm.pkg.AndroidPackage;
++import com.android.server.pm.pkg.PackageStateInternal;
++
++/**
++ * SuperAwesomeMagicalMobile (D76): sandboxed Google Play per app, off by default.
++ *
++ * Play services and the Play Store are hidden from every app whose "Allow Google Play services"
++ * switch ({@link GosPackageStateFlag#SAMA_ALLOW_GOOGLE_PLAY}) is off, so it behaves as on a phone
++ * without them. System apps, apps in a shared UID and Google's own apps (which have to see each
++ * other) aren't affected. Only Google's real, Google-signed packages count: PackageId is set from
++ * the signing certificate.
++ */
++final class SamaGooglePlayVisibility {
++    private SamaGooglePlayVisibility() {}
++
++    static boolean shouldHide(@Nullable Object callingSetting, PackageStateInternal target,
++            int userId) {
++        if (!isGooglePlay(target.getPkg())) {
++            return false;
++        }
++        if (!(callingSetting instanceof PackageStateInternal caller) || caller.isSystem()) {
++            return false;
++        }
++        AndroidPackage callerPkg = caller.getPkg();
++        if (callerPkg == null || isGoogleApp(callerPkg)) {
++            return false;
++        }
++        GosPackageState ps = caller.getUserStateOrDefault(userId).getGosPackageState();
++        return !ps.hasFlag(GosPackageStateFlag.SAMA_ALLOW_GOOGLE_PLAY);
++    }
++
++    /** Play services or the Play Store. */
++    private static boolean isGooglePlay(@Nullable AndroidPackage pkg) {
++        if (pkg == null) {
++            return false;
++        }
++        int id = PackageExt.get(pkg).getPackageId();
++        return id == PackageId.GMS_CORE || id == PackageId.PLAY_STORE;
++    }
++
++    /** Google's apps the compat layer knows (Play services, the Play Store, Android Auto...). */
++    private static boolean isGoogleApp(AndroidPackage pkg) {
++        return PackageExt.get(pkg).getPackageId() != PackageId.UNKNOWN;
++    }
++}

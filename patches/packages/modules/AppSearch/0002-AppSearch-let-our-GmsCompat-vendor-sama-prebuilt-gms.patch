@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 13:40:06 -0500
+Subject: [PATCH] AppSearch: let our GmsCompat (vendor/sama/prebuilt/gmscompat)
+ use SafeParcel too
+
+The compat app for sandboxed Google Play (D53) lives in
+vendor/sama/prebuilt/gmscompat in our tree. The SafeParcel processor
+already allows //vendor.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I2b1150f9f69adac314cda6527b6695fa1ec5d9ff
+
+diff --git a/flags/Android.bp b/flags/Android.bp
+index 8825ded..a797aee 100644
+--- a/flags/Android.bp
++++ b/flags/Android.bp
+@@ -20,6 +20,7 @@ java_aconfig_library {
+         "//cts/tests/appsearch:__subpackages__",
+         "//frameworks/base",
+         "//packages/apps/GmsCompat:__subpackages__",
++        "//vendor/sama/prebuilt/gmscompat:__subpackages__",
+         "//packages/modules/AppSearch/testing:__subpackages__",
+         "//packages/modules/Permission/tests/cts/permissionpolicy",
+     ],
+diff --git a/framework/Android.bp b/framework/Android.bp
+index e0e10b7..d760019 100644
+--- a/framework/Android.bp
++++ b/framework/Android.bp
+@@ -58,6 +58,10 @@ filegroup {
+         "java/android/app/appsearch/safeparcel/*.java",
+     ],
+     path: "java",
++    visibility: [
++        "//packages/apps/GmsCompat:__subpackages__",
++        "//vendor/sama/prebuilt/gmscompat:__subpackages__",
++    ],
+ }
+ 
+ java_sdk_library {

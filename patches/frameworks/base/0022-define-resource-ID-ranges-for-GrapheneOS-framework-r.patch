@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Fri, 19 Jun 2026 20:30:35 +0000
+Subject: [PATCH] define resource ID ranges for GrapheneOS framework resources
+
+AOSP resource IDs must not be changed since packages that are extracted from stock OS rely on them.
+
+diff --git a/core/res/res/values/public-ext.xml b/core/res/res/values/public-ext.xml
+new file mode 100644
+index 000000000..06f313da7
+--- /dev/null
++++ b/core/res/res/values/public-ext.xml
+@@ -0,0 +1,17 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <staging-public-group type="array" first-id="0x0195f000">
++    </staging-public-group>
++
++    <staging-public-group type="bool" first-id="0x018bf000">
++    </staging-public-group>
++
++    <staging-public-group type="drawable" first-id="0x0194f000">
++    </staging-public-group>
++
++    <staging-public-group type="integer" first-id="0x018ef000">
++    </staging-public-group>
++
++    <staging-public-group type="string" first-id="0x0198f000">
++    </staging-public-group>
++</resources>

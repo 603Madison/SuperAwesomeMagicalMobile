@@ -32,3 +32,8 @@ PRODUCT_PACKAGES += \
 # SAM Wallpapers, the wallpaper pack and daily spotlight (D66): built by 'sama-build wallpapers'
 # into ~/projects/android/prebuilt-wallpapers, copied to vendor/sama/prebuilt/wallpapers by apply.
 -include vendor/sama/prebuilt/wallpapers/wallpapers.mk
+
+# Sandboxed Google Play's compat layer (D10, D53): staged by 'sama-build gmscompat' into
+# ~/projects/android/prebuilt-gmscompat, copied to vendor/sama/prebuilt/gmscompat by 'sama-build apply'.
+# Nothing from Google is included; people who want Play install it themselves (D54).
+-include vendor/sama/prebuilt/gmscompat/gmscompat.mk
