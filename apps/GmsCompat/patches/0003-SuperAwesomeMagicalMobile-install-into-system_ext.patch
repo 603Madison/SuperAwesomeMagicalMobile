@@ -10,10 +10,18 @@ system_ext, like our other apps. They're still system apps.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 diff --git a/Android.bp b/Android.bp
-index d436456..fa93e4d 100644
+index d436456..c3dbfd2 100644
 --- a/Android.bp
 +++ b/Android.bp
-@@ -47,6 +47,8 @@ android_app {
+@@ -1,5 +1,7 @@
+ android_app {
+     name: "GmsCompat",
++    // SuperAwesomeMagicalMobile: system_ext, like our other apps (/system is GSI-only).
++    system_ext_specific: true,
+     platform_apis: true,
+     srcs: [
+         "src/**/*.java",
+@@ -47,6 +49,8 @@ android_app {
  
  prebuilt_etc {
      name: "etc_default-permissions_org.superawesomemagical.gmscompat.xml",
@@ -22,7 +30,7 @@ index d436456..fa93e4d 100644
      src: "etc/default-permissions/org.superawesomemagical.gmscompat.xml",
      sub_dir: "default-permissions",
      filename_from_src: true,
-@@ -54,6 +56,8 @@ prebuilt_etc {
+@@ -54,6 +58,8 @@ prebuilt_etc {
  
  prebuilt_etc {
      name: "etc_sysconfig_org.superawesomemagical.gmscompat.xml",
@@ -31,7 +39,7 @@ index d436456..fa93e4d 100644
      src: "etc/sysconfig/org.superawesomemagical.gmscompat.xml",
      sub_dir: "sysconfig",
      filename_from_src: true,
-@@ -64,6 +68,8 @@ prebuilt_etc {
+@@ -64,6 +70,8 @@ prebuilt_etc {
  // upstream builds it with Gradle and updates it through its own store.
  android_app {
      name: "GmsCompatConfig",
@@ -40,3 +48,15 @@ index d436456..fa93e4d 100644
      manifest: "config-holder/sama/AndroidManifest.xml",
      resource_dirs: ["config-holder/app/res"],
      srcs: ["config-holder/sama/Empty.java"],
+diff --git a/lib/Android.bp b/lib/Android.bp
+index 4986ee3..235be34 100644
+--- a/lib/Android.bp
++++ b/lib/Android.bp
+@@ -1,5 +1,7 @@
+ android_app {
+     name: "GmsCompatLib",
++    // SuperAwesomeMagicalMobile: system_ext, like our other apps (/system is GSI-only).
++    system_ext_specific: true,
+     platform_apis: true,
+     // SuperAwesomeMagicalMobile: signed with the ROM's default key. Upstream uses its own key so the
+     // library can be updated outside OS updates; ours only comes with OS updates.
