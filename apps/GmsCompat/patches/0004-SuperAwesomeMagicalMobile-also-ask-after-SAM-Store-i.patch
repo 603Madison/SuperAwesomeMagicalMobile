@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 16:02:53 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: also ask after SAM Store installs
+ (D75, D76)
+
+SAM Store installs Google Play apps too (anonymously, through Play's
+API), so the Play Store is no longer the only source of apps that may
+want Play services. Ask for SAM Store installs that are built with
+Google's client library, and only while Play services is installed:
+without it, the question has no point.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt b/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt
+index 042a635..7b32b83 100644
+--- a/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt
++++ b/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt
+@@ -9,16 +9,19 @@ import android.content.IntentFilter
+ import android.content.pm.GosPackageState
+ import android.content.pm.GosPackageStateFlag
+ import android.content.pm.PackageManager
++import android.ext.AppInfoExtFlag
+ import android.ext.PackageId
+ import android.ext.settings.app.AswAllowGooglePlay
+ 
+ /**
+  * Sandboxed Google Play is per app and off by default (D76). After the Play Store installs an app,
+- * this asks once: "Let <app> use Google Play services?" with Allow. Ignoring it leaves the switch
+- * off; it's always in the app's App info.
++ * or SAM Store (D75) installs one that's built with Google's client library, this asks once:
++ * "Let <app> use Google Play services?" with Allow. Ignoring it leaves the switch off; it's always
++ * in the app's App info. Nothing is asked while Play services isn't installed.
+  */
+ object SamaAllowGooglePlayPrompt {
+     const val CHANNEL = "sama_allow_google_play"
++    private const val SAM_STORE = "org.superawesomemagical.store"
+ 
+     fun register(ctx: Context) {
+         val filter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }
+@@ -39,14 +42,22 @@ object SamaAllowGooglePlayPrompt {
+         } catch (e: PackageManager.NameNotFoundException) {
+             return
+         }
+-        // Not for system apps or Google's own apps; only for apps the Play Store installed.
++        // Not for system apps or Google's own apps.
+         if (info.isSystemApp || info.ext().packageId != PackageId.UNKNOWN) return
++        if (!isPlayServicesInstalled(pm)) return
+         val installer = try {
+             pm.getInstallSourceInfo(pkg).installingPackageName
+         } catch (e: PackageManager.NameNotFoundException) {
+             null
+         }
+-        if (installer != PackageId.PLAY_STORE_NAME) return
++        // Apps the Play Store installed, and apps from SAM Store that use Google's client library
++        // (its Google Play results, e.g. Wendy's). Open-source apps from F-Droid repos rarely do.
++        val ask = when (installer) {
++            PackageId.PLAY_STORE_NAME -> true
++            SAM_STORE -> info.ext().hasFlag(AppInfoExtFlag.HAS_GMSCORE_CLIENT_LIBRARY)
++            else -> false
++        }
++        if (!ask) return
+         val userId = ctx.userId
+         if (AswAllowGooglePlay.I.get(ctx, userId, info, GosPackageState.get(pkg, userId))) return
+ 
+@@ -63,4 +74,12 @@ object SamaAllowGooglePlayPrompt {
+             .addAction(Notification.Action.Builder(null, ctx.getText(R.string.sama_allow_gp_allow), allow).build())
+             .show(id)
+     }
++
++    /** Google's own Play services (the OS knows it by its signature), not just the name. */
++    private fun isPlayServicesInstalled(pm: PackageManager): Boolean = try {
++        pm.getApplicationInfo(PackageId.GMS_CORE_NAME, PackageManager.ApplicationInfoFlags.of(0))
++            .ext().packageId == PackageId.GMS_CORE
++    } catch (e: PackageManager.NameNotFoundException) {
++        false
++    }
+ }

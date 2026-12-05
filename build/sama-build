@@ -74,6 +74,7 @@ AARE_CACHE="$SAMA_ROOT/prebuilt-aare"
 VOICE_CACHE="$SAMA_ROOT/prebuilt-voice"
 WALLPAPERS_CACHE="$SAMA_ROOT/prebuilt-wallpapers"
 GMSCOMPAT_CACHE="$SAMA_ROOT/prebuilt-gmscompat"
+STORE_CACHE="$SAMA_ROOT/prebuilt-store"
 REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
@@ -323,7 +324,7 @@ job_apply() {
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
     mkdir -p "$SRC/$rel"
-    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ --exclude /prebuilt/gmscompat/ "$d" "$SRC/$rel/"
+    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ --exclude /prebuilt/gmscompat/ --exclude /prebuilt/store/ "$d" "$SRC/$rel/"
   done
   if [ -d "$AARE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/aare"
@@ -340,6 +341,10 @@ job_apply() {
   if [ -d "$GMSCOMPAT_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/gmscompat"
     rsync -a --delete "$GMSCOMPAT_CACHE/" "$SRC/vendor/sama/prebuilt/gmscompat/"
+  fi
+  if [ -d "$STORE_CACHE" ]; then
+    mkdir -p "$SRC/vendor/sama/prebuilt/store"
+    rsync -a --delete "$STORE_CACHE/" "$SRC/vendor/sama/prebuilt/store/"
   fi
   if [ -d "$APPS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/apps"

@@ -3,7 +3,8 @@
 // generates their modules in vendor/sama/prebuilt/apps. This folder holds the
 // static config, added to PRODUCT_PACKAGES by config/apps.mk.
 //
-// Our F-Droid repos. F-Droid adds and enables them the first time it starts.
+// Our F-Droid-format repos. SAM Store (D75, a fork of the F-Droid client, which reads
+// /product/etc/fdroid/ too) and F-Droid add and enable them the first time they start.
 // - additional_repos.json: what F-Droid 2.x reads, from
 //   /{system_ext,product,vendor}/etc/fdroid/ (fdroidclient
 //   app/src/main/kotlin/org/fdroid/repo/RepoPreLoader.kt).
@@ -37,11 +38,11 @@ prebuilt_etc {
 // Lets the Privileged Extension (a priv-app on /product) hold INSTALL_PACKAGES
 // and DELETE_PACKAGES.
 
-// Makes F-Droid the update owner of preinstalled apps that our repos publish,
-// so F-Droid 2.x can update them without asking each time.
+// Makes SAM Store (D75) the update owner of preinstalled apps that our repos publish,
+// so it can update them without asking each time.
 prebuilt_etc {
-    name: "sama-fdroid-update-ownership.xml",
-    src: "sama-fdroid-update-ownership.xml",
+    name: "sama-store-update-ownership.xml",
+    src: "sama-store-update-ownership.xml",
     sub_dir: "sysconfig",
     product_specific: true,
 }

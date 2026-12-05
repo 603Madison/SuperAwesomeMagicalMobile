@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SAM Store (D75) owns updates of the preinstalled apps that our F-Droid-format repos publish.
+     The store installs through Android's normal installer. It can update an app without
+     asking only if it's that app's installer or "update owner". The system installs
+     preinstalled apps, so without this file every store update of them asks first.
+     A build without SAM Store falls back to F-Droid, whose updates of these then ask once.
+     Only list apps whose F-Droid repo serves APKs signed with the same key as the
+     preinstalled APK (build/fetch-apps checks Music, Weather and Open Camera against those keys). -->
+<config>
+    <!-- SuperAwesomeMagicalMusic: https://603madison.github.io/SuperAwesomeMagicalMusic/repo -->
+    <update-ownership package="com.music.connect" installer="org.superawesomemagical.store" />
+    <!-- SuperAwesomeMagicalWeather: https://603madison.github.io/SuperAwesomeMagicalWeather/repo -->
+    <update-ownership package="app.northvane.weather" installer="org.superawesomemagical.store" />
+    <!-- Open Camera: f-droid.org's own build, signed by F-Droid for this app -->
+    <update-ownership package="net.sourceforge.opencamera" installer="org.superawesomemagical.store" />
+</config>
