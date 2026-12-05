@@ -21,6 +21,7 @@ The first compile needed more than stage 1 had found:
 | `frameworks/base` | no `AppCompatConfig` in services' `required` | we don't ship the holder |
 | `apps/GmsCompat` | everything in `system_ext` | our product keeps `/system` GSI-only |
 | `libcore` (4 upstream commits) | File, IoBridge, DelegateLastClassLoader and Arrays.asList hooks | Dynamite modules and Play services' file server |
+| `art` (3 upstream commits + ours, added 2026-12-05) | the compat library gets platform API access; DEX loading from a file descriptor | **Fixes a crash in release panther-20261205-0046:** Messages, the eSIM manager and Pixel Camera Services stopped with `NoSuchMethodError`, because the library ran in their processes without access to hidden framework methods. Ours matches our path, `/system_ext/app/GmsCompatLib/GmsCompatLib.apk`, and drops upstream's `/data/app` update path. The emulator missed it: it has no Google client apps |
 | `frameworks/base` | upstream's `updatePermissionStateAndInvalidateCache`, `READ_DEVICE_SERIAL_NUMBER`, four fixups, and the ContentProvider redirector | called by the ported code |
 | `system/tools/aidl` (2 upstream commits) | public `Stub.Proxy` classes and transaction codes | the compat library extends them |
 | `build/sama-build` | `DISABLE_STUB_VALIDATION=true` | the port's system APIs fail Android's API lint; upstream builds only target-files, which skips it, and we don't publish an SDK |

@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 14:52:16 -0500
+Subject: [PATCH] sama: give our GmsCompatLib path platform API access
+
+Our compat library is installed only in the read-only system_ext
+partition, so match that path (and the folded-in /system/system_ext
+form) instead of upstream's /system/app path and /data/app update path.
+
+Without this, apps that use Google's client library (Messages, the eSIM
+manager, Pixel Camera Services) crash with NoSuchMethodError on hidden
+framework methods such as ActivityManager.clearCachedService().
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I522741947fb90e127073d1558ad43d4e152f2cfb
+
+diff --git a/runtime/hidden_api.cc b/runtime/hidden_api.cc
+index da7839c..116631a 100644
+--- a/runtime/hidden_api.cc
++++ b/runtime/hidden_api.cc
+@@ -234,8 +234,11 @@ static Domain DetermineDomainFromDexLocation(const std::string& dex_location,
+     return Domain::kPlatform;
+   }
+ 
+-  if (dex_location == "/system/app/GmsCompatLib/GmsCompatLib.apk" ||
+-          (dex_location.starts_with("/data/app/~~") && dex_location.find("==/app.grapheneos.gmscompat.lib-") != std::string::npos)) {
++  // SuperAwesomeMagicalMobile: the compat library ships only in the read-only system_ext
++  // partition (never as an update in /data/app), at the path the package scanner reports.
++  // Devices without a separate system_ext partition report it under /system/system_ext.
++  if (dex_location == "/system_ext/app/GmsCompatLib/GmsCompatLib.apk" ||
++          dex_location == "/system/system_ext/app/GmsCompatLib/GmsCompatLib.apk") {
+       return Domain::kPlatform;
+   }
+ 
