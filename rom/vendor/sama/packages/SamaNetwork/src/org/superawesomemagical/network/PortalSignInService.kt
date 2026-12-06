@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -42,6 +43,7 @@ class PortalSignInService : Service() {
     private var clicks = 0
     private var done = false
     private val step = Runnable { step() }
+    private val giveUp = Runnable { finish(SpotResultReceiver.FAILED, getString(R.string.spot_failed_unknown)) }
 
     private val watch = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(n: Network, caps: NetworkCapabilities) {
@@ -61,7 +63,7 @@ class PortalSignInService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (network != null) return START_NOT_STICKY // one sign-in at a time
         val n = intent?.getParcelableExtra(EXTRA_NETWORK, Network::class.java)
-        if (n == null) { stopSelf(); return START_NOT_STICKY }
+        if (intent == null || n == null) { stopSelf(); return START_NOT_STICKY }
         network = n
         spotId = intent.getStringExtra(EXTRA_SPOT_ID) ?: ""
         spotName = intent.getStringExtra(EXTRA_SPOT_NAME) ?: ""
@@ -110,11 +112,16 @@ class PortalSignInService : Service() {
             settings.domStorageEnabled = true
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    // Give scripts on the page a moment to draw the form.
+                    // A new page: look at it once its scripts have had a moment to draw the form.
                     main.removeCallbacks(step)
+                    main.removeCallbacks(giveUp)
                     main.postDelayed(step, PAGE_SETTLE_MILLIS)
                 }
             }
+            // Never on screen, so give it a phone-sized page; at 0 x 0 every button looks hidden.
+            measure(View.MeasureSpec.makeMeasureSpec(PAGE_WIDTH, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(PAGE_HEIGHT, View.MeasureSpec.EXACTLY))
+            layout(0, 0, PAGE_WIDTH, PAGE_HEIGHT)
             loadUrl(url)
         }
     }
@@ -137,10 +144,10 @@ class PortalSignInService : Service() {
                     }
                 }
                 else -> {
-                    // Nothing to press: maybe the last press already did it.
+                    // Nothing to press: maybe the last press already did it, or a new page is coming.
                     recheck()
-                    main.postDelayed({ finish(SpotResultReceiver.FAILED, getString(R.string.spot_failed_unknown)) },
-                        GIVE_UP_MILLIS)
+                    main.removeCallbacks(giveUp)
+                    main.postDelayed(giveUp, GIVE_UP_MILLIS)
                 }
             }
         }
@@ -180,6 +187,8 @@ class PortalSignInService : Service() {
         private const val NEXT_STEP_MILLIS = 7_000L
         private const val GIVE_UP_MILLIS = 10_000L
         private const val MAX_CLICKS = 5
+        private const val PAGE_WIDTH = 1080
+        private const val PAGE_HEIGHT = 2400
 
         fun start(context: Context, network: Network, spot: Spot) {
             context.startService(Intent(context, PortalSignInService::class.java)
