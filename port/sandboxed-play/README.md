@@ -28,6 +28,10 @@ The first compile needed more than stage 1 had found:
 
 Not ported (yet): GmsCompat's Gservices redirect (it needs Contact Scopes) and the LogViewer app. If Play services needs the redirect, it comes next.
 
+**Known issue (found 2026-12-05): Network and Sensors permissions.** The framework commits make `INTERNET` ("Network") and `OTHER_SENSORS` ("Sensors") per-app runtime permissions, granted automatically only when an app is *installed*. Two gaps:
+- Apps that were installed before the update lost both (an existing install permission turning into a runtime one isn't carried over). They fail with "Permission denied (missing INTERNET permission?)".
+- Our permission screens don't show either permission yet, so they can't be switched in Settings. GrapheneOS changes its PermissionController for that; we haven't ported it.
+
 ## Installing Google's apps (once the build has it)
 
 The compat layer allows Google's apps from the shell (adb), from a reserved "first-party source" name nothing uses yet, or from the Play Store itself (D54).

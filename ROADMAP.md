@@ -181,6 +181,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Port**
 - [~] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19, paused for AARE (D55), restarted 2026-12-03 for RCS through Google Messages.** Builds and runs (2026-12-04): Play services works sandboxed in the emulator, with the per-app switch. Next: the owner's phone (Google Messages and RCS), then Android Auto ([`port/sandboxed-play/`](port/sandboxed-play/README.md)).
 - [x] 🔒 GmsCompatConfig ships in the system image and updates with our own OTAs (no upstream store), 2026-12-03.
+- [x] ART: the compat library gets platform API access (fixes Messages / eSIM manager / Pixel Camera Services crashing with `NoSuchMethodError`), released panther-20261205-2132.
+- [ ] **Network and Sensors permissions need their screens.** The framework port made them per-app permissions, but our permission screens (PermissionController, `packages/modules/Permission`) don't show them, so they can't be changed in Settings. Port GrapheneOS's Network and Sensors permission UI (or add switches to App info).
+- [ ] **Apps installed before panther-20261205-0046 lost Network and Sensors in that upgrade** (the port only grants them at install; it had no carry-over from the old always-on behaviour). The owner's phone is the only one affected; restore with `adb shell pm grant <app> android.permission.INTERNET` (and `OTHER_SENSORS`) once the owner says so. Lesson: turning an existing permission into a runtime one needs an upgrade step.
 
 **Opt-in experience**
 - [ ] Google app source: our mirror, or bring your own. The OS only accepts APKs signed with Google's key.
