@@ -32,6 +32,15 @@ Not ported (yet): GmsCompat's Gservices redirect (it needs Contact Scopes) and t
 - Apps that were installed before the update lost both (an existing install permission turning into a runtime one isn't carried over). They fail with "Permission denied (missing INTERNET permission?)".
 - Our permission screens don't show either permission yet, so they can't be switched in Settings. GrapheneOS changes its PermissionController for that; we haven't ported it.
 
+## RCS on the owner's phone (2026-12-05): what it took
+
+Checklist that got Google Messages through number verification (all needed):
+- Play services **and the Play Store** installed. Without the Play Store, Messages logs "requires the Google Play Store, but it is missing" and its Play services calls fail (`SERVICE_INVALID`), so RCS stays on "Connecting…".
+- Messages as default SMS app, with **Phone** including *phone numbers* (`READ_PHONE_NUMBERS`; the SMS role grants only phone state). Play services with **Phone**.
+- *Sandboxed Google Play → Play services special permissions → RCS activation → Allow ICC authentication*: carriers that verify through GSMA TS.43 need Play services to answer the SIM's EAP-AKA challenge. Without it: "EAP-AKA response is null".
+
+Result: verification and the config request succeeded, but Google's server returned a **disabled config (version 0, validity 86400 s)**, so Messages shows "Disconnected" for a day. Most likely cause: Google's device check sees the unlocked bootloader (`orange`) and the `userdebug` build. The long-term route is Phase 5 (rehearsed re-lock with our keys) and a `user` build. First-run note: Play services crashes a few times right after install (westworld / AnomalyConfig stats code, magictether) before GmsCompat's flag overrides take effect; it settles by itself.
+
 ## Installing Google's apps (once the build has it)
 
 The compat layer allows Google's apps from the shell (adb), from a reserved "first-party source" name nothing uses yet, or from the Play Store itself (D54).
