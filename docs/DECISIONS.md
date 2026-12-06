@@ -84,6 +84,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D74 | SuperAwesomeMagicalLinux's colour schemes for the whole phone (Settings → Display → Colour scheme) | ✅ |
 | D75 | SAM Store: one store for F-Droid repos and (opt-in) Google Play, with Open source / Closed source tags | ✅ |
 | D76 | Sandboxed Google Play per app: each app's "Allow Google Play services" switch, off by default | ✅ |
+| D77 | The Pixel ships as a **user** build (not userdebug) | ✅ |
 
 ---
 
@@ -518,6 +519,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **How:** a per-app switch on the ported per-app state (`AppSwitch`, `GosPackageState`). Android's app-visibility filter (`AppsFilter`) hides Play services and the Play Store from apps whose switch is off. System apps aren't affected, and Google's own apps that the compat layer knows by their Google signature (Play services, the Play Store, Android Auto, **Google Messages**, ...) can always use them, so RCS needs no extra switch.
 - **Done, emulator-tested 2026-12-04:** a test app saw Play services hidden (package and services) with the switch off, and visible with it on. The switch is on Settings' Compose App info page under "Google Play". Hidden Play services also can't be resolved as an instant-app-visible service or started as an activity.
 
+
+### D77: User builds for the Pixel ✅
+- **What (owner, 2026-12-05):** "switch to a user-build now." The Pixel release is built as `user` instead of `userdebug` (`PIXEL_VARIANT` in `build/sama-build`).
+- **Why:** Google refused RCS activation with a 24-hour "disabled" config after number verification succeeded. Its device checks can read `ro.build.type`, and a debug build type is one of the two signals that stand out (the other is the unlocked bootloader, which Phase 5 addresses). User builds are also the safer default.
+- **What changes for the owner:** no Rooted debugging and no `adb root`; updates go through the Updater (Claude can't install them over adb any more). Wireless debugging as the normal shell user still works. We don't spoof anything to Play services: the hardware's signed key attestation would contradict it.
+- **Testing:** the emulator stays `eng` for feature tests and the privacy check (which needs root inside the emulator). `EMU_VARIANT=user` builds the emulator as `user` to check that variant boots before a release.
 ### D30: View the emulator in a browser on the home network ✅
 - **What:** `build/sama-build start view` runs the emulator in a window on a virtual screen (TigerVNC), and noVNC shows that screen as a web page on port 6080. Any device on the home network can open `https://10.151.4.123:6080`. Decided 2026-11-12; HTTPS and one-viewer-at-a-time added 2026-11-19 after the security review.
 - **Why:** the owner picked this over an SSH tunnel (safer, but awkward from a phone) and access from anywhere (more setup; can come later through the VPN).

@@ -22,7 +22,8 @@
 # Jobs:
 #   sync            repo init (first time) + repo sync
 #   apply           copy rom/ into the tree and apply patches/ (emu runs this first)
-#   emu             apply, then build the emulator image (breakfast sdk_phone_x86_64 eng; mka)
+#   emu             apply, then build the emulator image (breakfast sdk_phone_x86_64 eng; mka;
+#                   EMU_VARIANT=user for the variant the Pixel ships)
 #   boot            headless emulator boot test: waits for boot, saves a screenshot and logcat
 #   all             sync + emu + boot   (the Phase 1 "one command")
 #   view            run the emulator so you can use it from a web browser (background only)
@@ -66,6 +67,11 @@ LOGS="$SAMA_ROOT/logs"
 EMU_TARGET="sdk_phone_x86_64"
 # The emulator's output folder inside the tree (the Pixel uses out/).
 EMU_OUT="out-emu"
+# Build variants. The Pixel ships as "user" (2026-12-05, owner): no debug build signals, no root.
+# The emulator stays "eng" for testing (root for the privacy check); EMU_VARIANT=user checks that
+# the user variant boots.
+EMU_VARIANT="${EMU_VARIANT:-eng}"
+PIXEL_VARIANT="${PIXEL_VARIANT:-user}"
 MIN_FREE_GB=300
 VIEW_PORT="${VIEW_PORT:-6080}"
 VIEW_DIR="$SAMA_ROOT/.viewer"
@@ -116,6 +122,7 @@ podman_args() {
     -e SAMA_ROOT="$CROOT" \
     -e SAMA_HOST_ROOT="$SAMA_ROOT" \
     -e SAMA_KEEP_GOING="${SAMA_KEEP_GOING:-0}" \
+    -e EMU_VARIANT="$EMU_VARIANT" -e PIXEL_VARIANT="$PIXEL_VARIANT" \
     -e LINEAGE_BRANCH="$LINEAGE_BRANCH" \
     -e JOBS="$JOBS" \
     -e SYNC_JOBS="$SYNC_JOBS" \
@@ -308,7 +315,7 @@ envsetup() {
   export DISABLE_STUB_VALIDATION=true
   # shellcheck disable=SC1091
   source build/envsetup.sh >/dev/null
-  breakfast "$EMU_TARGET" eng || die "breakfast $EMU_TARGET failed"
+  breakfast "$EMU_TARGET" "$EMU_VARIANT" || die "breakfast $EMU_TARGET $EMU_VARIANT failed"
   set -eu
 }
 
@@ -416,7 +423,7 @@ job_emu() {
 # The Pixel 7 build, signed with our own keys (not the public test keys):
 #   1. vendor blobs: extracted once from Google's factory image in $SAMA_ROOT/factory
 #      (you download it: Google's terms apply), minus the Google AI apps (device patch)
-#   2. apply our code and patches, 'breakfast panther userdebug', build the target files
+#   2. apply our code and patches, 'breakfast panther user' (PIXEL_VARIANT), build the target files
 #   3. sign the apps and APEXes with our keys (each APEX gets its own key, made on first use),
 #      and every verified-boot image with our AVB key
 #   4. a flashable OTA zip and the boot images, with SHA-256 sums, in $SAMA_ROOT/release
@@ -500,7 +507,7 @@ job_pixel() {
   # shellcheck disable=SC1091
   export DISABLE_STUB_VALIDATION=true  # as for the emulator (envsetup): no SDK, no API checks
   source build/envsetup.sh >/dev/null
-  breakfast "$PIXEL_DEVICE" userdebug || die "breakfast $PIXEL_DEVICE failed"
+  breakfast "$PIXEL_DEVICE" "$PIXEL_VARIANT" || die "breakfast $PIXEL_DEVICE $PIXEL_VARIANT failed"
   set -eu
   # breakfast's roomservice refreshes the manifest, which can list projects added since the last
   # full sync. The build records every project's revision (repo manifest -r), so fetch those.
