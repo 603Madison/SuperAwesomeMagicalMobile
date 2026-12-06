@@ -21,7 +21,7 @@
 - [x] Every release is checked by `build/verify-avb`: all signatures are ours (SHA256-RSA4096, key `c9ab98eb…`), every system partition is covered, and every hash checks out.
 - [x] Verification switched **on** in the build (`WITH_AVB=true` in `sama-build pixel`). Before this, LineageOS's setting switched it off ("vbmeta flags 3"), and a locked phone would have refused to boot. Releases up to panther-20261206-0835 are **not lockable**.
 - [x] A release that isn't lockable is never published (`sama-build pixel` and `publish-ota` both refuse).
-- [ ] Two lockable releases published, so both halves of the phone's A/B system hold one.
+- [~] Two lockable releases published, so both halves of the phone's A/B system hold one. First: panther-20261206-1529 (installed 2026-12-06). Second: in testing.
 
 ## Part 2: before the day (you)
 
@@ -46,8 +46,11 @@
    ```
    fastboot flash avb_custom_key avb_pkmd.bin
    ```
-   (`avb_pkmd.bin` from the release folder; Claude checks its SHA-256 with you first.)
+   (`avb_pkmd.bin` from the release folder; Claude checks its SHA-256 with you first: `c9ab98eb…3e94f46`.)
+   Expected output: a `Warning: skip copying avb_custom_key image avb footer` line (normal with recent fastboot), then `(bootloader) avb custom key: flash done`, `OKAY`, `Finished`.
 4. `fastboot reboot`. The phone starts normally (still unlocked, still orange). Rehearsal done.
+
+**Done 2026-12-06** on the owner's Pixel 7 running panther-20261206-1529 (vbmeta digest `593f39a5…` matched the release; dm-verity enforcing): the key checksum matched and the bootloader took the key.
 
 ## Part 4: the lock (only after Parts 1–3)
 
