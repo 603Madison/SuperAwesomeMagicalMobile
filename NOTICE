@@ -10,7 +10,7 @@ Third-party work this project includes or adapts:
 - GrapheneOS (https://grapheneos.org): ideas and code are adapted from
   GrapheneOS, including the auto-restart feature and, in port/sandboxed-play,
   its sandboxed Google Play compatibility layer and Android Auto support.
-  Framework, libcore and ART changes are Apache-2.0; the GmsCompat app is MIT
+  Framework, libcore, ART and StatsD changes are Apache-2.0; the GmsCompat app is MIT
   (Copyright 2022-2025 GrapheneOS; our patches are in apps/GmsCompat, with its
   LICENSE). Commits keep their original authors. The app compatibility config
   format in rom/vendor/sama/appcompat is MIT (Copyright 2023-2025 GrapheneOS).

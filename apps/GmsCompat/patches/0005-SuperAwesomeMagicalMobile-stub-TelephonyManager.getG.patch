@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 09:20:08 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: stub
+ TelephonyManager.getGroupIdLevel2
+
+GmsCore 26.46.33's DynamicCarrierIdOtaIntentOperation calls it at boot
+and crashes the main GmsCore process with a SecurityException
+(READ_PRIVILEGED_PHONE_STATE), like getGroupIdLevel1, which is already
+stubbed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/gmscompat_config b/gmscompat_config
+index ff1416e..e0c7e59 100644
+--- a/gmscompat_config
++++ b/gmscompat_config
+@@ -321,6 +321,9 @@ getLine1Number nullString
+ getAllCellInfo emptyList
+ isIccLockEnabled false
+ getGroupIdLevel1 nullString
++# GmsCore 26.46's DynamicCarrierIdOtaIntentOperation crashes the main process on boot without
++# READ_PRIVILEGED_PHONE_STATE (SuperAwesomeMagicalMobile, 2026-12-06)
++getGroupIdLevel2 nullString
+ unregisterTelephonyCallback void
+ getServiceState null
+ getVoiceMailNumber nullString
