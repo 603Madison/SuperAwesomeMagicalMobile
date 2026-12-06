@@ -37,6 +37,9 @@ dir=$(cd "$dir" && pwd)
 zip=$(ls "$dir"/SuperAwesomeMagicalMobile-*-ota.zip 2>/dev/null | head -1)
 [ -s "$zip" ] || die "no OTA zip in $dir"
 (cd "$dir" && sha256sum -c --quiet --ignore-missing SHA256SUMS) || die "checksums don't match in $dir"
+# Phase 5: only releases a locked phone can boot (build/verify-avb, run by 'sama-build pixel').
+grep -q '^LOCKABLE: *yes' "$dir/verify-avb.txt" 2>/dev/null \
+  || die "$dir has no passing verified-boot check (verify-avb.txt with 'LOCKABLE: yes'); not publishing"
 command -v gh >/dev/null || die "gh isn't installed"
 
 # What the phone needs to know, straight from the OTA's own metadata and the build's props.

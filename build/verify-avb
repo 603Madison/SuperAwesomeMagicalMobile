@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# verify-avb: check that a Pixel release's verified boot is complete and safe to lock (Phase 5).
+#
+#   build/verify-avb <release folder>       e.g. ~/projects/android/release/panther-20261206-0835
+#
+# A locked Pixel only boots an OS whose every verified-boot signature matches the key in its
+# avb_custom_key slot and whose top vbmeta doesn't switch verification off. Locking a phone that
+# holds anything else is the one real way to brick a Pixel (docs/testing-and-safety.md), so this
+# runs on every release (sama-build pixel) and before any re-lock (docs/relock.md).
+#
+# Checks:
+#   1. avb_pkmd.bin (what gets flashed to avb_custom_key) is the public half of $KEYS/avb.pem.
+#   2. vbmeta, vbmeta_system, vbmeta_vendor, boot and init_boot are signed SHA256_RSA4096 with it.
+#   3. Every OS partition is covered: nothing the bootloader loads is left unverified.
+#   4. avbtool verify_image follows every chain and checks every hash and hashtree.
+#   5. LOCKABLE: the top vbmeta's flags are 0 (verification and dm-verity on). LineageOS builds
+#      set 3 unless WITH_AVB=true (device/google/gs201/BoardConfig-common.mk).
+# Exit status: 0 = signatures OK and lockable; 2 = signatures OK but NOT lockable; 1 = failure.
+# Google's own firmware (abl, bl1, modem...) is checked by Google's chain, not ours, and skipped.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+KEYS="${KEYS:-$SAMA_ROOT/.android-certs}"
+REL="${1:?usage: $0 <release folder>}"
+
+log() { echo "[$(date '+%F %T')] $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+AVB=$(command -v avbtool || true)
+[ -n "$AVB" ] || AVB="$SAMA_ROOT/lineage/out/host/linux-x86/bin/avbtool"
+[ -x "$AVB" ] || die "no avbtool (build otatools, or run this inside the build container)"
+[ -f "$REL/images.zip" ] || die "no $REL/images.zip"
+[ -f "$REL/avb_pkmd.bin" ] || die "no $REL/avb_pkmd.bin"
+[ -s "$KEYS/avb.pem" ] || die "no verified-boot key $KEYS/avb.pem"
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/verify-avb.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+# 1. The key the phone will trust.
+"$AVB" extract_public_key --key "$KEYS/avb.pem" --output "$work/pub.bin"
+cmp -s "$work/pub.bin" "$REL/avb_pkmd.bin" || die "avb_pkmd.bin is not the public key of $KEYS/avb.pem"
+key_sha1=$(sha1sum <"$work/pub.bin" | cut -c1-40)
+key_sha256=$(sha256sum <"$work/pub.bin" | cut -c1-64)
+
+log "unpacking the OS images"
+unzip -q -o "$REL/images.zip" -d "$work" \
+  boot.img init_boot.img dtbo.img vendor_boot.img vendor_kernel_boot.img pvmfw.img \
+  vbmeta.img vbmeta_system.img vbmeta_vendor.img \
+  system.img system_ext.img product.img system_dlkm.img vendor.img vendor_dlkm.img
+
+# 2. Who signed each vbmeta struct, and how.
+fail=0
+field() { "$AVB" info_image --image "$work/$1.img" 2>/dev/null | sed -n "s/^$2: *//p" | head -1; }
+for img in vbmeta vbmeta_system vbmeta_vendor boot init_boot; do
+  alg=$(field "$img" Algorithm); k=$(field "$img" 'Public key (sha1)')
+  if [ "$alg" != SHA256_RSA4096 ] || [ "$k" != "$key_sha1" ]; then
+    log "FAIL: $img is signed $alg with key $k (want SHA256_RSA4096 with $key_sha1)"; fail=1
+  fi
+done
+
+# 3. Every OS partition has a descriptor somewhere in the chain.
+covered=$(for img in vbmeta vbmeta_system vbmeta_vendor; do
+  "$AVB" info_image --image "$work/$img.img" | sed -n 's/^ *Partition Name: *//p'; done | sort -u)
+for p in boot init_boot vbmeta_system vbmeta_vendor dtbo vendor_boot vendor_kernel_boot pvmfw \
+         system system_ext product system_dlkm vendor vendor_dlkm; do
+  grep -qx "$p" <<<"$covered" || { log "FAIL: $p isn't covered by verified boot"; fail=1; }
+done
+
+# 4. Every signature, hash and hashtree, following the chains.
+log "checking every signature and hash (a few minutes)"
+if ! (cd "$work" && "$AVB" verify_image --image vbmeta.img --key "$KEYS/avb.pem" \
+        --follow_chain_partitions >"$work/verify.log" 2>&1); then
+  grep -iE 'error|fail|mismatch' "$work/verify.log" | head -5 >&2
+  log "FAIL: avbtool verify_image"; fail=1
+fi
+[ "$fail" = 0 ] || die "verified boot is NOT complete for $REL; never lock a phone with this release"
+
+# 5. Lockable?
+flags=$(field vbmeta Flags)
+rollback=$(field vbmeta 'Rollback Index')
+digest=$("$AVB" calculate_vbmeta_digest --image "$work/vbmeta.img" --hash_algorithm sha256)
+echo "release:           $(basename "$REL")"
+echo "verified boot key: sha256 $key_sha256"
+echo "  (the yellow boot screen's ID shows the start of this)"
+echo "vbmeta digest:     $digest   (the phone reports it as ro.boot.vbmeta.digest)"
+echo "rollback index:    $rollback"
+echo "signatures:        all OK"
+if [ "$flags" = 0 ]; then
+  echo "LOCKABLE:          yes (vbmeta flags 0: verification on)"
+  exit 0
+fi
+echo "LOCKABLE:          NO (vbmeta flags $flags: verification switched off; a locked phone won't boot this)"
+exit 2

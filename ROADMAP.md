@@ -220,7 +220,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** the Pixel 7 runs a re-locked, verified build, and root can be turned on and off safely.
 
 **Verified boot**
-- [ ] Verified boot with our own AVB keys, then a **deliberate, rehearsed** bootloader re-lock procedure on the Pixel 7.
+- [~] Verified boot with our own AVB keys, then a **deliberate, rehearsed** bootloader re-lock procedure on the Pixel 7. **Started 2026-12-06:** the procedure is written ([`docs/relock.md`](docs/relock.md)); `build/verify-avb` checks every release (all signatures ours, every partition covered, verification on) and blocks publishing of unlockable ones; `WITH_AVB=true` turns verification on (LineageOS's default `--flags 3` would have made a locked phone refuse to boot). Next: two lockable releases on the phone, then the rehearsal and the lock with the owner.
 
 **🔒 GrapheneOS wave 4: hardening**
 - [ ] hardened_malloc and hardened libc, on for the OS and apps by default.

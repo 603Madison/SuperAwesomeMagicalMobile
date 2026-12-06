@@ -85,6 +85,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D75 | SAM Store: one store for F-Droid repos and (opt-in) Google Play, with Open source / Closed source tags | ✅ |
 | D76 | Sandboxed Google Play per app: each app's "Allow Google Play services" switch, off by default | ✅ |
 | D77 | The Pixel ships as a **user** build (not userdebug) | ✅ |
+| D78 | Phase 5 re-lock: only lockable releases are published; the lock follows docs/relock.md | ✅ |
 
 ---
 
@@ -531,3 +532,9 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Safety:** the page asks for a password, made at random the first time and stored outside the repo in `~/projects/android/.viewer/` (only the owner can read it). Only port 6080 leaves the container; the emulator's own control ports (adb, console, gRPC) stay inside. The firewall opens just that one port.
 - **Trade-offs:** VNC passwords are at most 8 characters. Since 2026-11-19 the page and its WebSocket use HTTPS (a self-signed certificate, accepted once per device), so the password and screen can't be sniffed on the network, and only one viewer can be connected at a time. It still must not be forwarded to the internet; off-network access should go through the VPN.
 - **Why not Cuttlefish's built-in web viewer:** it would need a second 4-hour build of a different target, and the regular emulator already works.
+
+### D78: Lockable releases and the re-lock procedure ✅
+- **What (owner, 2026-12-06):** "let's work on the phase 5 locked bootloader." The re-lock follows [relock.md](relock.md), step by step with Claude, never from memory.
+- **Found:** our releases set vbmeta `--flags 3` (LineageOS's gs201 default without `WITH_AVB=true`): verification and dm-verity off. An unlocked phone ignores that; a locked one refuses to boot. Signatures and coverage were otherwise complete (key `c9ab98eb…`, SHA256-RSA4096).
+- **Rules:** `WITH_AVB=true` for the Pixel; every release passes `build/verify-avb` (LOCKABLE yes) or isn't published; both A/B slots hold lockable releases before locking; OEM unlocking stays on for at least a month after.
+

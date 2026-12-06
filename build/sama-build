@@ -506,6 +506,9 @@ job_pixel() {
   cd "$SRC"
   # shellcheck disable=SC1091
   export DISABLE_STUB_VALIDATION=true  # as for the emulator (envsetup): no SDK, no API checks
+  # Phase 5: verification on. Without this, gs201's BoardConfig gives vbmeta '--flags 3'
+  # (verification and dm-verity off), which an unlocked phone ignores but a locked one won't boot.
+  export WITH_AVB=true
   source build/envsetup.sh >/dev/null
   breakfast "$PIXEL_DEVICE" "$PIXEL_VARIANT" || die "breakfast $PIXEL_DEVICE $PIXEL_VARIANT failed"
   set -eu
@@ -545,6 +548,14 @@ job_pixel() {
   (cd "$out" && unzip -q -o images.zip boot.img init_boot.img dtbo.img vendor_boot.img vendor_kernel_boot.img vbmeta.img 2>/dev/null || true)
   cp "$KEYS/avb_pkmd.bin" "$out/avb_pkmd.bin"
   (cd "$out" && sha256sum ./*.zip ./*.img avb_pkmd.bin > SHA256SUMS)
+  # Every release must be safe on a locked phone: all signatures ours, every partition covered,
+  # verification on. A release that fails this is never published.
+  log "checking verified boot (build/verify-avb)"
+  local vrc=0
+  TMPDIR="$SAMA_ROOT/release" KEYS="$KEYS" SAMA_ROOT="$SAMA_ROOT" "$REPO/build/verify-avb" "$out" \
+    >"$out/verify-avb.txt" 2>&1 || vrc=$?
+  cat "$out/verify-avb.txt"
+  [ "$vrc" = 0 ] || die "verified boot check failed (exit $vrc; see $out/verify-avb.txt): don't publish this release"
   log "release ready: $SAMA_HOST_ROOT/release/$PIXEL_DEVICE-$stamp"
   ls -lh "$out"
 }
