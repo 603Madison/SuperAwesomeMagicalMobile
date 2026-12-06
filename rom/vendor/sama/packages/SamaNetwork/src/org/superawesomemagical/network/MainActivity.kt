@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
+import android.net.wifi.ScanResult
+import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.text.InputType
 import android.widget.EditText
@@ -164,6 +166,101 @@ class MainFragment : PreferenceFragmentCompat() {
             summary = getString(R.string.rules_footer)
             isSelectable = false
         })
+
+        // Free Wi-Fi spots (D79): open Wi-Fi joined and signed in to by itself, to save data.
+        val spots = PreferenceCategory(ctx).apply { title = getString(R.string.spots_category) }
+        screen.addPreference(spots)
+        for (spot in Spots.all(ctx)) {
+            spots.addPreference(SwitchPreferenceCompat(ctx).apply {
+                title = spot.name
+                summary = Spots.lastResult(ctx, spot)
+                    ?: if (spot.builtIn) getString(R.string.spot_builtin_summary) else getString(R.string.spot_custom_summary)
+                isChecked = Spots.enabled(ctx, spot)
+                isPersistent = false
+                setOnPreferenceChangeListener { _, on ->
+                    if (on as Boolean && !Spots.consented(ctx)) {
+                        askSpotConsent(spot)
+                        false
+                    } else {
+                        Spots.setEnabled(ctx, spot, on)
+                        true
+                    }
+                }
+            })
+        }
+        spots.addPreference(Preference(ctx).apply {
+            title = getString(R.string.spot_add)
+            setIcon(R.drawable.ic_add)
+            setOnPreferenceClickListener { askForSpot(); true }
+        })
+        if (Spots.all(ctx).any { !it.builtIn }) {
+            spots.addPreference(Preference(ctx).apply {
+                title = getString(R.string.spot_remove)
+                setOnPreferenceClickListener { askToRemoveSpot(); true }
+            })
+        }
+        spots.addPreference(Preference(ctx).apply {
+            summary = getString(R.string.spots_footer)
+            isSelectable = false
+        })
+    }
+
+    /** The first spot switched on: say plainly what it does, and switch it on only on Yes. */
+    private fun askSpotConsent(spot: Spot) {
+        val ctx = requireContext()
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.spot_consent_title)
+            .setMessage(R.string.spot_consent_text)
+            .setPositiveButton(R.string.spot_consent_yes) { _, _ ->
+                Spots.setConsented(ctx)
+                Spots.setEnabled(ctx, spot, true)
+                rebuild()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Lists the open Wi-Fi networks nearby (and saved), strongest first, to make one a spot. */
+    @Suppress("DEPRECATION")
+    private fun askForSpot() {
+        val ctx = requireContext()
+        val wifi = ctx.getSystemService(WifiManager::class.java)
+        val known = Spots.all(ctx).flatMap { it.ssids }.toSet()
+        val nearby = wifi?.scanResults.orEmpty()
+            .filter { isOpen(it) && !it.SSID.isNullOrBlank() }
+            .sortedByDescending { it.level }
+            .map { it.SSID }
+        val saved = WifiNetworks.saved(ctx).filter { it.open }.map { it.name }
+        val names = (nearby + saved).distinct().filterNot { it in known }
+        if (names.isEmpty()) return toast(getString(R.string.spot_none_nearby))
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.spot_pick)
+            .setItems(names.toTypedArray()) { _, which ->
+                val spot = Spots.add(ctx, names[which])
+                if (Spots.consented(ctx)) Spots.setEnabled(ctx, spot, true) else askSpotConsent(spot)
+                rebuild()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun askToRemoveSpot() {
+        val ctx = requireContext()
+        val custom = Spots.all(ctx).filterNot { it.builtIn }
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.spot_remove)
+            .setItems(custom.map { it.name }.toTypedArray()) { _, which ->
+                Spots.remove(ctx, custom[which])
+                rebuild()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** No password: plain open networks and Wi-Fi's "enhanced open" (OWE). */
+    private fun isOpen(r: ScanResult): Boolean {
+        val c = r.capabilities ?: return false
+        return !Regex("WEP|WPA|RSN|SAE|EAP|PSK").containsMatchIn(c.replace("OWE", ""))
     }
 
     private fun displayName(network: SavedWifi) =

@@ -97,4 +97,28 @@
     <string name="notice_paused_title">VPN paused on %1$s</string>
     <string name="notice_paused_text">Until %1$s. It comes back on by itself. Other networks still use their VPN.</string>
     <string name="notice_resume">Turn back on</string>
+
+    <!-- Free Wi-Fi spots (D79) -->
+    <string name="spots_category">Free Wi-Fi spots</string>
+    <string name="spots_footer">Switched-on spots join by themselves and accept their sign-in page for you, to save mobile data. Your VPN rule for Wi-Fi stays on.</string>
+    <string name="spot_builtin_summary">Off. Joins and signs in by itself when you\'re there.</string>
+    <string name="spot_custom_summary">Added by you</string>
+    <string name="spot_add">Add a spot</string>
+    <string name="spot_pick">Open Wi-Fi nearby</string>
+    <string name="spot_none_nearby">No open Wi-Fi nearby. Add a spot when you\'re there.</string>
+    <string name="spot_remove">Remove a spot you added</string>
+    <string name="spot_consent_title">Accept Wi-Fi terms for you?</string>
+    <string name="spot_consent_text">When you\'re at a spot you switch on, SAM Network joins its Wi-Fi and accepts the terms on its sign-in page for you.\n\n• It only presses buttons like Accept or Connect. It never types anything: if a page asks for your details, you sign in yourself.\n• Anyone can give a network a shop\'s name, so your VPN rule for Wi-Fi stays on.\n• Switching a spot on means you agree to that spot\'s Wi-Fi terms.</string>
+    <string name="spot_consent_yes">Switch on</string>
+    <string name="spot_result_ok">Signed in by itself at %1$s</string>
+    <string name="spot_result_failed">Couldn\'t sign in at %1$s: %2$s</string>
+    <string name="spot_failed_details">the page asks for your details</string>
+    <string name="spot_failed_timeout">the page didn\'t finish in time</string>
+    <string name="spot_failed_unknown">no Accept or Connect button found</string>
+    <string name="spot_failed_left">the Wi-Fi went away</string>
+    <string name="spot_channel">Free Wi-Fi spots</string>
+    <string name="notice_spot_ok_title">On %1$s Wi-Fi</string>
+    <string name="notice_spot_ok_text">Signed in for you. Your VPN rule for Wi-Fi is on.</string>
+    <string name="notice_spot_failed_title">Couldn\'t sign in to %1$s Wi-Fi</string>
+    <string name="notice_spot_failed_text">Reason: %1$s. Use Android\'s \"Sign in to network\" notification to sign in yourself.</string>
 </resources>

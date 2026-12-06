@@ -9,6 +9,8 @@ import android.app.Application
 class SamaNetworkApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The free Wi-Fi sign-in helper runs in its own process (":portal"); the rules run only here.
+        if (Application.getProcessName() != packageName) return
         engine = RuleEngine(this)
         // Android starts us as the always-on VPN at boot and after crashes: bring the right
         // profile back up.

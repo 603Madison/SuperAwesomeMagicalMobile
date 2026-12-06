@@ -65,6 +65,16 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
 
+        <!-- Free Wi-Fi spots (D79): signs in to a spot's sign-in page in its own process, bound
+             to that Wi-Fi network, then reports back to the main process. -->
+        <service
+            android:name=".PortalSignInService"
+            android:exported="false"
+            android:process=":portal" />
+        <receiver
+            android:name=".SpotResultReceiver"
+            android:exported="false" />
+
         <!-- The buttons on the VPN notices (Try again, Pause, Turn back on). -->
         <receiver
             android:name=".VpnActionReceiver"

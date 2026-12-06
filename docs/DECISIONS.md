@@ -86,8 +86,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D76 | Sandboxed Google Play per app: each app's "Allow Google Play services" switch, off by default | ✅ |
 | D77 | The Pixel ships as a **user** build (not userdebug) | ✅ |
 | D78 | Phase 5 re-lock: only lockable releases are published; the lock follows docs/relock.md | ✅ |
+<<<<<<< HEAD
 | D80 | Fennec (Firefox built by F-Droid) is the browser until SuperAwesomeMagicalBrowser is ready | ✅ |
 | D81 | AARE follows upstream's main at the touchscreen calibration merge until 1.7.0 is tagged | ✅ |
+=======
+| D79 | Free Wi-Fi spots: opt-in auto-join and terms acceptance for chosen open Wi-Fi | ✅ |
+>>>>>>> ae83c04 (SAM Network: free Wi-Fi spots (D79))
 
 ---
 
@@ -540,6 +544,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Found:** our releases set vbmeta `--flags 3` (LineageOS's gs201 default without `WITH_AVB=true`): verification and dm-verity off. An unlocked phone ignores that; a locked one refuses to boot. Signatures and coverage were otherwise complete (key `c9ab98eb…`, SHA256-RSA4096).
 - **Rules:** `WITH_AVB=true` for the Pixel; every release passes `build/verify-avb` (LOCKABLE yes) or isn't published; both A/B slots hold lockable releases before locking; OEM unlocking stays on for at least a month after.
 
+<<<<<<< HEAD
 ### D80: Fennec is the browser for now ✅
 - **What (owner, 2026-12-06):** "SuperAwesomeMagicalBrowser isn't good enough yet. Swap it for Firefox until the browser's problems are worked out."
 - **Which Firefox:** Fennec (`org.mozilla.fennec_fdroid`), Firefox as F-Droid builds it from Mozilla's source: same engine, add-ons and Firefox Sync, but without Mozilla's telemetry, the Adjust install tracker and Google's Firebase libraries. Mozilla's own Firefox APK has all three, which goes against the ROM's privacy rules and would trip the privacy check. Mozilla's Firefox can still be installed from SAM Store with Google Play on.
@@ -551,4 +556,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Why this fix:** the same offset is upstream's open issue #97 (2022 Bolt EUV, another GM unit, and two Opel IntelliLink units). Upstream's answer is a **touchscreen calibration** tool (PR #172: tap a few targets on the car screen; saved per head unit), merged 2026-11-24 for 1.7.0, after the 1.6.0 tag. It also brings 1.6.0's fix for panels reported in the car's native resolution (#269).
 - **How:** `apps/AARE/UPSTREAM` pins commit `52ce9f67` (the merge) with an empty tag, which `build/build-aare` now accepts; versionName `1.6.0.172`, versionCode 10601. Our two patches were rebased onto it (the certificate-download removal re-resolved in all 22 string files). Move to v1.7.0 when it's tagged.
 - **Owner's step:** parked, with AARE connected to the car: AARE → Car screen → Touchscreen calibration → Start calibration. Set the visible area from the phone, then touch the 4 targets on the car screen. It is saved for that car.
+=======
+### D79: Free Wi-Fi spots ✅
+- **What (owner's request, 2026-12-06):** like Google Fi, "automatically find, connect, and approve access to Hannaford wifi, or McDonald's wifi. To save data!"
+- **How it works for people:** SAM Network → **Free Wi-Fi spots**. Each spot has a switch, **off** by default. McDonald's is built in (US names vary: "McDonalds Free WiFi", "wayport_access"...); **Add a spot** picks from the open Wi-Fi nearby (for Hannaford, whose network name we couldn't confirm). The first switch-on explains plainly what it does and asks.
+- **What it does:** keeps a saved open network for each switched-on spot, so Android joins it in range. When the spot shows a sign-in page, a helper (its own process, bound to that Wi-Fi) loads it off-screen, ticks only boxes about terms or policies (never offers, newsletters or partners), and presses short buttons like Accept, Agree or Connect (never social sign-ins, sign-ups or paid plans), up to 5 pages, until Android sees the Wi-Fi work. A quiet notice says so, or says why not.
+- **Safety:** it never types anything: a page that requires details stops it, and Android's own sign-in notice takes over. Anyone can name a network "McDonalds Free WiFi", so the Wi-Fi VPN rule stays in force; SAM Network is exempt from the VPN only so the sign-in page can load (like Android's sign-in app).
+- **Later:** "teach once" (record the person's taps on a page the automatic way can't handle, and replay them).
+>>>>>>> ae83c04 (SAM Network: free Wi-Fi spots (D79))
 

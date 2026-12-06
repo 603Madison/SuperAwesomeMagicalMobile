@@ -160,6 +160,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization.
 - [ ] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check.
 - [x] Handle captive-portal logins: the sign-in page skips the VPN; the kill switch stays on (D37, D51).
+- [~] **Free Wi-Fi spots (D79):** switched-on spots (McDonald's built in; add others such as Hannaford on the spot) join by themselves and accept the sign-in page's terms, to save mobile data. Never types anything; the Wi-Fi VPN rule stays on. *Built 2026-12-06 on branch `claude/free-wifi-spots`; emulator test against a fake sign-in page next. Later: "teach once" recording for pages the automatic way can't handle.*
 - [x] Keep wireless Android Auto out of the tunnel (D51).
 - [x] A clear "VPN can't connect" escape hatch: a notice with Try again and Pause for 1 hour on that network (D37, 2026-12-03).
 - [x] A VPN quick settings tile showing the network and VPN (D37). A status bar shield: later.

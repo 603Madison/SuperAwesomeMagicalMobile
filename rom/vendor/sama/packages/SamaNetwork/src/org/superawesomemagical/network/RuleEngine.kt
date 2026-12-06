@@ -46,6 +46,13 @@ class RuleEngine(private val context: Context) {
     @Volatile var signInNetwork: String? = null
         private set
 
+    /** A free Wi-Fi spot SAM Network is signing in to by itself (D79), or null. */
+    @Volatile var spotSigningIn: String? = null
+        private set
+
+    /** Spot networks a sign-in was started for, so each connection is tried once. */
+    private val spotTried = mutableSetOf<Network>()
+
     /** True while the WireGuard profile in use can't connect ([Tunnels.check]). */
     @Volatile var unreachable = false
         private set
@@ -77,6 +84,7 @@ class RuleEngine(private val context: Context) {
             } else {
                 null
             }
+            if (signIn != null) maybeSignInToSpot(network, caps)
             if (signIn != signInNetwork) {
                 signInNetwork = signIn
                 apply()
@@ -84,11 +92,28 @@ class RuleEngine(private val context: Context) {
         }
 
         override fun onLost(network: Network) {
+            spotTried.remove(network)
             if (signInNetwork != null) {
                 signInNetwork = null
                 apply()
             }
         }
+    }
+
+    /** A switched-on free Wi-Fi spot showing its sign-in page: accept its terms for the person. */
+    private fun maybeSignInToSpot(network: Network, caps: NetworkCapabilities) {
+        val ssid = (caps.transportInfo as? WifiInfo)?.ssid?.trim('"') ?: return
+        val spot = Spots.forSsid(context, ssid) ?: return
+        if (!spotTried.add(network)) return
+        spotSigningIn = spot.name
+        Log.i(TAG, "signing in to the free Wi-Fi spot ${spot.name} ($ssid)")
+        PortalSignInService.start(context, network, spot)
+    }
+
+    /** A spot sign-in finished ([SpotResultReceiver]); if it failed, the sign-in notice comes back. */
+    fun spotSignInDone(ok: Boolean) = handler.post {
+        spotSigningIn = null
+        apply()
     }
 
     fun start() {
@@ -178,7 +203,7 @@ class RuleEngine(private val context: Context) {
         // A Wi-Fi login page: Android's sign-in app is exempt from the VPN and the kill switch
         // ([VpnExemptions]), so the page loads while protection stays on. Just tell the person.
         val signIn = signInNetwork
-        if (signIn != null && rule != Rules.NONE) Notices.showSignIn(context, signIn)
+        if (signIn != null && rule != Rules.NONE && spotSigningIn == null) Notices.showSignIn(context, signIn)
         else Notices.hideSignIn(context)
         Log.i(TAG, "Network ${networkLabel ?: "?"}: rule $rule, kill switch $lockdown")
         when {

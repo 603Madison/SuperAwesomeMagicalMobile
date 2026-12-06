@@ -18,6 +18,8 @@ object Notices {
     private const val SIGN_IN = 1
     private const val UNREACHABLE = 2
     private const val PAUSED = 3
+    private const val SPOT = 4
+    private const val SPOT_CHANNEL = "spots"
 
     private fun manager(context: Context): NotificationManager {
         val nm = context.getSystemService(NotificationManager::class.java)!!
@@ -89,6 +91,42 @@ object Notices {
     }
 
     fun hidePaused(context: Context) = manager(context).cancel(PAUSED)
+
+    private fun spotManager(context: Context): NotificationManager {
+        val nm = manager(context)
+        if (nm.getNotificationChannel(SPOT_CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(
+                SPOT_CHANNEL, context.getString(R.string.spot_channel), NotificationManager.IMPORTANCE_LOW))
+        }
+        return nm
+    }
+
+    /** "On McDonald's Wi-Fi": a free Wi-Fi spot signed in by itself (D79). Quiet. */
+    fun showSpotConnected(context: Context, spot: String) {
+        spotManager(context).notify(SPOT, Notification.Builder(context, SPOT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_vpn)
+            .setContentTitle(context.getString(R.string.notice_spot_ok_title, spot))
+            .setContentText(context.getString(R.string.notice_spot_ok_text))
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .setTimeoutAfter(SPOT_NOTICE_MILLIS)
+            .build())
+    }
+
+    /** "Couldn't sign in to McDonald's Wi-Fi for you", with why; Android's sign-in notice still works. */
+    fun showSpotFailed(context: Context, spot: String, reason: String) {
+        val text = context.getString(R.string.notice_spot_failed_text, reason)
+        spotManager(context).notify(SPOT, Notification.Builder(context, SPOT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_vpn)
+            .setContentTitle(context.getString(R.string.notice_spot_failed_title, spot))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .build())
+    }
+
+    private const val SPOT_NOTICE_MILLIS = 10 * 60 * 1000L
 
     private fun openApp(context: Context) = PendingIntent.getActivity(context, 0,
         Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
