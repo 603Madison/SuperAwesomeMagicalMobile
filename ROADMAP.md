@@ -83,7 +83,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Apps** (list in [`docs/features.md`](docs/features.md#stock-apps))
 - [x] F-Droid as the default store, with the F-Droid Privileged Extension so updates install without prompts.
 - [x] Pre-add our own F-Droid repos for the SuperAwesomeMagical apps.
-- [~] **SAM Store (D75):** one store instead of F-Droid + Aurora Store. F-Droid repos by default, Google Play opt-in, and an Open source / Closed source tag on every app. Fork of the F-Droid client 2.x with Aurora's Play library. *Started 2026-12-03: name and icon, the tags, Play search, details and install (`apps/SamaStore`, `build/build-store`). Play app updates done. Replacing F-Droid in the ROM: built on branch `claude/sam-store-in-rom` (2026-12-05), emulator test next. To come: optional Google sign-in.*
+- [~] **SAM Store (D75):** one store instead of F-Droid + Aurora Store. F-Droid repos by default, Google Play opt-in, and an Open source / Closed source tag on every app. Fork of the F-Droid client 2.x with Aurora's Play library. *Started 2026-12-03: name and icon, the tags, Play search, details and install (`apps/SamaStore`, `build/build-store`). Play app updates done. Replaces F-Droid in the ROM (2026-12-05, emulator-tested; in the next release). To come: optional Google sign-in.*
 - [x] Pre-install the SuperAwesomeMagical apps from the owner's GitHub (Music, Weather, Maps, Fitness, Email, Browser, MadsNetwork). Open Camera replaces Aperture; Recorder, Calendar, Canvas and the PDF viewer are left out (D46).
 - [x] FUTO Keyboard is the standard keyboard, replacing LineageOS's (D50).
 
