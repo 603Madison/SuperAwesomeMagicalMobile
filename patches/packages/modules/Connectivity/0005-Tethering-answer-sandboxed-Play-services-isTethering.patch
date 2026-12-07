@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 19:29:14 -0500
+Subject: [PATCH] Tethering: answer sandboxed Play services'
+ isTetheringSupported
+
+Play services' Instant Tethering (magictether TetherListenerService)
+calls ConnectivityManager.isTetheringSupported when it stops. As a
+sandboxed app it has neither TETHER_PRIVILEGED nor WRITE_SETTINGS, so
+TetheringManager throws a SecurityException from its result callback,
+which crashes Play services ("Google Play services has crashed").
+GmsCompat's config stubs only catch exceptions read from a Parcel, so
+answer false here instead.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I9fed7ecf47d4cd968893cb4654344db5e7f3d305
+
+diff --git a/Tethering/common/TetheringLib/src/android/net/TetheringManager.java b/Tethering/common/TetheringLib/src/android/net/TetheringManager.java
+index 65a0e4e..b05ee2a 100644
+--- a/Tethering/common/TetheringLib/src/android/net/TetheringManager.java
++++ b/Tethering/common/TetheringLib/src/android/net/TetheringManager.java
+@@ -25,6 +25,7 @@ import android.annotation.Nullable;
+ import android.annotation.RequiresPermission;
+ import android.annotation.SuppressLint;
+ import android.annotation.SystemApi;
++import android.app.compat.gms.GmsCompat;
+ import android.content.Context;
+ import android.net.wifi.SoftApConfiguration;
+ import android.net.wifi.WifiManager;
+@@ -2191,6 +2192,11 @@ public class TetheringManager {
+      */
+     @SystemApi(client = MODULE_LIBRARIES)
+     public boolean isTetheringSupported(@NonNull final String callerPkg) {
++        if (GmsCompat.isEnabled()) {
++            // Sandboxed Play services can't ask (it lacks TETHER_PRIVILEGED and WRITE_SETTINGS), and
++            // the SecurityException thrown below crashes its Instant Tethering service.
++            return false;
++        }
+ 
+         final RequestDispatcher dispatcher = new RequestDispatcher();
+         final int ret = dispatcher.waitForResult((connector, listener) -> {
