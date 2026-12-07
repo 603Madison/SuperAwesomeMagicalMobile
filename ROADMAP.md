@@ -321,6 +321,10 @@ These can start any time, because they don't need a custom ROM to develop or tes
 
 ## Backlog / later
 
+- [ ] **SAM Store prefers F-Droid** (owner, 2026-12-06): with Google Play switched on, apps in both (e.g. OpenCloud, Thunderbird) show and install from Play. They should default to the F-Droid source.
+- [ ] **SAM Store updates Play apps** (owner, 2026-12-06): apps installed from Play show "repo isn't available" instead of updating.
+- [ ] **Ship Firefox as the browser for now** (owner, 2026-12-06): SuperAwesomeMagicalBrowser isn't good enough yet. Swap it for Firefox until the browser's problems are worked out.
+
 - **A phone-only "Drive mode"** for cars without Android Auto: a big-button dashboard launcher.
 - Revisit Vanadium (GrapheneOS's hardened browser and WebView) after Phase 5. The WebView is the biggest attack surface, but building Chromium is a big job of its own.
 - Cherry-pick tighter SELinux and seccomp sandboxing from GrapheneOS where it's cheap.
