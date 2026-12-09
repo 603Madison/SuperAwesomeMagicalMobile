@@ -321,6 +321,8 @@ These can start any time, because they don't need a custom ROM to develop or tes
 
 ## Backlog / later
 
+- [ ] **AARE: touch is off vertically in the car** (owner, 2026-12-08): AARE works in the owner's car, but touches land too high. With 3 options, tapping the bottom one selects the top one. Horizontal is fine. The bottom edge of the screen can't be tapped at all. Likely a touch-coordinate scaling mismatch (screen height vs. the video/touch config sent to the car).
+
 - [ ] **SAM Store prefers F-Droid** (owner, 2026-12-06): with Google Play switched on, apps in both (e.g. OpenCloud, Thunderbird) show and install from Play. They should default to the F-Droid source.
 - [ ] **SAM Store updates Play apps** (owner, 2026-12-06): apps installed from Play show "repo isn't available" instead of updating.
 - [ ] **Ship Firefox as the browser for now** (owner, 2026-12-06): SuperAwesomeMagicalBrowser isn't good enough yet. Swap it for Firefox until the browser's problems are worked out.
