@@ -41,12 +41,15 @@ done < <(grep -v '^#' "$APP_DIR/UPSTREAM")
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || die "apps/AARE/UPSTREAM needs the full commit hash"
 [[ $version_code =~ ^[0-9]+$ ]] || die "apps/AARE/UPSTREAM: bad version_code"
 
-log "cloning AARE $tag"
+log "cloning AARE ${tag:-$commit}"
 rm -rf "$SRC"
 git clone --quiet --no-checkout "$url" "$SRC"
 git -C "$SRC" -c advice.detachedHead=false checkout --quiet "$commit"
 [ "$(git -C "$SRC" rev-parse HEAD)" = "$commit" ] || die "upstream commit mismatch"
-[ "$(git -C "$SRC" rev-parse "$tag^{commit}" 2>/dev/null)" = "$commit" ] || die "tag $tag doesn't point at $commit any more"
+# An empty tag pins an untagged upstream commit (e.g. a fix merged after the last release).
+if [ -n "$tag" ]; then
+  [ "$(git -C "$SRC" rev-parse "$tag^{commit}" 2>/dev/null)" = "$commit" ] || die "tag $tag doesn't point at $commit any more"
+fi
 
 log "applying $(ls "$APP_DIR"/patches/*.patch | wc -l) patch(es)"
 git -C "$SRC" -c user.name=sama-build -c user.email=sama-build@localhost -c core.hooksPath=/dev/null \
@@ -58,6 +61,9 @@ if ! podman image exists "$IMAGE"; then
 fi
 
 mkdir -p "$GRADLE_HOME" "$SDK"
+# AARE and SAM Store share the SDK folder; two Gradle runs at once broke the compile classpath.
+exec 9>"$SDK/.build-lock"
+flock 9
 log "building the APK (Gradle; the first run downloads the SDK and libraries)"
 podman run --rm --userns=keep-id \
   -v "$SRC:/src:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \

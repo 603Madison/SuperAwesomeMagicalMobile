@@ -86,6 +86,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D76 | Sandboxed Google Play per app: each app's "Allow Google Play services" switch, off by default | ✅ |
 | D77 | The Pixel ships as a **user** build (not userdebug) | ✅ |
 | D78 | Phase 5 re-lock: only lockable releases are published; the lock follows docs/relock.md | ✅ |
+| D80 | Fennec (Firefox built by F-Droid) is the browser until SuperAwesomeMagicalBrowser is ready | ✅ |
+| D81 | AARE follows upstream's main at the touchscreen calibration merge until 1.7.0 is tagged | ✅ |
 
 ---
 
@@ -537,4 +539,16 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (owner, 2026-12-06):** "let's work on the phase 5 locked bootloader." The re-lock follows [relock.md](relock.md), step by step with Claude, never from memory.
 - **Found:** our releases set vbmeta `--flags 3` (LineageOS's gs201 default without `WITH_AVB=true`): verification and dm-verity off. An unlocked phone ignores that; a locked one refuses to boot. Signatures and coverage were otherwise complete (key `c9ab98eb…`, SHA256-RSA4096).
 - **Rules:** `WITH_AVB=true` for the Pixel; every release passes `build/verify-avb` (LOCKABLE yes) or isn't published; both A/B slots hold lockable releases before locking; OEM unlocking stays on for at least a month after.
+
+### D80: Fennec is the browser for now ✅
+- **What (owner, 2026-12-06):** "SuperAwesomeMagicalBrowser isn't good enough yet. Swap it for Firefox until the browser's problems are worked out."
+- **Which Firefox:** Fennec (`org.mozilla.fennec_fdroid`), Firefox as F-Droid builds it from Mozilla's source: same engine, add-ons and Firefox Sync, but without Mozilla's telemetry, the Adjust install tracker and Google's Firebase libraries. Mozilla's own Firefox APK has all three, which goes against the ROM's privacy rules and would trip the privacy check. Mozilla's Firefox can still be installed from SAM Store with Google Play on.
+- **How:** `build/fetch-apps` pins F-Droid's arm64-v8a and x86_64 APKs (each its own versionCode and SHA-256, F-Droid's Fennec signer `06665358…`), presigned in `/product`, overriding Jelly. SAM Store updates it from f-droid.org. SuperAwesomeMagicalBrowser is left out of `APPS` (one commented line brings it back).
+- **On the owner's phone:** the update removes the built-in SuperAwesomeMagicalBrowser along with its tabs and history (a copy updated as an ordinary app would stay; uninstall it). Fennec becomes the default browser.
+
+### D81: AARE at upstream's calibration merge ✅
+- **What (owner, 2026-12-08):** AARE works in the 2017 Volt, but taps land too high: with three options, tapping the bottom one selects the top one, and the bottom edge can't be tapped. Horizontal is fine.
+- **Why this fix:** the same offset is upstream's open issue #97 (2022 Bolt EUV, another GM unit, and two Opel IntelliLink units). Upstream's answer is a **touchscreen calibration** tool (PR #172: tap a few targets on the car screen; saved per head unit), merged 2026-11-24 for 1.7.0, after the 1.6.0 tag. It also brings 1.6.0's fix for panels reported in the car's native resolution (#269).
+- **How:** `apps/AARE/UPSTREAM` pins commit `52ce9f67` (the merge) with an empty tag, which `build/build-aare` now accepts; versionName `1.6.0.172`, versionCode 10601. Our two patches were rebased onto it (the certificate-download removal re-resolved in all 22 string files). Move to v1.7.0 when it's tagged.
+- **Owner's step:** parked, with AARE connected to the car: AARE → Car screen → Touchscreen calibration → Start calibration. Set the visible area from the phone, then touch the 4 targets on the car screen. It is saved for that car.
 

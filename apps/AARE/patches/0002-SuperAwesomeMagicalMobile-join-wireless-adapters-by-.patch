@@ -1,7 +1,7 @@
-From 13b52f7774e65b8f73595b0bfee3ad5465229988 Mon Sep 17 00:00:00 2001
+From 1538db18900b16fda73528e99950fe693430d889 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 2 Dec 2026 09:43:51 -0500
-Subject: [PATCH] SuperAwesomeMagicalMobile: join wireless adapters by name
+Subject: [PATCH 2/2] SuperAwesomeMagicalMobile: join wireless adapters by name
  when their BSSID is wrong
 
 Some wireless Android Auto adapters ("smartboxes") send a BSSID that
@@ -22,10 +22,10 @@ for head units that send the right BSSID.
  1 file changed, 47 insertions(+), 3 deletions(-)
 
 diff --git a/app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt b/app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt
-index 22e00b6..a29b162 100644
+index 1b766b84..695c8223 100644
 --- a/app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt
 +++ b/app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt
-@@ -70,8 +70,25 @@ internal class HeadUnitNetwork(
+@@ -74,8 +74,25 @@ internal class HeadUnitNetwork(
          findExisting(credentials)?.let { return it }
          if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return joinLegacy(credentials)
  
@@ -52,7 +52,7 @@ index 22e00b6..a29b162 100644
          } catch (e: IllegalArgumentException) {
              return JoinResult.Failed(WppStatus.WIFI_INCORRECT_CREDENTIALS, "unusable credentials: ${e.message}")
          }
-@@ -208,10 +225,10 @@ internal class HeadUnitNetwork(
+@@ -218,10 +235,10 @@ internal class HeadUnitNetwork(
      }
  
      @RequiresApi(Build.VERSION_CODES.Q)
@@ -65,7 +65,7 @@ index 22e00b6..a29b162 100644
          when (c.security) {
              WifiSecurity.OPEN -> {}
              // A transition-mode (WPA2/WPA3) access point accepts a WPA2 PSK, also from phones without SAE.
-@@ -222,6 +239,33 @@ internal class HeadUnitNetwork(
+@@ -232,6 +249,33 @@ internal class HeadUnitNetwork(
          return builder.build()
      }
  
@@ -99,3 +99,6 @@ index 22e00b6..a29b162 100644
      /**
       * If the phone already is on that SSID (a saved network, or a previous session's request still
       * up), a specifier request could make Android tear that connection down and rebuild it; use
+-- 
+2.56.1
+

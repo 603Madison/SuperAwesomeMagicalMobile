@@ -1,6 +1,8 @@
-# The AARE release our patches apply to. build/build-aare clones this and checks the commit.
+# The AARE commit our patches apply to. build/build-aare clones this and checks the commit.
+# Not a release: upstream's main at the touchscreen calibration merge (#172, after v1.6.0),
+# for the owner's 2017 Volt where taps land too high. Move to v1.7.0 once it's tagged.
 url=https://github.com/prototux/AARE.git
-tag=v1.5.0
-commit=2e42aee81b36dfeb2ddae54a0c0da6f151f34a01
-version_name=1.5.0
-version_code=10500
+tag=
+commit=52ce9f6740e0f7b1d237cc749845a091c0e4f861
+version_name=1.6.0.172
+version_code=10601

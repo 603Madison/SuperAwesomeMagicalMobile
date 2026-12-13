@@ -49,6 +49,9 @@ git -C "$SRC" -c user.name=sama-build -c user.email=sama-build@localhost -c core
 
 podman image exists "$IMAGE" || die "no $IMAGE image: run build/build-aare once (it builds the image)"
 mkdir -p "$GRADLE_HOME" "$SDK"
+# AARE and SAM Store share the SDK folder; two Gradle runs at once broke the compile classpath.
+exec 9>"$SDK/.build-lock"
+flock 9
 log "building the APK (Gradle, at low priority)"
 nice -n 19 podman run --rm --userns=keep-id --memory=8g \
   -v "$SRC:/src:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \

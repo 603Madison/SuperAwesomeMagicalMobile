@@ -1,0 +1,196 @@
+From b17a19c6dab47f409ea850e67f9415ba85b6e1b5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 20:24:42 -0500
+Subject: [PATCH] SAM Store: repository copies win over Google Play; Play apps
+ update instead of "no longer available" (D75)
+
+- Search: a Google Play result for an app that's also in a repository
+  is dropped, and the repository copy joins the repositories' results.
+- My apps: apps SAM Store installed from Google Play (tracked, or found
+  on Play while it's on) no longer show "App no longer available";
+  they get Google Play updates instead.
+- Automatic app updates install Google Play updates too, while Play is on.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../org/fdroid/sama/play/PlayUpdates.kt       | 31 ++++++++++
+ .../kotlin/org/fdroid/search/SearchManager.kt | 57 ++++++++++++++++---
+ .../org/fdroid/updates/AppUpdateWorker.kt     |  8 +++
+ .../org/fdroid/updates/UpdatesManager.kt      | 12 +++-
+ 4 files changed, 98 insertions(+), 10 deletions(-)
+
+diff --git a/app/src/main/kotlin/org/fdroid/sama/play/PlayUpdates.kt b/app/src/main/kotlin/org/fdroid/sama/play/PlayUpdates.kt
+index d339d4ab2..1adf192e6 100644
+--- a/app/src/main/kotlin/org/fdroid/sama/play/PlayUpdates.kt
++++ b/app/src/main/kotlin/org/fdroid/sama/play/PlayUpdates.kt
+@@ -58,6 +58,37 @@ object PlayUpdates {
+ 
+   fun forget(packageName: String) = _updates.update { list -> list.filter { it.app.packageName != packageName } }
+ 
++  /** The apps SAM Store installed from Google Play. */
++  fun tracked(context: Context): Set<String> =
++    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_INSTALLED, emptySet()).orEmpty()
++
++  /**
++   * Of [packages] (apps SAM Store installed that no repository has), the ones that came from
++   * Google Play: those already tracked, plus, while Play is on, those Play knows (they are tracked
++   * from now on, so they get Play updates). The repositories' "App no longer available" is wrong
++   * for all of these.
++   */
++  suspend fun adopt(context: Context, packages: Collection<String>): Set<String> {
++    val tracked = tracked(context)
++    val known = packages.filterTo(HashSet()) { it in tracked }
++    val unknown = packages.filter { it !in tracked }
++    if (unknown.isEmpty() || !PlayStore.enabled.value) return known
++    try {
++      val onPlay = PlayStore.details(unknown).map { it.packageName }.filter { it in unknown }
++      onPlay.forEach { track(context, it) }
++      known += onPlay
++    } catch (e: Exception) {
++      log.error(e) { "Couldn't look up apps on Google Play" }
++    }
++    return known
++  }
++
++  /** Installs every update found by [check], one after another (automatic updates). */
++  suspend fun updateAll(context: Context) {
++    check(context)
++    for (update in updates.value) PlayInstaller.install(context, update.app)
++  }
++
+   suspend fun check(context: Context) {
+     if (!PlayStore.enabled.value) {
+       _updates.value = emptyList()
+diff --git a/app/src/main/kotlin/org/fdroid/search/SearchManager.kt b/app/src/main/kotlin/org/fdroid/search/SearchManager.kt
+index 6e0027344..36146fdc2 100644
+--- a/app/src/main/kotlin/org/fdroid/search/SearchManager.kt
++++ b/app/src/main/kotlin/org/fdroid/search/SearchManager.kt
+@@ -127,9 +127,54 @@ constructor(
+       // Shown below the repositories' results once they arrive; a newer search wins.
+       if (org.fdroid.sama.play.PlayStore.enabled.value) {
+         val localApps = timedApps.value
+-        val playApps =
++        val found =
+           try {
+-            org.fdroid.sama.play.PlayStore.search(sanitized).map { app ->
++            org.fdroid.sama.play.PlayStore.search(sanitized)
++          } catch (e: Exception) {
++            log.error(e) { "Google Play search failed" }
++            emptyList()
++          }
++        // An app that's also in a repository is shown (and installed) from the repository, never
++        // from Google Play: the Play result is dropped, and the repository copy joins the
++        // repositories' results when this search didn't already find it there.
++        val inRepos =
++          if (found.isEmpty()) emptyMap()
++          else
++            try {
++              db.getAppDao().getApps(found.map { it.packageName }).groupBy { it.packageName }
++            } catch (e: SQLiteException) {
++              log.error(e) { "Error looking up Google Play results in the repositories" }
++              emptyMap()
++            }
++        val localPackages = localApps.mapTo(HashSet()) { it.packageName }
++        val proxyConfig = settingsManager.proxyConfig
++        val fromRepos =
++          found.mapNotNull { app ->
++            if (app.packageName in localPackages) return@mapNotNull null
++            val item =
++              inRepos[app.packageName]?.let { copies ->
++                copies.firstOrNull { repoManager.getRepository(it.repoId) != null }
++              } ?: return@mapNotNull null
++            val repository = repoManager.getRepository(item.repoId) ?: return@mapNotNull null
++            val iconModel =
++              item.getIcon(localeList)?.getImageModel(repository, proxyConfig) as? DownloadRequest
++            val isInstalled = installedAppsCache.isInstalled(item.packageName)
++            AppListItem(
++              repoId = item.repoId,
++              packageName = item.packageName,
++              name = item.getName(localeList) ?: app.displayName,
++              summary = item.getSummary(localeList) ?: "",
++              lastUpdated = item.lastUpdated,
++              isInstalled = isInstalled,
++              isCompatible = true,
++              iconModel = if (isInstalled) PackageName(item.packageName, iconModel) else iconModel,
++              categoryIds = item.categories?.toSet(),
++            )
++          }
++        val playApps =
++          found
++            .filter { it.packageName !in inRepos }
++            .map { app ->
+               AppListItem(
+                 repoId = org.fdroid.sama.SourceTags.PLAY_REPO_ID,
+                 packageName = app.packageName,
+@@ -141,15 +186,9 @@ constructor(
+                 iconModel = app.iconArtwork.url,
+               )
+             }
+-          } catch (e: kotlinx.coroutines.CancellationException) {
+-            throw e // a newer search replaced this one
+-          } catch (e: Exception) {
+-            log.error(e) { "Google Play search failed" }
+-            emptyList()
+-          }
+         val current = _searchResults.value
+         if (current != null && current.apps === localApps) {
+-          _searchResults.value = current.copy(playApps = playApps)
++          _searchResults.value = current.copy(apps = localApps + fromRepos, playApps = playApps)
+         }
+       }
+       log.debug {
+diff --git a/app/src/main/kotlin/org/fdroid/updates/AppUpdateWorker.kt b/app/src/main/kotlin/org/fdroid/updates/AppUpdateWorker.kt
+index 42892c5f0..56cc299fc 100644
+--- a/app/src/main/kotlin/org/fdroid/updates/AppUpdateWorker.kt
++++ b/app/src/main/kotlin/org/fdroid/updates/AppUpdateWorker.kt
+@@ -114,6 +114,14 @@ constructor(
+       // This is easier than trying to tell the [AppInstallManager]
+       // not to start a foreground service in this specific case.
+       updatesManager.updateAll(false)
++      // SuperAwesomeMagicalMobile (SAM Store, D75): apps from Google Play update too, while it's on.
++      if (org.fdroid.sama.play.PlayStore.enabled.value) {
++        try {
++          org.fdroid.sama.play.PlayUpdates.updateAll(applicationContext)
++        } catch (e: Exception) {
++          log.error(e) { "Error updating Google Play apps: " }
++        }
++      }
+       // show success notification, if at least one app got installed
+       val notificationState = appInstallManager.installNotificationState
+       if (notificationState.numInstalled > 0) {
+diff --git a/app/src/main/kotlin/org/fdroid/updates/UpdatesManager.kt b/app/src/main/kotlin/org/fdroid/updates/UpdatesManager.kt
+index df8bb5528..cf133e50e 100644
+--- a/app/src/main/kotlin/org/fdroid/updates/UpdatesManager.kt
++++ b/app/src/main/kotlin/org/fdroid/updates/UpdatesManager.kt
+@@ -124,7 +124,7 @@ constructor(
+     }
+   }
+ 
+-  private fun processAppIssues(
++  private suspend fun processAppIssues(
+     issues: List<AppWithIssue>,
+     localeList: LocaleListCompat,
+     proxyConfig: ProxyConfig?,
+@@ -132,9 +132,19 @@ constructor(
+     // Don't flag issues too early when we are still at first start
+     if (settingsManager.isFirstStart) return
+ 
++    // SuperAwesomeMagicalMobile (SAM Store, D75): an app we installed from Google Play isn't in
++    // any repository, which F-Droid calls "App no longer available". It's a Google Play app: it
++    // gets Google Play updates (My apps) instead of that warning.
++    val unavailable = issues.filterIsInstance<UnavailableAppWithIssue>().map { it.packageName }
++    val fromPlay =
++      if (unavailable.isEmpty()) emptySet()
++      else org.fdroid.sama.play.PlayUpdates.adopt(context, unavailable)
++    if (fromPlay.isNotEmpty()) org.fdroid.sama.play.PlayUpdates.check(context)
++
+     _appsWithIssues.value =
+       issues
+         .filterNot { it.packageName in settingsManager.ignoredAppIssues }
++        .filterNot { it is UnavailableAppWithIssue && it.packageName in fromPlay }
+         .map { issue ->
+           when (issue) {
+             is AvailableAppWithIssue ->
+-- 
+2.56.1
+
