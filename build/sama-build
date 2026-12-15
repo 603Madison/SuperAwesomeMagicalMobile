@@ -72,6 +72,12 @@ EMU_OUT="out-emu"
 # the user variant boots.
 EMU_VARIANT="${EMU_VARIANT:-eng}"
 PIXEL_VARIANT="${PIXEL_VARIANT:-user}"
+# A Pixel build needs room for the release (~16 GB) plus the build's own growth. The Dec 13 2026
+# auto-update ran 5 hours and then died writing the release ("No space left on device").
+PIXEL_MIN_FREE_GB="${PIXEL_MIN_FREE_GB:-40}"
+# After a good release, keep this many newest release folders (plus any named in release/.keep,
+# e.g. lockable releases installed on the phone's slots) and delete the rest.
+RELEASE_KEEP="${RELEASE_KEEP:-3}"
 MIN_FREE_GB=300
 VIEW_PORT="${VIEW_PORT:-6080}"
 VIEW_DIR="$SAMA_ROOT/.viewer"
@@ -492,6 +498,10 @@ pixel_apex_args() {  # <target files zip>; prints sign_target_files_apks argumen
 
 job_pixel() {
   [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
+  local free_gb
+  free_gb=$(df -P -BG "$SAMA_ROOT" | awk 'NR==2 { sub("G", "", $4); print $4 }')
+  [ "${free_gb:-0}" -ge "$PIXEL_MIN_FREE_GB" ] \
+    || die "only ${free_gb} GB free under $SAMA_HOST_ROOT; a Pixel build needs ${PIXEL_MIN_FREE_GB} GB. Delete old release folders (release/) first."
   local k
   for k in releasekey platform shared media networkstack nfc bluetooth sdk_sandbox; do
     [ -s "$KEYS/$k.pk8" ] && [ -s "$KEYS/$k.x509.pem" ] || die "missing signing key $KEYS/$k (see build/README.md, Release keys)"
@@ -558,6 +568,20 @@ job_pixel() {
   [ "$vrc" = 0 ] || die "verified boot check failed (exit $vrc; see $out/verify-avb.txt): don't publish this release"
   log "release ready: $SAMA_HOST_ROOT/release/$PIXEL_DEVICE-$stamp"
   ls -lh "$out"
+  prune_releases
+}
+
+# Deletes old release folders: keeps the newest $RELEASE_KEEP and any named in release/.keep
+# (one folder name per line). Published updates stay downloadable from GitHub either way.
+prune_releases() {
+  local dir="$SAMA_ROOT/release" keep=() d n=0
+  [ -f "$dir/.keep" ] && mapfile -t keep < <(grep -v '^#' "$dir/.keep" | sed '/^$/d')
+  for d in $(ls -1td "$dir"/*/ 2>/dev/null); do
+    d="${d%/}"; n=$((n + 1))
+    [ "$n" -le "$RELEASE_KEEP" ] && continue
+    printf '%s\n' "${keep[@]}" | grep -qxF "$(basename "$d")" && continue
+    rm -rf "$d" && log "deleted old release $(basename "$d") (keeping the newest $RELEASE_KEEP and release/.keep)"
+  done
 }
 
 wait_for_boot() {
