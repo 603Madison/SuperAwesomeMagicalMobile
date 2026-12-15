@@ -268,6 +268,8 @@ status() {
 
 start_log() {
   mkdir -p "$LOGS"
+  # Old job logs (and privacy-check folders) go after a month, so they don't pile up.
+  find "$LOGS" -mindepth 1 -maxdepth 1 -mtime +30 ! -name '*-latest*' -exec rm -rf {} + 2>/dev/null || true
   local f="$LOGS/$1-$(date +%Y%m%d-%H%M%S).log"
   ln -sfn "$(basename "$f")" "$LOGS/$1-latest.log"
   exec > >(tee -a "$f") 2>&1
