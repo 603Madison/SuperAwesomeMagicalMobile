@@ -168,36 +168,66 @@ class MainFragment : PreferenceFragmentCompat() {
         })
 
         // Free Wi-Fi spots (D79): open Wi-Fi joined and signed in to by itself, to save data.
+        // One main switch, Passpoint-style; each spot can be skipped.
         val spots = PreferenceCategory(ctx).apply { title = getString(R.string.spots_category) }
         screen.addPreference(spots)
-        for (spot in Spots.all(ctx)) {
+        val auto = Spots.auto(ctx)
+        spots.addPreference(SwitchPreferenceCompat(ctx).apply {
+            title = getString(R.string.spots_auto_title)
+            summary = getString(R.string.spots_auto_summary)
+            isChecked = auto
+            isPersistent = false
+            setOnPreferenceChangeListener { _, on ->
+                if (on as Boolean && !Spots.consented(ctx)) {
+                    askSpotConsent()
+                    false
+                } else {
+                    Spots.setAuto(ctx, on)
+                    rebuild()
+                    true
+                }
+            }
+        })
+        if (auto) {
             spots.addPreference(SwitchPreferenceCompat(ctx).apply {
-                title = spot.name
-                summary = Spots.lastResult(ctx, spot)
-                    ?: if (spot.builtIn) getString(R.string.spot_builtin_summary) else getString(R.string.spot_custom_summary)
-                isChecked = Spots.enabled(ctx, spot)
+                title = getString(R.string.spots_any_title)
+                summary = getString(R.string.spots_any_summary)
+                isChecked = Spots.anyOpen(ctx)
                 isPersistent = false
                 setOnPreferenceChangeListener { _, on ->
-                    if (on as Boolean && !Spots.consented(ctx)) {
-                        askSpotConsent(spot)
+                    if (on as Boolean) {
+                        askAnyOpen()
                         false
                     } else {
-                        Spots.setEnabled(ctx, spot, on)
+                        Spots.setAnyOpen(ctx, false)
                         true
                     }
                 }
             })
-        }
-        spots.addPreference(Preference(ctx).apply {
-            title = getString(R.string.spot_add)
-            setIcon(R.drawable.ic_add)
-            setOnPreferenceClickListener { askForSpot(); true }
-        })
-        if (Spots.all(ctx).any { !it.builtIn }) {
+            for (spot in Spots.all(ctx)) {
+                spots.addPreference(SwitchPreferenceCompat(ctx).apply {
+                    title = spot.name
+                    summary = Spots.lastResult(ctx, spot)
+                        ?: if (spot.builtIn) spot.ssids.joinToString(", ") else getString(R.string.spot_custom_summary)
+                    isChecked = !Spots.skipped(ctx, spot)
+                    isPersistent = false
+                    setOnPreferenceChangeListener { _, on ->
+                        Spots.setSkipped(ctx, spot, !(on as Boolean))
+                        true
+                    }
+                })
+            }
             spots.addPreference(Preference(ctx).apply {
-                title = getString(R.string.spot_remove)
-                setOnPreferenceClickListener { askToRemoveSpot(); true }
+                title = getString(R.string.spot_add)
+                setIcon(R.drawable.ic_add)
+                setOnPreferenceClickListener { askForSpot(); true }
             })
+            if (Spots.all(ctx).any { !it.builtIn }) {
+                spots.addPreference(Preference(ctx).apply {
+                    title = getString(R.string.spot_remove)
+                    setOnPreferenceClickListener { askToRemoveSpot(); true }
+                })
+            }
         }
         spots.addPreference(Preference(ctx).apply {
             summary = getString(R.string.spots_footer)
@@ -205,15 +235,29 @@ class MainFragment : PreferenceFragmentCompat() {
         })
     }
 
-    /** The first spot switched on: say plainly what it does, and switch it on only on Yes. */
-    private fun askSpotConsent(spot: Spot) {
+    /** The first switch-on: say plainly what it does, and switch on only on Yes. */
+    private fun askSpotConsent() {
         val ctx = requireContext()
         AlertDialog.Builder(ctx)
             .setTitle(R.string.spot_consent_title)
             .setMessage(R.string.spot_consent_text)
             .setPositiveButton(R.string.spot_consent_yes) { _, _ ->
                 Spots.setConsented(ctx)
-                Spots.setEnabled(ctx, spot, true)
+                Spots.setAuto(ctx, true)
+                rebuild()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** "Also try other open Wi-Fi": its own warning every time it's switched on. */
+    private fun askAnyOpen() {
+        val ctx = requireContext()
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.spots_any_title)
+            .setMessage(R.string.spots_any_warning)
+            .setPositiveButton(R.string.spot_consent_yes) { _, _ ->
+                Spots.setAnyOpen(ctx, true)
                 rebuild()
             }
             .setNegativeButton(R.string.cancel, null)
@@ -236,8 +280,7 @@ class MainFragment : PreferenceFragmentCompat() {
         AlertDialog.Builder(ctx)
             .setTitle(R.string.spot_pick)
             .setItems(names.toTypedArray()) { _, which ->
-                val spot = Spots.add(ctx, names[which])
-                if (Spots.consented(ctx)) Spots.setEnabled(ctx, spot, true) else askSpotConsent(spot)
+                Spots.add(ctx, names[which])
                 rebuild()
             }
             .setNegativeButton(R.string.cancel, null)

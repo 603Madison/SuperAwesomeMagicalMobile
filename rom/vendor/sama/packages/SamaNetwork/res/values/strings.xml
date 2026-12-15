@@ -100,15 +100,19 @@
 
     <!-- Free Wi-Fi spots (D79) -->
     <string name="spots_category">Free Wi-Fi spots</string>
-    <string name="spots_footer">Switched-on spots join by themselves and accept their sign-in page for you, to save mobile data. Your VPN rule for Wi-Fi stays on.</string>
-    <string name="spot_builtin_summary">Off. Joins and signs in by itself when you\'re there.</string>
+    <string name="spots_footer">The phone joins these spots by itself and accepts their sign-in page for you, to save mobile data. It never types anything. Your VPN rule for Wi-Fi stays on.</string>
+    <string name="spots_auto_title">Join free Wi-Fi automatically</string>
+    <string name="spots_auto_summary">Known free Wi-Fi spots join and sign in by themselves, with nothing to do</string>
+    <string name="spots_any_title">Also try other open Wi-Fi</string>
+    <string name="spots_any_summary">Off. Joins unknown open Wi-Fi nearby too, if its page only needs Accept</string>
+    <string name="spots_any_warning">The phone will also join open Wi-Fi it doesn\'t know, when you have no other Wi-Fi.\n\n• Anyone can set up open Wi-Fi with any name, so this is riskier than the known spots. Your VPN rule for Wi-Fi stays on.\n• If a network\'s page asks for details or has no Accept button, the phone forgets it and never tries it again.\n• Switching this on means you agree to those networks\' terms.</string>
     <string name="spot_custom_summary">Added by you</string>
     <string name="spot_add">Add a spot</string>
     <string name="spot_pick">Open Wi-Fi nearby</string>
     <string name="spot_none_nearby">No open Wi-Fi nearby. Add a spot when you\'re there.</string>
     <string name="spot_remove">Remove a spot you added</string>
     <string name="spot_consent_title">Accept Wi-Fi terms for you?</string>
-    <string name="spot_consent_text">When you\'re at a spot you switch on, SAM Network joins its Wi-Fi and accepts the terms on its sign-in page for you.\n\n• It only presses buttons like Accept or Connect. It never types anything: if a page asks for your details, you sign in yourself.\n• Anyone can give a network a shop\'s name, so your VPN rule for Wi-Fi stays on.\n• Switching a spot on means you agree to that spot\'s Wi-Fi terms.</string>
+    <string name="spot_consent_text">When you\'re at a known free Wi-Fi spot, SAM Network joins its Wi-Fi and accepts the terms on its sign-in page for you.\n\n• It only presses buttons like Accept or Connect. It never types anything: if a page asks for your details, you sign in yourself.\n• Anyone can give a network a shop\'s name, so your VPN rule for Wi-Fi stays on.\n• Switching this on means you agree to those spots\' Wi-Fi terms. You can skip any spot.</string>
     <string name="spot_consent_yes">Switch on</string>
     <string name="spot_result_ok">Signed in by itself at %1$s</string>
     <string name="spot_result_failed">Couldn\'t sign in at %1$s: %2$s</string>

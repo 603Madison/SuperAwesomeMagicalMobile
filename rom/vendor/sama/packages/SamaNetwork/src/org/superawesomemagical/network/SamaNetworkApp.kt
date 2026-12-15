@@ -4,6 +4,7 @@
 package org.superawesomemagical.network
 
 import android.app.Application
+import android.net.wifi.WifiManager
 
 /** Runs all the time (a persistent system app), so network rules apply even after a restart. */
 class SamaNetworkApp : Application() {
@@ -18,6 +19,13 @@ class SamaNetworkApp : Application() {
         engine.start()
         // An exempt app (Android Auto) installed or updated later: re-apply, so it takes effect.
         VpnExemptions.watch(this) { engine.apply() }
+        // Free Wi-Fi spots (D79): "Also try other open Wi-Fi" looks at each Wi-Fi scan.
+        getSystemService(WifiManager::class.java)?.registerScanResultsCallback(mainExecutor,
+            object : WifiManager.ScanResultsCallback() {
+                override fun onScanResultsAvailable() = Spots.onScanResults(this@SamaNetworkApp)
+            })
+        // Spots saved before an update (or the built-in list growing): keep the saved networks in step.
+        Spots.syncSavedNetworks(this)
     }
 
     companion object {

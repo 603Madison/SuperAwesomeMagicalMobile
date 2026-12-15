@@ -19,6 +19,12 @@ class SpotResultReceiver : BroadcastReceiver() {
         val name = intent.getStringExtra(PortalSignInService.EXTRA_SPOT_NAME) ?: ""
         val ok = intent.getStringExtra(EXTRA_RESULT) == OK
         val reason = intent.getStringExtra(EXTRA_REASON)
+        // Other open Wi-Fi ("any:<name>"): a failure forgets it quietly, for good.
+        if (id.startsWith("any:")) {
+            if (ok) Notices.showSpotConnected(context, name) else Spots.anyOpenFailed(context, name)
+            SamaNetworkApp.engine.spotSignInDone(ok)
+            return
+        }
         val time = DateFormat.getTimeFormat(context).format(Date())
         Spots.setLastResult(context, id, if (ok) {
             context.getString(R.string.spot_result_ok, time)
