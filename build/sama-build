@@ -328,7 +328,13 @@ envsetup() {
   export DISABLE_STUB_VALIDATION=true
   # shellcheck disable=SC1091
   source build/envsetup.sh >/dev/null
-  breakfast "$target" "$variant" || die "breakfast $target $variant failed"
+  # A GSI product (lineage_gsi_arm64) is already a full product name; lunch it directly.
+  # Device targets (panther, sdk_phone_x86_64) go through breakfast, which adds the lineage_
+  # prefix and runs roomservice.
+  case "$target" in
+    *gsi*) lunch "${target}-${variant}" || die "lunch ${target}-${variant} failed" ;;
+    *)     breakfast "$target" "$variant" || die "breakfast $target $variant failed" ;;
+  esac
   set -eu
 }
 
