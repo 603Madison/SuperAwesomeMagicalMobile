@@ -68,7 +68,8 @@ EMU_TARGET="sdk_phone_x86_64"
 # The emulator's output folder inside the tree (the Pixel uses out/).
 EMU_OUT="out-emu"
 # GSI (Generic System Image): one system.img that boots on any Treble-capable phone (D82).
-GSI_TARGET="${GSI_TARGET:-lineage_gsi_arm64}"
+# breakfast turns this short name into lineage_gsi_arm64-<release>-<variant>.
+GSI_TARGET="${GSI_TARGET:-gsi_arm64}"
 GSI_VARIANT="${GSI_VARIANT:-userdebug}"
 GSI_OUT="out-gsi"
 # Build variants. The Pixel ships as "user" (2026-12-05, owner): no debug build signals, no root.
@@ -328,13 +329,7 @@ envsetup() {
   export DISABLE_STUB_VALIDATION=true
   # shellcheck disable=SC1091
   source build/envsetup.sh >/dev/null
-  # A GSI product (lineage_gsi_arm64) is already a full product name; lunch it directly.
-  # Device targets (panther, sdk_phone_x86_64) go through breakfast, which adds the lineage_
-  # prefix and runs roomservice.
-  case "$target" in
-    *gsi*) lunch "${target}-${variant}" || die "lunch ${target}-${variant} failed" ;;
-    *)     breakfast "$target" "$variant" || die "breakfast $target $variant failed" ;;
-  esac
+  breakfast "$target" "$variant" || die "breakfast $target $variant failed"
   set -eu
 }
 
