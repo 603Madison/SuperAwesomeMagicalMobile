@@ -809,7 +809,7 @@ inner() {
 
 case "${1:-}" in
   image)  podman build -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" ;;
-  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all|view|privacy|pixel>"; run_bg "$2" ;;
+  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|gsi|boot|all|view|privacy|pixel>"; run_bg "$2" ;;
   stop)   [ -n "${2:-}" ] || die "usage: $0 stop <job>"; stop_job "$2" ;;
   export) [ -n "${2:-}" ] || die "usage: $0 export <project path>"; export_patches "$2" ;;
   apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
