@@ -87,6 +87,7 @@ VOICE_CACHE="$SAMA_ROOT/prebuilt-voice"
 WALLPAPERS_CACHE="$SAMA_ROOT/prebuilt-wallpapers"
 GMSCOMPAT_CACHE="$SAMA_ROOT/prebuilt-gmscompat"
 STORE_CACHE="$SAMA_ROOT/prebuilt-store"
+MESSAGES_CACHE="$SAMA_ROOT/prebuilt-messages"
 REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
@@ -339,7 +340,7 @@ job_apply() {
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
     mkdir -p "$SRC/$rel"
-    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ --exclude /prebuilt/gmscompat/ --exclude /prebuilt/store/ "$d" "$SRC/$rel/"
+    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ --exclude /prebuilt/gmscompat/ --exclude /prebuilt/store/ --exclude /prebuilt/messages/ "$d" "$SRC/$rel/"
   done
   if [ -d "$AARE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/aare"
@@ -360,6 +361,10 @@ job_apply() {
   if [ -d "$STORE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/store"
     rsync -a --delete "$STORE_CACHE/" "$SRC/vendor/sama/prebuilt/store/"
+  fi
+  if [ -d "$MESSAGES_CACHE" ]; then
+    mkdir -p "$SRC/vendor/sama/prebuilt/messages"
+    rsync -a --delete "$MESSAGES_CACHE/" "$SRC/vendor/sama/prebuilt/messages/"
   fi
   if [ -d "$APPS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/apps"
@@ -788,6 +793,7 @@ case "${1:-}" in
   export) [ -n "${2:-}" ] || die "usage: $0 export <project path>"; export_patches "$2" ;;
   apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
   aare)   SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-aare" ;;
+  messages) SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-messages" ;;
   voice)  SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-voice" ;;
   wallpapers) SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-wallpapers" ;;
   gmscompat) SAMA_ROOT="$SAMA_ROOT" "$SCRIPT_DIR/build-gmscompat" ;;
