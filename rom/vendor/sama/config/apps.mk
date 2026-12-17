@@ -12,6 +12,12 @@
 # Its module overrides F-Droid, so a build without it still has F-Droid as the store.
 -include vendor/sama/prebuilt/store/store.mk
 
+# SuperAwesomeMagical Messages (D83): our SMS/MMS app, a fork of Fossify Messages, built by
+# build/build-messages into ~/projects/android/prebuilt-messages, copied to
+# vendor/sama/prebuilt/messages by 'sama-build apply'. Overrides LineageOS Messaging. A build
+# without it keeps LineageOS Messaging.
+-include vendor/sama/prebuilt/messages/messages.mk
+
 # Store config (vendor/sama/fdroid): our F-Droid-format repos pre-added and enabled
 # (SAM Store and F-Droid read the same list), and the store as the update owner of the
 # preinstalled apps those repos publish, so their updates install without asking.
