@@ -1,0 +1,8 @@
+# The Fossify Messages release our patches apply to. build/build-messages clones this and
+# checks the commit. Fossify Messages is GPL-3.0 (a separate app, fine beside our Apache-2.0
+# ROM). We fork it as SuperAwesomeMagical Messages: SMS/MMS now, Matrix and XMPP backends later.
+url=https://github.com/FossifyOrg/Messages.git
+tag=1.10.3
+commit=60f3557be0cb5d8dfe472f2434a224236eb6620a
+version_name=1.10.3-sama1
+version_code=27
