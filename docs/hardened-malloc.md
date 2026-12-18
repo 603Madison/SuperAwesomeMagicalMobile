@@ -74,3 +74,31 @@ manifest, so the pinned revision is what the tree gets.
 
 **Next:** port the bionic series into `patches/bionic/`, set `vm.max_map_count=1048576` in
 `init.sama.rc`, build the emulator, and **boot-test before anything else**.
+
+## What was actually built (2026-12-18)
+
+GrapheneOS's bionic integration turned out to be **entangled with their whole platform** — it keys
+the allocator choice off `get_prog_id()` (a GrapheneOS program-identification system), a
+`/proc/self/attr/grapheneos_flags` SELinux process attribute, and extra `libc_globals` fields, none
+of which exist in LineageOS. Porting it faithfully would mean pulling in that OS-wide machinery, not
+a contained patch. So we did **not** port their series. Instead, a simpler, self-contained swap:
+
+- **64-bit uses hardened_malloc; 32-bit stays on Scudo.** `libc/Android.bp` arch-gates it with
+  `multilib.lib64` (define `USE_HARDENED_MALLOC`, undefine `USE_SCUDO`, link `libhardened_malloc`,
+  exclude `libscudo`). 32-bit apps keep Scudo (hardened_malloc's address-space costs don't fit 32-bit).
+- **No init wiring.** hardened_malloc initialises itself lazily — every `alloc()` calls `init()`
+  under a mutex on first use — so bionic needs no explicit init call. We keep upstream's
+  `CONFIG_SELF_INIT=false` (its early constructor would run at the wrong time inside libc). This is
+  the key simplification that makes a correct integration feasible without GrapheneOS's init path.
+- **`malloc_common.h`** gets a `USE_HARDENED_MALLOC` branch: define `H_MALLOC_PREFIX`, include
+  `h_malloc.h`, map `Malloc(x)` to `h_x`. hardened_malloc exports every symbol bionic's dispatch
+  table needs (checked against scudo.h).
+- **`vm.max_map_count = 1048576`** in `init.sama.rc` at early-init.
+
+**What we give up vs GrapheneOS:** no per-app "run this app on Scudo instead" compatibility switch
+yet (an app that trips a hardened_malloc check is killed, with no one-tap fallback). That per-app
+compat mode is a later addition, once the crash-reporter hook exists. For now hardened_malloc is on
+for the whole OS on 64-bit, or off (revert the patch) — it is not yet wired to the Balanced preset.
+
+**Testing:** emulator (x86_64, so it exercises the 64-bit path) build + boot test is the gate. If
+the phone doesn't boot or apps crash, hardened_malloc does not ship. Status recorded with the build.
