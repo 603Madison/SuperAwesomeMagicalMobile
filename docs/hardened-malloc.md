@@ -47,3 +47,30 @@ on the emulator **before** any phone sees it.
 - grapheneos-features.md, wave 4.
 - GrapheneOS hardened_malloc: https://github.com/GrapheneOS/hardened_malloc (README documents the
   Android integration and the max_map_count requirement).
+
+## Findings (2026-12-18)
+
+The bionic integration is **not** a simple Scudo→hardened_malloc swap. GrapheneOS's bionic
+(`platform_bionic`) does:
+
+- **64-bit only.** hardened_malloc runs on `__LP64__`; 32-bit stays on Scudo (hardened_malloc's
+  address-space costs don't fit 32-bit). So the patch is arch-gated.
+- **Both allocators compiled in** on 64-bit (`BOTH_H_MALLOC_AND_SCUDO`): hardened_malloc is the
+  default, Scudo stays available so a specific app can be dropped back to it (the "compatibility
+  mode" the UI offers after a caught-bug crash). That means a dispatch-table switch, not a compile
+  swap.
+- **Custom init.** hardened_malloc is built with `CONFIG_SELF_INIT=false`, so bionic calls its init
+  explicitly in the malloc init path (Scudo self-initialises). Getting this wrong bootloops.
+
+**Decision:** port GrapheneOS's bionic hardened_malloc commits (the same cherry-pick approach we
+used for the sandboxed-Play port), rather than hand-write a patch. Their series touches
+`libc/Android.bp`, `libc/bionic/malloc_common.{h,cpp}`, the dispatch init and the memtag path.
+Keep the diff in `patches/bionic/`. This is its own build-and-boot block, never rushed in with
+other work.
+
+**Source pinned & synced:** `external/hardened_malloc` at GrapheneOS `d84693b1` (main, 2026-12-03),
+via `build/local_manifests/hardened_malloc.xml`. `sama-build sync` now installs every local
+manifest, so the pinned revision is what the tree gets.
+
+**Next:** port the bionic series into `patches/bionic/`, set `vm.max_map_count=1048576` in
+`init.sama.rc`, build the emulator, and **boot-test before anything else**.
