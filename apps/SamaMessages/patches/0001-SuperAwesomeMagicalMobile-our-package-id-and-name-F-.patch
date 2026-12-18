@@ -1,7 +1,7 @@
 From 2ea9edd091038efcf8e5c921fe0794e9b4fe457d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 16:50:28 -0500
-Subject: [PATCH] SuperAwesomeMagicalMobile: our package id and name,
+Subject: [PATCH 1/3] SuperAwesomeMagicalMobile: our package id and name,
  F-Droid-free build
 
 - applicationId becomes org.superawesomemagical.messages (set by the
