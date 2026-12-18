@@ -562,3 +562,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Safety:** it never types anything: a page that requires details stops it, and Android's own sign-in notice takes over. Anyone can name a network "McDonalds Free WiFi", so the Wi-Fi VPN rule stays in force; SAM Network is exempt from the VPN only so the sign-in page can load (like Android's sign-in app).
 - **Later:** "teach once" (record the person's taps on a page the automatic way can't handle, and replay them).
 
+### D84: GraphenesOS wave-4 hardening 🏗
+- **What (owner, 2026-12-17):** "let's start adding these GraphenesOS features." Phase 5 wave 4 (grapheneos-features.md): hardened_malloc first, then the crash reporter, dynamic-code-loading block, zero-on-free, USB-while-locked, and the rest.
+- **hardened_malloc plan:** [hardened-malloc.md](hardened-malloc.md). Bring in `external/hardened_malloc` (GrapheneOS, version matched to Android 17 bionic), point bionic's libc at it, raise `vm.max_map_count` to 1048576, boot-test on the emulator **before any phone**. On in Balanced/Hardened, OS-only in Relaxed.
+- **Why staged, not built this session:** the one build VM was busy (GSI + Messages). A bad allocator bootloops, so hardened_malloc gets its own careful build-and-boot cycle, never rushed into a shared build. Groundwork (the plan, the testing gate) is committed; the bionic patch and source pin come with that build.
+- **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
