@@ -1,0 +1,140 @@
+From a816169a765b0c7ac63506f18f4d3195a659127a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 14:33:08 -0500
+Subject: [PATCH 2/2] SuperAwesomeMagicalMobile: Matrix scaffold (D83, Phase 7
+ stage 1)
+
+MatrixManager: the single entry point, OFF until sign-in (no Matrix code
+runs unless chosen). Config (homeserver/user), enable gate, sign-in/out,
+and mirrorIncoming/mirrorOutgoing hooks already wired into the SMS
+receive and send paths. The matrix-rust-sdk sync (room create + send,
+stage 1 SMS sync) lands next; the hook points and contract are in place.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+---
+ .../fossify/messages/matrix/MatrixManager.kt  | 81 +++++++++++++++++++
+ .../fossify/messages/messaging/SmsSender.kt   |  4 +
+ .../fossify/messages/receivers/SmsReceiver.kt |  4 +
+ 3 files changed, 89 insertions(+)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+new file mode 100644
+index 00000000..2a025242
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -0,0 +1,81 @@
++// SuperAwesomeMagicalMobile: Matrix support for SuperAwesomeMagical Messages (D83, Phase 7).
++// This is the structural scaffold. It is OFF until the person signs in, so no network-connected
++// Matrix code runs unless they choose it. The actual matrix-rust-sdk sync lands next; the hook
++// points below are where SMS threads get mirrored into encrypted Matrix rooms on the homeserver
++// (stage 1, SMS sync), as planned in docs/messaging.md.
++package org.fossify.messages.matrix
++
++import android.content.Context
++
++/**
++ * The single entry point the rest of the app calls. Everything here is a no-op until Matrix is
++ * configured and switched on, so the SMS app behaves exactly as before for anyone who never
++ * touches Matrix.
++ */
++object MatrixManager {
++    private const val PREFS = "sama_matrix"
++    private const val KEY_ENABLED = "enabled"        // off by default; true only after a sign-in
++    private const val KEY_HOMESERVER = "homeserver"  // e.g. https://matrix.603norton.org
++    private const val KEY_USER_ID = "user_id"        // @me:603norton.org
++    private const val KEY_SESSION = "session"        // the restored session token store path
++
++    private fun prefs(context: Context) =
++        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++
++    /** Whether Matrix is configured and the person switched it on. False by default. */
++    fun isEnabled(context: Context): Boolean =
++        prefs(context).getBoolean(KEY_ENABLED, false)
++
++    data class Config(val homeserver: String, val userId: String)
++
++    /** The saved homeserver/account, or null if Matrix was never set up. */
++    fun config(context: Context): Config? {
++        val p = prefs(context)
++        val hs = p.getString(KEY_HOMESERVER, null) ?: return null
++        val uid = p.getString(KEY_USER_ID, null) ?: return null
++        return Config(hs, uid)
++    }
++
++    /**
++     * Stage 1 (SMS sync): mirror an incoming SMS into its Matrix room, so it shows up in Element
++     * on the desktop. A no-op until Matrix is on. Called from the SMS receive path off the main
++     * thread. The matrix-rust-sdk room send lands with the sync work.
++     */
++    fun mirrorIncoming(context: Context, address: String, body: String, date: Long) {
++        if (!isEnabled(context)) return
++        // TODO(matrix-stage-1): resolve/create the room for [address] on the homeserver and send
++        // [body] as an incoming-tagged message. Uses matrix-rust-sdk (org.matrix.rustcomponents).
++    }
++
++    /**
++     * Stage 1 (SMS sync): mirror an SMS the person sent, so their own replies also appear in the
++     * Matrix room. A no-op until Matrix is on. Called from the SMS send path.
++     */
++    fun mirrorOutgoing(context: Context, address: String, body: String, date: Long) {
++        if (!isEnabled(context)) return
++        // TODO(matrix-stage-1): send [body] to [address]'s room, tagged as sent by us.
++    }
++
++    /**
++     * Signs in to the homeserver and turns Matrix on. The matrix-rust-sdk ClientBuilder login
++     * lands with the sync work; this records the account so [isEnabled] and [config] are correct.
++     * The app never switches a thread to Matrix silently — the channel is always shown in the UI.
++     */
++    fun signIn(context: Context, homeserver: String, userId: String) {
++        prefs(context).edit()
++            .putString(KEY_HOMESERVER, homeserver)
++            .putString(KEY_USER_ID, userId)
++            .putBoolean(KEY_ENABLED, true)
++            .apply()
++        // TODO(matrix-stage-1): matrix-rust-sdk login + store the session; start the sync service.
++    }
++
++    /** Turns Matrix off and forgets the session. SMS is unaffected. */
++    fun signOut(context: Context) {
++        prefs(context).edit()
++            .putBoolean(KEY_ENABLED, false)
++            .remove(KEY_SESSION)
++            .apply()
++        // TODO(matrix-stage-1): stop the sync service and clear the session store.
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/messaging/SmsSender.kt b/app/src/main/kotlin/org/fossify/messages/messaging/SmsSender.kt
+index 26ef939d..b5896c5a 100644
+--- a/app/src/main/kotlin/org/fossify/messages/messaging/SmsSender.kt
++++ b/app/src/main/kotlin/org/fossify/messages/messaging/SmsSender.kt
+@@ -45,6 +45,10 @@ class SmsSender(val app: Application) {
+         sendInternal(
+             subId, dest, messages, serviceCenter, requireDeliveryReport, messageUri
+         )
++
++        // SuperAwesomeMagicalMobile (D83): mirror our reply into its Matrix room (no-op until
++        // Matrix is signed in), so replies sent from the phone also show up in Element.
++        org.fossify.messages.matrix.MatrixManager.mirrorOutgoing(app, dest, body, System.currentTimeMillis())
+     }
+ 
+     // Actually sending the message using SmsManager
+diff --git a/app/src/main/kotlin/org/fossify/messages/receivers/SmsReceiver.kt b/app/src/main/kotlin/org/fossify/messages/receivers/SmsReceiver.kt
+index b2b47130..5fa14014 100644
+--- a/app/src/main/kotlin/org/fossify/messages/receivers/SmsReceiver.kt
++++ b/app/src/main/kotlin/org/fossify/messages/receivers/SmsReceiver.kt
+@@ -104,6 +104,10 @@ class SmsReceiver : BroadcastReceiver() {
+             runCatching { context.insertOrUpdateConversation(conv) }
+         }
+ 
++        // SuperAwesomeMagicalMobile (D83): mirror this SMS into its Matrix room (no-op until Matrix
++        // is signed in). Already off the main thread here.
++        org.fossify.messages.matrix.MatrixManager.mirrorIncoming(context, address, body, date)
++
+         val senderName = context.getMyContactsCursor(favoritesOnly = false, withPhoneNumbersOnly = true).use {
+             context.getNameFromAddress(address, it)
+         }
+-- 
+2.56.1
+
