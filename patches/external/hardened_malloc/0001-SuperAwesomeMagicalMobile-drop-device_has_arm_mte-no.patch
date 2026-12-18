@@ -1,0 +1,63 @@
+From b13d5b60e28f4a8179040ca1ae337f3c52b35dbd Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 15:43:49 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: drop device_has_arm_mte (not a
+ LineageOS Soong variable) (D84)
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+---
+ Android.bp                    | 6 +++---
+ androidtest/Android.bp        | 7 +++----
+ androidtest/memtag/Android.bp | 2 +-
+ 3 files changed, 7 insertions(+), 8 deletions(-)
+
+diff --git a/Android.bp b/Android.bp
+index 1cb24ee..b3eae64 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -72,9 +72,9 @@ cc_library {
+         debuggable: {
+             cflags: ["-DCONFIG_LABEL_MEMORY=true"],
+         },
+-        device_has_arm_mte: {
+-            cflags: ["-DHAS_ARM_MTE", "-march=armv8-a+dotprod+memtag"]
+-        },
++        // SuperAwesomeMagicalMobile (D84): device_has_arm_mte isn't a Soong product variable in
++        // LineageOS 24, and the Pixel 7 (Tensor G2) and the emulator have no ARM MTE, so this
++        // hardware-tagging path is left out.
+     },
+     apex_available: [
+         "com.android.runtime",
+diff --git a/androidtest/Android.bp b/androidtest/Android.bp
+index b5b83d0..0fcdda0 100644
+--- a/androidtest/Android.bp
++++ b/androidtest/Android.bp
+@@ -1,10 +1,9 @@
+-device_has_arm_mte = select(product_variable("device_has_arm_mte"), {
+-    any @ value: value,
+-})
++// SuperAwesomeMagicalMobile (D84): device_has_arm_mte select removed; LineageOS 24 Soong
++// has no such product variable. These are hardened_malloc's own tests, not part of the ROM.
+ 
+ java_test_host {
+     name: "HMallocTest",
+-    enabled: device_has_arm_mte,
++    enabled: false,
+     srcs: [
+         "src/**/*.java",
+     ],
+diff --git a/androidtest/memtag/Android.bp b/androidtest/memtag/Android.bp
+index 38be2c0..a46235d 100644
+--- a/androidtest/memtag/Android.bp
++++ b/androidtest/memtag/Android.bp
+@@ -1,6 +1,6 @@
+ cc_test {
+     name: "memtag_test",
+-    enabled: device_has_arm_mte,
++    enabled: false,
+     srcs: ["memtag_test.cc"],
+     cflags: [
+         "-Wall",
+-- 
+2.56.1
+
