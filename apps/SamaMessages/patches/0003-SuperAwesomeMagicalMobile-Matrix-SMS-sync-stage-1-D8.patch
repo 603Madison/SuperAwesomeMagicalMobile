@@ -1,0 +1,485 @@
+From c6996fc1c76c2a1e235ff567a6be1ee1fad8c118 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 15:33:49 -0500
+Subject: [PATCH 3/3] SuperAwesomeMagicalMobile: Matrix SMS sync, stage 1 (D83)
+
+MatrixManager now mirrors SMS threads into rooms on your own Matrix
+homeserver over the Client-Server HTTP API (no extra libraries), so the
+same texts appear on your other device and in Element. Off until you
+sign in; texts still send as SMS, this syncs a copy. A small sign-in
+screen (homeserver/username/password) under Settings turns it on.
+Client-side E2EE via matrix-rust-sdk is the planned upgrade.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+---
+ app/src/main/AndroidManifest.xml              |   7 +
+ .../messages/activities/SettingsActivity.kt   |   8 +
+ .../fossify/messages/matrix/MatrixManager.kt  | 224 ++++++++++++++----
+ .../messages/matrix/MatrixSignInActivity.kt   |  88 +++++++
+ app/src/main/res/layout/activity_settings.xml |  26 ++
+ app/src/main/res/values/strings.xml           |  13 +
+ 6 files changed, 323 insertions(+), 43 deletions(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index d78f2aa5..a1d05d41 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -104,6 +104,13 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity
++            android:name=".matrix.MatrixSignInActivity"
++            android:exported="false"
++            android:label="@string/sama_matrix_title"
++            android:theme="@style/AppTheme"
++            android:parentActivityName=".activities.SettingsActivity" />
++
+         <activity
+             android:name=".activities.SettingsActivity"
+             android:configChanges="orientation"
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/SettingsActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/SettingsActivity.kt
+index c9b984b3..52eb8784 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/SettingsActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/SettingsActivity.kt
+@@ -119,6 +119,7 @@ class SettingsActivity : SimpleActivity() {
+         setupAppPasswordProtection()
+         setupMessagesExport()
+         setupMessagesImport()
++        setupMatrixSync()
+         updateTextColors(binding.settingsNestedScrollview)
+ 
+         if (
+@@ -155,6 +156,13 @@ class SettingsActivity : SimpleActivity() {
+         }
+     }
+ 
++    // SuperAwesomeMagicalMobile (D83): Matrix sync sign-in.
++    private fun setupMatrixSync() {
++        binding.settingsMatrixSyncHolder.setOnClickListener {
++            startActivity(android.content.Intent(this, org.fossify.messages.matrix.MatrixSignInActivity::class.java))
++        }
++    }
++
+     override fun onPause() {
+         super.onPause()
+         blockedNumbersAtPause = getBlockedNumbers().hashCode()
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index 2a025242..ed662455 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -1,30 +1,51 @@
+ // SuperAwesomeMagicalMobile: Matrix support for SuperAwesomeMagical Messages (D83, Phase 7).
+-// This is the structural scaffold. It is OFF until the person signs in, so no network-connected
+-// Matrix code runs unless they choose it. The actual matrix-rust-sdk sync lands next; the hook
+-// points below are where SMS threads get mirrored into encrypted Matrix rooms on the homeserver
+-// (stage 1, SMS sync), as planned in docs/messaging.md.
++// Stage 1 (SMS sync): mirror SMS threads into rooms on your own Matrix homeserver, so the same
++// texts show up on your other device (the main phone) and in Element on the desktop. This is the
++// cross-device sync backbone for the "main device + mini companion" setup.
++//
++// OFF until you sign in, so no network-connected Matrix code runs unless you choose it. The app
++// never switches a thread to Matrix silently; SMS still sends as SMS, and this only mirrors a copy.
++//
++// Implemented against the Matrix Client-Server HTTP API (plain HTTPS + JSON, no extra libraries).
++// Note: this stage does not add client-side end-to-end encryption; it talks to your own homeserver
++// over TLS. E2EE via matrix-rust-sdk is the planned upgrade (docs/messaging.md). Because it's your
++// own server and your own account mirroring your own SMS, stage 1 is about getting the sync working.
+ package org.fossify.messages.matrix
+ 
+ import android.content.Context
++import android.util.Log
++import org.json.JSONObject
++import java.io.BufferedReader
++import java.net.HttpURLConnection
++import java.net.URL
++import java.net.URLEncoder
++import java.util.concurrent.Executors
++import java.util.concurrent.atomic.AtomicLong
+ 
+ /**
+  * The single entry point the rest of the app calls. Everything here is a no-op until Matrix is
+- * configured and switched on, so the SMS app behaves exactly as before for anyone who never
+- * touches Matrix.
++ * signed in, so the SMS app behaves exactly as before for anyone who never touches Matrix.
++ *
++ * All network happens on one background thread, so room creation can't race and transaction ids
++ * stay ordered. Any failure is logged and swallowed — mirroring a copy to Matrix must never break
++ * sending or receiving a text.
+  */
+ object MatrixManager {
++    private const val TAG = "SamaMatrix"
+     private const val PREFS = "sama_matrix"
+-    private const val KEY_ENABLED = "enabled"        // off by default; true only after a sign-in
+-    private const val KEY_HOMESERVER = "homeserver"  // e.g. https://matrix.603norton.org
+-    private const val KEY_USER_ID = "user_id"        // @me:603norton.org
+-    private const val KEY_SESSION = "session"        // the restored session token store path
++    private const val KEY_HOMESERVER = "homeserver"    // normalised base URL, e.g. https://matrix.603norton.org
++    private const val KEY_TOKEN = "access_token"
++    private const val KEY_USER_ID = "user_id"          // @me:603norton.org
++    private const val KEY_DEVICE_ID = "device_id"
++    private const val KEY_ROOMS = "rooms"              // JSON { "<address>": "<room_id>" }
+ 
+-    private fun prefs(context: Context) =
+-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "sama-matrix").apply { isDaemon = true } }
++    private val txn = AtomicLong(System.currentTimeMillis())
+ 
+-    /** Whether Matrix is configured and the person switched it on. False by default. */
+-    fun isEnabled(context: Context): Boolean =
+-        prefs(context).getBoolean(KEY_ENABLED, false)
++    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++
++    /** Whether Matrix is configured and signed in. False by default. */
++    fun isEnabled(context: Context): Boolean = !prefs(context).getString(KEY_TOKEN, null).isNullOrEmpty()
+ 
+     data class Config(val homeserver: String, val userId: String)
+ 
+@@ -37,45 +58,162 @@ object MatrixManager {
+     }
+ 
+     /**
+-     * Stage 1 (SMS sync): mirror an incoming SMS into its Matrix room, so it shows up in Element
+-     * on the desktop. A no-op until Matrix is on. Called from the SMS receive path off the main
+-     * thread. The matrix-rust-sdk room send lands with the sync work.
++     * Mirror an incoming SMS into its Matrix room. A no-op until Matrix is on. Returns at once; the
++     * network call runs on the Matrix thread.
+      */
+-    fun mirrorIncoming(context: Context, address: String, body: String, date: Long) {
++    fun mirrorIncoming(context: Context, address: String, body: String, date: Long) =
++        mirror(context, address, body, incoming = true)
++
++    /** Mirror an SMS you sent, so your own replies also appear in the room. A no-op until Matrix is on. */
++    fun mirrorOutgoing(context: Context, address: String, body: String, date: Long) =
++        mirror(context, address, body, incoming = false)
++
++    private fun mirror(context: Context, address: String, body: String, incoming: Boolean) {
+         if (!isEnabled(context)) return
+-        // TODO(matrix-stage-1): resolve/create the room for [address] on the homeserver and send
+-        // [body] as an incoming-tagged message. Uses matrix-rust-sdk (org.matrix.rustcomponents).
++        val app = context.applicationContext
++        io.execute {
++            try {
++                val roomId = roomFor(app, address) ?: return@execute
++                // Your own account mirrors both sides, so mark the direction: an incoming text is
++                // shown as-is, your reply is prefixed so you can tell them apart in Element.
++                val text = if (incoming) body else "↩ $body"
++                val content = JSONObject()
++                    .put("msgtype", "m.text")
++                    .put("body", text)
++                    .put("org.superawesomemagical.sms", JSONObject()
++                        .put("direction", if (incoming) "incoming" else "outgoing")
++                        .put("address", address))
++                send(app, roomId, content)
++            } catch (e: Exception) {
++                Log.w(TAG, "couldn't mirror to Matrix", e)
++            }
++        }
++    }
++
++    /** The room id for this SMS address, creating (and remembering) one the first time. */
++    private fun roomFor(context: Context, address: String): String? {
++        val rooms = JSONObject(prefs(context).getString(KEY_ROOMS, "{}")!!)
++        rooms.optString(address, "").takeIf { it.isNotEmpty() }?.let { return it }
++        val roomId = createRoom(context, address) ?: return null
++        rooms.put(address, roomId)
++        prefs(context).edit().putString(KEY_ROOMS, rooms.toString()).apply()
++        return roomId
+     }
+ 
++    // ------------------------------------------------------------------ Client-Server API
++
+     /**
+-     * Stage 1 (SMS sync): mirror an SMS the person sent, so their own replies also appear in the
+-     * Matrix room. A no-op until Matrix is on. Called from the SMS send path.
++     * Signs in to the homeserver with a password and turns Matrix on. Runs on the Matrix thread and
++     * reports the result to [done] (true on success). The app never switches a thread to Matrix
++     * silently — the channel is always shown in the UI; this only enables the mirror.
+      */
+-    fun mirrorOutgoing(context: Context, address: String, body: String, date: Long) {
+-        if (!isEnabled(context)) return
+-        // TODO(matrix-stage-1): send [body] to [address]'s room, tagged as sent by us.
++    fun signIn(context: Context, homeserver: String, user: String, password: String, done: (Boolean) -> Unit) {
++        val app = context.applicationContext
++        val base = normaliseHomeserver(homeserver)
++        io.execute {
++            val ok = try {
++                val body = JSONObject()
++                    .put("type", "m.login.password")
++                    .put("identifier", JSONObject().put("type", "m.id.user").put("user", user))
++                    .put("password", password)
++                    .put("initial_device_display_name", "SAM Messages")
++                val res = request(app, "POST", "$base/_matrix/client/v3/login", body, token = null)
++                    ?: throw IllegalStateException("no response")
++                prefs(app).edit()
++                    .putString(KEY_HOMESERVER, base)
++                    .putString(KEY_TOKEN, res.getString("access_token"))
++                    .putString(KEY_USER_ID, res.getString("user_id"))
++                    .putString(KEY_DEVICE_ID, res.optString("device_id"))
++                    .apply()
++                true
++            } catch (e: Exception) {
++                Log.w(TAG, "Matrix sign-in failed", e)
++                false
++            }
++            done(ok)
++        }
++    }
++
++    /** Turns Matrix off and forgets the session and room map. SMS is unaffected. */
++    fun signOut(context: Context) {
++        val app = context.applicationContext
++        io.execute {
++            try {
++                val base = prefs(app).getString(KEY_HOMESERVER, null)
++                val token = prefs(app).getString(KEY_TOKEN, null)
++                if (base != null && token != null) {
++                    request(app, "POST", "$base/_matrix/client/v3/logout", JSONObject(), token)
++                }
++            } catch (e: Exception) {
++                Log.w(TAG, "Matrix logout call failed (clearing locally anyway)", e)
++            }
++            prefs(app).edit()
++                .remove(KEY_TOKEN).remove(KEY_USER_ID).remove(KEY_DEVICE_ID).remove(KEY_ROOMS)
++                .apply()
++        }
++    }
++
++    /** Creates a private room named after the SMS address, for mirroring that thread. */
++    private fun createRoom(context: Context, address: String): String? {
++        val base = prefs(context).getString(KEY_HOMESERVER, null) ?: return null
++        val token = prefs(context).getString(KEY_TOKEN, null) ?: return null
++        val body = JSONObject()
++            .put("name", "SMS · $address")
++            .put("topic", "Texts with $address, mirrored by SAM Messages")
++            .put("preset", "private_chat")
++            .put("is_direct", true)
++            .put("creation_content", JSONObject().put("org.superawesomemagical.sms_thread", address))
++        val res = request(context, "POST", "$base/_matrix/client/v3/createRoom", body, token) ?: return null
++        return res.optString("room_id").takeIf { it.isNotEmpty() }
++    }
++
++    /** Sends a message event into a room with a fresh transaction id. */
++    private fun send(context: Context, roomId: String, content: JSONObject) {
++        val base = prefs(context).getString(KEY_HOMESERVER, null) ?: return
++        val token = prefs(context).getString(KEY_TOKEN, null) ?: return
++        val t = txn.incrementAndGet()
++        val url = "$base/_matrix/client/v3/rooms/${enc(roomId)}/send/m.room.message/$t"
++        request(context, "PUT", url, content, token)
+     }
+ 
+     /**
+-     * Signs in to the homeserver and turns Matrix on. The matrix-rust-sdk ClientBuilder login
+-     * lands with the sync work; this records the account so [isEnabled] and [config] are correct.
+-     * The app never switches a thread to Matrix silently — the channel is always shown in the UI.
++     * One HTTP call. Returns the parsed JSON response, or null on a non-2xx or network error (the
++     * caller treats null as "didn't work" and gives up quietly). The access token goes in the
++     * Authorization header, never the URL, so it can't leak into logs.
+      */
+-    fun signIn(context: Context, homeserver: String, userId: String) {
+-        prefs(context).edit()
+-            .putString(KEY_HOMESERVER, homeserver)
+-            .putString(KEY_USER_ID, userId)
+-            .putBoolean(KEY_ENABLED, true)
+-            .apply()
+-        // TODO(matrix-stage-1): matrix-rust-sdk login + store the session; start the sync service.
++    private fun request(context: Context, method: String, url: String, body: JSONObject, token: String?): JSONObject? {
++        val conn = URL(url).openConnection() as HttpURLConnection
++        return try {
++            conn.requestMethod = method
++            conn.connectTimeout = 15_000
++            conn.readTimeout = 20_000
++            conn.doInput = true
++            conn.setRequestProperty("Content-Type", "application/json")
++            token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
++            if (method == "POST" || method == "PUT") {
++                conn.doOutput = true
++                conn.outputStream.use { it.write(body.toString().toByteArray()) }
++            }
++            val code = conn.responseCode
++            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
++            val text = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
++            if (code in 200..299) {
++                if (text.isEmpty()) JSONObject() else JSONObject(text)
++            } else {
++                Log.w(TAG, "Matrix $method ${url.substringAfter("/_matrix")} -> $code")
++                null
++            }
++        } finally {
++            conn.disconnect()
++        }
+     }
+ 
+-    /** Turns Matrix off and forgets the session. SMS is unaffected. */
+-    fun signOut(context: Context) {
+-        prefs(context).edit()
+-            .putBoolean(KEY_ENABLED, false)
+-            .remove(KEY_SESSION)
+-            .apply()
+-        // TODO(matrix-stage-1): stop the sync service and clear the session store.
++    /** Accepts "matrix.603norton.org" or a full URL; returns a clean https base with no trailing slash. */
++    private fun normaliseHomeserver(input: String): String {
++        var s = input.trim().removeSuffix("/")
++        if (!s.startsWith("http://") && !s.startsWith("https://")) s = "https://$s"
++        return s
+     }
++
++    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+ }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+new file mode 100644
+index 00000000..531e53ca
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+@@ -0,0 +1,88 @@
++// SuperAwesomeMagicalMobile: Matrix sign-in screen for SuperAwesomeMagical Messages (D83).
++// A small, self-contained screen (built in code, so it doesn't depend on Fossify's layouts):
++// homeserver, username, password, and Sign in / Sign out. Signing in turns the SMS->Matrix
++// mirror on; signing out turns it off and forgets the session.
++package org.fossify.messages.matrix
++
++import android.os.Bundle
++import android.text.InputType
++import android.view.ViewGroup.LayoutParams.MATCH_PARENT
++import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
++import android.widget.Button
++import android.widget.EditText
++import android.widget.LinearLayout
++import android.widget.TextView
++import android.widget.Toast
++import androidx.appcompat.app.AppCompatActivity
++import org.fossify.messages.R
++
++class MatrixSignInActivity : AppCompatActivity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        title = getString(R.string.sama_matrix_title)
++
++        val pad = (resources.displayMetrics.density * 16).toInt()
++        val root = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(pad, pad, pad, pad)
++        }
++
++        val status = TextView(this)
++        val intro = TextView(this).apply { text = getString(R.string.sama_matrix_intro) }
++        val homeserver = EditText(this).apply {
++            hint = getString(R.string.sama_matrix_homeserver)
++            inputType = InputType.TYPE_TEXT_VARIATION_URI
++            setSingleLine()
++        }
++        val username = EditText(this).apply {
++            hint = getString(R.string.sama_matrix_username)
++            setSingleLine()
++        }
++        val password = EditText(this).apply {
++            hint = getString(R.string.sama_matrix_password)
++            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
++            setSingleLine()
++        }
++        val signIn = Button(this).apply { text = getString(R.string.sama_matrix_sign_in) }
++        val signOut = Button(this).apply { text = getString(R.string.sama_matrix_sign_out) }
++
++        fun refresh() {
++            val cfg = MatrixManager.config(this)
++            val on = MatrixManager.isEnabled(this)
++            status.text = if (on && cfg != null) getString(R.string.sama_matrix_signed_in, cfg.userId)
++                else getString(R.string.sama_matrix_signed_out)
++            homeserver.setText(cfg?.homeserver ?: "")
++            signIn.isEnabled = !on
++            signOut.isEnabled = on
++            homeserver.isEnabled = !on
++            username.isEnabled = !on
++            password.isEnabled = !on
++        }
++
++        signIn.setOnClickListener {
++            val hs = homeserver.text.toString().trim()
++            val user = username.text.toString().trim()
++            val pw = password.text.toString()
++            if (hs.isEmpty() || user.isEmpty() || pw.isEmpty()) return@setOnClickListener
++            signIn.isEnabled = false
++            MatrixManager.signIn(this, hs, user, pw) { ok ->
++                runOnUiThread {
++                    Toast.makeText(this,
++                        if (ok) R.string.sama_matrix_sign_in_ok else R.string.sama_matrix_sign_in_failed,
++                        Toast.LENGTH_LONG).show()
++                    password.setText("")
++                    refresh()
++                }
++            }
++        }
++        signOut.setOnClickListener {
++            MatrixManager.signOut(this)
++            refresh()
++        }
++
++        val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = pad / 2 }
++        listOf(status, intro, homeserver, username, password, signIn, signOut).forEach { root.addView(it, lp) }
++        setContentView(root)
++        refresh()
++    }
++}
+diff --git a/app/src/main/res/layout/activity_settings.xml b/app/src/main/res/layout/activity_settings.xml
+index 40ec728d..b0b53dbf 100644
+--- a/app/src/main/res/layout/activity_settings.xml
++++ b/app/src/main/res/layout/activity_settings.xml
+@@ -495,6 +495,32 @@
+                     android:text="@string/import_messages" />
+ 
+             </RelativeLayout>
++
++            <include
++                android:id="@+id/settings_matrix_divider"
++                layout="@layout/divider" />
++
++            <TextView
++                android:id="@+id/settings_matrix_label"
++                style="@style/SettingsSectionLabelStyle"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:text="@string/sama_matrix_section" />
++
++            <RelativeLayout
++                android:id="@+id/settings_matrix_sync_holder"
++                style="@style/SettingsHolderTextViewOneLinerStyle"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content">
++
++                <org.fossify.commons.views.MyTextView
++                    android:id="@+id/settings_matrix_sync"
++                    style="@style/SettingsTextLabelStyle"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:text="@string/sama_matrix_sync" />
++
++            </RelativeLayout>
+         </LinearLayout>
+     </androidx.core.widget.NestedScrollView>
+ </androidx.coordinatorlayout.widget.CoordinatorLayout>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 369af5fb..e22b1f6e 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -187,4 +187,17 @@
+         Haven't found some strings? There's more at
+         https://github.com/FossifyOrg/Commons/tree/master/commons/src/main/res
+     -->
++    <string name="sama_matrix_section">Matrix sync (SuperAwesomeMagical)</string>
++    <string name="sama_matrix_sync">Mirror texts to Matrix</string>
++    <string name="sama_matrix_title">Matrix sync</string>
++    <string name="sama_matrix_intro">Mirror your texts into rooms on your own Matrix homeserver, so the same conversations show up on your other device and in Element. It stays off until you sign in, and your texts still send as normal SMS — this only syncs a copy.</string>
++    <string name="sama_matrix_homeserver">Homeserver (e.g. matrix.603norton.org)</string>
++    <string name="sama_matrix_username">Username</string>
++    <string name="sama_matrix_password">Password</string>
++    <string name="sama_matrix_sign_in">Sign in</string>
++    <string name="sama_matrix_sign_out">Sign out</string>
++    <string name="sama_matrix_signed_in">Signed in as %1$s</string>
++    <string name="sama_matrix_signed_out">Not signed in</string>
++    <string name="sama_matrix_sign_in_ok">Matrix sync is on.</string>
++    <string name="sama_matrix_sign_in_failed">Couldn\'t sign in. Check the homeserver, username and password.</string>
+ </resources>
+-- 
+2.56.1
+

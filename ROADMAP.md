@@ -270,8 +270,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Goal:** a great SMS/MMS app with Matrix built in. Details in [`docs/messaging.md`](docs/messaging.md).
 **Done when:** you can read and reply to your texts from Element on your desktop, through your own homeserver.
 
-- [ ] Pick the base: **GrapheneOS Messaging if it gets a license**, otherwise **Fossify Messages** (GPL-3.0).
-- [ ] Rebrand fully: name, icon, package name.
+- [x] Pick the base: **Fossify Messages** (GPL-3.0) — GrapheneOS Messaging still unlicensed; RCS dropped by the owner 2026-12-17 (D83).
+- [~] Rebrand fully: name, icon, package name. *In progress (D83): apps/SamaMessages fork + build/build-messages; applicationId org.superawesomemagical.messages.*
 - [ ] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later".
 - [ ] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client.
 - [ ] **Matrix stage 2:** full Matrix chats in the same inbox, using matrix-rust-sdk.
