@@ -293,11 +293,11 @@ job_sync() {
     repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" \
       --git-lfs --no-clone-bundle --depth=1
   fi
-  # The Pixel 7's device projects (what 'breakfast panther' would add), so they sync with the rest.
-  if [ ! -e .repo/local_manifests/roomservice.xml ]; then
-    mkdir -p .repo/local_manifests
-    cp /sama/local_manifests/roomservice.xml .repo/local_manifests/roomservice.xml
-  fi
+  # Our local manifests: the Pixel 7's device projects (what 'breakfast panther' would add) and
+  # extra projects such as external/hardened_malloc (D84). Copied every sync so the pinned
+  # revisions in the repo are what the tree actually gets.
+  mkdir -p .repo/local_manifests
+  cp /sama/local_manifests/*.xml .repo/local_manifests/
   local n
   for n in 1 2 3; do
     log "repo sync attempt $n (-j$SYNC_JOBS)"
