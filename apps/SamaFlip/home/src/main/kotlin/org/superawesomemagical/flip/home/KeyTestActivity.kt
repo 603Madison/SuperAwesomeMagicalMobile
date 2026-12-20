@@ -25,6 +25,7 @@ class KeyTestActivity : Activity() {
         window.statusBarColor = sam.p.bg
         last = sam.text(18f, 500).apply { text = "Press any key" }
         history = sam.text(13f, 400, sam.p.quiet)
+        val bar = softKeyBar(sam, "", "Hold OK: exit", "")
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(sam.p.bg)
@@ -35,8 +36,9 @@ class KeyTestActivity : Activity() {
                 addView(last)
                 addView(history, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = sam.dp(10) })
             }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(softKeyBar(sam, "", "Hold OK: exit", ""), LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(30)))
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(30)))
         })
+        if (TclMenuBar.label(this, "", "Hold OK: exit", "")) bar.visibility = android.view.View.GONE
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

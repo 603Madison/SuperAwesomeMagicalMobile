@@ -95,7 +95,9 @@ fun softKeyBar(sam: Sam, left: String, center: String, right: String): LinearLay
     }
 
 /** A full list screen. The activity's onKeyDown still sees the soft keys and digits. */
-class ListScreen(activity: Activity, val sam: Sam, title: String, left: String, center: String, right: String) {
+class ListScreen(private val activity: Activity, val sam: Sam, title: String,
+                 private val left: String, private val center: String, private val right: String) {
+    private val bar = softKeyBar(sam, left, center, right)
     val adapter = RowAdapter(sam, emptyList())
     val list = ListView(activity).apply {
         this.adapter = this@ListScreen.adapter
@@ -111,7 +113,13 @@ class ListScreen(activity: Activity, val sam: Sam, title: String, left: String, 
         setBackgroundColor(sam.p.bg)
         addView(sam.title(title).apply { setTextColor(sam.p.name) })
         addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        addView(softKeyBar(sam, left, center, right), LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(30)))
+        addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(30)))
+    }
+
+    /** Shows the screen. On TCL feature phones the labels go in TCL's own bar and ours is hidden. */
+    fun attach() {
+        activity.setContentView(root)
+        if (TclMenuBar.label(activity, left, center, right)) bar.visibility = View.GONE
     }
 
     fun show(rows: List<Row>, keepPosition: Boolean = true) {
@@ -156,7 +164,7 @@ object Dialogs {
             orientation = LinearLayout.VERTICAL
             addView(sam.title(title).apply { setTextColor(sam.p.name) })
             addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(softKeyBar(sam, "", "Select", "Cancel").apply { background = null },
+            addView(softKeyBar(sam, "", "Select", "Cancel").apply { background = null; tag = "bar" },
                 LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(28)))
         }
         dialog = builder(sam, activity).setView(body).create()
@@ -167,7 +175,10 @@ object Dialogs {
                     ?.let { d.dismiss(); it.action(); true } ?: false
             } else false
         }
-        dialog.setOnShowListener { list.requestFocusFromTouch(); list.setSelection(0) }
+        dialog.setOnShowListener {
+            if (TclMenuBar.label(dialog, "", "Select", "Cancel")) body.findViewWithTag<View>("bar")?.visibility = View.GONE
+            list.requestFocusFromTouch(); list.setSelection(0)
+        }
         dialog.show()
         return dialog
     }
@@ -194,10 +205,13 @@ object Dialogs {
             addView(edit, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 marginStart = sam.dp(12); marginEnd = sam.dp(12)
             })
-            addView(softKeyBar(sam, "Save", "", "Cancel").apply { background = null },
+            addView(softKeyBar(sam, "Save", "", "Cancel").apply { background = null; tag = "bar" },
                 LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(28)))
         }
         dialog = builder(sam, activity).setView(body).create()
+        dialog.setOnShowListener {
+            if (TclMenuBar.label(dialog, "Save", "", "Cancel")) body.findViewWithTag<View>("bar")?.visibility = View.GONE
+        }
         // In a text box, Back deletes a letter; the soft keys save or cancel.
         val keys = View.OnKeyListener { _, code, ev ->
             if (ev.action != KeyEvent.ACTION_UP) return@OnKeyListener Keys.isSoftLeft(code) || Keys.isSoftRight(code)

@@ -11,7 +11,8 @@ android {
         applicationId = "org.superawesomemagical.flip.home"
         // Android 11: the TCL Flip 2 / Dumbphone 2.
         minSdk = 30
-        targetSdk = 36
+        // Android 11, like the phone: also keeps access to TCL's soft-key bar (TclMenuBar.kt).
+        targetSdk = 30
         versionName = (project.findProperty("VERSION_NAME") ?: "0.0.0-dev").toString()
         versionCode = (project.findProperty("VERSION_CODE") ?: "1").toString().toInt()
     }
@@ -32,6 +33,11 @@ android {
 
     sourceSets {
         getByName("main").java.directories.add("src/main/kotlin")
+    }
+
+    lint {
+        // A Play Store rule; these apps are sideloaded onto an Android 11 phone (D85).
+        disable += "ExpiredTargetSdkVersion"
     }
 
     dependenciesInfo {

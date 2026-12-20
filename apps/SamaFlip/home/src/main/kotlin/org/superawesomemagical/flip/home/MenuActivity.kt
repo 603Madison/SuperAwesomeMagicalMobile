@@ -30,7 +30,7 @@ class MenuActivity : Activity() {
         val sam = Sam(this)
         window.statusBarColor = sam.p.bg
         screen = ListScreen(this, sam, if (hiddenMode) "Hidden apps" else "Apps", "Options", "Open", "Back")
-        setContentView(screen.root)
+        screen.attach()
         screen.list.setOnItemLongClickListener { _, _, pos, _ -> entries.getOrNull(pos)?.let { options(it) }; true }
         reload(keepPosition = false)
         watcher = apps.watch { runOnUiThread { reload() } }

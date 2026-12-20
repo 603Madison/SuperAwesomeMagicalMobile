@@ -33,7 +33,7 @@ class SettingsActivity : Activity() {
         val sam = Sam(this)
         window.statusBarColor = sam.p.bg
         screen = ListScreen(this, sam, "SAM Home settings", "", "Change", "Back")
-        setContentView(screen.root)
+        screen.attach()
         screen.show(rows(sam), keepPosition = false)
         if (keepPosition && pos > 0) screen.select(pos)
     }

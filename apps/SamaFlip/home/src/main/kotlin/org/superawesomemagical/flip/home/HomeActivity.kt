@@ -117,19 +117,18 @@ class HomeActivity : Activity() {
             addView(glance, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = sam.dp(16) })
             addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1.4f))
         }
+        val leftLabel = Targets.shortLabel(apps, sam.prefs.shortcut("soft_left"))
+        val rightLabel = Targets.shortLabel(apps, sam.prefs.shortcut("soft_right"))
+        val bar = softKeyBar(sam, leftLabel, "Apps", rightLabel)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(p.bg)
             addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(
-                softKeyBar(sam,
-                    Targets.shortLabel(apps, sam.prefs.shortcut("soft_left")),
-                    "Apps",
-                    Targets.shortLabel(apps, sam.prefs.shortcut("soft_right"))),
-                LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(30)),
-            )
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(30)))
         }
         setContentView(root)
+        // TCL feature phones: labels go in TCL's own bottom bar, and ours is hidden.
+        if (TclMenuBar.label(this, leftLabel, "Apps", rightLabel)) bar.visibility = View.GONE
     }
 
     /** Greeting and glance lines: called on resume, every minute, and when texts/calls change. */
