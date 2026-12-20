@@ -1,0 +1,62 @@
+From 62122762a8e88fd9ec49642c994768e76cbba27c Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 20 Dec 2026 13:26:54 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: label TCL's soft-key bar (D85)
+
+TCL feature phones (TCL Flip 2 / Dumbphone 2) add a soft-key label bar to every window
+(android.widget.MenuBar). Left unlabelled it's a black strip; label it Menu / Select /
+Back, matching the keypad support. Reflection; a no-op on other phones.
+---
+ .../fossify/commons/helpers/KeypadSupport.kt  | 22 ++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt b/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt
+index a54e2ac..eb79e00 100644
+--- a/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt
++++ b/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt
+@@ -3,7 +3,8 @@
+ // - A focus ring: whatever the D-pad is on gets a clear outline in the app's colour. Material's
+ //   focus overlay is too faint to see, so without this you can't tell where you are. It only
+ //   shows when navigating with keys, never while touching the screen.
+-// - Soft keys: left (or Menu) opens the screen's menu, right goes back.
++// - Soft keys: left (or Menu) opens the screen's menu, right goes back. On TCL feature phones the
++//   labels go in TCL's own soft-key bar.
+ package org.fossify.commons.helpers
+ 
+ import android.graphics.drawable.Drawable
+@@ -21,6 +22,7 @@ object KeypadSupport {
+     private val saved = WeakHashMap<View, Any>()
+ 
+     fun install(activity: AppCompatActivity) {
++        labelTclBar(activity)
+         val observer = activity.window.decorView.viewTreeObserver
+         observer.addOnGlobalFocusChangeListener { old, new ->
+             old?.let { clear(it) }
+@@ -66,6 +68,24 @@ object KeypadSupport {
+         return true
+     }
+ 
++    /**
++     * TCL feature phones (TCL Flip 2 / Dumbphone 2) add a soft-key label bar to every window
++     * (android.widget.MenuBar via Activity.getMenuBar(), positions 0 left / 1 middle / 2 right).
++     * Left empty it's a black strip, so label it with what the keys do here. Not a public API:
++     * on any other phone getMenuBar doesn't exist and nothing happens.
++     */
++    private fun labelTclBar(activity: AppCompatActivity) {
++        try {
++            val bar = activity.javaClass.getMethod("getMenuBar").invoke(activity) ?: return
++            val set = bar.javaClass.getMethod("setSoftKeyName", Int::class.javaPrimitiveType, String::class.java)
++            set.invoke(bar, 0, "Menu")
++            set.invoke(bar, 1, "Select")
++            set.invoke(bar, 2, "Back")
++        } catch (e: Throwable) {
++            // Not a TCL feature phone.
++        }
++    }
++
+     private fun findToolbar(view: View): Toolbar? {
+         if (view is Toolbar && view.isShown) return view
+         if (view is ViewGroup) for (i in 0 until view.childCount) findToolbar(view.getChildAt(i))?.let { return it }
+-- 
+2.56.1
+
