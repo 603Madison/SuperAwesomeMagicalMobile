@@ -73,6 +73,8 @@ fi
 mkdir -p "$STATE_DIR"; state="$STATE_DIR/$serial"
 
 current_home() { sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1; }
+# Android's placeholders, never a real home screen to save or put back.
+not_real_home() { grep -qE 'FallbackHome|ResolverActivity|^$|No activity'; }
 # Android 12+ has "cmd role get-role-holders"; Android 11 only lists roles in dumpsys.
 current_sms()  {
   local out; out=$(sh_ cmd role get-role-holders android.app.role.SMS 2>/dev/null)
@@ -84,11 +86,11 @@ current_sms()  {
 # --- Restore / remove ----------------------------------------------------------------------
 if [ $mode != install ]; then
   step "Putting the phone's own apps back"
-  if [ -f "$state.home" ]; then
+  if [ -f "$state.home" ] && ! cat "$state.home" | not_real_home; then
     prev=$(cat "$state.home")
     if sh_ cmd package set-home-activity "$prev" | grep -qi 'success'; then good "home screen is $prev again"
     else bad "couldn't set the home screen back to $prev (choose it in the phone's Settings -> Apps -> Default apps)"; fi
-  else say "No saved home screen for this phone; nothing to put back."; fi
+  else say "No home screen was changed on this phone; nothing to put back."; fi
   if [ -f "$state.sms" ] && [ -n "$(cat "$state.sms")" ]; then
     prev=$(cat "$state.sms")
     sh_ cmd role add-role-holder android.app.role.SMS "$prev" >/dev/null
@@ -106,9 +108,12 @@ else
   step "Installing the apps"
   [ -f "$APPS/apps.txt" ] || { say "No apps.txt next to this script (in $APPS)."; exit 1; }
   # Remember what to put back, only the first time (so a re-run doesn't overwrite the original).
-  [ -f "$state.home" ] || current_home | grep -v "$HOME_PKG" > "$state.home"
+  if [ ! -f "$state.home" ] || cat "$state.home" | not_real_home; then
+    current_home | grep -v "$HOME_PKG" > "$state.home"
+  fi
   [ -f "$state.sms" ]  || current_sms | grep -v "$MSG_PKG" > "$state.sms"
-  say "Saved the phone's current home screen ($(cat "$state.home")) for --restore."
+  if cat "$state.home" | not_real_home; then say "Couldn't tell which home screen the phone uses (it may be locked in place)."
+  else say "Saved the phone's current home screen ($(cat "$state.home")) for --restore."; fi
   while read -r file pkg ver sum; do
     [ -n "$file" ] || continue
     f="$APPS/$file"
