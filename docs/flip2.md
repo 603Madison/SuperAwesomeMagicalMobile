@@ -12,7 +12,7 @@
 | App | What it does on the flip | State |
 |---|---|---|
 | **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order. | ✅ Ready |
-| **SAM Messages** | Texts, plus Matrix sync to your homeserver so the main phone sees the same texts (D83). | ⚠️ Installs, but see [Known problems](#known-problems) |
+| **SAM Messages** | Texts, plus Matrix sync to your homeserver so the main phone sees the same texts (D83). Focus ring, soft keys, and the message box is ready to type in. | ✅ Ready (1.10.3-sama2) |
 
 The phone's own **Phone, Contacts and Camera** stay. They were made for the keypad already. SAM Home just opens them.
 
@@ -73,8 +73,8 @@ At the bottom of the app list: **Hidden apps** and **SAM Home settings** (your n
 
 ## Known problems
 
-- **SAM Messages shows "You are using a fake version of the app".** That's a check in the Fossify library it's built on, aimed at scam copies; ours is a properly credited fork. **Press Back, not OK**: OK opens Google Play in the browser. The fix (patching the check out of our copy of the library) is next, and it fixes the Pixel too.
-- **In SAM Messages you can't see what's selected.** The D-pad does move between items, but the highlight is too faint to see. The fix is a clear purple focus ring for the whole app, plus soft-key support.
+- **Fixed in SAM Messages 1.10.3-sama2:** the "fake version" pop-up is gone, and every item gets a clear focus ring. Left soft key opens the menu, right soft key goes back, and a conversation opens with the message box ready. If you installed an older copy, run `./flip-setup` again.
+- **Menus** (from the left soft key) show the selected item as a grey bar: visible, but subtle. To improve later.
 - **Soft keys on the real phone.** The emulator sends the standard soft-key codes. If your phone's soft keys don't do anything in SAM Home, open **Key test**, press them, and tell me the names it shows.
 
 ## Mini versions of our other apps
