@@ -72,7 +72,12 @@ if ! echo "$brand $model" | grep -qiE 'tcl|alcatel|4058|t408|flip|dumb'; then
 fi
 mkdir -p "$STATE_DIR"; state="$STATE_DIR/$serial"
 
-current_home() { sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1; }
+# "cmd shortcut get-default-launcher" is what Android really uses; resolve-activity can answer
+# with a placeholder (FallbackHome) on some phones, including the Dumbphone 2.
+current_home() {
+  local l; l=$(sh_ cmd shortcut get-default-launcher | sed -n 's/.*ComponentInfo{\(.*\)}.*/\1/p' | head -1)
+  [ -n "$l" ] && echo "$l" || sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1
+}
 # Android's placeholders, never a real home screen to save or put back.
 not_real_home() { grep -qE 'FallbackHome|ResolverActivity|^$|No activity'; }
 # Android 12+ has "cmd role get-role-holders"; Android 11 only lists roles in dumpsys.
