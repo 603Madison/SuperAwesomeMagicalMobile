@@ -1,0 +1,103 @@
+# Our apps on the TCL Flip 2 / Dumbphone 2
+
+> **TL;DR**
+> - The flip phone keeps its own system. We **add** our apps over USB and make **SAM Home** its home screen. Nothing is wiped, removed or disabled.
+> - Everything works with the **D-pad, OK, the two soft keys and the number keys**. No touchscreen needed.
+> - About 5 minutes: turn on USB debugging, plug in, run `./flip-setup`.
+> - Changed your mind? `./flip-setup --restore` puts the phone's own home screen and texting app back.
+> - Why not our full ROM: this phone's bootloader **can't be unlocked**, so nothing can be flashed (D85).
+
+## What you get
+
+| App | What it does on the flip | State |
+|---|---|---|
+| **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order. | ✅ Ready |
+| **SAM Messages** | Texts, plus Matrix sync to your homeserver so the main phone sees the same texts (D83). | ⚠️ Installs, but see [Known problems](#known-problems) |
+
+The phone's own **Phone, Contacts and Camera** stay. They were made for the keypad already. SAM Home just opens them.
+
+## What can't come over
+
+These need our own system, which this phone can't run: SAM Wellbeing's app pausing, per-app location spoofing, the satellite and hotspot changes, and system-wide theming. The phone's own status bar and settings screens also stay as they are.
+
+## Before you start
+
+- [ ] A computer with **adb** (Android platform-tools). Check it works: `adb version`.
+- [ ] A USB **data** cable (some cables only charge).
+- [ ] **USB debugging on the phone.** On a TCL flip: Settings → About phone → press **Build number** 7 times, then Settings → System → Developer options → **USB debugging**.
+  - Some Dumbphone 2 software hides Developer options. If yours does, this can't be done yet; tell me what you see.
+- [ ] Copy the `prebuilt-flip` folder from the build VM:
+  ```bash
+  scp -r madison@10.151.4.123:projects/android/prebuilt-flip ~/sama-flip
+  ```
+
+## Install
+
+1. Plug the phone in. If it asks **"Allow USB debugging?"**, choose **Allow**.
+2. On the computer:
+   ```bash
+   cd ~/sama-flip
+   ./flip-setup
+   ```
+3. It shows the phone it found, installs the apps, makes SAM Home the home screen, and asks whether SAM Messages should be the texting app.
+4. Read the **Summary** at the end. `[x]` worked; `[ ]` didn't, with what to do instead.
+
+Your existing texts stay either way. They're stored by the phone, not by the texting app.
+
+## Using SAM Home
+
+| On the home screen | Does |
+|---|---|
+| **OK** (middle of the D-pad) | Opens the app list |
+| **Number keys**, `*`, `#` | Starts dialing that number |
+| **Call** (green key) | Opens the dialer |
+| **Left soft key** | Messages (change it in settings) |
+| **Right soft key** | Contacts (change it in settings) |
+| **D-pad up / down** | Camera / notifications (change them in settings) |
+| **D-pad left / right** | Nothing yet (set them in settings) |
+
+| In the app list | Does |
+|---|---|
+| **Up / Down** | Moves the highlight |
+| **OK** | Opens the app |
+| **1 to 9** | Opens the app with that number straight away |
+| **Left soft key**, or hold **OK** | The app's options: move up, move down, move to the top, hide, app info, uninstall |
+| **Right soft key** or **Back** | Back to the home screen |
+
+At the bottom of the app list: **Hidden apps** and **SAM Home settings** (your name for the greeting, 12/24-hour clock, dark or light, text size, what each shortcut key opens, and a **Key test**).
+
+## Undo
+
+- `./flip-setup --restore`: the phone's own home screen and texting app come back. Our apps stay installed but unused.
+- `./flip-setup --remove`: the same, then our apps are uninstalled too.
+
+## Known problems
+
+- **SAM Messages shows "You are using a fake version of the app".** That's a check in the Fossify library it's built on, aimed at scam copies; ours is a properly credited fork. **Press Back, not OK**: OK opens Google Play in the browser. The fix (patching the check out of our copy of the library) is next, and it fixes the Pixel too.
+- **In SAM Messages you can't see what's selected.** The D-pad does move between items, but the highlight is too faint to see. The fix is a clear purple focus ring for the whole app, plus soft-key support.
+- **Soft keys on the real phone.** The emulator sends the standard soft-key codes. If your phone's soft keys don't do anything in SAM Home, open **Key test**, press them, and tell me the names it shows.
+
+## Mini versions of our other apps
+
+What could come to the flip, and what it would take:
+
+| App | On the flip | Notes |
+|---|---|---|
+| SAM Home Reminders | Possible | A small keypad-friendly version of the Pixel's reminders. |
+| Wellbeing (limits) | Possible, inside SAM Home | Without our system, nothing can pause apps, but SAM Home decides what opens from the home screen, so it can hold back apps on a schedule. |
+| SAM Network (free Wi-Fi spots) | Probably | Android 11 lets ordinary apps suggest Wi-Fi networks. The automatic sign-in page helper needs testing. |
+| SAM Voice | Not now | Its voice model is too big for 1 GB of RAM. |
+| SAM Store | No | Built for touchscreens. `flip-setup` installs apps instead. |
+
+## For developers
+
+- Source: `apps/SamaFlip` (Gradle, minSdk 30, framework views only to stay light on 1 GB).
+- Build: `build/build-flip` → `$SAMA_ROOT/prebuilt-flip/` (APKs signed with the flip key, `apps.txt`, `flip-setup`). **Back up `$SAMA_ROOT/flip-keys`**: updates must be signed with the same key.
+- Test: `build/flip-emulator start`, then `setup`, `keys DPAD_DOWN DPAD_CENTER …`, `shot out.png`, `stop`. It's a stock Android 11 phone at 240x320 with **no touchscreen**, so anything that needs a tap shows up as broken.
+- The D-pad rule (D85): every screen works with keys alone, with a highlight you can clearly see.
+
+## Sources
+
+- Screen size (240x320, 2.8"), 1 GB RAM: [GSMArena](https://www.gsmarena.com/tcl_flip_2-13428.php), [TCL](https://tcl.com/us/en/products/mobile/flip-series/flip-2)
+- Others replacing the stock launcher: [DEV Community](https://dev.to/tylerboni/escaping-the-digital-treadmill-how-to-daily-drive-a-flip-phone-in-2025-tcl-flip-2-17el)
+- Dumbphone 2 is a TCL Flip 2 with dumb.co's software: [Notebookcheck](https://www.notebookcheck.net/New-20-dumb-phone-syncs-with-your-smartphone-but-there-s-a-catch.1315098.0.html)

@@ -1,0 +1,163 @@
+#!/bin/bash
+# flip-setup: puts SuperAwesomeMagicalMobile's flip apps (D85) on a TCL Flip 2 / Dumbphone 2
+# over USB, without wiping or replacing the phone's own system.
+#
+#   ./flip-setup            install the apps, make SAM Home the home screen, offer SAM Messages
+#   ./flip-setup --restore  put the phone's own home screen and texting app back (keeps our apps)
+#   ./flip-setup --remove   --restore, then uninstall our apps too
+#   add --yes to skip the questions
+#
+# Needs: adb (Android platform-tools) on this computer, and USB debugging on the phone.
+# It never uninstalls or disables anything that came with the phone, and never touches the
+# dialer or emergency calling. What it changed is saved in ~/.sama-flip/ so --restore can undo it.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+APPS="${SAMA_FLIP_APPS:-$HERE}"
+HOME_PKG="org.superawesomemagical.flip.home"
+HOME_ACT="$HOME_PKG/.HomeActivity"
+MSG_PKG="org.superawesomemagical.messages"
+STATE_DIR="$HOME/.sama-flip"
+
+mode=install; yes=0
+for a in "$@"; do
+  case "$a" in
+    --restore) mode=restore ;;
+    --remove) mode=remove ;;
+    --yes|-y) yes=1 ;;
+    --help|-h) sed -n '2,13p' "$0"; exit 0 ;;
+    *) echo "Unknown option: $a (try --help)"; exit 1 ;;
+  esac
+done
+
+ok=();  no=()
+say()  { echo "  $*"; }
+step() { echo; echo "== $*"; }
+good() { ok+=("$*"); say "OK: $*"; }
+bad()  { no+=("$*"); say "Didn't work: $*"; }
+ask()  { [ $yes = 1 ] && return 0; read -r -p "  $1 [Y/n] " r; [[ ! $r =~ ^[Nn] ]]; }
+sh_()  { adb shell "$@" 2>&1 | tr -d '\r'; }
+
+# --- 1. The phone ------------------------------------------------------------------------
+step "Looking for the phone"
+command -v adb >/dev/null || { say "adb isn't installed. Get Android platform-tools, then try again."; exit 1; }
+devs=$(adb devices | awk 'NR>1 && $2=="device"{print $1}')
+unauth=$(adb devices | awk 'NR>1 && $2=="unauthorized"{print $1}')
+if [ -n "$unauth" ] && [ -z "$devs" ]; then
+  say "The phone is asking \"Allow USB debugging?\". Choose Allow on the phone, then run this again."; exit 1
+fi
+n=$(echo "$devs" | grep -c . || true)
+if [ "$n" = 0 ]; then
+  cat <<'MSG'
+  No phone found. Check:
+  - The phone is plugged in with a data cable (some cables only charge).
+  - USB debugging is on. On a TCL flip this is usually: Settings -> About phone -> press
+    "Build number" 7 times, then Settings -> System -> Developer options -> USB debugging.
+    Some phones (including some Dumbphone 2 software) hide this; if so, it can't be done here.
+MSG
+  exit 1
+fi
+[ "$n" -gt 1 ] && { say "More than one phone is plugged in. Unplug the others."; exit 1; }
+serial="$devs"
+export ANDROID_SERIAL="$serial"
+
+brand=$(sh_ getprop ro.product.brand); model=$(sh_ getprop ro.product.model)
+release=$(sh_ getprop ro.build.version.release); sdk=$(sh_ getprop ro.build.version.sdk)
+size=$(sh_ wm size | sed -n 's/.*size: //p' | tail -1); density=$(sh_ wm density | sed -n 's/.*density: //p' | tail -1)
+say "Found: $brand $model, Android $release (API $sdk), screen $size at ${density}dpi"
+[[ $sdk =~ ^[0-9]+$ ]] && [ "$sdk" -ge 30 ] || { say "These apps need Android 11 or newer."; exit 1; }
+if ! echo "$brand $model" | grep -qiE 'tcl|alcatel|4058|t408|flip|dumb'; then
+  say "This doesn't look like a TCL Flip 2 / Dumbphone 2. The apps may still work."
+  ask "Carry on anyway?" || exit 1
+fi
+mkdir -p "$STATE_DIR"; state="$STATE_DIR/$serial"
+
+current_home() { sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1; }
+# Android 12+ has "cmd role get-role-holders"; Android 11 only lists roles in dumpsys.
+current_sms()  {
+  local out; out=$(sh_ cmd role get-role-holders android.app.role.SMS 2>/dev/null)
+  if echo "$out" | grep -qiE 'unknown|error|exception'; then
+    sh_ dumpsys role | awk '/name=android.app.role.SMS$/{f=1;next} f&&/holders=/{sub(/.*holders=/,"");print;exit}' | cut -d, -f1
+  else echo "$out" | tr -d '[] ' | head -1; fi
+}
+
+# --- Restore / remove ----------------------------------------------------------------------
+if [ $mode != install ]; then
+  step "Putting the phone's own apps back"
+  if [ -f "$state.home" ]; then
+    prev=$(cat "$state.home")
+    if sh_ cmd package set-home-activity "$prev" | grep -qi 'success'; then good "home screen is $prev again"
+    else bad "couldn't set the home screen back to $prev (choose it in the phone's Settings -> Apps -> Default apps)"; fi
+  else say "No saved home screen for this phone; nothing to put back."; fi
+  if [ -f "$state.sms" ] && [ -n "$(cat "$state.sms")" ]; then
+    prev=$(cat "$state.sms")
+    sh_ cmd role add-role-holder android.app.role.SMS "$prev" >/dev/null
+    [ "$(current_sms)" = "$prev" ] && good "texting app is $prev again" || bad "couldn't set the texting app back to $prev"
+  fi
+  if [ $mode = remove ]; then
+    for p in "$HOME_PKG" "$MSG_PKG"; do
+      sh_ pm list packages "$p" | grep -q "package:$p\$" || continue
+      adb uninstall "$p" >/dev/null 2>&1 && good "removed $p" || bad "couldn't remove $p"
+    done
+  fi
+  sh_ input keyevent KEYCODE_HOME >/dev/null
+else
+# --- 2. Install ----------------------------------------------------------------------------
+  step "Installing the apps"
+  [ -f "$APPS/apps.txt" ] || { say "No apps.txt next to this script (in $APPS)."; exit 1; }
+  # Remember what to put back, only the first time (so a re-run doesn't overwrite the original).
+  [ -f "$state.home" ] || current_home | grep -v "$HOME_PKG" > "$state.home"
+  [ -f "$state.sms" ]  || current_sms | grep -v "$MSG_PKG" > "$state.sms"
+  say "Saved the phone's current home screen ($(cat "$state.home")) for --restore."
+  while read -r file pkg ver sum; do
+    [ -n "$file" ] || continue
+    f="$APPS/$file"
+    if [ ! -f "$f" ] || [ "$(sha256sum "$f" | cut -d' ' -f1)" != "$sum" ]; then bad "$file is missing or damaged; copy it again"; continue; fi
+    out=$(adb install -r -g "$f" 2>&1 | tr -d '\r')
+    if echo "$out" | grep -q Success; then good "installed $pkg $ver"
+    else
+      why=$(echo "$out" | grep -o 'INSTALL_[A-Z_]*' | head -1)
+      case "$why" in
+        INSTALL_FAILED_UPDATE_INCOMPATIBLE) bad "$pkg: a different copy is installed (signed by someone else). Uninstall it on the phone, then run this again." ;;
+        INSTALL_FAILED_USER_RESTRICTED|INSTALL_FAILED_VERIFICATION_FAILURE) bad "$pkg: the phone's software blocked installing apps" ;;
+        *) bad "$pkg: ${why:-$out}" ;;
+      esac
+    fi
+  done < "$APPS/apps.txt"
+
+# --- 3. Home screen ------------------------------------------------------------------------
+  step "Making SAM Home the home screen"
+  if sh_ pm list packages "$HOME_PKG" | grep -q "package:$HOME_PKG\$"; then
+    sh_ cmd package set-home-activity "$HOME_ACT" >/dev/null
+    if current_home | grep -q "$HOME_PKG"; then good "SAM Home is the home screen"
+    else
+      bad "the phone wouldn't switch home screens"
+      say "SAM Home is still in the phone's own app list: open it from there. Or try the phone's"
+      say "Settings -> Apps -> Default apps -> Home app."
+    fi
+  fi
+
+# --- 4. Texting app ------------------------------------------------------------------------
+  if sh_ pm list packages "$MSG_PKG" | grep -q "package:$MSG_PKG\$"; then
+    step "Texting app"
+    say "SAM Messages can be the phone's texting app (needed for it to send and receive texts)."
+    say "Your existing texts stay; they're stored by the phone, not by the app."
+    if ask "Make SAM Messages the texting app?"; then
+      sh_ cmd role add-role-holder android.app.role.SMS "$MSG_PKG" >/dev/null
+      if [ "$(current_sms)" = "$MSG_PKG" ]; then good "SAM Messages is the texting app"
+      else
+        bad "couldn't switch the texting app from here"
+        say "Open SAM Messages on the phone: it asks to be the texting app. Press OK to agree."
+      fi
+    fi
+  fi
+  sh_ input keyevent KEYCODE_HOME >/dev/null
+fi
+
+# --- Summary -------------------------------------------------------------------------------
+step "Summary"
+for s in "${ok[@]}"; do say "[x] $s"; done
+for s in "${no[@]}"; do say "[ ] $s"; done
+[ ${#no[@]} = 0 ] && say "All done." || say "Some steps didn't work; the notes above say what to do."
+[ $mode = install ] && say "To undo: ./flip-setup --restore  (or --remove to uninstall our apps too)"
+exit 0

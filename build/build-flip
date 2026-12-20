@@ -1,0 +1,98 @@
+#!/bin/bash
+# build/build-flip: builds the flip-phone companion apps (D85) and signs them, ready for
+# build/flip-setup to install over adb. Output: $SAMA_ROOT/prebuilt-flip/
+#
+#   SamaFlipHome.apk   SAM Home for flip phones (apps/SamaFlip/home)
+#   SamaMessages.apk   SAM Messages, re-signed from prebuilt-messages (run build/build-messages first)
+#   apps.txt           one line per APK: file, package, version, sha256 (flip-setup reads it)
+#
+# The flip apps are signed with their own key ($SAMA_ROOT/flip-keys, made on the first run), not
+# the ROM's release keys: they're sideloaded onto a phone we don't build the OS for. BACK UP
+# flip-keys: updates must be signed with the same key, or the phone refuses them.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+APP_DIR="$REPO_DIR/apps/SamaFlip"
+IMAGE="localhost/sama-aare:jdk21"
+SRC="$SAMA_ROOT/flip-src"
+GRADLE_HOME="$SAMA_ROOT/messages-gradle"   # shared with build-messages: same AGP/Gradle
+SDK="$SAMA_ROOT/aare-sdk"
+KEYS="$SAMA_ROOT/flip-keys"
+OUT="$SAMA_ROOT/prebuilt-flip"
+BT="/sdk/build-tools/36.0.0"
+
+log() { echo "[$(date '+%F %T')] $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+version_name=; version_code=
+while IFS='=' read -r k v; do
+  case "$k" in version_name|version_code) printf -v "$k" '%s' "$v" ;; esac
+done < <(grep -v '^#' "$APP_DIR/VERSION")
+[[ $version_code =~ ^[0-9]+$ ]] || die "apps/SamaFlip/VERSION: bad version_code"
+
+podman image exists "$IMAGE" || die "no $IMAGE image: run build/build-aare once (it builds the image)"
+mkdir -p "$GRADLE_HOME" "$SDK" "$KEYS"
+chmod 700 "$KEYS"
+
+# Build from a copy, so Gradle's output never lands in the repo.
+rsync -a --delete --exclude build/ --exclude .gradle/ "$APP_DIR/" "$SRC/"
+
+exec 9>"$SDK/.build-lock"; flock 9
+
+if [ ! -s "$KEYS/flip.jks" ]; then
+  log "making the flip signing key (first run): $KEYS/flip.jks"
+  umask 077
+  head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 32 >"$KEYS/password"
+  podman run --rm --userns=keep-id --network=none -v "$KEYS:/keys:Z" "$IMAGE" \
+    keytool -genkeypair -keystore /keys/flip.jks -alias flip -keyalg RSA -keysize 4096 \
+      -validity 10000 -dname "CN=SuperAwesomeMagicalMobile flip apps" \
+      -storepass:file /keys/password -keypass:file /keys/password >/dev/null 2>&1 \
+    || die "keytool failed"
+  log "key made. Back up $KEYS somewhere safe."
+fi
+
+log "building SAM Home for flip phones $version_name ($version_code)"
+podman run --rm --userns=keep-id \
+  -v "$SRC:/src:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
+  -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
+  -w /src "$IMAGE" bash -euc "
+    yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null
+    chmod +x gradlew
+    ./gradlew --no-daemon --console=plain -q :home:assembleRelease \
+      -PVERSION_NAME='$version_name' -PVERSION_CODE='$version_code'
+  "
+home_apk=$(ls "$SRC"/home/build/outputs/apk/release/*-release-unsigned.apk 2>/dev/null | head -1)
+[ -s "$home_apk" ] || die "Gradle didn't produce SAM Home's unsigned APK"
+
+stage="$OUT.new"
+rm -rf "$stage"; mkdir -p "$stage/unsigned"
+cp "$home_apk" "$stage/unsigned/SamaFlipHome.apk"
+if [ -s "$SAMA_ROOT/prebuilt-messages/SamaMessages.apk" ]; then
+  cp "$SAMA_ROOT/prebuilt-messages/SamaMessages.apk" "$stage/unsigned/SamaMessages.apk"
+else
+  log "warning: no prebuilt-messages/SamaMessages.apk (run build/build-messages); leaving SAM Messages out"
+fi
+
+log "signing with the flip key"
+podman run --rm --userns=keep-id --network=none \
+  -v "$stage:/stage:Z" -v "$KEYS:/keys:ro,Z" -v "$SDK:/sdk:ro,Z" "$IMAGE" bash -euc "
+    cd /stage
+    for f in unsigned/*.apk; do
+      n=\$(basename \"\$f\")
+      $BT/zipalign -p -f 4 \"\$f\" \"aligned-\$n\"
+      $BT/apksigner sign --ks /keys/flip.jks --ks-key-alias flip --ks-pass file:/keys/password --out \"\$n\" \"aligned-\$n\"
+      $BT/apksigner verify \"\$n\"
+      rm -f \"aligned-\$n\" \"\$n.idsig\"
+    done
+    for f in *.apk; do
+      pkg=\$($BT/aapt2 dump badging \"\$f\" | sed -n \"s/^package: name='\\([^']*\\)'.* versionName='\\([^']*\\)'.*/\\1 \\2/p\")
+      echo \"\$f \$pkg \$(sha256sum \"\$f\" | cut -d' ' -f1)\"
+    done > apps.txt
+  "
+rm -rf "$stage/unsigned"
+cp "$REPO_DIR/build/flip-setup" "$stage/flip-setup"
+rm -rf "$OUT"; mv "$stage" "$OUT"
+log "done: $OUT"
+cat "$OUT/apps.txt"

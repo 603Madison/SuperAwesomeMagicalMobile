@@ -1,0 +1,3 @@
+# The version build/build-flip stamps into every flip app. Bump version_code on each release.
+version_name=0.1.0
+version_code=1

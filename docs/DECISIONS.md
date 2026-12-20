@@ -562,3 +562,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Safety:** it never types anything: a page that requires details stops it, and Android's own sign-in notice takes over. Anyone can name a network "McDonalds Free WiFi", so the Wi-Fi VPN rule stays in force; SAM Network is exempt from the VPN only so the sign-in page can load (like Android's sign-in app).
 - **Later:** "teach once" (record the person's taps on a page the automatic way can't handle, and replay them).
 
+
+### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗
+- **What (owner, 2026-12-19):** put our launcher, apps and feature set on the TCL Flip 2 / Dumbphone 2 (the companion phone in the main + mini setup) without wiping it. A full ROM if possible. Everything must work with the D-pad, because there's no touchscreen.
+- **No ROM:** the Flip 2's bootloader can't be unlocked (no OEM unlock path), so nothing can be flashed. It's also Android 11 Go with 1 GB of RAM, far below what our build targets. Unless that changes, this phone gets our apps, not our OS.
+- **What we do instead:** ordinary apps installed over adb (`build/flip-setup`), with our D-pad-only launcher set as the home screen. Nothing that came with the phone is removed or disabled, and `--restore` puts back the phone's own home screen and texting app.
+- **Flip apps** live in `apps/SamaFlip` (a Gradle project, our own code, Apache-2.0, minSdk 30). `build/build-flip` builds them and signs them with a **separate flip key** (`$SAMA_ROOT/flip-keys`, never the ROM's release keys). `build/flip-emulator` is the test phone: stock Android 11, 240x320, no touchscreen, 1 GB of RAM.
+- **D-pad rule:** everything we put on the phone must work with D-pad, OK, the soft keys and the number keys alone, with a highlight you can clearly see. Each app is tested on `flip-emulator` with key presses only before it ships.
+- **What can't move over:** anything that needs platform signing or our system patches (SAM Wellbeing's app pausing, location spoofing, the telephony/satellite/hotspot changes, system-wide theming).
+- **Status (2026-12-19):** SAM Home (flip) built and tested on the emulator with keys only. SAM Messages installs and becomes the texting app, but needs the focus ring and the Commons fix (see [flip2.md](flip2.md#known-problems)) before it's usable without a touchscreen.
