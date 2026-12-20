@@ -10,8 +10,3 @@ on post-fs-data
     # (duplicate), so it's cleared here, before any app starts.
     setprop remote_provisioning.hostname ""
 
-on early-init
-    # hardened_malloc (D84) maps many guard regions, so it needs a far higher
-    # max_map_count than the stock default or apps that make many mappings get
-    # OOM-killed. GrapheneOS uses this value.
-    write /proc/sys/vm/max_map_count 1048576
