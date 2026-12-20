@@ -5,6 +5,7 @@
 // for that job (its own Phone and Contacts on a TCL flip, SAM Messages once it's the SMS app).
 package org.superawesomemagical.flip.home
 
+import org.superawesomemagical.flip.ui.*
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent

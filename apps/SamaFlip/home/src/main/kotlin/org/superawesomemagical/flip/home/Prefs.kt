@@ -1,6 +1,7 @@
 // Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0
 package org.superawesomemagical.flip.home
 
+import org.superawesomemagical.flip.ui.*
 import android.content.Context
 
 /** Everything the person can change, in one SharedPreferences file. */

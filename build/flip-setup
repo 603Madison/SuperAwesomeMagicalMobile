@@ -135,6 +135,12 @@ else
     fi
   done < "$APPS/apps.txt"
 
+  # SAM Store installs and updates apps; Android asks to confirm each one anyway.
+  if sh_ pm list packages org.superawesomemagical.flip.store | grep -q 'package:org.superawesomemagical.flip.store$'; then
+    sh_ appops set org.superawesomemagical.flip.store REQUEST_INSTALL_PACKAGES allow >/dev/null
+    good "SAM Store may install apps (the phone still asks you to confirm each one)"
+  fi
+
 # --- 3. Home screen ------------------------------------------------------------------------
   step "Making SAM Home the home screen"
   if sh_ pm list packages "$HOME_PKG" | grep -q "package:$HOME_PKG\$"; then

@@ -1,0 +1,53 @@
+#!/bin/bash
+# build/flip-fetch <repos.json> <out dir>: downloads the "bundle" apps from the trusted F-Droid repos
+# in repos.json into <out dir> (F-Droid index v2), unchanged (they keep their developers' signatures, so later updates
+# from the same repo install over them). Each repo's signed index must verify (jarsigner) and be
+# signed by the pinned certificate; each APK must match the index's size and SHA-256.
+set -euo pipefail
+REPOS="$1"; OUT="$2"
+IMAGE="localhost/sama-aare:jdk21"
+log() { echo "[$(date '+%F %T')] $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+mkdir -p "$OUT"
+n=$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["repos"]))' "$REPOS")
+for i in $(seq 0 $((n - 1))); do
+  read -r name address fp < <(python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1]))["repos"][int(sys.argv[2])]; print(r["name"], r["address"], r["fingerprint"].upper())' "$REPOS" "$i")
+  # F-Droid index v2: entry.jar (signed) pins the SHA-256 of index-v2.json. (v1's index-v1.jar is
+  # signed with SHA-1, which current Java no longer accepts.)
+  curl -fsSL --retry 3 -o "$work/$name.jar" "$address/entry.jar" || die "$name: couldn't download entry.jar"
+  # Integrity: every entry is signed. (F-Droid repo certificates are self-signed, so the chain
+  # warning that -strict raises is expected; identity is checked by the pinned fingerprint below.)
+  v=$(podman run --rm --network=none -v "$work:/w:ro,Z" "$IMAGE" jarsigner -verify "/w/$name.jar" 2>&1 || true)
+  grep -q '^jar verified' <<<"$v" || die "$name: entry.jar's signature doesn't verify"
+  got=$(podman run --rm --network=none -v "$work:/w:ro,Z" "$IMAGE" keytool -printcert -jarfile "/w/$name.jar" 2>/dev/null \
+    | sed -n 's/.*SHA256: //p' | head -1 | tr -d ':\r ')
+  [ "$got" = "$fp" ] || die "$name: signed by $got, not the pinned $fp"
+  unzip -p "$work/$name.jar" entry.json >"$work/$name.entry.json"
+  read -r iname isha < <(python3 -I -c 'import json,sys; i=json.load(open(sys.argv[1]))["index"]; print(i["name"], i["sha256"])' "$work/$name.entry.json")
+  curl -fsSL --retry 3 -o "$work/$name.json" "$address$iname" || die "$name: couldn't download $iname"
+  [ "$(sha256sum "$work/$name.json" | cut -d' ' -f1)" = "$isha" ] || die "$name: $iname doesn't match its signed SHA-256"
+  log "$name: index verified ($fp)"
+done
+python3 -I - "$REPOS" "$work" <<'PY' >"$work/plan.txt"
+import json, sys, os
+cfg = json.load(open(sys.argv[1])); work = sys.argv[2]
+for pkg in cfg["bundle"]:
+    for r in cfg["repos"]:
+        idx = json.load(open(os.path.join(work, r["name"] + ".json")))
+        p = idx.get("packages", {}).get(pkg)
+        if p:
+            v = max(p["versions"].values(), key=lambda x: x["manifest"]["versionCode"])
+            print(pkg, r["address"] + v["file"]["name"], v["file"]["sha256"], v["file"]["size"],
+                  v["manifest"]["versionName"])
+            break
+    else:
+        sys.exit(f"{pkg} isn't in any trusted repo")
+PY
+while read -r pkg url hash size ver; do
+  f="$OUT/$pkg.apk"
+  curl -fsSL --retry 3 -o "$f" "$url" || die "$pkg: download failed"
+  [ "$(stat -c %s "$f")" = "$size" ] || die "$pkg: wrong size"
+  [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$hash" ] || die "$pkg: SHA-256 doesn't match the signed index"
+  log "$pkg $ver: verified"
+done <"$work/plan.txt"

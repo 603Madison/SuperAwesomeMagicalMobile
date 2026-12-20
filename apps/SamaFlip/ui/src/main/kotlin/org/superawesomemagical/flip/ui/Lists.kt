@@ -3,7 +3,7 @@
 // The one building block every screen uses: a title, a list moved with the D-pad, and a soft-key
 // bar that always says what the keys do. ListView (not RecyclerView) because it already handles
 // the D-pad, scrolling and the highlighted row, with no extra library on a 1 GB phone.
-package org.superawesomemagical.flip.home
+package org.superawesomemagical.flip.ui
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -147,11 +147,10 @@ class ListScreen(private val activity: Activity, val sam: Sam, title: String,
 /** Pop-up lists and text input, in our colours, closed with the right soft key or Back. */
 object Dialogs {
     private fun builder(sam: Sam, activity: Activity) = AlertDialog.Builder(
-        activity, if (sam.prefs.lightTheme) R.style.Theme_SamFlip_Dialog_Light else R.style.Theme_SamFlip_Dialog,
+        activity, if (sam.light) R.style.Theme_SamFlip_Dialog_Light else R.style.Theme_SamFlip_Dialog,
     )
 
-    fun list(activity: Activity, title: String, rows: List<Row>): AlertDialog {
-        val sam = Sam(activity)
+    fun list(activity: Activity, sam: Sam, title: String, rows: List<Row>): AlertDialog {
         val adapter = RowAdapter(sam, rows)
         lateinit var dialog: AlertDialog
         val list = ListView(activity).apply {
@@ -183,8 +182,7 @@ object Dialogs {
         return dialog
     }
 
-    fun input(activity: Activity, title: String, initial: String, hint: String, onDone: (String) -> Unit) {
-        val sam = Sam(activity)
+    fun input(activity: Activity, sam: Sam, title: String, initial: String, hint: String, onDone: (String) -> Unit) {
         lateinit var dialog: AlertDialog
         val edit = EditText(activity).apply {
             setText(initial)

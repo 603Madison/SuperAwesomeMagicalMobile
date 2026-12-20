@@ -4,6 +4,7 @@
 // Keys.kt. Press Back twice, or hold OK, to leave.
 package org.superawesomemagical.flip.home
 
+import org.superawesomemagical.flip.ui.*
 import android.app.Activity
 import android.os.Bundle
 import android.os.SystemClock
@@ -21,7 +22,7 @@ class KeyTestActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sam = Sam(this)
+        sam = homeSam(this)
         window.statusBarColor = sam.p.bg
         last = sam.text(18f, 500).apply { text = "Press any key" }
         history = sam.text(13f, 400, sam.p.quiet)

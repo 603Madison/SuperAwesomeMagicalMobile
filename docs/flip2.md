@@ -13,6 +13,9 @@
 |---|---|---|
 | **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order. | ✅ Ready |
 | **SAM Messages** | Texts, plus Matrix sync to your homeserver so the main phone sees the same texts (D83). Focus ring, soft keys, and the message box is ready to type in. | ✅ Ready (1.10.3-sama2) |
+| **SAM Store** | Installs and updates apps from our trusted repos (Weather, Music), with keys only. Checks each repo's signature and each app's checksum and developer signature before Android asks you to confirm. Apps made for touchscreens are hidden unless you turn them on. | ✅ Ready |
+| **SuperAwesomeMagicalWeather Mini** | Weather made for the keypad: 1 Hourly, 2 7-day, 3 Alerts, 4 Radar, 5 Places, 7 Read aloud, morning briefing. | ✅ Ready (updates via SAM Store) |
+| **SuperAwesomeMagicalMusic Mini** | Your music server, made for the keypad. Sign in with the short code from your server's `/link` page. | ✅ Ready (updates via SAM Store) |
 
 The phone's own **Phone, Contacts and Camera** stay. They were made for the keypad already. SAM Home just opens them.
 
@@ -74,6 +77,7 @@ At the bottom of the app list: **Hidden apps** and **SAM Home settings** (your n
 ## Known problems
 
 - **Fixed in SAM Messages 1.10.3-sama2:** the "fake version" pop-up is gone, and every item gets a clear focus ring. Left soft key opens the menu, right soft key goes back, and a conversation opens with the message box ready. If you installed an older copy, run `./flip-setup` again.
+- **Weather Mini and Music Mini** draw their own soft-key labels, so TCL's bar shows as a black strip under them (SAM Home and SAM Store already use TCL's bar). The fix is the same small change in each app's own repo, then a release of each.
 - **Menus** (from the left soft key) show the selected item as a grey bar: visible, but subtle. To improve later.
 - **Soft keys on the real phone.** The emulator sends the standard soft-key codes. If your phone's soft keys don't do anything in SAM Home, open **Key test**, press them, and tell me the names it shows.
 

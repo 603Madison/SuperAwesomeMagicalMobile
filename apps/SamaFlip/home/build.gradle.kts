@@ -45,3 +45,7 @@ android {
         includeInBundle = false
     }
 }
+
+dependencies {
+    implementation(project(":ui"))
+}

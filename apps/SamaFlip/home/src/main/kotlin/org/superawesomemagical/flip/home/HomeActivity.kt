@@ -8,6 +8,7 @@
 // the dialer. Back does nothing here, so you can't "fall off" the home screen.
 package org.superawesomemagical.flip.home
 
+import org.superawesomemagical.flip.ui.*
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
@@ -80,7 +81,7 @@ class HomeActivity : Activity() {
     }
 
     private fun build() {
-        sam = Sam(this)
+        sam = homeSam(this)
         val p = sam.p
         window.statusBarColor = p.bg
         window.navigationBarColor = p.bg
@@ -90,7 +91,7 @@ class HomeActivity : Activity() {
         val clock = TextClock(this).apply {
             format12Hour = timePattern
             format24Hour = timePattern
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 56f * if (sam.prefs.largeText) 1.2f else 1f)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 56f * sam.scale)
             typeface = Fonts.lexend(this@HomeActivity, 300)
             setTextColor(p.text)
             includeFontPadding = false
@@ -99,7 +100,7 @@ class HomeActivity : Activity() {
         val date = TextClock(this).apply {
             format12Hour = datePattern
             format24Hour = datePattern
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f * if (sam.prefs.largeText) 1.2f else 1f)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f * sam.scale)
             typeface = Fonts.lexend(this@HomeActivity, 400)
             setTextColor(p.date)
             includeFontPadding = false

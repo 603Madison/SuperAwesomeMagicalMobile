@@ -3,7 +3,9 @@
 # build/flip-setup to install over adb. Output: $SAMA_ROOT/prebuilt-flip/
 #
 #   SamaFlipHome.apk   SAM Home for flip phones (apps/SamaFlip/home)
+#   SamaFlipStore.apk  SAM Store for flip phones (apps/SamaFlip/store)
 #   SamaMessages.apk   SAM Messages, re-signed from prebuilt-messages (run build/build-messages first)
+#   <package>.apk      apps from trusted F-Droid repos (apps/SamaFlip/repos.json "bundle"), unchanged
 #   apps.txt           one line per APK: file, package, version, sha256 (flip-setup reads it)
 #
 # The flip apps are signed with their own key ($SAMA_ROOT/flip-keys, made on the first run), not
@@ -53,14 +55,14 @@ if [ ! -s "$KEYS/flip.jks" ]; then
   log "key made. Back up $KEYS somewhere safe."
 fi
 
-log "building SAM Home for flip phones $version_name ($version_code)"
+log "building SAM Home and SAM Store for flip phones $version_name ($version_code)"
 podman run --rm --userns=keep-id \
   -v "$SRC:/src:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
   -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
   -w /src "$IMAGE" bash -euc "
     yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null
     chmod +x gradlew
-    ./gradlew --no-daemon --console=plain -q :home:assembleRelease \
+    ./gradlew --no-daemon --console=plain -q :home:assembleRelease :store:assembleRelease \
       -PVERSION_NAME='$version_name' -PVERSION_CODE='$version_code'
   "
 home_apk=$(ls "$SRC"/home/build/outputs/apk/release/*-release-unsigned.apk 2>/dev/null | head -1)
@@ -69,11 +71,17 @@ home_apk=$(ls "$SRC"/home/build/outputs/apk/release/*-release-unsigned.apk 2>/de
 stage="$OUT.new"
 rm -rf "$stage"; mkdir -p "$stage/unsigned"
 cp "$home_apk" "$stage/unsigned/SamaFlipHome.apk"
+store_apk=$(ls "$SRC"/store/build/outputs/apk/release/*-release-unsigned.apk 2>/dev/null | head -1)
+[ -s "$store_apk" ] || die "Gradle didn't produce SAM Store's unsigned APK"
+cp "$store_apk" "$stage/unsigned/SamaFlipStore.apk"
 if [ -s "$SAMA_ROOT/prebuilt-messages/SamaMessages.apk" ]; then
   cp "$SAMA_ROOT/prebuilt-messages/SamaMessages.apk" "$stage/unsigned/SamaMessages.apk"
 else
   log "warning: no prebuilt-messages/SamaMessages.apk (run build/build-messages); leaving SAM Messages out"
 fi
+
+log "fetching the bundled apps from their own F-Droid repos (apps/SamaFlip/shared/repos.json)"
+"$SCRIPT_DIR/flip-fetch" "$APP_DIR/shared/repos.json" "$stage"   # kept as their developers signed them
 
 log "signing with the flip key"
 podman run --rm --userns=keep-id --network=none \

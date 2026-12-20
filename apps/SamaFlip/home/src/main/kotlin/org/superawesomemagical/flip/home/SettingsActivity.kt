@@ -4,6 +4,7 @@
 // it. Plain words, no nested menus deeper than one pop-up.
 package org.superawesomemagical.flip.home
 
+import org.superawesomemagical.flip.ui.*
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -30,7 +31,7 @@ class SettingsActivity : Activity() {
     /** Rebuilds the whole screen, so theme and text-size changes show at once. */
     private fun rebuild(keepPosition: Boolean = true) {
         val pos = if (::screen.isInitialized) screen.list.selectedItemPosition else 0
-        val sam = Sam(this)
+        val sam = homeSam(this)
         window.statusBarColor = sam.p.bg
         screen = ListScreen(this, sam, "SAM Home settings", "", "Change", "Back")
         screen.attach()
@@ -42,7 +43,7 @@ class SettingsActivity : Activity() {
         val prefs = sam.prefs
         val rows = mutableListOf<Row>()
         rows += Row("Your name", prefs.name.ifEmpty { "Not set (for the greeting)" }) {
-            Dialogs.input(this, "Your name", prefs.name, "First name") { prefs.name = it; rebuild() }
+            Dialogs.input(this, homeSam(this), "Your name", prefs.name, "First name") { prefs.name = it; rebuild() }
         }
         rows += Row("Clock", if (prefs.use24h) "24-hour (15:45)" else "12-hour (3:45)") {
             prefs.use24h = !prefs.use24h; rebuild()
@@ -88,7 +89,7 @@ class SettingsActivity : Activity() {
         val rows = mutableListOf(Row("Nothing") { choose(Targets.NONE) })
         Targets.BUILT_IN.forEach { t -> rows += Row(Targets.label(apps, t)) { choose(t) } }
         apps.visible().forEach { app -> rows += Row(app.label, icon = { app.icon() }) { choose("a:" + app.key) } }
-        Dialogs.list(this, KEY_NAMES.getValue(key), rows)
+        Dialogs.list(this, homeSam(this), KEY_NAMES.getValue(key), rows)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

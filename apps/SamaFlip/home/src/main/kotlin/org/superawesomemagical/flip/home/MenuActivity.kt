@@ -5,6 +5,7 @@
 // info or uninstall it. At the bottom: hidden apps and SAM Home settings.
 package org.superawesomemagical.flip.home
 
+import org.superawesomemagical.flip.ui.*
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.LauncherApps
@@ -27,7 +28,7 @@ class MenuActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        val sam = Sam(this)
+        val sam = homeSam(this)
         window.statusBarColor = sam.p.bg
         screen = ListScreen(this, sam, if (hiddenMode) "Hidden apps" else "Apps", "Options", "Open", "Back")
         screen.attach()
@@ -78,7 +79,7 @@ class MenuActivity : Activity() {
         rows += Row("Uninstall", subtitle = "The phone asks you to confirm") {
             startActivity(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.component.packageName, null)))
         }
-        Dialogs.list(this, app.label, rows)
+        Dialogs.list(this, homeSam(this), app.label, rows)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

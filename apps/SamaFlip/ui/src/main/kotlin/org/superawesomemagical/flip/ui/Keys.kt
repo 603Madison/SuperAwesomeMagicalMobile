@@ -3,7 +3,7 @@
 // Flip phones don't agree on key codes. The soft keys arrive as SOFT_LEFT/SOFT_RIGHT on some,
 // MENU on others, F1/F2 on a few. Everything that reads keys goes through here, and Settings ->
 // Key test shows what a given phone really sends, so a new phone is one edit to support.
-package org.superawesomemagical.flip.home
+package org.superawesomemagical.flip.ui
 
 import android.view.KeyEvent
 

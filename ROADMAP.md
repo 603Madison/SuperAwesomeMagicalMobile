@@ -313,6 +313,10 @@ Our apps on the phone's own Android 11, installed over USB without wiping it (D8
 - [x] `build/flip-emulator`: a no-touchscreen Android 11 test phone at 240x320.
 - [ ] SAM Messages on the flip: a focus ring you can see, soft keys, and no "fake version" pop-up (also on the Pixel).
 - [ ] Try it on the real Dumbphone 2 (needs USB debugging) and record its key codes.
+- [x] Weather Mini and Music Mini bundled from their own signed F-Droid repos (`build/flip-fetch` checks repo signature, fingerprint and SHA-256).
+- [x] SAM Store for flip phones: install and update from trusted repos with keys only.
+- [ ] TCL soft-key bar in Weather Mini and Music Mini (their repos).
+- [ ] Mail key opens SAM Messages.
 - [ ] Mini versions of more of our apps (see flip2.md).
 - [ ] Cross-device sync with the main phone: Matrix SMS sync (D83) first.
 

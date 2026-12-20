@@ -3,7 +3,7 @@
 // The look (D24, D85): Lexend everywhere, rounded shapes, calm colours, generous spacing scaled
 // down for a 2.8" 240x320 screen. Views are built in code so the palette and text size can change
 // without restarting, and so there's nothing touch-only hiding in a layout file.
-package org.superawesomemagical.flip.home
+package org.superawesomemagical.flip.ui
 
 import android.content.Context
 import android.graphics.Typeface
@@ -54,10 +54,9 @@ object Fonts {
 }
 
 /** Per-screen helper: the current palette and text size, plus small view builders. */
-class Sam(val context: Context) {
-    val prefs = Prefs(context)
-    val p: Palette = if (prefs.lightTheme) Palette.LIGHT else Palette.DARK
-    private val scale = if (prefs.largeText) 1.2f else 1f
+class Sam(val context: Context, val light: Boolean = false, val large: Boolean = false) {
+    val p: Palette = if (light) Palette.LIGHT else Palette.DARK
+    val scale = if (large) 1.2f else 1f
 
     fun dp(v: Number): Int = (v.toFloat() * context.resources.displayMetrics.density).roundToInt()
 

@@ -6,7 +6,7 @@
 // 2 = right. Left empty it's a black strip under our own bar, so on those phones we fill it in
 // and hide ours. Not a public API: reached by reflection, and anything that fails just means
 // "no TCL bar here" (the emulator, other phones), so our own bar stays.
-package org.superawesomemagical.flip.home
+package org.superawesomemagical.flip.ui
 
 import android.util.Log
 
