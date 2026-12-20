@@ -1,0 +1,28 @@
+From 4d4988f31d020c812c529c46274607d9c0b59c87 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sat, 19 Dec 2026 22:59:53 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: use our Commons fork (7.1.3-sama1)
+
+build/build-messages builds apps/SamaCommons (Fossify Commons 7.1.3 + our patches: no
+"fake version" warning, keypad support) into a local Maven repo; mavenLocal() is
+already in settings.gradle.kts.
+---
+ gradle/libs.versions.toml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 348ce30c..df26f7c6 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -17,7 +17,7 @@ eventbus = "3.3.1"
+ #Room
+ room = "2.8.5"
+ #Fossify
+-commons = "7.1.3"
++commons = "7.1.3-sama1"  # SuperAwesomeMagicalMobile: our Commons fork (apps/SamaCommons), built by build/build-messages
+ mmslib = "1.0.1"
+ indicator-fast-scroll = "4524cd0b61"
+ #Gradle
+-- 
+2.56.1
+

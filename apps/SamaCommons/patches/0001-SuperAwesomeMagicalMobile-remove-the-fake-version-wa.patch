@@ -1,0 +1,77 @@
+From 1d898ed67d7d5af07bcd43a3b52b5daf122f682d Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sat, 19 Dec 2026 22:58:43 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: remove the "fake version" warning
+
+Fossify shows "You are using a fake version of the app" in any app whose package
+isn't org.fossify.*, on the first run and then at random, and blocks the customization
+screen after 100 runs. Its only button opens Google Play. Our forks are renamed and
+credited (GPL-3.0), so the warning is wrong for them, and the Play link breaks our
+no-Google-by-default rule.
+---
+ .../commons/activities/BaseSimpleActivity.kt      | 15 ++-------------
+ .../org/fossify/commons/compose/theme/AppTheme.kt |  3 +--
+ 2 files changed, 3 insertions(+), 15 deletions(-)
+
+diff --git a/commons/src/main/kotlin/org/fossify/commons/activities/BaseSimpleActivity.kt b/commons/src/main/kotlin/org/fossify/commons/activities/BaseSimpleActivity.kt
+index 886a0fb..52031b3 100644
+--- a/commons/src/main/kotlin/org/fossify/commons/activities/BaseSimpleActivity.kt
++++ b/commons/src/main/kotlin/org/fossify/commons/activities/BaseSimpleActivity.kt
+@@ -89,7 +89,6 @@ import org.fossify.commons.extensions.openDeviceSettings
+ import org.fossify.commons.extensions.openNotificationSettings
+ import org.fossify.commons.extensions.random
+ import org.fossify.commons.extensions.showErrorToast
+-import org.fossify.commons.extensions.showModdedAppWarning
+ import org.fossify.commons.extensions.storeAndroidTreeUri
+ import org.fossify.commons.extensions.toast
+ import org.fossify.commons.extensions.updateOTGPathFromPartition
+@@ -195,11 +194,8 @@ abstract class BaseSimpleActivity : EdgeToEdgeActivity() {
+         WindowCompat.enableEdgeToEdge(window)
+         registerBackPressedCallback()
+ 
+-        if (!packageName.startsWith("org.fossify.", true)) {
+-            if ((0..50).random() == 10 || baseConfig.appRunCount % 100 == 0) {
+-                showModdedAppWarning()
+-            }
+-        }
++        // SuperAwesomeMagicalMobile: no "fake version" warning. Our forks are renamed and credited
++        // (GPL-3.0); the warning's only button opened Google Play.
+     }
+ 
+     private fun installFontInflaterFactory() {
+@@ -649,13 +645,6 @@ abstract class BaseSimpleActivity : EdgeToEdgeActivity() {
+     }
+ 
+     fun startCustomizationActivity() {
+-        if (!packageName.contains("yfissof".reversed(), true)) {
+-            if (baseConfig.appRunCount > 100) {
+-                showModdedAppWarning()
+-                return
+-            }
+-        }
+-
+         Intent(applicationContext, CustomizationActivity::class.java).apply {
+             putExtra(APP_ICON_IDS, getAppIconIDs())
+             putExtra(APP_LAUNCHER_NAME, getAppLauncherName())
+diff --git a/commons/src/main/kotlin/org/fossify/commons/compose/theme/AppTheme.kt b/commons/src/main/kotlin/org/fossify/commons/compose/theme/AppTheme.kt
+index 8237bef..3d7a199 100644
+--- a/commons/src/main/kotlin/org/fossify/commons/compose/theme/AppTheme.kt
++++ b/commons/src/main/kotlin/org/fossify/commons/compose/theme/AppTheme.kt
+@@ -8,7 +8,6 @@ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.platform.LocalView
+ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.compose.LifecycleEventEffect
+-import org.fossify.commons.compose.extensions.FakeVersionCheck
+ import org.fossify.commons.compose.extensions.TransparentSystemBars
+ import org.fossify.commons.compose.theme.model.Theme
+ import org.fossify.commons.compose.theme.model.Theme.Companion.systemDefaultMaterialYou
+@@ -57,5 +56,5 @@ fun AppThemeSurface(
+ 
+ @Composable
+ private fun OnContentDisplayed() {
+-    FakeVersionCheck()
++    // SuperAwesomeMagicalMobile: no "fake version" warning (see BaseSimpleActivity).
+ }
+-- 
+2.56.1
+

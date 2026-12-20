@@ -1,0 +1,138 @@
+From c64a0a6b3d77b1d420246a8164ae3d7e45c87408 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sat, 19 Dec 2026 22:59:28 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: keypad support (focus ring, soft
+ keys) (D85)
+
+For phones with no touchscreen (the flip companion phone). Material's focus overlay is
+too faint to see, so the focused view gets a clear outline in the app colour while
+navigating with keys (never in touch mode). Left soft key or Menu opens the screen's
+menu, right soft key goes back.
+---
+ .../commons/activities/BaseSimpleActivity.kt  |  7 ++
+ .../fossify/commons/helpers/KeypadSupport.kt  | 74 +++++++++++++++++++
+ 2 files changed, 81 insertions(+)
+ create mode 100644 commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt
+
+diff --git a/commons/src/main/kotlin/org/fossify/commons/activities/BaseSimpleActivity.kt b/commons/src/main/kotlin/org/fossify/commons/activities/BaseSimpleActivity.kt
+index 52031b3..231df66 100644
+--- a/commons/src/main/kotlin/org/fossify/commons/activities/BaseSimpleActivity.kt
++++ b/commons/src/main/kotlin/org/fossify/commons/activities/BaseSimpleActivity.kt
+@@ -19,6 +19,7 @@ import android.provider.MediaStore
+ import android.provider.Settings
+ import android.telecom.TelecomManager
+ import android.util.AttributeSet
++import android.view.KeyEvent
+ import android.view.LayoutInflater
+ import android.view.Menu
+ import android.view.MenuItem
+@@ -93,6 +94,7 @@ import org.fossify.commons.extensions.storeAndroidTreeUri
+ import org.fossify.commons.extensions.toast
+ import org.fossify.commons.extensions.updateOTGPathFromPartition
+ import org.fossify.commons.extensions.writeLn
++import org.fossify.commons.helpers.KeypadSupport
+ import org.fossify.commons.helpers.APP_FAQ
+ import org.fossify.commons.helpers.APP_ICON_IDS
+ import org.fossify.commons.helpers.APP_LAUNCHER_NAME
+@@ -193,6 +195,7 @@ abstract class BaseSimpleActivity : EdgeToEdgeActivity() {
+         useBinaryStorageUnits = baseConfig.useBinaryStorageUnits
+         WindowCompat.enableEdgeToEdge(window)
+         registerBackPressedCallback()
++        KeypadSupport.install(this) // SuperAwesomeMagicalMobile (D85)
+ 
+         // SuperAwesomeMagicalMobile: no "fake version" warning. Our forks are renamed and credited
+         // (GPL-3.0); the warning's only button opened Google Play.
+@@ -217,6 +220,10 @@ abstract class BaseSimpleActivity : EdgeToEdgeActivity() {
+         })
+     }
+ 
++    // SuperAwesomeMagicalMobile (D85): soft keys on keypad phones.
++    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
++        KeypadSupport.handleKey(this, event) || super.dispatchKeyEvent(event)
++
+     override fun onResume() {
+         super.onResume()
+         if (useBinaryStorageUnits != baseConfig.useBinaryStorageUnits) {
+diff --git a/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt b/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt
+new file mode 100644
+index 0000000..a54e2ac
+--- /dev/null
++++ b/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt
+@@ -0,0 +1,74 @@
++// SuperAwesomeMagicalMobile (D85): use with keys alone, for phones with no touchscreen.
++//
++// - A focus ring: whatever the D-pad is on gets a clear outline in the app's colour. Material's
++//   focus overlay is too faint to see, so without this you can't tell where you are. It only
++//   shows when navigating with keys, never while touching the screen.
++// - Soft keys: left (or Menu) opens the screen's menu, right goes back.
++package org.fossify.commons.helpers
++
++import android.graphics.drawable.Drawable
++import android.graphics.drawable.GradientDrawable
++import android.view.KeyEvent
++import android.view.View
++import android.view.ViewGroup
++import androidx.appcompat.app.AppCompatActivity
++import androidx.appcompat.widget.Toolbar
++import org.fossify.commons.extensions.getProperPrimaryColor
++import java.util.WeakHashMap
++
++object KeypadSupport {
++    private object NoForeground
++    private val saved = WeakHashMap<View, Any>()
++
++    fun install(activity: AppCompatActivity) {
++        val observer = activity.window.decorView.viewTreeObserver
++        observer.addOnGlobalFocusChangeListener { old, new ->
++            old?.let { clear(it) }
++            if (new != null && !new.isInTouchMode) ring(activity, new)
++        }
++        observer.addOnTouchModeChangeListener { inTouchMode ->
++            val focused = activity.window.decorView.findFocus() ?: return@addOnTouchModeChangeListener
++            if (inTouchMode) clear(focused) else ring(activity, focused)
++        }
++    }
++
++    private fun ring(activity: AppCompatActivity, view: View) {
++        if (saved.containsKey(view)) return
++        saved[view] = view.foreground ?: NoForeground
++        val color = activity.getProperPrimaryColor()
++        val density = activity.resources.displayMetrics.density
++        view.foreground = GradientDrawable().apply {
++            setColor((color and 0x00FFFFFF) or 0x2E000000)   // light tint of the app colour
++            setStroke((3 * density).toInt(), color)
++            cornerRadius = 12 * density
++        }
++    }
++
++    private fun clear(view: View) {
++        val old = saved.remove(view) ?: return
++        view.foreground = if (old === NoForeground) null else old as Drawable
++    }
++
++    /** Soft keys. Returns true if the key was handled. */
++    fun handleKey(activity: AppCompatActivity, event: KeyEvent): Boolean {
++        val code = event.keyCode
++        val left = code == KeyEvent.KEYCODE_SOFT_LEFT || code == KeyEvent.KEYCODE_MENU
++        val right = code == KeyEvent.KEYCODE_SOFT_RIGHT
++        if (!left && !right) return false
++        if (event.action == KeyEvent.ACTION_UP && event.repeatCount == 0) {
++            if (left) {
++                val toolbar = findToolbar(activity.window.decorView)
++                if (toolbar?.showOverflowMenu() != true) activity.openOptionsMenu()
++            } else {
++                activity.onBackPressedDispatcher.onBackPressed()
++            }
++        }
++        return true
++    }
++
++    private fun findToolbar(view: View): Toolbar? {
++        if (view is Toolbar && view.isShown) return view
++        if (view is ViewGroup) for (i in 0 until view.childCount) findToolbar(view.getChildAt(i))?.let { return it }
++        return null
++    }
++}
+-- 
+2.56.1
+
