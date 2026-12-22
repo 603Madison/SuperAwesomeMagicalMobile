@@ -56,15 +56,16 @@ What we found by inspecting `GrapheneOS/Messaging` on 2026-11-08:
 
 #### Where stage 1 is (2026-12-22)
 
-> **TL;DR:** written, still being tested. **Rooms are not end-to-end encrypted yet**, so your homeserver can read the texts it stores. Use a server you trust, ideally your own.
+> **TL;DR:** works in 1.10.3-sama6. Tested on an emulator with a test homeserver, not on a real phone yet. **Rooms are not end-to-end encrypted yet**, so your homeserver can read the texts it stores. Use a server you trust, ideally your own.
 
 - **One account, both sides.** You sign in with your own Matrix account. Each text conversation gets its own room.
-- **Two switches.** Signing in turns on copying texts to Matrix. **Sending replies as texts** is a separate switch, **off** until you turn it on, because it lets anyone in your Matrix account text from your number.
+- **Two switches.** Signing in turns on copying texts to Matrix. **Sending replies as texts** is a separate switch, **off** until you turn it on, because it lets anyone in your Matrix account text from your number. It goes back to off every time you sign in.
 - **What gets sent as a text:** only a plain message you typed, in a room this app made. Never edits, files or notices.
 - **Late replies:** if the phone was offline for more than an hour, it doesn't send the old reply. It says so in the room.
 - **Never sent twice:** a reply is marked as handled before it's sent. If the phone dies at that exact moment, the reply is lost instead of doubled.
 - **If a text fails,** a note appears in the room.
 - **Battery:** replies need a constant connection, so Android shows a quiet notification while that switch is on.
+- **If the server signs you out,** the phone shows a notification and stops copying.
 - **Needs https** with a certificate the phone already trusts.
 - **Not yet:** end-to-end encryption (matrix-rust-sdk), picking up the same rooms after you sign out and in again (it makes new ones), and push through ntfy.
 
@@ -82,7 +83,7 @@ What we found by inspecting `GrapheneOS/Messaging` on 2026-11-08:
 
 ## Extras for autistic and ADHD users
 
-Written in 1.10.3-sama6, still being tested:
+In 1.10.3-sama6, tested on an emulator with keys only:
 
 - Reply templates for common responses ("Quick replies").
 - Scheduled send, so you can write now and send at a sensible hour.

@@ -131,7 +131,7 @@ Any other spare key works the same way. To undo one, pick it in SAM Home setting
 - **The black strip under Weather Mini and Music Mini** is fixed in Weather Mini 2.9.1 and Music Mini 1.36.16 (they use TCL's own bar now). Not confirmed on the real phone yet.
 - **Fixed in SAM Messages 1.10.3-sama4:** the selected item in a menu now has a clear outline. It used to be a faint grey bar.
 - **Fixed in SAM Messages 1.10.3-sama5:** opening it with the left soft key no longer opens its menu at the same time.
-- **Matrix sync never worked in SAM Messages up to 1.10.3-sama5.** This page used to say it was ready. That was wrong: the app had no internet permission, so signing in couldn't succeed. sama6 fixes it, and is still being tested. Texts were never affected.
+- **Matrix sync never worked in SAM Messages up to 1.10.3-sama5.** This page used to say it was ready. That was wrong: the app had no internet permission, so signing in couldn't succeed. sama6 fixes it (tested on the emulator, not on a real phone yet). Texts were never affected.
 - **Android's own "Allow this app to…?" questions can't be answered with keys.** The highlight never reaches the buttons. `flip-setup` allows what our apps need up front. For any other app: phone Settings → Apps → the app → **Permissions**, which does work with keys.
 - **Soft keys on the real phone.** The emulator sends the standard soft-key codes. If your phone's soft keys don't do anything in SAM Home, open **Key test**, press them, and tell me the names it shows.
 

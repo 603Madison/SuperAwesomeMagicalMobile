@@ -1,0 +1,158 @@
+From 8cbff751627efc4722e54062e54a64e3df0422c6 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 15:49:24 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: message box padding, calmer Matrix
+ sign-in, no sign-in in backups (Phase 7)
+
+- The first letter you typed sat under the message box's outline.
+- The Matrix screen keeps the server address you typed when sign-in fails, matches its status
+  bar, and fades the button that doesn't apply.
+- Android backups skip the Matrix sign-in, so the access token never leaves the phone.
+---
+ app/src/main/AndroidManifest.xml              |  2 ++
+ .../fossify/messages/matrix/MatrixManager.kt  |  6 +++---
+ .../messages/matrix/MatrixSignInActivity.kt   | 20 ++++++++++++++++++-
+ .../layout_thread_send_message_holder.xml     |  1 +
+ app/src/main/res/xml/sama_backup_content.xml  |  5 +++++
+ app/src/main/res/xml/sama_backup_rules.xml    | 10 ++++++++++
+ 6 files changed, 40 insertions(+), 4 deletions(-)
+ create mode 100644 app/src/main/res/xml/sama_backup_content.xml
+ create mode 100644 app/src/main/res/xml/sama_backup_rules.xml
+
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 5da53ffd..a6f94706 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -39,6 +39,8 @@
+     <application
+         android:name=".App"
+         android:allowBackup="true"
++        android:dataExtractionRules="@xml/sama_backup_rules"
++        android:fullBackupContent="@xml/sama_backup_content"
+         android:appCategory="productivity"
+         android:icon="@mipmap/ic_launcher"
+         android:label="@string/app_launcher_name"
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index 216eaa30..96718fc0 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -62,9 +62,9 @@ import java.util.concurrent.atomic.AtomicLong
+ object MatrixManager {
+     private const val TAG = "SamaMatrix"
+     private const val PREFS = "sama_matrix"
+-    private const val KEY_HOMESERVER = "homeserver"    // normalised base URL, e.g. https://matrix.603norton.org
++    private const val KEY_HOMESERVER = "homeserver"    // normalised base URL, e.g. https://matrix.example.org
+     private const val KEY_TOKEN = "access_token"
+-    private const val KEY_USER_ID = "user_id"          // @me:603norton.org
++    private const val KEY_USER_ID = "user_id"          // @me:example.org
+     private const val KEY_DEVICE_ID = "device_id"
+     private const val KEY_ROOMS = "rooms"              // JSON { "<address>": "<room_id>" }
+ 
+@@ -492,7 +492,7 @@ object MatrixManager {
+         }
+     }
+ 
+-    /** Accepts "matrix.603norton.org" or a full URL; returns a clean https base with no trailing slash. */
++    /** Accepts "matrix.example.org" or a full URL; returns a clean https base with no trailing slash. */
+     private fun normaliseHomeserver(input: String): String {
+         var s = input.trim().removeSuffix("/")
+         if (!s.startsWith("http://") && !s.startsWith("https://")) s = "https://$s"
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+index f98326f9..b0fad5c5 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+@@ -5,6 +5,7 @@
+ package org.fossify.messages.matrix
+ 
+ import android.content.Intent
++import android.graphics.Color
+ import android.os.Bundle
+ import android.os.PowerManager
+ import android.provider.Settings
+@@ -20,6 +21,8 @@ import android.widget.TextView
+ import android.widget.Toast
+ import androidx.appcompat.app.AppCompatActivity
+ import androidx.appcompat.widget.SwitchCompat
++import androidx.core.graphics.ColorUtils
++import androidx.core.view.WindowCompat
+ import org.fossify.messages.R
+ 
+ class MatrixSignInActivity : AppCompatActivity() {
+@@ -31,9 +34,21 @@ class MatrixSignInActivity : AppCompatActivity() {
+         refreshScreen()
+     }
+ 
++    // The theme's status bar is bright green; make it match the screen instead.
++    @Suppress("DEPRECATION")
++    private fun matchStatusBar() {
++        val colors = obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
++        val background = colors.getColor(0, Color.BLACK)
++        colors.recycle()
++        window.statusBarColor = background
++        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
++            ColorUtils.calculateLuminance(background) > 0.5
++    }
++
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         title = getString(R.string.sama_matrix_title)
++        matchStatusBar()
+ 
+         val pad = (resources.displayMetrics.density * 16).toInt()
+         val root = LinearLayout(this).apply {
+@@ -68,9 +83,12 @@ class MatrixSignInActivity : AppCompatActivity() {
+             val on = MatrixManager.isEnabled(this)
+             status.text = if (on && cfg != null) getString(R.string.sama_matrix_signed_in, cfg.userId)
+                 else getString(R.string.sama_matrix_signed_out)
+-            homeserver.setText(cfg?.homeserver ?: "")
++            // Fill in the saved server, but never wipe one you typed (say, after a wrong password).
++            if (on || homeserver.text.isEmpty()) homeserver.setText(cfg?.homeserver ?: "")
+             signIn.isEnabled = !on
+             signOut.isEnabled = on
++            signIn.alpha = if (on) 0.4f else 1f
++            signOut.alpha = if (on) 1f else 0.4f
+             homeserver.isEnabled = !on
+             username.isEnabled = !on
+             password.isEnabled = !on
+diff --git a/app/src/main/res/layout/layout_thread_send_message_holder.xml b/app/src/main/res/layout/layout_thread_send_message_holder.xml
+index 376333fe..497ff6af 100644
+--- a/app/src/main/res/layout/layout_thread_send_message_holder.xml
++++ b/app/src/main/res/layout/layout_thread_send_message_holder.xml
+@@ -166,6 +166,7 @@
+         android:inputType="textCapSentences|textMultiLine"
+         android:minHeight="@dimen/normal_icon_size"
+         android:maxLines="8"
++        android:paddingHorizontal="@dimen/medium_margin"
+         app:layout_constraintBottom_toTopOf="@+id/attachment_picker_divider"
+         app:layout_constraintEnd_toStartOf="@id/thread_select_sim_icon"
+         app:layout_constraintStart_toEndOf="@+id/thread_add_attachment" />
+diff --git a/app/src/main/res/xml/sama_backup_content.xml b/app/src/main/res/xml/sama_backup_content.xml
+new file mode 100644
+index 00000000..0def74ec
+--- /dev/null
++++ b/app/src/main/res/xml/sama_backup_content.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalMobile: Android 11 and older. The Matrix sign-in stays on this phone. -->
++<full-backup-content>
++    <exclude domain="sharedpref" path="sama_matrix.xml" />
++</full-backup-content>
+diff --git a/app/src/main/res/xml/sama_backup_rules.xml b/app/src/main/res/xml/sama_backup_rules.xml
+new file mode 100644
+index 00000000..a30525f4
+--- /dev/null
++++ b/app/src/main/res/xml/sama_backup_rules.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalMobile: Android 12 and newer. The Matrix sign-in stays on this phone. -->
++<data-extraction-rules>
++    <cloud-backup>
++        <exclude domain="sharedpref" path="sama_matrix.xml" />
++    </cloud-backup>
++    <device-transfer>
++        <exclude domain="sharedpref" path="sama_matrix.xml" />
++    </device-transfer>
++</data-extraction-rules>
+-- 
+2.56.1
+

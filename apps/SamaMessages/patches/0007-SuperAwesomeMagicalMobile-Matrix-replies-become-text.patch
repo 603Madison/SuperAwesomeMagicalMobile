@@ -1,4 +1,4 @@
-From ce82c518da89d89eebf81db18791da2157b9dfbb Mon Sep 17 00:00:00 2001
+From 07c9495bc6fc97e20a9406899558fe96de39889d Mon Sep 17 00:00:00 2001
 From: sama-build <sama-build@localhost>
 Date: Tue, 22 Dec 2026 14:41:24 -0500
 Subject: [PATCH] SuperAwesomeMagicalMobile: Matrix replies become texts, and
@@ -7,15 +7,16 @@ Subject: [PATCH] SuperAwesomeMagicalMobile: Matrix replies become texts, and
 ---
  app/src/main/AndroidManifest.xml              |  12 +
  .../messages/activities/MainActivity.kt       |   2 +
- .../fossify/messages/matrix/MatrixManager.kt  | 327 ++++++++++++++++--
+ .../messages/activities/ThreadActivity.kt     |   3 +
+ .../fossify/messages/matrix/MatrixManager.kt  | 346 ++++++++++++++++--
  .../fossify/messages/matrix/MatrixReplies.kt  |  73 ++++
- .../messages/matrix/MatrixSignInActivity.kt   |  36 +-
- .../messages/matrix/MatrixSyncService.kt      | 137 ++++++++
+ .../messages/matrix/MatrixSignInActivity.kt   |  43 ++-
+ .../messages/matrix/MatrixSyncService.kt      | 137 +++++++
  .../receivers/RescheduleAlarmsReceiver.kt     |   2 +
  .../receivers/SmsStatusSentReceiver.kt        |   4 +
- app/src/main/res/values/strings.xml           |  11 +
+ app/src/main/res/values/strings.xml           |  15 +-
  .../messages/matrix/MatrixRepliesTest.kt      |  82 +++++
- 10 files changed, 658 insertions(+), 28 deletions(-)
+ 11 files changed, 680 insertions(+), 39 deletions(-)
  create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
  create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
  create mode 100644 app/src/test/kotlin/org/fossify/messages/matrix/MatrixRepliesTest.kt
@@ -63,8 +64,22 @@ index 144c1c1c..75aa14b3 100644
          updateMenuColors()
          refreshMenuItems()
  
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+index 8f26dbc8..b7d144d0 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+@@ -1683,6 +1683,9 @@ class ThreadActivity : SimpleActivity() {
+         val held = heldSend ?: return
+         cancelHeldSend()
+         sendNormalMessage(held.text, held.subscriptionId)
++        // The box is empty now, so this clears the safety copy: a sent text must not come back as
++        // a draft. If sending failed, the text is still in the box and stays saved.
++        saveDraftMessage()
+     }
+ 
+     /** Stops the countdown. The text is still in the message box. */
 diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
-index ed662455..da9bc32f 100644
+index ed662455..216eaa30 100644
 --- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
 +++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
 @@ -6,14 +6,43 @@
@@ -397,18 +412,37 @@ index ed662455..da9bc32f 100644
      // ------------------------------------------------------------------ Client-Server API
  
      /**
-@@ -124,7 +387,9 @@ object MatrixManager {
-                     .putString(KEY_TOKEN, res.getString("access_token"))
-                     .putString(KEY_USER_ID, res.getString("user_id"))
-                     .putString(KEY_DEVICE_ID, res.optString("device_id"))
+@@ -119,12 +382,23 @@ object MatrixManager {
+                     .put("initial_device_display_name", "SAM Messages")
+                 val res = request(app, "POST", "$base/_matrix/client/v3/login", body, token = null)
+                     ?: throw IllegalStateException("no response")
+-                prefs(app).edit()
+-                    .putString(KEY_HOMESERVER, base)
+-                    .putString(KEY_TOKEN, res.getString("access_token"))
+-                    .putString(KEY_USER_ID, res.getString("user_id"))
+-                    .putString(KEY_DEVICE_ID, res.optString("device_id"))
 -                    .apply()
-+                    .remove(KEY_SINCE)
-+                    .commit()
++                val userId = res.getString("user_id")
++                synchronized(syncLock) {
++                    val p = prefs(app)
++                    val sameAccount = p.getString(KEY_USER_ID, null) == userId && p.getString(KEY_HOMESERVER, null) == base
++                    p.edit().apply {
++                        putString(KEY_HOMESERVER, base)
++                        putString(KEY_TOKEN, res.getString("access_token"))
++                        putString(KEY_USER_ID, userId)
++                        putString(KEY_DEVICE_ID, res.optString("device_id"))
++                        remove(KEY_SINCE)
++                        // Texting from Matrix is a fresh choice at every sign-in, never carried over.
++                        remove(KEY_SEND_REPLIES)
++                        // After the server ended a session, someone else may be signing in.
++                        if (!sameAccount) remove(KEY_ROOMS).remove(KEY_HANDLED)
++                    }.commit()
++                }
 +                MatrixSyncService.update(app)
                  true
              } catch (e: Exception) {
                  Log.w(TAG, "Matrix sign-in failed", e)
-@@ -137,19 +402,24 @@ object MatrixManager {
+@@ -137,19 +411,24 @@ object MatrixManager {
      /** Turns Matrix off and forgets the session and room map. SMS is unaffected. */
      fun signOut(context: Context) {
          val app = context.applicationContext
@@ -439,7 +473,7 @@ index ed662455..da9bc32f 100644
          }
      }
  
-@@ -176,33 +446,38 @@ object MatrixManager {
+@@ -176,33 +455,38 @@ object MatrixManager {
          request(context, "PUT", url, content, token)
      }
  
@@ -572,7 +606,7 @@ index 00000000..98ad18f5
 +    }
 +}
 diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
-index 531e53ca..3eb64748 100644
+index 531e53ca..f98326f9 100644
 --- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
 +++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
 @@ -4,19 +4,33 @@
@@ -609,7 +643,25 @@ index 531e53ca..3eb64748 100644
      override fun onCreate(savedInstanceState: Bundle?) {
          super.onCreate(savedInstanceState)
          title = getString(R.string.sama_matrix_title)
-@@ -46,6 +60,10 @@ class MatrixSignInActivity : AppCompatActivity() {
+@@ -31,21 +45,24 @@ class MatrixSignInActivity : AppCompatActivity() {
+         val intro = TextView(this).apply { text = getString(R.string.sama_matrix_intro) }
+         val homeserver = EditText(this).apply {
+             hint = getString(R.string.sama_matrix_homeserver)
+-            inputType = InputType.TYPE_TEXT_VARIATION_URI
+-            setSingleLine()
++            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+         }
+         val username = EditText(this).apply {
+             hint = getString(R.string.sama_matrix_username)
+-            setSingleLine()
++            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+         }
+         val password = EditText(this).apply {
+             hint = getString(R.string.sama_matrix_password)
+             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+-            setSingleLine()
++            // No setSingleLine() here: it turns off the dots and shows the password.
+         }
          val signIn = Button(this).apply { text = getString(R.string.sama_matrix_sign_in) }
          val signOut = Button(this).apply { text = getString(R.string.sama_matrix_sign_out) }
  
@@ -620,7 +672,7 @@ index 531e53ca..3eb64748 100644
          fun refresh() {
              val cfg = MatrixManager.config(this)
              val on = MatrixManager.isEnabled(this)
-@@ -57,6 +75,10 @@ class MatrixSignInActivity : AppCompatActivity() {
+@@ -57,6 +74,10 @@ class MatrixSignInActivity : AppCompatActivity() {
              homeserver.isEnabled = !on
              username.isEnabled = !on
              password.isEnabled = !on
@@ -631,7 +683,7 @@ index 531e53ca..3eb64748 100644
          }
  
          signIn.setOnClickListener {
-@@ -80,9 +102,19 @@ class MatrixSignInActivity : AppCompatActivity() {
+@@ -80,9 +101,19 @@ class MatrixSignInActivity : AppCompatActivity() {
              refresh()
          }
  
@@ -825,23 +877,34 @@ index a519b280..6410fe76 100644
                  }
  
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index ad884093..f1ec8c1c 100644
+index ad884093..ac813646 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
+@@ -190,8 +190,8 @@
+     <string name="sama_matrix_section">Matrix sync (SuperAwesomeMagical)</string>
+     <string name="sama_matrix_sync">Mirror texts to Matrix</string>
+     <string name="sama_matrix_title">Matrix sync</string>
+-    <string name="sama_matrix_intro">Mirror your texts into rooms on your own Matrix homeserver, so the same conversations show up on your other device and in Element. It stays off until you sign in, and your texts still send as normal SMS — this only syncs a copy.</string>
+-    <string name="sama_matrix_homeserver">Homeserver (e.g. matrix.603norton.org)</string>
++    <string name="sama_matrix_intro">Mirror your texts into rooms on your own Matrix homeserver, so the same conversations show up on your other device and in Element. It stays off until you sign in, and your texts still send as normal SMS. This only syncs a copy. The rooms aren\'t end-to-end encrypted yet, so whoever runs the homeserver can read them.</string>
++    <string name="sama_matrix_homeserver">Homeserver (e.g. matrix.example.org)</string>
+     <string name="sama_matrix_username">Username</string>
+     <string name="sama_matrix_password">Password</string>
+     <string name="sama_matrix_sign_in">Sign in</string>
 @@ -199,6 +199,17 @@
      <string name="sama_matrix_signed_in">Signed in as %1$s</string>
      <string name="sama_matrix_signed_out">Not signed in</string>
      <string name="sama_matrix_sign_in_ok">Matrix sync is on.</string>
 +    <string name="sama_matrix_replies">Send my Matrix replies as texts</string>
-+    <string name="sama_matrix_replies_about">What you type in one of these rooms goes out as a normal text from this phone's number. Anyone who can use your Matrix account could then send texts as you. This phone has to be on and online. A reply that waits more than an hour isn't sent; the room tells you.</string>
++    <string name="sama_matrix_replies_about">What you type in one of these rooms goes out as a normal text from this phone\'s number. Anyone who can use your Matrix account could then send texts as you. This phone has to be on and online. A reply that waits more than an hour isn\'t sent; the room tells you.</string>
 +    <string name="sama_matrix_replies_running">Watching for your Matrix replies</string>
 +    <string name="sama_matrix_battery">Replies slow? Let it run in the background</string>
 +    <string name="sama_matrix_alerts">Matrix problems</string>
 +    <string name="sama_matrix_ended_title">Matrix sync stopped</string>
 +    <string name="sama_matrix_ended_text">Your homeserver signed this phone out. Texts still work. Tap to sign in again.</string>
-+    <string name="sama_matrix_note_failed">⚠ That text didn't send. Open SAM Messages on the phone to try again.</string>
-+    <string name="sama_matrix_note_late">⚠ Not sent: "%1$s" waited more than an hour because the phone was offline. Send it again if you still want to.</string>
-+    <string name="sama_matrix_note_no_replies">⚠ Not sent: this sender can't receive replies.</string>
++    <string name="sama_matrix_note_failed">⚠ That text didn\'t send. Open SAM Messages on the phone to try again.</string>
++    <string name="sama_matrix_note_late">⚠ Not sent: \"%1$s\" waited more than an hour because the phone was offline. Send it again if you still want to.</string>
++    <string name="sama_matrix_note_no_replies">⚠ Not sent: this sender can\'t receive replies.</string>
 +    <string name="sama_matrix_note_gap">⚠ A lot was typed here while the phone was offline. Some of it may not have been sent as texts.</string>
      <string name="sama_matrix_sign_in_failed">Couldn\'t sign in. Check the homeserver, username and password.</string>
      <string name="sama_sending_as_sms">Sending as SMS</string>
