@@ -232,11 +232,11 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Anti-downgrade protection and verified (fs-verity) system app updates.
 - [~] Block USB data while locked; charging always works. Wired Android Auto keeps working. *Written (2026-12-22): new USB data connections need the phone unlocked, by default. A cable that was already connected keeps working. **Needs a test on the real Pixel** (the emulator has no USB port).*
 - [~] Duress PIN (opt-in), called **Wipe PIN** in Settings. *Written (2026-12-22), not built or tested yet. It only gets tested on a throwaway emulator.*
-- [ ] Two-factor fingerprint unlock (opt-in).
+- [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22), not built or tested yet.*
 - [~] Profile improvements: "end session", notification forwarding. *Notification forwarding is written (2026-12-22), not built or tested yet. "End session" is still to do.*
 - [~] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Written (2026-12-22), being tested on the emulator.*
 - [~] Network and Sensors permission screens for each app, in App info → Permissions (wave 2). *Written (2026-12-22), being tested on the emulator.*
-- [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt.
+- [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt. *Looked at 2026-12-22: secure app spawning needs three other GrapheneOS systems first (its SELinux app flags, changes to the native app starter, per-app memory tagging). Parked until the rest of this wave is tested.*
 - [ ] Stretch goal: fork Auditor and AttestationServer with our keys.
 
 **Root** (design in [`docs/features.md`](docs/features.md#root))

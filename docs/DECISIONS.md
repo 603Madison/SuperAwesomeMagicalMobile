@@ -591,6 +591,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **SAM Logs** (`rom/vendor/sama/packages/SamaLogs`): our own app in Settings > System. It explains crashes and freezes in plain language and shows the system log. Crash pop-ups get a **Show details** button that opens it. It has no internet permission, so nothing leaves the phone unless you share it yourself. We didn't use GrapheneOS's LogViewer because it has no license file.
   - **Notification forwarding:** one user can send a "you have a notification" note to the user currently on screen. **Off by default**, switched on per user.
   - **Wipe PIN** (GrapheneOS calls it a duress PIN): typing it wherever the phone asks for your PIN erases the phone's keys and eSIMs, then powers it off. **It can't be undone.** Off until you set it up. If it ever matches your real PIN, the real PIN wins. We call it "Wipe PIN" so nobody confuses it with emergency calling, which it doesn't touch.
+  - **Fingerprint PIN** (GrapheneOS calls it a second factor PIN): the lock screen asks for a short PIN after your fingerprint. **Off** until you set it, in the fingerprint settings. Your normal PIN or password still works by itself, and the Wipe PIN works here too. We left out GrapheneOS's scrambled keypad because LineageOS already has one.
 - **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
 
 ### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗

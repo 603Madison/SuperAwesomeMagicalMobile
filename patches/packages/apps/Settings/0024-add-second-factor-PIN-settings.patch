@@ -1,0 +1,497 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fred Underwood <underwoodfred@proton.me>
+Date: Mon, 23 Dec 2024 12:47:04 +1000
+Subject: [PATCH] add second factor PIN settings
+
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 0ea0d49daf..86b942708b 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -1084,6 +1084,21 @@
+     <!-- Toast for a failed biometric second factor PIN change attempt [CHAR LIMIT=120]-->
+     <string name="biometric_second_factor_pin_change_failed">Unable to change second factor PIN!</string>
+ 
++    <!--  Title of biometric second factor PIN settings page -->
++    <string name="biometric_second_factor_pin_settings_title">Second factor PIN</string>
++    <!--  Title of biometric second factor PIN settings page -->
++    <string name="biometric_second_factor_pin_settings_category_title">Settings</string>
++    <!-- Title of preference within biometric second factor PIN settings to change the PIN -->
++    <string name="biometric_second_factor_pin_change_title">Change PIN</string>
++    <!-- Title of preference within biometric second factor PIN settings to delete the PIN -->
++    <string name="biometric_second_factor_pin_delete_title">Delete PIN</string>
++    <!-- Title of the confirmation dialog displayed to the user when they attempt to delete biometric second factor PIN -->
++    <string name="biometric_second_factor_pin_delete_confirmation_dialog_title">Delete second factor PIN?</string>
++    <!-- Message of the confirmation dialog displayed to the user when they attempt to delete biometric second factor PIN -->
++    <string name="biometric_second_factor_pin_delete_confirmation_dialog_message">It is recommended to always have a second factor PIN when biometric unlock is enabled. Deleting this will make your device less secure.</string>
++    <!-- Positive button of the confirmation dialog displayed to the user when they attempt to delete biometric second factor PIN -->
++    <string name="biometric_second_factor_pin_delete_confirmation_dialog_positive_button">Delete</string>
++
+     <!-- Introduction detail message shown in fingerprint enrollment introduction screen in setup wizard. [CHAR LIMIT=NONE]-->
+     <string name="security_settings_fingerprint_v2_enroll_introduction_message_setup">When you see this icon, use your fingerprint for authentication, like when you sign in to apps or approve a purchase</string>
+     <!-- Introduction subtitle message shown in fingerprint enrollment introduction screen in setup wizard. [CHAR LIMIT=NONE]-->
+diff --git a/res/xml/biometric_second_factor_pin_settings.xml b/res/xml/biometric_second_factor_pin_settings.xml
+new file mode 100644
+index 0000000000..4fca3a8db7
+--- /dev/null
++++ b/res/xml/biometric_second_factor_pin_settings.xml
+@@ -0,0 +1,40 @@
++<?xml version="1.0" encoding="utf-8"?>
++
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:key="biometric_second_factor_pin_settings"
++    android:title="@string/biometric_second_factor_pin_settings_title"
++    settings:searchable="false">
++
++    <androidx.preference.Preference
++        android:key="change_pin"
++        android:title="@string/biometric_second_factor_pin_change_title" />
++
++    <androidx.preference.Preference
++        android:key="delete_pin"
++        android:title="@string/biometric_second_factor_pin_delete_title" />
++
++    <PreferenceCategory
++        android:title="@string/biometric_second_factor_pin_settings_category_title">
++
++        <SwitchPreferenceCompat
++            android:key="scramble_pin_layout"
++            android:title="@string/scramble_pin_title" />
++
++        <SwitchPreferenceCompat
++            android:key="enhancedPinPrivacy"
++            android:title="@string/lockpattern_settings_enhanced_pin_privacy_title"
++            android:summary="@string/lockpattern_settings_enhanced_pin_privacy_summary" />
++
++    </PreferenceCategory>
++
++    <PreferenceCategory>
++
++        <com.android.settingslib.widget.FooterPreference
++            android:title="@string/biometric_second_factor_pin_description"
++            android:selectable="false" />
++
++    </PreferenceCategory>
++
++</PreferenceScreen>
+diff --git a/src/com/android/settings/security/screenlock/BiometricSecondFactorPinSettings.java b/src/com/android/settings/security/screenlock/BiometricSecondFactorPinSettings.java
+new file mode 100644
+index 0000000000..f5faa28d74
+--- /dev/null
++++ b/src/com/android/settings/security/screenlock/BiometricSecondFactorPinSettings.java
+@@ -0,0 +1,183 @@
++package com.android.settings.security.screenlock;
++
++import static android.app.Activity.RESULT_FIRST_USER;
++import static com.android.internal.widget.LockDomain.Secondary;
++
++import android.app.settings.SettingsEnums;
++import android.content.Context;
++import android.content.Intent;
++import android.os.Bundle;
++import android.os.UserHandle;
++
++import androidx.preference.Preference;
++
++import com.android.internal.widget.LockPatternUtils;
++import com.android.internal.widget.LockscreenCredential;
++import com.android.internal.widget.WrappedLockPatternUtils;
++import com.android.settings.R;
++import com.android.settings.core.SubSettingLauncher;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.overlay.FeatureFactory;
++import com.android.settings.password.ChooseBiometricSecondFactorPin;
++import com.android.settingslib.core.AbstractPreferenceController;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * Fragment that allows the user to configure the settings of their biometric second factor PIN.
++ * Based on upstream's ScreenLockSettings.
++ */
++public class BiometricSecondFactorPinSettings extends DashboardFragment
++        implements DeleteBiometricSecondFactorPinPreferenceController.DeleteConfirmedCallback {
++
++    private static final String TAG = "BiometricSecondFactorPinSettings";
++
++    public static final int REQUEST_CHANGE_PIN = 1;
++
++    public static final int RESULT_NOT_FOREGROUND = RESULT_FIRST_USER;
++
++    private static final String EXTRA_PRIMARY_CREDENTIAL = "primary_credential";
++    // Not using Intent.EXTRA_USER_ID as we want to make this private to force use of the
++    // IntentBuilder.
++    private static final String EXTRA_USER_ID = "user_id";
++
++    private DeleteBiometricSecondFactorPinPreferenceController
++            mDeleteBiometricSecondFactorPinPreferenceController;
++
++    private boolean mLaunchedChooseBiometricSecondFactorPin;
++
++    private int mUserId;
++    private LockscreenCredential mPrimaryCredential;
++
++    public static class IntentBuilder {
++
++        private final SubSettingLauncher mLauncher;
++        private final Bundle mExtras;
++
++
++        public IntentBuilder(Context context) {
++            mLauncher = new SubSettingLauncher(context);
++            mLauncher.setDestination(BiometricSecondFactorPinSettings.class.getName());
++            mExtras = new Bundle();
++            mLauncher.setExtras(mExtras);
++        }
++
++        public IntentBuilder setUserId(int userId) {
++            mExtras.putInt(EXTRA_USER_ID, userId);
++            return this;
++        }
++
++        public IntentBuilder setPrimaryCredential(LockscreenCredential primaryCredential) {
++            mExtras.putParcelable(EXTRA_PRIMARY_CREDENTIAL, primaryCredential);
++            return this;
++        }
++
++        public IntentBuilder setSourceMetricsCateogry(int sourceMetricsCateogry) {
++            mLauncher.setSourceMetricsCategory(sourceMetricsCateogry);
++            return this;
++        }
++
++        public Intent build() {
++            return mLauncher.toIntent();
++        }
++    }
++
++    private static List<AbstractPreferenceController> buildPreferenceControllers(Context context,
++            DashboardFragment parent, LockPatternUtils lockPatternUtils,
++            LockscreenCredential primaryCredential, int userId) {
++
++        final List<AbstractPreferenceController> controllers = new ArrayList<>();
++        controllers.add(new PinPrivacyPreferenceController(context, userId,
++                new WrappedLockPatternUtils(lockPatternUtils, Secondary)));
++        controllers.add(new PinScramblingPrefController(context, Secondary, UserHandle.of(userId)));
++        controllers.add(new DeleteBiometricSecondFactorPinPreferenceController(context, parent,
++                userId, primaryCredential));
++        controllers.add(new ChangeBiometricSecondFactorPinPreferenceController(context, parent,
++                userId, REQUEST_CHANGE_PIN, primaryCredential));
++
++        return controllers;
++    }
++
++    @Override
++    protected List<AbstractPreferenceController> createPreferenceControllers(Context context) {
++        LockPatternUtils lpu = FeatureFactory.getFeatureFactory()
++                .getSecurityFeatureProvider()
++                .getLockPatternUtils(getContext());
++        List<AbstractPreferenceController> controllers =  buildPreferenceControllers(context,
++                this /* parent */, lpu, mPrimaryCredential, mUserId);
++
++        for (AbstractPreferenceController controller : controllers) {
++            if (controller.getPreferenceKey() ==
++                    DeleteBiometricSecondFactorPinPreferenceController.PREF_KEY) {
++                mDeleteBiometricSecondFactorPinPreferenceController =
++                        (DeleteBiometricSecondFactorPinPreferenceController) controller;
++            }
++        }
++
++        return controllers;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.biometric_second_factor_pin_settings;
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.PAGE_UNKNOWN;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public void onAttach(Context context) {
++        // These must be set here so that #createPreferenceControllers can access them.
++        mPrimaryCredential = getIntent().getParcelableExtra(
++                EXTRA_PRIMARY_CREDENTIAL, LockscreenCredential.class);
++        mUserId = getIntent().getIntExtra(EXTRA_USER_ID, -1);
++
++        super.onAttach(context);
++    }
++
++    @Override
++    public void onStop() {
++        super.onStop();
++        if (!getActivity().isChangingConfigurations() && !mLaunchedChooseBiometricSecondFactorPin) {
++            setResult(RESULT_NOT_FOREGROUND);
++            finish();
++        }
++    }
++
++    @Override
++    public boolean onPreferenceTreeClick(Preference pref) {
++        String key = pref.getKey();
++        if (ChangeBiometricSecondFactorPinPreferenceController.PREF_KEY.equals(key)) {
++            mLaunchedChooseBiometricSecondFactorPin = true;
++        }
++        return super.onPreferenceTreeClick(pref);
++    }
++
++    @Override
++    public void onActivityResult(int requestCode, int resultCode, Intent data) {
++        super.onActivityResult(requestCode, resultCode, data);
++
++        if (requestCode == REQUEST_CHANGE_PIN) {
++            mLaunchedChooseBiometricSecondFactorPin = false;
++            if (resultCode == ChooseBiometricSecondFactorPin
++                    .ChooseBiometricSecondFactorPinFragment.RESULT_NOT_FOREGROUND) {
++                setResult(RESULT_NOT_FOREGROUND);
++                finish();
++            }
++        }
++    }
++
++    @Override
++    public void onBiometricSecondFactorPinDeleteConfirmed() {
++        mDeleteBiometricSecondFactorPinPreferenceController
++                .onBiometricSecondFactorPinDeleteConfirmed();
++    }
++}
+diff --git a/src/com/android/settings/security/screenlock/ChangeBiometricSecondFactorPinPreferenceController.java b/src/com/android/settings/security/screenlock/ChangeBiometricSecondFactorPinPreferenceController.java
+new file mode 100644
+index 0000000000..1b2f37dd66
+--- /dev/null
++++ b/src/com/android/settings/security/screenlock/ChangeBiometricSecondFactorPinPreferenceController.java
+@@ -0,0 +1,80 @@
++package com.android.settings.security.screenlock;
++
++import static com.android.internal.widget.LockDomain.Secondary;
++
++import android.content.Context;
++import android.content.Intent;
++import android.text.TextUtils;
++
++import androidx.fragment.app.Fragment;
++import androidx.preference.Preference;
++
++import com.android.internal.widget.LockPatternUtils;
++import com.android.internal.widget.LockscreenCredential;
++import com.android.settings.core.BasePreferenceController;
++import com.android.settings.overlay.FeatureFactory;
++import com.android.settings.password.ChooseBiometricSecondFactorPin;
++
++/**
++ * Controller for launching an Activity to allow the user to choose a new biometric second factor
++ * PIN.
++ */
++public class ChangeBiometricSecondFactorPinPreferenceController extends BasePreferenceController {
++
++    public static final String PREF_KEY = "change_pin";
++
++    private final Fragment mHost;
++
++    private final LockPatternUtils mLockPatternUtils;
++
++    // The result that mHost's Activity will return to indicate that the user requested a change of
++    // PIN.
++    private final int mChangePinRequestCode;
++
++    private final int mUserId;
++    private final LockscreenCredential mPrimaryCredential;
++
++    public ChangeBiometricSecondFactorPinPreferenceController(Context context, Fragment host,
++            int userId, int changePinRequestCode, LockscreenCredential primaryCredential) {
++        super(context, PREF_KEY);
++        mHost = host;
++        mUserId = userId;
++        mChangePinRequestCode = changePinRequestCode;
++        mPrimaryCredential = primaryCredential;
++        mLockPatternUtils = FeatureFactory.getFeatureFactory()
++                .getSecurityFeatureProvider()
++                .getLockPatternUtils(context);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        if (mLockPatternUtils.isSecure(mUserId, Secondary)) {
++            return AVAILABLE;
++        }
++        return CONDITIONALLY_UNAVAILABLE;
++    }
++
++    public void launchChoose() {
++        mHost.startActivityForResult(getChooseIntent(), mChangePinRequestCode);
++    }
++
++    private Intent getChooseIntent() {
++        ChooseBiometricSecondFactorPin.IntentBuilder builder =
++                new ChooseBiometricSecondFactorPin.IntentBuilder(mContext)
++                        .setUserId(mUserId)
++                        .setPrimaryCredential(mPrimaryCredential);
++
++        return builder.build();
++    }
++
++    @Override
++    public boolean handlePreferenceTreeClick(Preference preference) {
++        if (!TextUtils.equals(preference.getKey(), getPreferenceKey())) {
++            return super.handlePreferenceTreeClick(preference);
++        }
++
++        launchChoose();
++
++        return true;
++    }
++}
+diff --git a/src/com/android/settings/security/screenlock/DeleteBiometricSecondFactorPinPreferenceController.java b/src/com/android/settings/security/screenlock/DeleteBiometricSecondFactorPinPreferenceController.java
+new file mode 100644
+index 0000000000..1f11ecc4aa
+--- /dev/null
++++ b/src/com/android/settings/security/screenlock/DeleteBiometricSecondFactorPinPreferenceController.java
+@@ -0,0 +1,138 @@
++package com.android.settings.security.screenlock;
++
++import static com.android.internal.widget.LockDomain.Secondary;
++
++import android.app.Activity;
++import android.app.Dialog;
++import android.app.settings.SettingsEnums;
++import android.content.Context;
++import android.os.Bundle;
++import android.text.TextUtils;
++
++import androidx.annotation.NonNull;
++import androidx.appcompat.app.AlertDialog;
++import androidx.fragment.app.Fragment;
++import androidx.fragment.app.FragmentManager;
++import androidx.preference.Preference;
++
++import com.android.internal.widget.LockPatternUtils;
++import com.android.internal.widget.LockscreenCredential;
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++import com.android.settings.core.instrumentation.InstrumentedDialogFragment;
++import com.android.settings.overlay.FeatureFactory;
++
++/**
++ * Controller for deleting a user's biometric second factor PIN after they confirm the delete by
++ * way of confirmation dialog.
++ */
++public class DeleteBiometricSecondFactorPinPreferenceController extends BasePreferenceController {
++
++    public static final String PREF_KEY = "delete_pin";
++
++    public static final String TAG_DELETE_BIOMETRIC_SECOND_FACTOR_PIN_CONFIRM_DIALOG =
++            "delete_biometric_second_factor_pin_confirm_dialog";
++
++    private final Fragment mHost;
++
++    private final LockPatternUtils mLockPatternUtils;
++
++    private final int mUserId;
++    private final LockscreenCredential mPrimaryCredential;
++
++    public interface DeleteConfirmedCallback {
++        void onBiometricSecondFactorPinDeleteConfirmed();
++    }
++
++    public DeleteBiometricSecondFactorPinPreferenceController(Context context, Fragment host,
++            int userId, LockscreenCredential primaryCredential) {
++        super(context, PREF_KEY);
++        mHost = host;
++        mUserId = userId;
++        mPrimaryCredential = primaryCredential;
++        mLockPatternUtils = FeatureFactory.getFeatureFactory()
++                .getSecurityFeatureProvider()
++                .getLockPatternUtils(context);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        if (mLockPatternUtils.isSecure(mUserId, Secondary)) {
++            return AVAILABLE;
++        }
++        return CONDITIONALLY_UNAVAILABLE;
++    }
++
++    public void onBiometricSecondFactorPinDeleteConfirmed() {
++        mLockPatternUtils.setLockCredential(
++                LockscreenCredential.createNone(), mPrimaryCredential, Secondary, mUserId);
++        mHost.getActivity().setResult(Activity.RESULT_OK);
++        mHost.getActivity().finish();
++    }
++
++    @Override
++    public boolean handlePreferenceTreeClick(Preference preference) {
++        if (!TextUtils.equals(preference.getKey(), getPreferenceKey())) {
++            return super.handlePreferenceTreeClick(preference);
++        }
++
++        DeleteBiometricSecondFactorPinConfirmationDialog.newInstance(
++                R.string.biometric_second_factor_pin_delete_confirmation_dialog_title,
++                R.string.biometric_second_factor_pin_delete_confirmation_dialog_message)
++                .show(mHost.getChildFragmentManager(),
++                        TAG_DELETE_BIOMETRIC_SECOND_FACTOR_PIN_CONFIRM_DIALOG);
++
++        return true;
++    }
++
++    /**
++     * Dialog for confirming that the user wants to delete their biometric second factor PIN.
++     * Based on upstream's ChooseLockGeneric.FactoryResetProtectionWarningDialog.
++     */
++    public static class DeleteBiometricSecondFactorPinConfirmationDialog
++            extends InstrumentedDialogFragment {
++
++        private static final String ARG_TITLE_RES = "titleRes";
++        private static final String ARG_MESSAGE_RES = "messageRes";
++
++        public static DeleteBiometricSecondFactorPinConfirmationDialog newInstance(
++                int titleRes, int messageRes) {
++            DeleteBiometricSecondFactorPinConfirmationDialog frag =
++                    new DeleteBiometricSecondFactorPinConfirmationDialog();
++            Bundle args = new Bundle();
++            args.putInt(ARG_TITLE_RES, titleRes);
++            args.putInt(ARG_MESSAGE_RES, messageRes);
++            frag.setArguments(args);
++            return frag;
++        }
++
++        @Override
++        public void show(FragmentManager manager, String tag) {
++            if (manager.findFragmentByTag(tag) == null) {
++                // Prevent opening multiple dialogs if tapped on button quickly
++                super.show(manager, tag);
++            }
++        }
++
++        @NonNull
++        @Override
++        public Dialog onCreateDialog(Bundle savedInstanceState) {
++            final Bundle args = getArguments();
++
++            return new AlertDialog.Builder(getActivity())
++                    .setTitle(args.getInt(ARG_TITLE_RES))
++                    .setMessage(args.getInt(ARG_MESSAGE_RES))
++                    .setPositiveButton(
++                            R.string.biometric_second_factor_pin_delete_confirmation_dialog_positive_button,
++                            (dialog, whichButton) -> ((DeleteConfirmedCallback) getParentFragment())
++                                    .onBiometricSecondFactorPinDeleteConfirmed())
++                    .setNegativeButton(R.string.cancel, (dialog, whichButton) -> dismiss())
++                    .create();
++        }
++
++        @Override
++        public int getMetricsCategory() {
++            return SettingsEnums.PAGE_UNKNOWN;
++        }
++    }
++}
