@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Thu, 5 Dec 2024 15:26:07 +0200
+Subject: [PATCH] delay activation of the Allow button in USB ADB confirmation
+ dialog
+
+(cherry picked from commit f9fc573b18609f9e3cf7c6d309d2d290557e2bb1)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/usb/UsbDebuggingActivity.java b/packages/SystemUI/src/com/android/systemui/usb/UsbDebuggingActivity.java
+index 42563fd47..0ad5eaaaf 100644
+--- a/packages/SystemUI/src/com/android/systemui/usb/UsbDebuggingActivity.java
++++ b/packages/SystemUI/src/com/android/systemui/usb/UsbDebuggingActivity.java
+@@ -35,6 +35,7 @@ import android.view.LayoutInflater;
+ import android.view.View;
+ import android.view.Window;
+ import android.view.WindowManager;
++import android.widget.Button;
+ import android.widget.CheckBox;
+ 
+ import com.android.internal.app.AlertActivity;
+@@ -102,6 +103,11 @@ public class UsbDebuggingActivity extends AlertActivity
+         window.setCloseOnTouchOutside(false);
+ 
+         setupAlert();
++
++        // reduce the chance of accidental Allow button tap
++        Button allowButton = mAlert.getButton(DialogInterface.BUTTON_POSITIVE);
++        allowButton.setEnabled(false);
++        getMainThreadHandler().postDelayed(() -> allowButton.setEnabled(true), 1000);
+     }
+ 
+     @Override

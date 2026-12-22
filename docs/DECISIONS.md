@@ -580,6 +580,13 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (owner, 2026-12-17):** "let's start adding these GrapheneOS features." Phase 5 wave 4 (grapheneos-features.md): hardened_malloc first, then the crash reporter, dynamic-code-loading block, zero-on-free, USB-while-locked, and the rest.
 - **hardened_malloc plan:** [hardened-malloc.md](hardened-malloc.md). Bring in `external/hardened_malloc` (GrapheneOS, version matched to Android 17 bionic), point bionic's libc at it, raise `vm.max_map_count` to 1048576, boot-test on the emulator **before any phone**. On in Balanced/Hardened, OS-only in Relaxed.
 - **Status (2026-12-19): on the backlog (owner).** The first Pixel build bootlooped the Pixel 7 (not published; recovered by sideloading the previous release). **Cause:** the stock Pixel kernel is `CONFIG_ARM64_VA_BITS=39` (512 GiB per process); hardened_malloc's default `CONFIG_CLASS_REGION_SIZE` (32 GiB x 2 x 49 size classes) reserves about 3 TiB, so every 64-bit process failed at start. Its README says the defaults need a 48-bit kernel (GrapheneOS builds its own). The emulator passed because x86_64 gives 128 TiB. The patches are out of the build; the fix plan is in [hardened-malloc.md](hardened-malloc.md#the-39-bit-problem-and-the-fix).
+- **First small batch (2026-12-22, being tested):** ported from GrapheneOS, original authors kept in each patch:
+  - The **Allow** button in the USB debugging pop-up waits a moment before it can be pressed.
+  - SystemUI and the system server clear leftovers (like your PIN) from memory after the phone locks.
+  - Wi-Fi and Bluetooth can turn themselves off when nothing is connected. **Off by default**; the switches are ours, in the Wi-Fi and Bluetooth settings.
+  - **Network** and **Sensors** get their own permission screens in App info.
+  - Browsers that come with the phone no longer get location without asking.
+- **USB while locked (2026-12-22):** we use LineageOS's own Trust setting and change its default to "only when unlocked". Charging always works, and a connection made while unlocked stays up after locking. **Wired Android Auto:** unlock the phone once when you plug it in. Not tested on a real phone yet.
 - **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
 
 ### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗

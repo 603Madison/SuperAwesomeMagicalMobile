@@ -227,12 +227,14 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] hardened_malloc and hardened libc, on for the OS and apps by default. *On the backlog (D84): the first Pixel build bootlooped because the default config needs a 48-bit kernel and the Pixel 7's is 39-bit. Fix plan in [hardened-malloc.md](docs/hardened-malloc.md#the-39-bit-problem-and-the-fix).*
 - [ ] Plain-language crash reports and a log viewer. If an app crashes on a caught memory bug, a one-tap "compatibility mode for this app" prompt appears.
 - [ ] Block dynamic code loading across the OS. The per-app toggles exist but are *off* by default.
-- [ ] Zero freed memory, and clear credential remnants from memory after locking.
+- [~] Zero freed memory, and clear credential remnants from memory after locking. *Written (2026-12-22): SystemUI and the system server clean up their memory after each lock. Being tested on the emulator. To come: zeroing freed memory.*
 - [ ] Kernel hardening for the Pixel 7.
 - [ ] Anti-downgrade protection and verified (fs-verity) system app updates.
-- [ ] Block USB data while locked; charging always works. Wired Android Auto keeps working.
+- [~] Block USB data while locked; charging always works. Wired Android Auto keeps working. *Written (2026-12-22): new USB data connections need the phone unlocked, by default. A cable that was already connected keeps working. **Needs a test on the real Pixel** (the emulator has no USB port).*
 - [ ] Duress PIN (opt-in) and two-factor fingerprint unlock (opt-in).
 - [ ] Profile improvements: "end session", notification forwarding.
+- [~] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Written (2026-12-22), being tested on the emulator.*
+- [~] Network and Sensors permission screens for each app, in App info → Permissions (wave 2). *Written (2026-12-22), being tested on the emulator.*
 - [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt.
 - [ ] Stretch goal: fork Auditor and AttestationServer with our keys.
 
