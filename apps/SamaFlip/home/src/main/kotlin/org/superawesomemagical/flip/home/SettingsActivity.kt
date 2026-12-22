@@ -57,6 +57,20 @@ class SettingsActivity : Activity() {
         for (key in Prefs.SHORTCUT_KEYS) {
             rows += Row(KEY_NAMES.getValue(key), Targets.label(apps, prefs.shortcut(key))) { pickTarget(key) }
         }
+        for (id in prefs.taught.sorted()) {
+            rows += Row(TaughtKeys.name(id), Targets.label(apps, prefs.shortcut(id))) { pickTarget(id) }
+        }
+        rows += Row("Teach a key", "Set another key, like the mail key") {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(this, TeachKeyActivity::class.java), TEACH)
+        }
+        rows += Row("Key helper", if (TaughtKeys.helperOn(this)) "On: taught keys work everywhere"
+            else "Off: taught keys only work on the home screen") {
+            try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            catch (e: ActivityNotFoundException) {
+                Targets.toast(this, "This phone has no accessibility setting. Use the setup script on a computer.")
+            }
+        }
         rows += Row("Hidden apps", "${apps.hidden().size} hidden") {
             startActivity(Intent(this, MenuActivity::class.java).putExtra(MenuActivity.EXTRA_HIDDEN, true))
         }
@@ -85,11 +99,26 @@ class SettingsActivity : Activity() {
     /** The pop-up for a shortcut key: nothing, the built-ins, then every app. */
     private fun pickTarget(key: String) {
         val prefs = Prefs(this)
-        val choose = { t: String -> prefs.setShortcut(key, t); rebuild() }
-        val rows = mutableListOf(Row("Nothing") { choose(Targets.NONE) })
+        val taught = key !in Prefs.SHORTCUT_KEYS
+        val choose = { t: String ->
+            prefs.setShortcut(key, t)
+            if (taught) prefs.taught = prefs.taught + key
+            rebuild()
+        }
+        val rows = mutableListOf(
+            if (taught) Row("Leave it to the phone", "SAM Home forgets this key") { prefs.taught = prefs.taught - key; rebuild() }
+            else Row("Nothing") { choose(Targets.NONE) },
+        )
         Targets.BUILT_IN.forEach { t -> rows += Row(Targets.label(apps, t)) { choose(t) } }
         apps.visible().forEach { app -> rows += Row(app.label, icon = { app.icon() }) { choose("a:" + app.key) } }
-        Dialogs.list(this, homeSam(this), KEY_NAMES.getValue(key), rows)
+        Dialogs.list(this, homeSam(this), KEY_NAMES[key] ?: TaughtKeys.name(key), rows)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val key = data?.getStringExtra(TeachKeyActivity.EXTRA_KEY) ?: return
+        // After onResume has rebuilt the list, so the pop-up ends up on top of it.
+        if (requestCode == TEACH) window.decorView.post { pickTarget(key) }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -102,6 +131,7 @@ class SettingsActivity : Activity() {
     }
 
     companion object {
+        private const val TEACH = 2
         val KEY_NAMES = mapOf(
             "soft_left" to "Left soft key",
             "soft_right" to "Right soft key",

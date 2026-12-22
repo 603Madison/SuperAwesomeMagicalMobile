@@ -6,8 +6,8 @@
 package org.superawesomemagical.flip.home
 
 import org.superawesomemagical.flip.ui.*
-import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
@@ -54,17 +54,17 @@ object Targets {
     }
 
     /** Opens a target. Returns false (and says why) if nothing could open it. */
-    fun open(activity: Activity, apps: Apps, target: String): Boolean {
+    fun open(context: Context, apps: Apps, target: String): Boolean {
         if (target == NONE) return false
-        if (target == NOTIFICATIONS) return openNotifications(activity)
-        if (target == MENU) { activity.startActivity(Intent(activity, MenuActivity::class.java)); return true }
+        if (target == NOTIFICATIONS) return openNotifications(context)
+        if (target == MENU) { return start(context, Intent(context, MenuActivity::class.java)) }
         if (target.startsWith("a:")) {
             val app = apps.byKey(target.removePrefix("a:"))
-            if (app == null) { toast(activity, "That app isn't installed any more"); return false }
+            if (app == null) { toast(context, "That app isn't installed any more"); return false }
             apps.launch(app); return true
         }
         val intent = when (target) {
-            MESSAGES -> messagesIntent(activity)
+            MESSAGES -> messagesIntent(context)
             PHONE -> Intent(Intent.ACTION_DIAL)
             CONTACTS -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CONTACTS)
             CAMERA -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
@@ -74,38 +74,38 @@ object Targets {
             SETTINGS -> Intent(android.provider.Settings.ACTION_SETTINGS)
             else -> null
         } ?: return false
-        return start(activity, intent)
+        return start(context, intent)
     }
 
     /** Opens the dialer with a first digit typed, so pressing a number on home starts a call. */
-    fun dial(activity: Activity, digits: String) =
-        start(activity, Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(digits))))
+    fun dial(context: Context, digits: String) =
+        start(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(digits))))
 
-    private fun messagesIntent(activity: Activity): Intent {
-        val pkg = Telephony.Sms.getDefaultSmsPackage(activity)
-        pkg?.let { activity.packageManager.getLaunchIntentForPackage(it) }?.let { return it }
+    private fun messagesIntent(context: Context): Intent {
+        val pkg = Telephony.Sms.getDefaultSmsPackage(context)
+        pkg?.let { context.packageManager.getLaunchIntentForPackage(it) }?.let { return it }
         return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING)
     }
 
-    private fun start(activity: Activity, intent: Intent): Boolean = try {
-        activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun start(context: Context, intent: Intent): Boolean = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
     } catch (e: ActivityNotFoundException) {
-        toast(activity, "No app on this phone can do that yet"); false
+        toast(context, "No app on this phone can do that yet"); false
     } catch (e: SecurityException) {
-        toast(activity, "This phone won't let SAM Home open that"); false
+        toast(context, "This phone won't let SAM Home open that"); false
     }
 
     /** The notification shade. Not a public API on Android 11, so it's tried carefully. */
-    private fun openNotifications(activity: Activity): Boolean = try {
+    private fun openNotifications(context: Context): Boolean = try {
         @Suppress("WrongConstant")
-        val sbm = activity.getSystemService("statusbar")
+        val sbm = context.getSystemService("statusbar")
         sbm!!.javaClass.getMethod("expandNotificationsPanel").invoke(sbm)
         true
     } catch (e: Exception) {
-        toast(activity, "This phone won't let SAM Home open notifications"); false
+        toast(context, "This phone won't let SAM Home open notifications"); false
     }
 
-    fun toast(activity: Activity, msg: String) = Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+    fun toast(context: Context, msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
 }

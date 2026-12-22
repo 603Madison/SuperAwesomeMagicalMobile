@@ -2,4 +2,6 @@
 <!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
 <resources>
     <string name="app_name">SAM Home</string>
+    <string name="key_helper">SAM Home key helper</string>
+    <string name="key_helper_description">Makes the keys you taught SAM Home (like the mail key) work everywhere. It sees which key is pressed, acts only on the keys you taught it, and passes the rest on. It stores nothing and can\'t read the screen.</string>
 </resources>

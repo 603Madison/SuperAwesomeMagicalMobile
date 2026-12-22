@@ -28,6 +28,11 @@ class Prefs(context: Context) {
     fun shortcut(key: String): String = sp.getString("key_$key", DEFAULT_SHORTCUTS[key] ?: "") ?: ""
     fun setShortcut(key: String, target: String) = sp.edit().putString("key_$key", target).apply()
 
+    /** Extra keys that were taught (TaughtKeys ids). What they open is shortcut(id). */
+    var taught: Set<String>
+        get() = sp.getStringSet("taught", DEFAULT_TAUGHT)!!.toSet()
+        set(v) = sp.edit().putStringSet("taught", v).apply()
+
     /** The app list's order, as flattened component names. Apps not in it go after, A to Z. */
     var order: List<String>
         get() = (sp.getString("order", "") ?: "").split('\n').filter { it.isNotEmpty() }
@@ -40,11 +45,14 @@ class Prefs(context: Context) {
     companion object {
         /** The keys you can set in Settings, in the order they're listed. */
         val SHORTCUT_KEYS = listOf("soft_left", "soft_right", "up", "down", "left", "right")
+        /** The standard mail key opens Messages without being taught. */
+        val DEFAULT_TAUGHT = setOf("code:${android.view.KeyEvent.KEYCODE_ENVELOPE}")
         val DEFAULT_SHORTCUTS = mapOf(
             "soft_left" to Targets.MESSAGES,
             "soft_right" to Targets.CONTACTS,
             "up" to Targets.CAMERA,
             "down" to Targets.NOTIFICATIONS,
+            "code:${android.view.KeyEvent.KEYCODE_ENVELOPE}" to Targets.MESSAGES,
             "left" to "",
             "right" to "",
         )

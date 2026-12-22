@@ -206,6 +206,7 @@ class HomeActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val prefs = sam.prefs
+        TaughtKeys.target(prefs, event)?.let { if (event.repeatCount == 0) Targets.open(this, apps, it); return true }
         Keys.dialChar(keyCode)?.let { Targets.dial(this, it.toString()); return true }
         when {
             Keys.isOk(keyCode) -> Targets.open(this, apps, Targets.MENU)

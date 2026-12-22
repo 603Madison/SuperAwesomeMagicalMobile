@@ -12,7 +12,7 @@
 | App | What it does on the flip | State |
 |---|---|---|
 | **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order. | ✅ Ready |
-| **SAM Messages** | Texts, plus Matrix sync to your homeserver so the main phone sees the same texts (D83). Focus ring, soft keys, and the message box is ready to type in. | ✅ Ready (1.10.3-sama2) |
+| **SAM Messages** | Texts, plus Matrix sync to your homeserver so the main phone sees the same texts (D83). Focus ring, soft keys, and the message box is ready to type in. | ✅ Ready (1.10.3-sama3) |
 | **SAM Store** | Installs and updates apps from our trusted repos (Weather, Music), with keys only. Checks each repo's signature and each app's checksum and developer signature before Android asks you to confirm. Apps made for touchscreens are hidden unless you turn them on. | ✅ Ready |
 | **SuperAwesomeMagicalWeather Mini** | Weather made for the keypad: 1 Hourly, 2 7-day, 3 Alerts, 4 Radar, 5 Places, 7 Read aloud, morning briefing. | ✅ Ready (updates via SAM Store) |
 | **SuperAwesomeMagicalMusic Mini** | Your music server, made for the keypad. Sign in with the short code from your server's `/link` page. | ✅ Ready (updates via SAM Store) |
@@ -43,7 +43,8 @@ These need our own system, which this phone can't run: SAM Wellbeing's app pausi
    ./flip-setup
    ```
 3. It shows the phone it found, installs the apps, makes SAM Home the home screen, and asks whether SAM Messages should be the texting app.
-4. Read the **Summary** at the end. `[x]` worked; `[ ]` didn't, with what to do instead.
+4. It asks whether to turn on the **key helper**, so the mail key opens SAM Messages (see [The mail key](#the-mail-key)).
+5. Read the **Summary** at the end. `[x]` worked; `[ ]` didn't, with what to do instead.
 
 Your existing texts stay either way. They're stored by the phone, not by the texting app.
 
@@ -69,15 +70,29 @@ Your existing texts stay either way. They're stored by the phone, not by the tex
 
 At the bottom of the app list: **Hidden apps** and **SAM Home settings** (your name for the greeting, 12/24-hour clock, dark or light, text size, what each shortcut key opens, and a **Key test**).
 
+## The mail key
+
+The phone's mail key opens the phone's own messaging app. SAM Home can point it at **SAM Messages**, or anything else.
+
+1. Say **yes** when `flip-setup` asks about the key helper.
+2. Press the mail key. If SAM Messages opens, you're done.
+3. If something else opens: **SAM Home settings → Teach a key**, press the mail key, then choose **Messages**.
+
+Any other spare key works the same way. To undo one, pick it in SAM Home settings and choose **Leave it to the phone**.
+
+**What the key helper can see:** Android shows it every key you press, because that's the only way to catch the mail key before the phone does. It acts only on keys you taught it and passes the rest on. It stores nothing, can't read the screen, and SAM Home has no internet permission. Without it, taught keys still work on the home screen.
+
+**Keys it never touches:** call and end call, the numbers, power, volume, the D-pad, OK, the soft keys, Back and Home. It also does nothing while the phone is locked.
+
 ## Undo
 
-- `./flip-setup --restore`: the phone's own home screen and texting app come back. Our apps stay installed but unused.
+- `./flip-setup --restore`: the phone's own home screen and texting app come back, and the key helper is turned off. Our apps stay installed but unused.
 - `./flip-setup --remove`: the same, then our apps are uninstalled too.
 
 ## Known problems
 
 - **Fixed in SAM Messages 1.10.3-sama2:** the "fake version" pop-up is gone, and every item gets a clear focus ring. Left soft key opens the menu, right soft key goes back, and a conversation opens with the message box ready. If you installed an older copy, run `./flip-setup` again.
-- **Weather Mini and Music Mini** draw their own soft-key labels, so TCL's bar shows as a black strip under them (SAM Home and SAM Store already use TCL's bar). The fix is the same small change in each app's own repo, then a release of each.
+- **The black strip under Weather Mini and Music Mini** is fixed in Weather Mini 2.9.1 and Music Mini 1.36.16 (they use TCL's own bar now). Not confirmed on the real phone yet.
 - **Menus** (from the left soft key) show the selected item as a grey bar: visible, but subtle. To improve later.
 - **Soft keys on the real phone.** The emulator sends the standard soft-key codes. If your phone's soft keys don't do anything in SAM Home, open **Key test**, press them, and tell me the names it shows.
 
@@ -91,7 +106,6 @@ What could come to the flip, and what it would take:
 | Wellbeing (limits) | Possible, inside SAM Home | Without our system, nothing can pause apps, but SAM Home decides what opens from the home screen, so it can hold back apps on a schedule. |
 | SAM Network (free Wi-Fi spots) | Probably | Android 11 lets ordinary apps suggest Wi-Fi networks. The automatic sign-in page helper needs testing. |
 | SAM Voice | Not now | Its voice model is too big for 1 GB of RAM. |
-| SAM Store | No | Built for touchscreens. `flip-setup` installs apps instead. |
 
 ## For developers
 

@@ -17,6 +17,7 @@ APPS="${SAMA_FLIP_APPS:-$HERE}"
 HOME_PKG="org.superawesomemagical.flip.home"
 HOME_ACT="$HOME_PKG/.HomeActivity"
 MSG_PKG="org.superawesomemagical.messages"
+KEYS_SVC="$HOME_PKG/$HOME_PKG.KeyHelperService"
 STATE_DIR="$HOME/.sama-flip"
 
 mode=install; yes=0
@@ -88,6 +89,9 @@ current_sms()  {
   else echo "$out" | tr -d '[] ' | head -1; fi
 }
 
+# The accessibility services that are on, one per line, without our key helper. Others are kept.
+other_a11y() { sh_ settings get secure enabled_accessibility_services | tr ':' '\n' | grep / | grep -v "^$HOME_PKG/"; }
+
 # --- Restore / remove ----------------------------------------------------------------------
 if [ $mode != install ]; then
   step "Putting the phone's own apps back"
@@ -101,8 +105,17 @@ if [ $mode != install ]; then
     sh_ cmd role add-role-holder android.app.role.SMS "$prev" >/dev/null
     [ "$(current_sms)" = "$prev" ] && good "texting app is $prev again" || bad "couldn't set the texting app back to $prev"
   fi
+  if sh_ settings get secure enabled_accessibility_services | grep -q "$HOME_PKG/"; then
+    rest=$(other_a11y | paste -sd:)
+    if [ -n "$rest" ]; then sh_ settings put secure enabled_accessibility_services "$rest" >/dev/null
+    else
+      sh_ settings delete secure enabled_accessibility_services >/dev/null
+      sh_ settings put secure accessibility_enabled 0 >/dev/null
+    fi
+    good "key helper is off (the mail key does what it did before)"
+  fi
   if [ $mode = remove ]; then
-    for p in "$HOME_PKG" "$MSG_PKG"; do
+    for p in "$HOME_PKG" org.superawesomemagical.flip.store "$MSG_PKG" app.northvane.mini com.music.mini; do
       sh_ pm list packages "$p" | grep -q "package:$p\$" || continue
       adb uninstall "$p" >/dev/null 2>&1 && good "removed $p" || bad "couldn't remove $p"
     done
@@ -165,6 +178,24 @@ else
         bad "couldn't switch the texting app from here"
         say "Open SAM Messages on the phone: it asks to be the texting app. Press OK to agree."
       fi
+    fi
+  fi
+
+# --- 5. Mail key ---------------------------------------------------------------------------
+  if sh_ pm list packages "$HOME_PKG" | grep -q "package:$HOME_PKG\$"; then
+    step "Mail key"
+    say "SAM Home's key helper makes the mail key open SAM Messages, everywhere on the phone."
+    say "To do that, Android shows it every key you press. It only acts on the keys you teach it,"
+    say "stores nothing, can't read the screen, and SAM Home has no internet permission."
+    if ask "Turn on the key helper?"; then
+      all=$( { other_a11y; echo "$KEYS_SVC"; } | paste -sd:)
+      sh_ settings put secure enabled_accessibility_services "$all" >/dev/null
+      sh_ settings put secure accessibility_enabled 1 >/dev/null
+      if sh_ settings get secure enabled_accessibility_services | grep -qF "$KEYS_SVC"; then
+        good "key helper is on"
+        say "If the mail key still opens something else: SAM Home settings -> Teach a key, press the"
+        say "mail key, choose Messages."
+      else bad "the phone wouldn't turn on the key helper (try SAM Home settings -> Key helper)"; fi
     fi
   fi
   sh_ input keyevent KEYCODE_HOME >/dev/null
