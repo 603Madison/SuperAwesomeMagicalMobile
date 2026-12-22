@@ -53,18 +53,52 @@ if [ ${#patches[@]} -gt 0 ]; then
     am --quiet "${patches[@]}"
 fi
 
+# Our Fossify Commons fork (apps/SamaCommons): no "fake version" warning, keypad support.
+# Built first and published to a local Maven repo; Messages patch 0004 depends on it.
+COMMONS_DIR="$REPO_DIR/apps/SamaCommons"
+COMMONS_SRC="$SAMA_ROOT/commons-src"
+COMMONS_REPO="$SAMA_ROOT/commons-repo"
+c_url=; c_tag=; c_commit=; c_version=
+while IFS='=' read -r k v; do
+  case "$k" in url|tag|commit|version) printf -v "c_$k" '%s' "$v" ;; esac
+done < <(grep -v '^#' "$COMMONS_DIR/UPSTREAM")
+[[ $c_commit =~ ^[0-9a-f]{40}$ ]] || die "apps/SamaCommons/UPSTREAM needs the full commit hash"
+log "cloning Fossify Commons ${c_tag:-$c_commit}"
+rm -rf "$COMMONS_SRC"
+git clone --quiet --filter=blob:none --no-checkout "$c_url" "$COMMONS_SRC"
+git -C "$COMMONS_SRC" -c advice.detachedHead=false checkout --quiet "$c_commit"
+[ "$(git -C "$COMMONS_SRC" rev-parse HEAD)" = "$c_commit" ] || die "Commons commit mismatch"
+if [ -n "$c_tag" ]; then
+  [ "$(git -C "$COMMONS_SRC" rev-parse "$c_tag^{commit}" 2>/dev/null)" = "$c_commit" ] || die "Commons tag $c_tag doesn't point at $c_commit any more"
+fi
+c_patches=("$COMMONS_DIR"/patches/*.patch)
+log "applying ${#c_patches[@]} Commons patch(es)"
+git -C "$COMMONS_SRC" -c user.name=sama-build -c user.email=sama-build@localhost -c core.hooksPath=/dev/null \
+  am --quiet "${c_patches[@]}"
+
 podman image exists "$IMAGE" || die "no $IMAGE image: run build/build-aare once (it builds the image)"
 mkdir -p "$GRADLE_HOME" "$SDK"
 # AARE and SAM Store share the SDK folder; one lock so two Gradle runs don't clash.
 exec 9>"$SDK/.build-lock"; flock 9
 
-log "building the APK (Gradle; the first run downloads the SDK and libraries)"
+mkdir -p "$COMMONS_REPO"
+log "building Fossify Commons $c_version (our fork)"
 podman run --rm --userns=keep-id \
-  -v "$SRC:/src:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
+  -v "$COMMONS_SRC:/src:Z" -v "$COMMONS_REPO:/commons-repo:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
   -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
   -w /src "$IMAGE" bash -euc "
     yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null
-    ./gradlew --no-daemon --console=plain -q :app:assembleFossRelease \
+    ./gradlew --no-daemon --console=plain -q :commons:publishToMavenLocal \
+      -PVERSION='$c_version' -Dmaven.repo.local=/commons-repo
+  "
+ls "$COMMONS_REPO/org/fossify/commons/$c_version/"*.aar >/dev/null 2>&1 || die "Commons $c_version didn't publish"
+log "building the APK (Gradle; the first run downloads the SDK and libraries)"
+podman run --rm --userns=keep-id \
+  -v "$SRC:/src:Z" -v "$COMMONS_REPO:/commons-repo:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
+  -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
+  -w /src "$IMAGE" bash -euc "
+    yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null
+    ./gradlew --no-daemon --console=plain -q :app:assembleFossRelease -Dmaven.repo.local=/commons-repo \
       -PAPP_ID='$APP_ID' -PVERSION_NAME='$version_name' -PVERSION_CODE='$version_code'
   "
 

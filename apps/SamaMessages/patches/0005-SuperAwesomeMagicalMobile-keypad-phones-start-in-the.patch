@@ -1,0 +1,54 @@
+From 4d09ef31effcba6cbf9b1fa6be1917cae53e2ffc Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sat, 19 Dec 2026 23:10:32 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: keypad phones start in the message
+ box (D85)
+
+With no touchscreen, opening a conversation focused the toolbar's menu button, so the
+keypad couldn't type a reply and letters triggered other actions; after sending, focus
+jumped to the call button. Now the message box gets focus on opening and after sending
+when the phone reports no touchscreen. Touch phones are unchanged.
+---
+ .../fossify/messages/activities/ThreadActivity.kt    | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+index 371896e4..ae78105b 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+@@ -8,6 +8,7 @@ import android.content.Intent
+ import android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+ import android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+ import android.content.res.ColorStateList
++import android.content.res.Configuration
+ import android.graphics.drawable.LayerDrawable
+ import android.net.Uri
+ import android.os.Bundle
+@@ -285,6 +286,13 @@ class ThreadActivity : SimpleActivity() {
+ 
+         isActivityVisible = true
+ 
++        // SuperAwesomeMagicalMobile (D85): on phones with no touchscreen, start in the message box
++        // so the keypad types the reply straight away. Otherwise focus lands on the toolbar's menu
++        // button and typed keys trigger other actions. Touch phones are unchanged.
++        if (resources.configuration.touchscreen == Configuration.TOUCHSCREEN_NOTOUCH) {
++            binding.messageHolder.threadTypeMessage.post { binding.messageHolder.threadTypeMessage.requestFocus() }
++        }
++
+         notificationManager.cancel(threadId.hashCode())
+ 
+         ensureBackgroundThread {
+@@ -1699,6 +1707,10 @@ class ThreadActivity : SimpleActivity() {
+ 
+     private fun clearCurrentMessage() {
+         binding.messageHolder.threadTypeMessage.setText("")
++        // SuperAwesomeMagicalMobile (D85): keypad phones stay in the message box after sending.
++        if (resources.configuration.touchscreen == Configuration.TOUCHSCREEN_NOTOUCH) {
++            binding.messageHolder.threadTypeMessage.requestFocus()
++        }
+         getAttachmentsAdapter()?.clear()
+         checkSendMessageAvailability()
+     }
+-- 
+2.56.1
+

@@ -1,0 +1,8 @@
+# Fossify Commons (GPL-3.0), the shared library Fossify apps are built on. build/build-messages
+# clones this, checks the commit, applies apps/SamaCommons/patches and publishes it to a local
+# Maven repo as $version, which apps/SamaMessages patch 0004 depends on.
+# Our patches: no "fake version" warning (its button opened Google Play), keypad support (D85).
+url=https://github.com/FossifyOrg/Commons.git
+tag=7.1.3
+commit=227e7d3cdea2343679eb0863bb597fc7a9200b4d
+version=7.1.3-sama1
