@@ -105,15 +105,16 @@ the phone doesn't boot or apps crash, hardened_malloc does not ship. Status reco
 
 ## The 39-bit problem and the fix
 
-> **TL;DR:** on hold (D84, 2026-12-19). The defaults don't fit the Pixel's kernel. Shrink one setting, and make the emulator test as strict as the phone, before trying again.
+> **TL;DR:** picked up again 2026-12-22. The defaults don't fit the Pixel's kernel, so we shrink them. The emulator now has the phone's limit too, so it can catch this.
 
 **What happened:** build `panther-20261219-0530` bootlooped the Pixel 7. Never published.
 
 **Why:** the stock Pixel 7 kernel (`device/google/pantah-kernels/6.1/Image`, read from its embedded config) is `CONFIG_ARM64_VA_BITS=39`: 512 GiB of address space per process. hardened_malloc reserves `2 x CONFIG_CLASS_REGION_SIZE x 49` size classes up front. With the default 32 GiB that's ~3 TiB, so the reservation fails in every 64-bit process, including init. The x86_64 emulator gives 128 TiB, so the boot test passed.
 
 **The fix, in order (each step must pass before the next):**
-- [ ] **Make the emulator as strict as the phone.** An emulator-only init script (`init.sama-emu.rc`, added to `PRODUCT_PACKAGES` only for `sdk_phone`) with `on early-init` / `setrlimit RLIMIT_AS 549755813888 549755813888` (512 GiB). The old build must now FAIL the boot test; if it doesn't, the cause isn't understood.
-- [ ] **Shrink the regions:** `-DCONFIG_CLASS_REGION_SIZE=1073741824` (1 GiB) → 98 GiB reserved, 19% of 512 GiB. Trade-off: about 4,000 live large (>128 KiB) allocations per process instead of ~131,000, and a little less randomization. 2 GiB (196 GiB, 38%) is the alternative if apps hit the large-allocation limit.
-- [ ] **Boot test and privacy check under the 512 GiB cap.**
-- [ ] **A build check** in `sama-build pixel`: read `CONFIG_ARM64_VA_BITS` from the device kernel's embedded config and stop if `2 x region x 49` is more than a quarter of the address space.
-- [ ] Bring back `patches/bionic`, `patches/external/hardened_malloc`, `build/local_manifests/hardened_malloc.xml` and the `vm.max_map_count` line (all in git history, commit 7767fc0), then a Pixel build, flashed with the owner watching.
+- [x] **Show the cause outside the phone** (2026-12-22). hardened_malloc built for Linux, under a 512 GiB limit: the default config dies at start ("failed to allocate slab region"); without the limit it runs.
+- [x] **Shrink the regions** (`patches/external/hardened_malloc/0002`): `CONFIG_CLASS_REGION_SIZE` 1 GiB → 98 GiB reserved, 19% of 512 GiB. That alone also shrank the table of large (>128 KiB) allocations, which ran out at 6,144. So the table's size is now set separately (`CONFIG_MAX_REGION_TABLE_SIZE`, 262,144 slots); 50,000 live large allocations work. Trade-off: a little less randomization.
+- [x] **A build check:** `build/check-kernel-va`, run by `sama-build pixel` before building. It reads the address-space limit from the phone's own kernel and stops if the allocator would take more than a quarter. The old config fails it; the new one passes.
+- [ ] **Make the emulator as strict as the phone:** `init.sama-emu.rc` (emulator builds only) limits every process to 512 GiB. The **old** config must now FAIL the boot test; if it doesn't, the cause isn't understood.
+- [ ] **Boot test and privacy check** of the new config under that limit.
+- [ ] A Pixel build, in a release of its own, flashed with the owner watching.

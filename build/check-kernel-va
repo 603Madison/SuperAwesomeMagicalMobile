@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""check-kernel-va: will the allocator fit in this phone's address space? (D84)
+
+  build/check-kernel-va <source tree> <kernel Image>
+
+hardened_malloc reserves 2 x CONFIG_CLASS_REGION_SIZE x 49 size classes in every process, before
+anything runs. If the kernel can't give a process that much, the phone bootloops. This reads the
+limit from the config inside the kernel itself and fails if the allocator would take more than a
+quarter of it. sama-build pixel runs it before building.
+"""
+import re
+import sys
+import zlib
+from pathlib import Path
+
+SIZE_CLASSES = 49
+
+
+def main():
+    tree, image = Path(sys.argv[1]), Path(sys.argv[2])
+    bp = tree / "external/hardened_malloc/Android.bp"
+    if not bp.exists():
+        print("check-kernel-va: hardened_malloc isn't in this build; nothing to check")
+        return
+    region = re.search(r'^\s*"-DCONFIG_CLASS_REGION_SIZE=(\d+)"', bp.read_text(), re.M)
+    if not region:
+        sys.exit(f"check-kernel-va: no CONFIG_CLASS_REGION_SIZE in {bp}")
+    data = image.read_bytes()
+    start = data.find(b"IKCFG_ST")
+    if start < 0:
+        sys.exit(f"check-kernel-va: {image} has no embedded config, so its limit is unknown")
+    config = zlib.decompressobj(31).decompress(data[start + 8:]).decode()
+    bits = re.search(r"^CONFIG_ARM64_VA_BITS=(\d+)$", config, re.M)
+    if not bits:
+        sys.exit(f"check-kernel-va: no CONFIG_ARM64_VA_BITS in {image}")
+    need, have = 2 * int(region[1]) * SIZE_CLASSES, 2 ** int(bits[1])
+    line = (f"hardened_malloc reserves {need / 2**30:.0f} GiB of the {have / 2**30:.0f} GiB "
+            f"({bits[1]}-bit) this kernel gives each process")
+    if need > have / 4:
+        sys.exit(f"check-kernel-va: {line}. That's more than a quarter; the phone may not boot.")
+    print(f"check-kernel-va: OK, {line} ({100 * need / have:.0f}%)")
+
+
+main()

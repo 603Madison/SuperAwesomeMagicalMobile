@@ -565,6 +565,9 @@ job_pixel() {
   done
   [ -s "$KEYS/avb.pem" ] || die "missing the verified-boot key $KEYS/avb.pem"
   job_apply
+  # Before hours of building: would the allocator fit in this kernel's address space (D84)?
+  local kimage; kimage=$(ls "$SRC"/device/google/pantah-kernels/*/Image | sort -V | tail -1)
+  /sama/check-kernel-va "$SRC" "$kimage" || die "this build would bootloop the phone; see docs/hardened-malloc.md"
   blobs_in "$PIXEL_DEVICE"
   trap 'blobs_out' EXIT
   pixel_blobs

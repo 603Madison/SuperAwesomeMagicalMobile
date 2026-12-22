@@ -57,6 +57,8 @@ PRODUCT_PACKAGES += \
 # can be tested before anything goes to the phone.
 ifneq ($(findstring sdk_phone,$(TARGET_PRODUCT)),)
 PRODUCT_PACKAGES += SamaEmulatorWifiOverlay
+# The Pixel 7's address-space limit, so a build that can't start there fails here too (D84).
+PRODUCT_PACKAGES += init.sama-emu.rc
 endif
 
 # ---------------------------------------------------------------- privacy
