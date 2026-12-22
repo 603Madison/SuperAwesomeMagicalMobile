@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="12dp">
+    <shape android:shape="rectangle">
+        <solid android:color="@color/card" />
+        <corners android:radius="20dp" />
+    </shape>
+</inset>

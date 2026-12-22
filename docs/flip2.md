@@ -1,0 +1,121 @@
+# Our apps on the TCL Flip 2 / Dumbphone 2
+
+> **TL;DR**
+> - The flip phone keeps its own system. We **add** our apps over USB and make **SAM Home** its home screen. Nothing is wiped, removed or disabled.
+> - Everything works with the **D-pad, OK, the two soft keys and the number keys**. No touchscreen needed.
+> - About 5 minutes: turn on USB debugging, plug in, run `./flip-setup`.
+> - Changed your mind? `./flip-setup --restore` puts the phone's own home screen and texting app back.
+> - Why not our full ROM: this phone's bootloader **can't be unlocked**, so nothing can be flashed (D85).
+
+## What you get
+
+| App | What it does on the flip | State |
+|---|---|---|
+| **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order. | ✅ Ready |
+| **SAM Messages** | Texts, plus Matrix sync to your homeserver so the main phone sees the same texts (D83). Focus ring, soft keys, and the message box is ready to type in. | ✅ Ready (1.10.3-sama3) |
+| **SAM Store** | Installs and updates apps from our trusted repos (Weather, Music), with keys only. Checks each repo's signature and each app's checksum and developer signature before Android asks you to confirm. Apps made for touchscreens are hidden unless you turn them on. | ✅ Ready |
+| **SuperAwesomeMagicalWeather Mini** | Weather made for the keypad: 1 Hourly, 2 7-day, 3 Alerts, 4 Radar, 5 Places, 7 Read aloud, morning briefing. | ✅ Ready (updates via SAM Store) |
+| **SuperAwesomeMagicalMusic Mini** | Your music server, made for the keypad. Sign in with the short code from your server's `/link` page. | ✅ Ready (updates via SAM Store) |
+
+The phone's own **Phone, Contacts and Camera** stay. They were made for the keypad already. SAM Home just opens them.
+
+## What can't come over
+
+These need our own system, which this phone can't run: SAM Wellbeing's app pausing, per-app location spoofing, the satellite and hotspot changes, and system-wide theming. The phone's own status bar and settings screens also stay as they are.
+
+## Before you start
+
+- [ ] A computer with **adb** (Android platform-tools). Check it works: `adb version`.
+- [ ] A USB **data** cable (some cables only charge).
+- [ ] **USB debugging on the phone.** On a TCL flip: Settings → About phone → press **Build number** 7 times, then Settings → System → Developer options → **USB debugging**.
+  - Some Dumbphone 2 software hides Developer options. If yours does, this can't be done yet; tell me what you see.
+- [ ] Copy the `prebuilt-flip` folder from the build VM:
+  ```bash
+  scp -r madison@10.151.4.123:projects/android/prebuilt-flip ~/sama-flip
+  ```
+
+## Install
+
+1. Plug the phone in. If it asks **"Allow USB debugging?"**, choose **Allow**.
+2. On the computer:
+   ```bash
+   cd ~/sama-flip
+   ./flip-setup
+   ```
+3. It shows the phone it found, installs the apps, makes SAM Home the home screen, and asks whether SAM Messages should be the texting app.
+4. It asks whether to turn on the **key helper**, so the mail key opens SAM Messages (see [The mail key](#the-mail-key)).
+5. Read the **Summary** at the end. `[x]` worked; `[ ]` didn't, with what to do instead.
+
+Your existing texts stay either way. They're stored by the phone, not by the texting app.
+
+## Using SAM Home
+
+| On the home screen | Does |
+|---|---|
+| **OK** (middle of the D-pad) | Opens the app list |
+| **Number keys**, `*`, `#` | Starts dialing that number |
+| **Call** (green key) | Opens the dialer |
+| **Left soft key** | Messages (change it in settings) |
+| **Right soft key** | Contacts (change it in settings) |
+| **D-pad up / down** | Camera / notifications (change them in settings) |
+| **D-pad left / right** | Nothing yet (set them in settings) |
+
+| In the app list | Does |
+|---|---|
+| **Up / Down** | Moves the highlight |
+| **OK** | Opens the app |
+| **1 to 9** | Opens the app with that number straight away |
+| **Left soft key**, or hold **OK** | The app's options: move up, move down, move to the top, hide, app info, uninstall |
+| **Right soft key** or **Back** | Back to the home screen |
+
+At the bottom of the app list: **Hidden apps** and **SAM Home settings** (your name for the greeting, 12/24-hour clock, dark or light, text size, what each shortcut key opens, and a **Key test**).
+
+## The mail key
+
+The phone's mail key opens the phone's own messaging app. SAM Home can point it at **SAM Messages**, or anything else.
+
+1. Say **yes** when `flip-setup` asks about the key helper.
+2. Press the mail key. If SAM Messages opens, you're done.
+3. If something else opens: **SAM Home settings → Teach a key**, press the mail key, then choose **Messages**.
+
+Any other spare key works the same way. To undo one, pick it in SAM Home settings and choose **Leave it to the phone**.
+
+**What the key helper can see:** Android shows it every key you press, because that's the only way to catch the mail key before the phone does. It acts only on keys you taught it and passes the rest on. It stores nothing, can't read the screen, and SAM Home has no internet permission. Without it, taught keys still work on the home screen.
+
+**Keys it never touches:** call and end call, the numbers, power, volume, the D-pad, OK, the soft keys, Back and Home. It also does nothing while the phone is locked.
+
+## Undo
+
+- `./flip-setup --restore`: the phone's own home screen and texting app come back, and the key helper is turned off. Our apps stay installed but unused.
+- `./flip-setup --remove`: the same, then our apps are uninstalled too.
+
+## Known problems
+
+- **Fixed in SAM Messages 1.10.3-sama2:** the "fake version" pop-up is gone, and every item gets a clear focus ring. Left soft key opens the menu, right soft key goes back, and a conversation opens with the message box ready. If you installed an older copy, run `./flip-setup` again.
+- **The black strip under Weather Mini and Music Mini** is fixed in Weather Mini 2.9.1 and Music Mini 1.36.16 (they use TCL's own bar now). Not confirmed on the real phone yet.
+- **Menus** (from the left soft key) show the selected item as a grey bar: visible, but subtle. To improve later.
+- **Soft keys on the real phone.** The emulator sends the standard soft-key codes. If your phone's soft keys don't do anything in SAM Home, open **Key test**, press them, and tell me the names it shows.
+
+## Mini versions of our other apps
+
+What could come to the flip, and what it would take:
+
+| App | On the flip | Notes |
+|---|---|---|
+| SAM Home Reminders | Possible | A small keypad-friendly version of the Pixel's reminders. |
+| Wellbeing (limits) | Possible, inside SAM Home | Without our system, nothing can pause apps, but SAM Home decides what opens from the home screen, so it can hold back apps on a schedule. |
+| SAM Network (free Wi-Fi spots) | Probably | Android 11 lets ordinary apps suggest Wi-Fi networks. The automatic sign-in page helper needs testing. |
+| SAM Voice | Not now | Its voice model is too big for 1 GB of RAM. |
+
+## For developers
+
+- Source: `apps/SamaFlip` (Gradle, minSdk 30, framework views only to stay light on 1 GB).
+- Build: `build/build-flip` → `$SAMA_ROOT/prebuilt-flip/` (APKs signed with the flip key, `apps.txt`, `flip-setup`). **Back up `$SAMA_ROOT/flip-keys`**: updates must be signed with the same key.
+- Test: `build/flip-emulator start`, then `setup`, `keys DPAD_DOWN DPAD_CENTER …`, `shot out.png`, `stop`. It's a stock Android 11 phone at 240x320 with **no touchscreen**, so anything that needs a tap shows up as broken.
+- The D-pad rule (D85): every screen works with keys alone, with a highlight you can clearly see.
+
+## Sources
+
+- Screen size (240x320, 2.8"), 1 GB RAM: [GSMArena](https://www.gsmarena.com/tcl_flip_2-13428.php), [TCL](https://tcl.com/us/en/products/mobile/flip-series/flip-2)
+- Others replacing the stock launcher: [DEV Community](https://dev.to/tylerboni/escaping-the-digital-treadmill-how-to-daily-drive-a-flip-phone-in-2025-tcl-flip-2-17el)
+- Dumbphone 2 is a TCL Flip 2 with dumb.co's software: [Notebookcheck](https://www.notebookcheck.net/New-20-dumb-phone-syncs-with-your-smartphone-but-there-s-a-catch.1315098.0.html)

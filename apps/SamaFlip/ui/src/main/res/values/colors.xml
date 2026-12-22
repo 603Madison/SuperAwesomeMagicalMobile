@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- Same values as Palette.DARK / Palette.LIGHT in code. SAM purple, calm dark background. -->
+    <color name="bg">#FF14121B</color>
+    <color name="card">#FF221F2E</color>
+    <color name="accent">#FF8B74F0</color>
+    <color name="card_light">#FFFFFFFF</color>
+    <color name="accent_light">#FF5B3FD1</color>
+</resources>

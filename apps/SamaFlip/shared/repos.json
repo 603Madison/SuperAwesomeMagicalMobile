@@ -1,0 +1,17 @@
+{
+  "comment": "Trusted F-Droid repos for the flip phone (D85). build/build-flip bundles 'bundle' from them; SAM Store (flip) lists them. A repo is trusted only by its signing-certificate SHA-256 (the F-Droid fingerprint).",
+  "repos": [
+    {
+      "name": "SuperAwesomeMagicalWeather",
+      "address": "https://603madison.github.io/SuperAwesomeMagicalWeather/repo",
+      "fingerprint": "959FA8D3634E3CF7409BA1D5BD1C438FD68B9FC169C47E429E16800FD076DBBF"
+    },
+    {
+      "name": "SuperAwesomeMagicalMusic",
+      "address": "https://603madison.github.io/SuperAwesomeMagicalMusic/repo",
+      "fingerprint": "ED2C0523BC9120F63952EAE882FA4C0FBD3153967130C0A4ADF1AF98D07B5283"
+    }
+  ],
+  "keypadApps": ["app.northvane.mini", "com.music.mini"],
+  "bundle": ["app.northvane.mini", "com.music.mini"]
+}

@@ -304,6 +304,22 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Re-check the hardware security table: BTI/PAC (likely yes), MTE (unknown), re-locking with our keys (unknown).
 - [ ] Tune camera defaults for the Dimensity 8300.
 
+## Companion: flip phone (TCL Flip 2 / Dumbphone 2)
+
+Our apps on the phone's own Android 11, installed over USB without wiping it (D85). There's no ROM for it: its bootloader can't be unlocked. Details in [`docs/flip2.md`](docs/flip2.md).
+
+- [x] SAM Home for flip phones: D-pad-only home screen and app list, number keys dial, soft-key shortcuts, key test.
+- [x] `build/flip-setup`: installs, sets the home screen and texting app, `--restore` undoes it.
+- [x] `build/flip-emulator`: a no-touchscreen Android 11 test phone at 240x320.
+- [x] SAM Messages on the flip: a focus ring you can see, soft keys, and no "fake version" pop-up.
+- [ ] Try it on the real Dumbphone 2 (needs USB debugging) and record its key codes.
+- [x] Weather Mini and Music Mini bundled from their own signed F-Droid repos (`build/flip-fetch` checks repo signature, fingerprint and SHA-256).
+- [x] SAM Store for flip phones: install and update from trusted repos with keys only.
+- [x] TCL soft-key bar in Weather Mini 2.9.1 and Music Mini 1.36.16 (their repos). Still to check on the real phone.
+- [x] Mail key opens SAM Messages, and other spare keys can be taught (key helper). Tested on the emulator with hardware-level key presses; still to check on the real phone.
+- [ ] Mini versions of more of our apps (see flip2.md).
+- [ ] Cross-device sync with the main phone: Matrix SMS sync (D83) first.
+
 ---
 
 ## Parallel track: apps
