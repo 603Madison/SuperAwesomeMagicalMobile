@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 14:02:59 -0500
+Subject: [PATCH] sama: open the phone's own crash viewer from the crash and
+ freeze pop-ups
+
+ro.error.receiver.default names the viewer. It comes before the app's installer, so an app store
+doesn't get reports, it's on by default, and the button says "Show details", since nothing is sent.
+
+Change-Id: I66f25c43a7a052a6c658334c6121c8fea9b6960e
+
+diff --git a/core/java/android/app/ApplicationErrorReport.java b/core/java/android/app/ApplicationErrorReport.java
+index 02955136d..940f6f120 100644
+--- a/core/java/android/app/ApplicationErrorReport.java
++++ b/core/java/android/app/ApplicationErrorReport.java
+@@ -160,19 +160,28 @@ public class ApplicationErrorReport implements Parcelable {
+ 
+     public static ComponentName getErrorReportReceiver(Context context,
+             String packageName, int appFlags) {
+-        // check if error reporting is enabled in secure settings
++        // check if error reporting is enabled in secure settings. On by default here: reports go to
++        // the phone's own viewer, which only shows them.
+         int enabled = Settings.Global.getInt(context.getContentResolver(),
+-                Settings.Global.SEND_ACTION_APP_ERROR, 0);
++                Settings.Global.SEND_ACTION_APP_ERROR, 1);
+         if (enabled == 0) {
+             return null;
+         }
+ 
+         PackageManager pm = context.getPackageManager();
+ 
+-        // look for receiver in the installer package
+         String candidate = null;
+         ComponentName result = null;
+ 
++        // The phone's own viewer comes first, so an app store (Play, say) doesn't get reports.
++        candidate = SystemProperties.get(DEFAULT_ERROR_RECEIVER_PROPERTY);
++        result = getErrorReportReceiver(pm, packageName, candidate);
++        if (result != null) {
++            return result;
++        }
++
++        // look for receiver in the installer package
++        candidate = null;
+         try {
+             candidate = pm.getInstallerPackageName(packageName);
+         } catch (IllegalArgumentException e) {
+@@ -196,9 +205,7 @@ public class ApplicationErrorReport implements Parcelable {
+             }
+         }
+ 
+-        // if there is a default receiver, try that
+-        candidate = SystemProperties.get(DEFAULT_ERROR_RECEIVER_PROPERTY);
+-        return getErrorReportReceiver(pm, packageName, candidate);
++        return null;
+     }
+ 
+     /**
+diff --git a/core/res/res/layout/app_anr_dialog.xml b/core/res/res/layout/app_anr_dialog.xml
+index 5ad0f4c0f..25bb6635d 100644
+--- a/core/res/res/layout/app_anr_dialog.xml
++++ b/core/res/res/layout/app_anr_dialog.xml
+@@ -41,7 +41,7 @@
+             android:id="@+id/aerr_report"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+-            android:text="@string/aerr_report"
++            android:text="@string/sama_aerr_details"
+             android:drawableStart="@drawable/ic_feedback"
+             style="@style/aerr_list_item" />
+ 
+diff --git a/core/res/res/layout/app_error_dialog.xml b/core/res/res/layout/app_error_dialog.xml
+index c3b149a1e..bd7655911 100644
+--- a/core/res/res/layout/app_error_dialog.xml
++++ b/core/res/res/layout/app_error_dialog.xml
+@@ -52,7 +52,7 @@
+         android:id="@+id/aerr_report"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+-        android:text="@string/aerr_report"
++        android:text="@string/sama_aerr_details"
+         android:drawableStart="@drawable/ic_feedback"
+         style="@style/aerr_list_item" />
+ 
+diff --git a/core/res/res/values/strings.xml b/core/res/res/values/strings.xml
+index be9437c25..e2daedcc8 100644
+--- a/core/res/res/values/strings.xml
++++ b/core/res/res/values/strings.xml
+@@ -3735,6 +3735,8 @@
+     <string name="aerr_restart">Open app again</string>
+     <!-- Button that sends feedback about a crashed application -->
+     <string name="aerr_report">Send feedback</string>
++    <!-- Button in the "has stopped" and "isn't responding" dialogs that opens the phone's own report viewer. Nothing is sent. [CHAR LIMIT=30] -->
++    <string name="sama_aerr_details">Show details</string>
+     <!-- Button that closes a crashed application -->
+     <string name="aerr_close">Close</string>
+     <!-- Button that mutes further crashes of the crashed application. Note that this only appears on engineering builds. -->
