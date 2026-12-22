@@ -89,6 +89,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D79 | Free Wi-Fi spots: opt-in auto-join and terms acceptance for chosen open Wi-Fi | ✅ |
 | D80 | Fennec (Firefox built by F-Droid) is the browser until SuperAwesomeMagicalBrowser is ready | ✅ |
 | D81 | AARE follows upstream's main at the touchscreen calibration merge until 1.7.0 is tagged | ✅ |
+| D82 | GSI builds (lineage_gsi_arm64) for Treble phones beyond the Pixel 7 | 🏗 |
 
 ---
 
@@ -561,6 +562,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What it does:** keeps a saved open network for each switched-on spot, so Android joins it in range. When the spot shows a sign-in page, a helper (its own process, bound to that Wi-Fi) loads it off-screen, ticks only boxes about terms or policies (never offers, newsletters or partners), and presses short buttons like Accept, Agree or Connect (never social sign-ins, sign-ups or paid plans), up to 5 pages, until Android sees the Wi-Fi work. A quiet notice says so, or says why not.
 - **Safety:** it never types anything: a page that requires details stops it, and Android's own sign-in notice takes over. Anyone can name a network "McDonalds Free WiFi", so the Wi-Fi VPN rule stays in force; SAM Network is exempt from the VPN only so the sign-in page can load (like Android's sign-in app).
 - **Later:** "teach once" (record the person's taps on a page the automatic way can't handle, and replay them).
+
+### D82: GSI builds 🏗
+- **What (owner, 2026-12-17):** a Generic System Image, so the ROM runs on Treble-capable phones beyond the Pixel 7.
+- **How:** `build/sama-build gsi` builds LineageOS's `lineage_gsi_arm64` target into its own `out-gsi` folder (so it stays incremental next to the emulator and Pixel builds). Our framework patches and product packages attach automatically: `lineage_gsi_arm64` inherits LineageOS's `common.mk`, which inherits `vendor/extra/product.mk` → `vendor/sama/config/sama.mk`. No device tree, blobs or kernel needed; the phone keeps its own vendor partition.
+- **Result:** `out-gsi/target/product/generic_arm64/system.img`, flashed to an unlocked Treble phone's system partition (`fastboot flash system`), or booted dynamically.
+- **Limits:** arm64 A/B-dynamic first (the most common). No verified boot or our own signing on a GSI (the host ROM owns the bootloader); that's Pixel-only. Device-specific features (satellite, hotspot TTL, custom MAC) may not work where the phone's vendor stack differs.
 
 ### D83: Messages forks Fossify Messages 🏗
 - **What (owner, 2026-12-17):** "RCS is not going to work, let's move forward with our own messaging app" — SMS/MMS now, with Matrix and XMPP support.

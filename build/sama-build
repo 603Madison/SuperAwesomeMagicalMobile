@@ -67,6 +67,11 @@ LOGS="$SAMA_ROOT/logs"
 EMU_TARGET="sdk_phone_x86_64"
 # The emulator's output folder inside the tree (the Pixel uses out/).
 EMU_OUT="out-emu"
+# GSI (Generic System Image): one system.img that boots on any Treble-capable phone (D82).
+# breakfast turns this short name into lineage_gsi_arm64-<release>-<variant>.
+GSI_TARGET="${GSI_TARGET:-gsi_arm64}"
+GSI_VARIANT="${GSI_VARIANT:-userdebug}"
+GSI_OUT="out-gsi"
 # Build variants. The Pixel ships as "user" (2026-12-05, owner): no debug build signals, no root.
 # The emulator stays "eng" for testing (root for the privacy check); EMU_VARIANT=user checks that
 # the user variant boots.
@@ -313,18 +318,19 @@ envsetup() {
   # envsetup.sh and breakfast are not written for 'set -eu'
   set +eu
   cd "$SRC"
+  local out_dir="${1:-$EMU_OUT}" target="${2:-$EMU_TARGET}" variant="${3:-$EMU_VARIANT}"
   # The emulator builds into its own output folder (out-emu), the Pixel into out/. Sharing one
   # made each switch between them delete the other's files as stale and rebuild almost
   # everything (4-5 hours each way); apart, both stay incremental (2026-12-02).
   # Relative to the tree (we're in it): siso can't open its config under an absolute OUT_DIR.
-  export OUT_DIR="$EMU_OUT"
+  export OUT_DIR="$out_dir"
   # Skip Android's public-API checks (API lint, "API changed"): we don't publish an SDK, and
   # the sandboxed Play port (D53) adds system APIs upstream never flags. Upstream builds only
   # target-files, which skips them too. Nothing that ships changes.
   export DISABLE_STUB_VALIDATION=true
   # shellcheck disable=SC1091
   source build/envsetup.sh >/dev/null
-  breakfast "$EMU_TARGET" "$EMU_VARIANT" || die "breakfast $EMU_TARGET $EMU_VARIANT failed"
+  breakfast "$target" "$variant" || die "breakfast $target $variant failed"
   set -eu
 }
 
@@ -429,6 +435,26 @@ job_emu() {
   set +e; mka -j"$JOBS" adb; set -e
   log "build done: $ANDROID_PRODUCT_OUT"
   ls -lh "$ANDROID_PRODUCT_OUT"/*.img 2>/dev/null || true
+}
+
+# ---------------------------------------------------------------- GSI (Generic System Image)
+#
+# One system.img that boots on any Treble-capable phone, carrying our framework changes and apps.
+# Device drivers come from whatever ROM the phone already runs (the "vendor" partition stays), so
+# this needs no device tree, blobs or kernel. Built into out-gsi so it stays incremental next to
+# the emulator and Pixel builds. The image is at $ANDROID_PRODUCT_OUT/system.img; flash it to the
+# system partition of an unlocked Treble phone (fastboot flash system), or boot it dynamically.
+job_gsi() {
+  [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
+  job_apply
+  ccache -M "$CCACHE_SIZE" >/dev/null; ccache -o compression=true
+  envsetup "$GSI_OUT" "$GSI_TARGET" "$GSI_VARIANT"
+  log "building $GSI_TARGET ($GSI_VARIANT) with -j$JOBS"
+  local keep=(); [ "${SAMA_KEEP_GOING:-0}" = 1 ] && keep=(-k)
+  set +e; mka "${keep[@]}" -j"$JOBS" systemimage; local rc=$?; set -e
+  [ "$rc" -eq 0 ] || die "GSI build failed (exit $rc); the first error is usually the first 'FAILED:' line above"
+  log "GSI build done: $ANDROID_PRODUCT_OUT/system.img"
+  ls -lh "$ANDROID_PRODUCT_OUT"/system.img 2>/dev/null || true
 }
 
 # ---------------------------------------------------------------- Pixel 7 (panther) release
@@ -774,6 +800,7 @@ inner() {
     apply) job_apply ;;
     m)    job_m "$@" ;;
     emu)  job_emu ;;
+    gsi)  job_gsi ;;
     pixel) job_pixel ;;
     boot) job_boot ;;
     view) job_view ;;
@@ -788,7 +815,7 @@ inner() {
 
 case "${1:-}" in
   image)  podman build -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR" ;;
-  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|boot|all|view|privacy|pixel>"; run_bg "$2" ;;
+  start)  [ -n "${2:-}" ] || die "usage: $0 start <sync|emu|gsi|boot|all|view|privacy|pixel>"; run_bg "$2" ;;
   stop)   [ -n "${2:-}" ] || die "usage: $0 stop <job>"; stop_job "$2" ;;
   export) [ -n "${2:-}" ] || die "usage: $0 export <project path>"; export_patches "$2" ;;
   apps)   preflight; "$SCRIPT_DIR/fetch-apps" "$APPS_CACHE" ;;
