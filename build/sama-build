@@ -298,11 +298,7 @@ job_sync() {
     repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" \
       --git-lfs --no-clone-bundle --depth=1
   fi
-  # Our local manifests: the Pixel 7's device projects (what 'breakfast panther' would add) and
-  # extra projects such as external/hardened_malloc (D84). Copied every sync so the pinned
-  # revisions in the repo are what the tree actually gets.
-  mkdir -p .repo/local_manifests
-  cp /sama/local_manifests/*.xml .repo/local_manifests/
+  local_manifests
   local n
   for n in 1 2 3; do
     log "repo sync attempt $n (-j$SYNC_JOBS)"
@@ -337,11 +333,39 @@ envsetup() {
 # Copy our own code (rom/) into the tree and apply patches/ on top of the
 # revisions the LineageOS manifest pins. Safe to run again: unchanged projects
 # are skipped.
+# Our local manifests: the Pixel 7's device projects (what 'breakfast panther' would add) and extra
+# projects such as external/hardened_malloc (D84). The tree gets exactly the ones in this repo: a
+# dropped one is removed along with its source folder, because the build picks up any Android.bp it
+# finds and a leftover folder breaks it. Run by sync and apply, so switching branches is safe too.
+local_manifests() {
+  local dir="$SRC/.repo/local_manifests" before after p
+  paths_in() { cat "$dir"/*.xml 2>/dev/null | grep -oP '<project\b[^>]*?\bpath="\K[^"]+' | sort -u || true; }
+  mkdir -p "$dir"
+  before=$(paths_in)
+  rsync -rc --delete /sama/local_manifests/ "$dir/"
+  after=$(paths_in)
+  while read -r p; do
+    [ -n "$p" ] || continue
+    [[ $p =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && $p != *..* ]] || die "odd project path in a local manifest: $p"
+    (cd "$SRC" && repo list -p) | grep -qxF "$p" && continue   # LineageOS has it too
+    log "removing $p: it's no longer in build/local_manifests"
+    rm -rf "${SRC:?}/$p"
+  done < <(comm -23 <(echo "$before") <(echo "$after"))
+}
+
 job_apply() {
   [ -d "$REPO/rom" ] || die "the repo isn't mounted at $REPO"
   [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
   git_setup
   blobs_out
+  local_manifests
+  local m missing=()
+  while read -r m; do [ -z "$m" ] || [ -d "$SRC/$m" ] || missing+=("$m"); done \
+    < <(cat /sama/local_manifests/*.xml | grep -oP '<project\b[^>]*?\bpath="\K[^"]+')
+  if [ "${#missing[@]}" -gt 0 ]; then
+    log "fetching ${missing[*]} (new in build/local_manifests)"
+    (cd "$SRC" && repo sync -c --no-tags --no-clone-bundle "${missing[@]}") || die "couldn't fetch ${missing[*]}"
+  fi
   local d rel
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
