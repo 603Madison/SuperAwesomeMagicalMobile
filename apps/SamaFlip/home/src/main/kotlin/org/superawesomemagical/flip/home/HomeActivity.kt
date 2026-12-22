@@ -60,6 +60,8 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        showRinging()
+        Reminders.onRing = { showRinging() }
         build()  // cheap, and picks up any change made in Settings
         refresh()
         registerReceiver(tick, IntentFilter().apply {
@@ -76,6 +78,7 @@ class HomeActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        Reminders.onRing = null
         unregisterReceiver(tick)
         contentResolver.unregisterContentObserver(observer)
     }
@@ -155,6 +158,7 @@ class HomeActivity : Activity() {
 
         glance.removeAllViews()
         val lines = mutableListOf<Pair<String, Int>>()
+        Reminders(this).glance()?.let { lines += it to p.date }
         nextAlarm()?.let { lines += it to p.date }
         unreadTexts().takeIf { it > 0 }?.let { lines += (if (it == 1) "1 unread text" else "$it unread texts") to p.text }
         missedCalls().takeIf { it > 0 }?.let { lines += (if (it == 1) "1 missed call" else "$it missed calls") to p.text }
@@ -164,6 +168,13 @@ class HomeActivity : Activity() {
             glance.addView(sam.text(14f, 400, color).apply { text = s; gravity = Gravity.START },
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = sam.dp(4) })
         }
+    }
+
+    /** Brings up a ringing reminder if its pop-up hasn't been seen yet. */
+    private fun showRinging() {
+        val id = Reminders.unseen ?: return
+        Reminders.unseen = null
+        startActivity(RingActivity.intent(this, id))
     }
 
     private fun nextAlarm(): String? {

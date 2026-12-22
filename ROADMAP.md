@@ -317,7 +317,9 @@ Our apps on the phone's own Android 11, installed over USB without wiping it (D8
 - [x] SAM Store for flip phones: install and update from trusted repos with keys only.
 - [x] TCL soft-key bar in Weather Mini 2.9.1 and Music Mini 1.36.16 (their repos). Still to check on the real phone.
 - [x] Mail key opens SAM Messages, and other spare keys can be taught (key helper). Tested on the emulator with hardware-level key presses; still to check on the real phone.
-- [ ] Mini versions of more of our apps (see flip2.md).
+- [x] Reminders and app limits inside SAM Home (0.4.0), and a clear highlight in SAM Messages' menus (sama4).
+- [~] SAM Wi-Fi: free Wi-Fi spots on the flip (D79), as its own app. *Emulator only so far; try it at a real shop.*
+- [ ] A VPN on the flip for open Wi-Fi, like the Pixel's Wi-Fi VPN rule.
 - [ ] Cross-device sync with the main phone: Matrix SMS sync (D83) first.
 
 ---

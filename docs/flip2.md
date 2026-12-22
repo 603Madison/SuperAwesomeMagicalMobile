@@ -11,9 +11,10 @@
 
 | App | What it does on the flip | State |
 |---|---|---|
-| **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order. | ✅ Ready |
-| **SAM Messages** | Texts, plus Matrix sync to your homeserver so the main phone sees the same texts (D83). Focus ring, soft keys, and the message box is ready to type in. | ✅ Ready (1.10.3-sama3) |
+| **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order, [reminders](#reminders) and [app limits](#app-limits). | ✅ Ready (0.4.0) |
+| **SAM Messages** | Texts, plus Matrix sync to your homeserver so the main phone sees the same texts (D83). Focus ring, soft keys, and the message box is ready to type in. | ✅ Ready (1.10.3-sama5) |
 | **SAM Store** | Installs and updates apps from our trusted repos (Weather, Music), with keys only. Checks each repo's signature and each app's checksum and developer signature before Android asks you to confirm. Apps made for touchscreens are hidden unless you turn them on. | ✅ Ready |
+| **SAM Wi-Fi** | Joins free Wi-Fi at shops you allow (McDonald's, Hannaford and more) and accepts their terms page for you. Off until you turn it on. | 🧪 Tested on the emulator only |
 | **SuperAwesomeMagicalWeather Mini** | Weather made for the keypad: 1 Hourly, 2 7-day, 3 Alerts, 4 Radar, 5 Places, 7 Read aloud, morning briefing. | ✅ Ready (updates via SAM Store) |
 | **SuperAwesomeMagicalMusic Mini** | Your music server, made for the keypad. Sign in with the short code from your server's `/link` page. | ✅ Ready (updates via SAM Store) |
 
@@ -65,10 +66,45 @@ Your existing texts stay either way. They're stored by the phone, not by the tex
 | **Up / Down** | Moves the highlight |
 | **OK** | Opens the app |
 | **1 to 9** | Opens the app with that number straight away |
-| **Left soft key**, or hold **OK** | The app's options: move up, move down, move to the top, hide, app info, uninstall |
+| **Left soft key**, or hold **OK** | The app's options: move up, move down, move to the top, hide, limits, app info, uninstall |
 | **Right soft key** or **Back** | Back to the home screen |
 
 At the bottom of the app list: **Hidden apps** and **SAM Home settings** (your name for the greeting, 12/24-hour clock, dark or light, text size, what each shortcut key opens, and a **Key test**).
+
+## Reminders
+
+**App list → Reminders.** Type what, pick when, pick how often (once, every day, Monday to Friday).
+
+- A reminder **comes back every 10 minutes until you press Done**. You can change that to 5, 15 or 30.
+- **OK** = Done. **Left soft key** = Snooze 10 minutes. **Right soft key** = Close (it comes back).
+- With the phone closed or on the home screen, it opens by itself.
+- In another app you get a banner and a buzz instead, so it can't eat what you're typing. Go to the home screen to finish it.
+- They're kept on the phone and still ring after a restart.
+
+## App limits
+
+**App list → highlight an app → Options (left soft key) → Limits.**
+
+- **Rest hours:** SAM Home won't open the app between two times.
+- **Wait before opening:** 10, 30 or 60 seconds to change your mind.
+- A **stricter** limit starts now. An **easier** one starts a day later.
+- Calls, texts, contacts and phone settings are never held.
+
+**What it can't do:** only SAM Home holds apps back. An app opened from a notification or from the phone's own menus still opens. The Pixel can pause apps properly; this phone's system won't let us.
+
+## Free Wi-Fi spots
+
+**App list → SAM Wi-Fi → Join free Wi-Fi by itself.** It's **off** until you turn it on.
+
+- The phone joins the Wi-Fi of places on the list when you're near, and accepts their terms page for you. That saves mobile data.
+- **Press OK on a place** to skip it. **Left soft key** adds one from the open Wi-Fi nearby.
+- It **never types anything**. If a page asks for your email or a code, it stops and tells you.
+- **The first time**, Android asks whether SAM Wi-Fi may suggest networks. Choose **Allow**.
+- It needs the location permission and **Location** switched on, because Android 11 treats Wi-Fi names as location. The app doesn't look up where you are.
+
+**Free Wi-Fi isn't private.** Anyone can name their Wi-Fi after a shop. The Pixel puts a VPN on top; this phone doesn't have that yet. Secure websites and apps (https) stay locked either way.
+
+**Not on the flip:** C&J buses (their Wi-Fi name has the bus number in it, and Android 11 needs exact names), and "also try other open Wi-Fi".
 
 ## The mail key
 
@@ -93,7 +129,9 @@ Any other spare key works the same way. To undo one, pick it in SAM Home setting
 
 - **Fixed in SAM Messages 1.10.3-sama2:** the "fake version" pop-up is gone, and every item gets a clear focus ring. Left soft key opens the menu, right soft key goes back, and a conversation opens with the message box ready. If you installed an older copy, run `./flip-setup` again.
 - **The black strip under Weather Mini and Music Mini** is fixed in Weather Mini 2.9.1 and Music Mini 1.36.16 (they use TCL's own bar now). Not confirmed on the real phone yet.
-- **Menus** (from the left soft key) show the selected item as a grey bar: visible, but subtle. To improve later.
+- **Fixed in SAM Messages 1.10.3-sama4:** the selected item in a menu now has a clear outline. It used to be a faint grey bar.
+- **Fixed in SAM Messages 1.10.3-sama5:** opening it with the left soft key no longer opens its menu at the same time.
+- **Android's own "Allow this app to…?" questions can't be answered with keys.** The highlight never reaches the buttons. `flip-setup` allows what our apps need up front. For any other app: phone Settings → Apps → the app → **Permissions**, which does work with keys.
 - **Soft keys on the real phone.** The emulator sends the standard soft-key codes. If your phone's soft keys don't do anything in SAM Home, open **Key test**, press them, and tell me the names it shows.
 
 ## Mini versions of our other apps
@@ -102,9 +140,9 @@ What could come to the flip, and what it would take:
 
 | App | On the flip | Notes |
 |---|---|---|
-| SAM Home Reminders | Possible | A small keypad-friendly version of the Pixel's reminders. |
-| Wellbeing (limits) | Possible, inside SAM Home | Without our system, nothing can pause apps, but SAM Home decides what opens from the home screen, so it can hold back apps on a schedule. |
-| SAM Network (free Wi-Fi spots) | Probably | Android 11 lets ordinary apps suggest Wi-Fi networks. The automatic sign-in page helper needs testing. |
+| SAM Home Reminders | ✅ In SAM Home 0.4.0 | See [Reminders](#reminders). |
+| Wellbeing (limits) | ✅ In SAM Home 0.4.0 | See [App limits](#app-limits). |
+| SAM Network (free Wi-Fi spots) | ✅ Done: **SAM Wi-Fi** | Its own small app, so SAM Home can keep having no internet permission. The VPN rules can't come over yet. |
 | SAM Voice | Not now | Its voice model is too big for 1 GB of RAM. |
 
 ## For developers
