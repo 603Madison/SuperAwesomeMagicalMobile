@@ -53,8 +53,8 @@ mkdir -p "$GRADLE_HOME" "$SDK"
 exec 9>"$SDK/.build-lock"
 flock 9
 log "building the APK (Gradle, at low priority)"
-nice -n 19 podman run --rm --userns=keep-id --memory=8g \
-  -v "$SRC:/src:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
+nice -n 19 podman run --rm --security-opt label=disable --userns=keep-id --memory=8g \
+  -v "$SRC:/src" -v "$GRADLE_HOME:/gradle" -v "$SDK:/sdk" \
   -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
   -w /src "$IMAGE" bash -euc "
     yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null
