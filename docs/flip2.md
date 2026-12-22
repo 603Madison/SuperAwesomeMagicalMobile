@@ -12,7 +12,7 @@
 | App | What it does on the flip | State |
 |---|---|---|
 | **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order, [reminders](#reminders) and [app limits](#app-limits). | ✅ Ready (0.4.0) |
-| **SAM Messages** | Texts, with a focus ring, soft keys, and the message box ready to type in. | ✅ Ready (1.10.3-sama5). **Matrix sync: not working in sama5** (see [Known problems](#known-problems)). |
+| **SAM Messages** | Texts, with a focus ring, soft keys, and the message box ready to type in. | ✅ Ready (1.10.3-sama7). Matrix sync is encrypted, and tested on the emulator only so far ([how to set it up](messaging.md#where-stage-1-is-2026-12-22)). |
 | **SAM Store** | Installs and updates apps from our trusted repos (Weather, Music), with keys only. Checks each repo's signature and each app's checksum and developer signature before Android asks you to confirm. Apps made for touchscreens are hidden unless you turn them on. | ✅ Ready |
 | **SAM Wi-Fi** | Joins free Wi-Fi at shops you allow (McDonald's, Hannaford and more) and accepts their terms page for you. Off until you turn it on. | 🧪 Tested on the emulator only |
 | **SuperAwesomeMagicalWeather Mini** | Weather made for the keypad: 1 Hourly, 2 7-day, 3 Alerts, 4 Radar, 5 Places, 7 Read aloud, morning briefing. | ✅ Ready (updates via SAM Store) |
@@ -131,7 +131,7 @@ Any other spare key works the same way. To undo one, pick it in SAM Home setting
 - **The black strip under Weather Mini and Music Mini** is fixed in Weather Mini 2.9.1 and Music Mini 1.36.16 (they use TCL's own bar now). Not confirmed on the real phone yet.
 - **Fixed in SAM Messages 1.10.3-sama4:** the selected item in a menu now has a clear outline. It used to be a faint grey bar.
 - **Fixed in SAM Messages 1.10.3-sama5:** opening it with the left soft key no longer opens its menu at the same time.
-- **Matrix sync never worked in SAM Messages up to 1.10.3-sama5.** This page used to say it was ready. That was wrong: the app had no internet permission, so signing in couldn't succeed. sama6 fixes it (tested on the emulator, not on a real phone yet). Texts were never affected.
+- **Matrix sync never worked in SAM Messages up to 1.10.3-sama5.** This page used to say it was ready. That was wrong: the app had no internet permission, so signing in couldn't succeed. sama7 is the first version for the phone where it works, and it's end-to-end encrypted (tested on the emulator, not on a real phone yet). Texts were never affected.
 - **Android's own "Allow this app to…?" questions can't be answered with keys.** The highlight never reaches the buttons. `flip-setup` allows what our apps need up front. For any other app: phone Settings → Apps → the app → **Permissions**, which does work with keys.
 - **Soft keys on the real phone.** The emulator sends the standard soft-key codes. If your phone's soft keys don't do anything in SAM Home, open **Key test**, press them, and tell me the names it shows.
 
