@@ -1,0 +1,162 @@
+From ea6139d6caf8770e668d56f182d7187cacbbc2cd Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 11:16:58 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: clear highlight in pop-up menus
+ (D85)
+
+The item the keys are on was a faint grey bar. It now gets an outline in the menu's own text
+colour. Lists only draw it without touch, so touch phones look the same.
+---
+ .../res/drawable/keypad_menu_selector.xml     | 18 ++++++++++++++++++
+ commons/src/main/res/values/styles.xml        | 19 +++++++++++++++++++
+ 2 files changed, 37 insertions(+)
+ create mode 100644 commons/src/main/res/drawable/keypad_menu_selector.xml
+
+diff --git a/commons/src/main/res/drawable/keypad_menu_selector.xml b/commons/src/main/res/drawable/keypad_menu_selector.xml
+new file mode 100644
+index 000000000..01983d8e0
+--- /dev/null
++++ b/commons/src/main/res/drawable/keypad_menu_selector.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SuperAwesomeMagicalMobile (D85): the highlighted menu item gets a clear outline with keys.
++     In the menu's own text colour, so it shows on dark and light menus. Lists only draw this
++     without touch, or while an item is pressed. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_pressed="true">
++        <color android:color="@color/activated_item_foreground" />
++    </item>
++    <item>
++        <inset android:insetLeft="4dp" android:insetTop="2dp" android:insetRight="4dp" android:insetBottom="2dp">
++            <shape android:shape="rectangle">
++                <solid android:color="@color/activated_item_foreground" />
++                <stroke android:width="3dp" android:color="?android:attr/textColorPrimary" />
++                <corners android:radius="12dp" />
++            </shape>
++        </inset>
++    </item>
++</selector>
+diff --git a/commons/src/main/res/values/styles.xml b/commons/src/main/res/values/styles.xml
+index d733c9474..0b90c8a2d 100644
+--- a/commons/src/main/res/values/styles.xml
++++ b/commons/src/main/res/values/styles.xml
+@@ -1,6 +1,12 @@
+ <resources xmlns:tools="http://schemas.android.com/tools">
+ 
++    <!-- SuperAwesomeMagicalMobile (D85): pop-up menus show clearly which item the keys are on. -->
++    <style name="KeypadMenuList" parent="Widget.AppCompat.ListView.DropDown">
++        <item name="android:listSelector">@drawable/keypad_menu_selector</item>
++    </style>
++
+     <style name="AppTheme.Base" parent="Theme.Material3.Dark.NoActionBar">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="colorPrimary">@color/color_primary</item>
+         <item name="colorPrimaryDark">@color/color_primary_dark</item>
+         <item name="colorAccent">@color/color_accent</item>
+@@ -24,6 +30,7 @@
+     </style>
+ 
+     <style name="AppTheme.Base.Core" parent="Theme.Material3.Dark.NoActionBar">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="android:colorControlHighlight">@color/activated_item_foreground</item>
+         <item name="colorControlHighlight">@color/activated_item_foreground</item>
+         <item name="bottomSheetDialogTheme">@style/BottomSheetDialogTheme</item>
+@@ -35,6 +42,7 @@
+     </style>
+ 
+     <style name="AppTheme.Base.System" parent="Theme.Material3.Dark.NoActionBar">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="colorPrimary">@color/you_primary_color</item>
+         <item name="colorPrimaryDark">@color/you_primary_dark_color</item>
+         <item name="colorAccent">@color/you_primary_color</item>
+@@ -63,6 +71,7 @@
+     </style>
+ 
+     <style name="AppTheme.Base.System.Light" parent="Theme.Material3.Light.NoActionBar">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="colorPrimary">@color/you_primary_color</item>
+         <item name="colorPrimaryDark">@color/you_primary_dark_color</item>
+         <item name="colorAccent">@color/you_primary_color</item>
+@@ -152,6 +161,7 @@
+     </style>
+ 
+     <style name="TranslucentTheme" parent="Theme.Material3.Dark.NoActionBar">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="colorPrimaryDark">@android:color/transparent</item>
+         <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.MaterialAlertDialog</item>
+         <item name="actionOverflowMenuStyle">@style/TopPopupMenu.Overflow.Dark</item>
+@@ -159,6 +169,7 @@
+     </style>
+ 
+     <style name="SplashTheme" parent="Theme.AppCompat.NoActionBar">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="android:windowBackground">@android:color/transparent</item>
+         <item name="android:statusBarColor">@android:color/transparent</item>
+     </style>
+@@ -211,6 +222,7 @@
+     </style>
+ 
+     <style name="MyDialogTheme" parent="Theme.Material3.Light.Dialog">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="colorAccent">@color/color_primary</item>
+         <item name="android:windowBackground">@color/theme_light_background_color</item>
+         <item name="android:textColor">@color/theme_light_text_color</item>
+@@ -220,6 +232,7 @@
+     </style>
+ 
+     <style name="MyDialogTheme.Dark" parent="Theme.Material3.Dark.Dialog">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="colorAccent">@color/color_primary</item>
+         <item name="android:windowBackground">@color/theme_dark_background_color</item>
+         <item name="android:textColor">@color/theme_dark_text_color</item>
+@@ -252,6 +265,7 @@
+ 
+     <!-- Used at both dark and light Material You Date pickers and light Time Picker, as otherwise it glitches -->
+     <style name="MyDateTimePickerMaterialTheme" parent="@style/Theme.AppCompat.Light.Dialog">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="colorAccent">@color/you_primary_color</item>
+         <item name="android:colorAccent">@color/you_primary_color</item>
+         <item name="android:windowBackground">@drawable/dialog_you_background</item>
+@@ -264,6 +278,7 @@
+     </style>
+ 
+     <style name="Theme.Transparent" parent="Theme.Material3.Dark.NoActionBar">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="android:windowIsTranslucent">true</item>
+         <item name="android:statusBarColor">@android:color/transparent</item>
+         <item name="android:windowBackground">@android:color/transparent</item>
+@@ -391,6 +406,7 @@
+     </style>
+ 
+     <style name="AppTheme.Material3.BottomSheetDialogTheme" parent="Theme.Material3.DayNight.BottomSheetDialog">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="android:backgroundDimAmount">0.32</item>
+         <item name="bottomSheetStyle">@style/AppTheme.Material3.BottomSheetModalStyle</item>
+         <item name="elevationOverlayEnabled">true</item>
+@@ -412,6 +428,7 @@
+     </style>
+ 
+     <style name="BottomSheetDialogTheme" parent="Theme.Design.Light.BottomSheetDialog">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="android:backgroundDimAmount">0.32</item>
+         <item name="bottomSheetStyle">@style/BottomSheetModalStyle</item>
+         <item name="android:colorControlHighlight">@color/activated_item_foreground</item>
+@@ -532,6 +549,7 @@
+     </style>
+ 
+     <style name="AppTheme.White.NoActionBar" parent="Theme.Material3.Dark.NoActionBar">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="colorPrimary">@color/md_grey_white</item>
+         <item name="colorPrimaryDark">@color/md_grey_white_dark</item>
+         <item name="colorAccent">@color/md_grey_white</item>
+@@ -569,6 +587,7 @@
+     </style>
+ 
+     <style name="AppTheme.BlackAndWhite.NoActionBar" parent="Theme.Material3.Dark.NoActionBar">
++        <item name="dropDownListViewStyle">@style/KeypadMenuList</item>
+         <item name="colorPrimary">@color/md_grey_black</item>
+         <item name="colorPrimaryDark">@color/md_grey_black_dark</item>
+         <item name="colorAccent">@color/md_grey_black</item>
+-- 
+2.56.1
+
