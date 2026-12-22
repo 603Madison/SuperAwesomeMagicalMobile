@@ -35,6 +35,13 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     SamaWellbeing
 
+# SAM Logs: why an app stopped, in plain words, and the phone's log. "Show details" in Android's
+# crash pop-ups opens it (ro.error.receiver.default, a frameworks/base patch). Nothing is sent.
+PRODUCT_PACKAGES += \
+    SamaLogs
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.error.receiver.default=org.superawesomemagical.logs
+
 # SAM Home: the SAM greeting widget, like the greeting card on SuperAwesomeMagicalLinux's
 # dashboard (D67). A new phone's first home screen starts with it.
 PRODUCT_PACKAGES += \

@@ -1,0 +1,41 @@
+// SAM Logs: says in plain words why an app stopped, and shows the phone's log.
+// Opened by "Show details" in Android's own "app has stopped" and "isn't responding"
+// pop-ups, and from Settings > System. Nothing is sent anywhere: the app has no internet
+// permission. Our own code; the idea is GrapheneOS's (D84).
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "SamaLogs",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    static_libs: [
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+        "androidx.preference_preference",
+        "androidx.recyclerview_recyclerview",
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibSettingsTheme",
+    ],
+    optimize: {
+        enabled: false,
+    },
+}
+
+// Checks the plain-language explanations against real crash texts:
+//   m SamaLogsExplainTest, then run it on the build machine (atest --host, or java -jar)
+java_test_host {
+    name: "SamaLogsExplainTest",
+    srcs: [
+        "src/org/superawesomemagical/logs/Explain.kt",
+        "tests/**/*.kt",
+    ],
+    static_libs: ["junit"],
+    test_options: {
+        unit_test: true,
+    },
+}
