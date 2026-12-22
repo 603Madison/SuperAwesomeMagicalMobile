@@ -587,6 +587,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Network** and **Sensors** get their own permission screens in App info.
   - Browsers that come with the phone no longer get location without asking.
 - **USB while locked (2026-12-22):** we use LineageOS's own Trust setting and change its default to "only when unlocked". Charging always works, and a connection made while unlocked stays up after locking. **Wired Android Auto:** unlock the phone once when you plug it in. Not tested on a real phone yet.
+- **Second batch (2026-12-22, written, not built or tested yet):**
+  - **SAM Logs** (`rom/vendor/sama/packages/SamaLogs`): our own app in Settings > System. It explains crashes and freezes in plain language and shows the system log. Crash pop-ups get a **Show details** button that opens it. It has no internet permission, so nothing leaves the phone unless you share it yourself. We didn't use GrapheneOS's LogViewer because it has no license file.
+  - **Notification forwarding:** one user can send a "you have a notification" note to the user currently on screen. **Off by default**, switched on per user.
+  - **Wipe PIN** (GrapheneOS calls it a duress PIN): typing it wherever the phone asks for your PIN erases the phone's keys and eSIMs, then powers it off. **It can't be undone.** Off until you set it up. If it ever matches your real PIN, the real PIN wins. We call it "Wipe PIN" so nobody confuses it with emergency calling, which it doesn't touch.
 - **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
 
 ### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗
