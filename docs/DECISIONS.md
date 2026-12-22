@@ -575,6 +575,9 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **How:** `apps/SamaMessages` (UPSTREAM pin + patches, like AARE and SAM Store), `build/build-messages` builds it in the AARE jdk21 image into `$SAMA_ROOT/prebuilt-messages`. The applicationId becomes `org.superawesomemagical.messages` via a `-PAPP_ID` Gradle override; the namespace stays `org.fossify.messages` so the generated R class and source imports still resolve. The module overrides LineageOS Messaging.
 - **Licensing:** Fossify Messages is GPL-3.0, a separate app, fine beside the Apache-2.0 ROM. Our fork's source is `apps/SamaMessages`. Matrix uses matrix-rust-sdk (Apache-2.0); XMPP backend library TBD (must be Apache/MIT/BSD-compatible or kept as a separate GPL app).
 - **Plan:** (1) rebrand fork builds and ships as the SMS/MMS app; (2) Matrix stage 1 (SMS sync to the homeserver); (3) full Matrix in the same inbox; (4) XMPP backend. Details in [messaging.md](messaging.md).
+- **Replies from Matrix (2026-12-22):** a separate switch, off by default, because it lets anyone in your Matrix account text from your number. Only plain messages you typed, in rooms the app made. Replies older than an hour aren't sent. A reply is marked handled before sending, so a crash can lose one but never double it.
+- **Not encrypted yet (2026-12-22):** stage 1 uses ordinary Matrix rooms over https, so the homeserver can read them. End-to-end encryption comes with matrix-rust-sdk.
+- **Undo send (2026-12-22):** off by default. Emergency numbers always skip the wait.
 
 ### D84: GrapheneOS wave-4 hardening ⏸
 - **What (owner, 2026-12-17):** "let's start adding these GrapheneOS features." Phase 5 wave 4 (grapheneos-features.md): hardened_malloc first, then the crash reporter, dynamic-code-loading block, zero-on-free, USB-while-locked, and the rest.

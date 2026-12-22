@@ -272,12 +272,12 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 - [x] Pick the base: **Fossify Messages** (GPL-3.0) — GrapheneOS Messaging still unlicensed; RCS dropped by the owner 2026-12-17 (D83).
 - [~] Rebrand fully: name, icon, package name. *In progress (D83): apps/SamaMessages fork + build/build-messages; applicationId org.superawesomemagical.messages.*
-- [ ] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later".
-- [ ] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client.
+- [~] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later". *Written in sama6; not tested yet.*
+- [~] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client. *Mirroring and replies written in sama6; not tested yet. Earlier builds had no internet permission, so sync never worked in them. Rooms aren't encrypted yet.*
 - [ ] **Matrix stage 2:** full Matrix chats in the same inbox, using matrix-rust-sdk.
 - [ ] Push through UnifiedPush and your own ntfy server.
-- [ ] Always show the send channel ("Sending as SMS" or "Sending via Matrix"). The app never switches channels silently.
-- [ ] The Matrix part stays completely off until you sign in.
+- [~] Always show the send channel ("Sending as SMS" or "Sending via Matrix"). The app never switches channels silently. *SMS/MMS line written in sama6, not tested yet; Matrix comes with stage 2.*
+- [~] The Matrix part stays completely off until you sign in. *Written that way; to be confirmed in testing.*
 - [ ] Android Auto support: messages read aloud and quick replies in the car (see [`docs/android-auto.md`](docs/android-auto.md)).
 
 ## Phase 8: AI integration
