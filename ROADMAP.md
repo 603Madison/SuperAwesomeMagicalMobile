@@ -115,10 +115,10 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Private screenshots (strip identifying metadata).
 - [x] A 1-second delay before "Allow" can be tapped on permission prompts (D39). The ADB authorization prompt: later.
 - [~] Fingerprint limited to 5 attempts; passwords up to 128 characters. *Checked 2026-12-03: Android 17 already allows 64-character passwords (128 would change a public API constant, not worth it); on the Pixel 7 the fingerprint sensor's own firmware enforces lockout, so it's not an Android setting. Revisit with the Communicator.*
-- [ ] Native debugging (ptrace) blocked for bundled apps.
+- [~] Native debugging (ptrace) blocked for bundled apps. *Checked 2026-12-22: Android 17 already blocks it for every app that is part of the system (platform and privileged apps). Only ordinary apps we pre-install (Music, Weather and so on) could still debug themselves, like any app you install. GrapheneOS's per-app switch needs kernel changes, so it waits.*
 - [x] Location indicator for *all* location access.
 - [ ] Wi-Fi MAC randomization options and DHCP state flushing. *(Written 2026-12-22, not built or tested yet.)*
-- [ ] Full control over emergency alerts.
+- [ ] Full control over emergency alerts. *(Written 2026-12-22, not built or tested yet. Every alert stays on until you turn it off.)*
 
 **Battery** (owner's request, 2026-11-18; for the next release)
 - [ ] **"What's running in the background"** in Settings → Battery: every app, system service and sensor that uses battery or CPU while the screen is off, with how much, and a switch or link to stop each one. Covers what stock Android hides or lumps into "Android System", such as always-on sensors (step counting, activity recognition), always-listening features, wakelocks, alarms, jobs and network use. *(Written 2026-12-22, not built or tested yet.)*
