@@ -29,10 +29,10 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 |---|---|---|
 | Captive-portal / connectivity check | Google (`connectivitycheck.gstatic.com`) | Our server, a homelab URL, or off |
 | Network time (NTP) | `time.android.com` | Our server (authenticated, 🔒 GrapheneOS) or a homelab one |
-| A-GPS (SUPL) | `supl.google.com` | A SUPL proxy we run, or off |
-| GNSS assistance data (PSDS/XTRA) | Vendor or Google | A proxy or mirror we run |
+| A-GPS (SUPL) | Your carrier's server, or `supl.google.com` | Off by default, except in emergency calls (D88). A proxy we run: maybe later |
+| GNSS assistance data (PSDS/XTRA) | On the Pixel: Broadcom, the GPS chip's maker | Not replaced yet (D88). A mirror we run, or off |
 | DNS fallback | Google DNS | None, or a homelab resolver |
-| Network location | None (or Google with GApps) | BeaconDB, or self-hosted |
+| Network location | None (or Google with GApps) | Off by default. BeaconDB, or self-hosted (D88) |
 | WebView | Chromium (open source) | Keep LineageOS's WebView for now; Vanadium is in the backlog |
 
 **Verification:** Phase 1's privacy check boots every build and fails if *any* Google domain is contacted.

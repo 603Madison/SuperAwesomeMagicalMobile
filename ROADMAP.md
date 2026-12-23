@@ -70,11 +70,11 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
   - [x] network time: Cloudflare, then the NTP Pool (🔒 authenticated time: later)
   - [x] remote key provisioning: off
   - [x] LineageOS's stats and Updater: removed
-  - [ ] A-GPS / SUPL (Pixel 7 build)
-  - [ ] GNSS assistance data (PSDS) (Pixel 7 build)
+  - [~] A-GPS / SUPL: off unless you turn it on, and the new screen says who it asks (D88). *A server of ours: ⏳ owner.*
+  - [ ] GNSS assistance data (PSDS): the Pixel's GPS chip fetches it from Broadcom by itself. Needs a mirror we run, or off at build time (D88).
   - [x] DNS fallback: the hotspot uses Cloudflare's DNS when the upstream gives none (was Google's)
-  - [ ] A Settings screen for *ours / yours / off* (today: `adb shell settings`)
-- [ ] Network location through BeaconDB, or a server you run.
+  - [~] A Settings screen for *ours / yours / off*: **Servers this phone uses** (D88). *Written, not built or tested yet.*
+- [~] Network location through BeaconDB, or a server you run. Off until you turn it on (D88). *Written, not built or tested yet.*
 
 **Look and feel** (details in [`docs/features.md`](docs/features.md#design-system-and-theme))
 - [x] Make Lexend the default system font. (Alternatives Atkinson Hyperlegible / OpenDyslexic: later, in the font picker.)

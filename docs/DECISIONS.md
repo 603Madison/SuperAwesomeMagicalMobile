@@ -92,6 +92,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D82 | GSI builds (lineage_gsi_arm64) for Treble phones beyond the Pixel 7 | 🏗 |
 | D86 | Carrier overrides: a short fixed list, applied live, one reset per SIM (backup calling: ⏳) | 🏗 |
 | D87 | No carrier remote management (OMA-DM) on the Pixel (My Verizon Services: ⏳) | 🏗 |
+| D88 | "Servers this phone uses": ours, yours or off; network location off by default (own A-GPS server: ⏳) | 🏗 |
 
 ---
 
@@ -327,7 +328,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | `download.lineageos.org` | LineageOS's Updater looking for LineageOS builds, which can't install over ours | **Removed.** It returns, pointed at our server, with OTA updates. |
 | `8.8.8.8`, `8.8.4.4` (not seen, found in the code) | The hotspot's DNS when the upstream network gives none | **Cloudflare**, `1.1.1.1` and `1.0.0.1`. An empty list would stop the hotspot. |
 
-- **Yours or off:** the network check and the time server can be pointed at a homelab or turned off without a rebuild (global settings `captive_portal_http_url`, `captive_portal_https_url`, `captive_portal_mode`, `ntp_server`, `auto_time`). We changed the built-in *defaults*, not the overlay hooks, because the hooks would win over those settings. A Settings screen for this comes later.
+- **Yours or off:** the network check and the time server can be pointed at a homelab or turned off without a rebuild (global settings `captive_portal_http_url`, `captive_portal_https_url`, `captive_portal_mode`, `ntp_server`, `auto_time`). We changed the built-in *defaults*, not the overlay hooks, because the hooks would win over those settings. The Settings screen for it is D88.
 - **How:** patches to `packages/modules/NetworkStack` and `packages/modules/Connectivity` (both build from source here), `config_ntpServers` in SamaFrameworkOverlay, `init.sama.rc` clears `remote_provisioning.hostname` at boot (a product build property would clash with the device's), and patches to `packages/apps/LineageParts`, `packages/apps/SetupWizard` and `vendor/lineage`.
 - **The server's setup:** it must answer plain HTTP without redirecting, so the zone's *Always Use HTTPS* must leave this hostname alone. Steps in `infra/connectivitycheck/README.md`.
 - **Still open:** A-GPS (SUPL) and GNSS assistance (PSDS) live in the Pixel's vendor config, so they're done with the Pixel 7 build.
@@ -629,6 +630,31 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Small known risk:** a few carriers' settings say VoLTE must be switched on by the carrier first. One of them, Mediacom Mobile (US, runs on Verizon), lists no other way to do that. If VoLTE stays off there, this is the first thing to check. Verizon itself doesn't need it.
 - **⏳ Owner question: My Verizon Services.** It's Verizon's own app, so it's junk for everyone else. But it's also where a Verizon customer enters the address used for 911 over Wi-Fi. Removing it could change emergency calling, so it stays until the owner decides.
 - **Building:** `sama-build` now pulls the Pixel files out again whenever our list of files changes, not only when Google's image does.
+
+### D88: "Servers this phone uses" 🏗
+- **What (2026-12-22, written, not built or tested yet):** a screen in Settings > Network & internet that says which servers the phone talks to by itself, and lets you pick **ours, yours or off**. Our own app, `SamaServers`.
+
+| Row | Default | Choices |
+|---|---|---|
+| Internet check | Ours | Ours, yours, off |
+| Clock | Cloudflare, then the NTP Pool | That, yours, off |
+| Location from Wi-Fi and cell towers | **Off** | BeaconDB, yours, off |
+| GPS help (A-GPS) | Off (Android's own switch) | Shown here, changed in Location settings |
+| GPS satellite forecasts (Pixel) | Broadcom | Shown only |
+| System updates | GitHub and `ota.603norton.org` | Shown only |
+
+- **Your server is tried before it's saved** (internet check and clock). You can save it anyway.
+- **Clock off** needed a small patch to `NtpTrustedTime`: the word `off` as the server name means "ask nobody". The mobile network can still set the clock.
+- **Network location** is our own code, not microG:
+  - It asks only while an app you allowed wants your location, at most every 30 seconds, and not again while the same networks are around.
+  - It sends the hardware addresses, signal strength and frequency of nearby Wi-Fi networks. Cell towers only if there are too few networks. **Never network names.**
+  - Left out: hidden networks, names ending in `_nomap`, and made-up addresses (mostly phone hotspots). One network alone is never sent.
+  - Always https, no redirects, and the server is told not to guess from your internet address.
+  - **It never answers emergency location requests,** so emergency calls find the phone exactly as before.
+- **BeaconDB's own words (read 2026-12-22):** it doesn't record what's asked, but keeps server logs (internet address, time, app name) for 28 days. The screen says so before you turn it on. We send a plain app name with nothing about the ROM.
+- **A-GPS** is already off by default. When it's on, it asks the carrier's server, or Google's if the carrier has none. Android sends no SIM number with it, except in an emergency.
+- **⏳ Owner question: an A-GPS server of our own.** It would need a server that's always up, and the same setting is used during emergency calls. Not built.
+- **Still open: GPS satellite forecasts.** The Pixel's GPS chip downloads them from Broadcom over plain http. It can only be changed when building, by turning it off (GPS starts slower) or pointing it at a mirror we'd have to run.
 
 ### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗
 - **What (owner, 2026-12-19):** put our launcher, apps and feature set on the TCL Flip 2 / Dumbphone 2 (the companion phone in the main + mini setup) without wiping it. A full ROM if possible. Everything must work with the D-pad, because there's no touchscreen.

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Servers this phone uses</string>
+    <string name="settings_summary">Ours, yours or off</string>
+    <string name="admin_only">Only the phone\'s main user can change these.</string>
+
+    <!-- Choices -->
+    <string name="choice_ours">Ours</string>
+    <string name="choice_time_ours">Cloudflare and the NTP Pool</string>
+    <string name="choice_beacondb">BeaconDB</string>
+    <string name="choice_yours">Your own server</string>
+    <string name="choice_off">Off</string>
+    <string name="yours_now">Now: your server, %1$s</string>
+    <string name="save">Save</string>
+    <string name="trying">Trying it…</string>
+    <string name="turn_it">OK</string>
+    <string name="saved">Saved</string>
+    <string name="saved_next_network">Saved. It counts from the next time you connect.</string>
+    <string name="not_an_address">That doesn\'t look like a server address</string>
+    <string name="no_answer_title">No proper answer</string>
+    <string name="no_answer_text">%1$s didn\'t answer the way Android needs. Check the address, and that the phone is online. You can also save it now and fix the server later.</string>
+    <string name="use_anyway">Save anyway</string>
+
+    <!-- Network check -->
+    <string name="check_title">Internet check</string>
+    <string name="check_what">Each time you connect, the phone asks a small server if the internet works. That\'s how it notices Wi-Fi sign-in pages.</string>
+    <string name="check_ours">Now: ours, connectivitycheck.603norton.org</string>
+    <string name="check_off">Now: off. Sign-in pages won\'t pop up by themselves.</string>
+    <string name="check_type">Your server must answer with an empty \"204\" page, over both http and https, with a certificate Android trusts. No port number.</string>
+    <string name="check_off_title">Turn the internet check off?</string>
+    <string name="check_off_text">• Hotel and cafe sign-in pages won\'t pop up.\n• The phone won\'t notice when Wi-Fi has no internet, so it won\'t switch to mobile data by itself.</string>
+
+    <!-- Clock -->
+    <string name="time_title">Clock</string>
+    <string name="time_what">Keeps the phone\'s time right.</string>
+    <string name="time_ours">Now: Cloudflare, then the NTP Pool</string>
+    <string name="time_off">Now: off. Your mobile network can still set the clock.</string>
+    <string name="time_type">The name of your time server (NTP).</string>
+
+    <!-- Network location -->
+    <string name="location_title">Location from Wi-Fi and cell towers</string>
+    <string name="location_what">Finds you indoors and faster than GPS, by asking a server where nearby networks are.</string>
+    <string name="location_beacondb">Now: BeaconDB, a free public service</string>
+    <string name="location_off">Now: off. Only GPS is used.</string>
+    <string name="location_found">Last try: it worked.</string>
+    <string name="location_unknown">Last try: the server doesn\'t know this place.</string>
+    <string name="location_no_answer">Last try: no proper answer from the server.</string>
+    <string name="location_type">The https address of a server that works like BeaconDB or Ichnaea.</string>
+    <string name="location_ask_title">Use BeaconDB?</string>
+    <string name="location_ask_text">When an app you allowed asks for your location, the phone sends BeaconDB the hardware addresses and signal strength of nearby Wi-Fi networks, or nearby cell towers.\n\n• That tells BeaconDB roughly where you are.\n• It says it doesn\'t record what you ask, but it keeps your internet address and the time for 28 days.\n• Network names are never sent, and neither is anything about you.\n• Emergency calls don\'t use it.\n• It doesn\'t know every place yet.</string>
+
+    <!-- GPS -->
+    <string name="gps_title">GPS help (A-GPS)</string>
+    <string name="gps_what">Helps GPS start faster by asking your carrier\'s server, or Google\'s if your carrier has none. Emergency calls always use it. Tap to open Location settings.</string>
+    <string name="gps_on">Now: on</string>
+    <string name="gps_off">Now: off</string>
+    <string name="chip_title">GPS satellite forecasts</string>
+    <string name="chip_what">The GPS chip downloads these from its maker, Broadcom. There\'s no switch for it yet.</string>
+
+    <!-- Updates -->
+    <string name="updates_title">System updates</string>
+    <string name="updates_what">The list of updates comes from GitHub, and the downloads from ota.603norton.org.</string>
+</resources>

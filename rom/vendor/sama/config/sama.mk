@@ -47,6 +47,11 @@ PRODUCT_PRODUCT_PROPERTIES += \
 PRODUCT_PACKAGES += \
     SamaBackground
 
+# Servers this phone uses (D88): ours, yours or off for the internet check, the clock and network
+# location. Shown in Settings > Network & internet. Network location is off until it's turned on.
+PRODUCT_PACKAGES += \
+    SamaServers
+
 # SAM Home: the SAM greeting widget, like the greeting card on SuperAwesomeMagicalLinux's
 # dashboard (D67). A new phone's first home screen starts with it.
 PRODUCT_PACKAGES += \
