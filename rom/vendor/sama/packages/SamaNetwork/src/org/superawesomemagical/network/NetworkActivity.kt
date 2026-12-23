@@ -21,12 +21,12 @@ import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
 class NetworkActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val key = intent.getStringExtra(EXTRA_KEY) ?: return finish()
+        val networkKey = intent.getStringExtra(EXTRA_KEY) ?: return finish()
         title = intent.getStringExtra(EXTRA_NAME)
         if (savedInstanceState == null) {
             supportFragmentManager.beginTransaction()
                 .replace(com.android.settingslib.collapsingtoolbar.R.id.content_frame,
-                    NetworkFragment().apply { arguments = Bundle().apply { putString(EXTRA_KEY, key) } })
+                    NetworkFragment().apply { arguments = Bundle().apply { putString(EXTRA_KEY, networkKey) } })
                 .commit()
         }
     }
@@ -42,7 +42,8 @@ class NetworkActivity : CollapsingToolbarBaseActivity() {
 }
 
 class NetworkFragment : PreferenceFragmentCompat() {
-    private val key get() = requireArguments().getString(NetworkActivity.EXTRA_KEY)!!
+    // Not "key": inside a Preference that name means the preference's own key.
+    private val networkKey get() = requireArguments().getString(NetworkActivity.EXTRA_KEY)!!
     private val engine get() = SamaNetworkApp.engine
     private var status: Preference? = null
 
@@ -64,7 +65,7 @@ class NetworkFragment : PreferenceFragmentCompat() {
         super.onPause()
     }
 
-    private val here get() = engine.networkKey == key
+    private val here get() = engine.networkKey == networkKey
 
     private fun showStatus() {
         status?.summary = getString(if (here) TrustText.long(engine.trust) else R.string.trust_state_away)
@@ -78,9 +79,9 @@ class NetworkFragment : PreferenceFragmentCompat() {
     private fun rebuild() {
         val ctx = requireContext()
         // Forgotten in Settings meanwhile.
-        val network = WifiNetworks.saved(ctx).firstOrNull { it.key == key } ?: return requireActivity().finish()
-        val marked = Trust.marked(ctx, key, network.open)
-        val trust = Trust.get(ctx, key)
+        val network = WifiNetworks.saved(ctx).firstOrNull { it.key == networkKey } ?: return requireActivity().finish()
+        val marked = Trust.marked(ctx, networkKey, network.open)
+        val trust = Trust.get(ctx, networkKey)
         val screen = preferenceScreen
         screen.removeAll()
 
@@ -97,23 +98,23 @@ class NetworkFragment : PreferenceFragmentCompat() {
             isPersistent = false
             isChecked = marked
             setOnPreferenceChangeListener { _, on ->
-                Trust.setTrusted(ctx, key, on as Boolean)
+                Trust.setTrusted(ctx, networkKey, on as Boolean)
                 changed()
                 true
             }
         })
 
-        val rule = Rules.forNetwork(ctx, key)
+        val rule = Rules.forNetwork(ctx, networkKey)
         screen.addPreference(Preference(ctx).apply {
             title = getString(R.string.trust_vpn_title)
-            summary = if (Rules.hasOwnRule(ctx, key)) RuleChoices.label(ctx, rule)
+            summary = if (Rules.hasOwnRule(ctx, networkKey)) RuleChoices.label(ctx, rule)
             else getString(R.string.trust_vpn_same, RuleChoices.label(ctx, rule))
             setOnPreferenceClickListener {
                 RuleChoices.ask(ctx, getString(R.string.trust_vpn_title),
-                    if (Rules.hasOwnRule(ctx, key)) rule else null, getString(R.string.rule_same_wifi)) { picked ->
+                    if (Rules.hasOwnRule(ctx, networkKey)) rule else null, getString(R.string.rule_same_wifi)) { picked ->
                     // Changing the VPN doesn't change whether the network is trusted.
-                    Trust.update(ctx, key) { it.copy(trusted = marked) }
-                    Rules.set(ctx, key, picked)
+                    Trust.update(ctx, networkKey) { it.copy(trusted = marked) }
+                    Rules.set(ctx, networkKey, picked)
                     changed()
                 }
                 true
@@ -127,7 +128,7 @@ class NetworkFragment : PreferenceFragmentCompat() {
                 isPersistent = false
                 isChecked = trust.killSwitch
                 setOnPreferenceChangeListener { _, on ->
-                    Trust.update(ctx, key) { it.copy(killSwitch = on as Boolean) }
+                    Trust.update(ctx, networkKey) { it.copy(killSwitch = on as Boolean) }
                     changed()
                     true
                 }
@@ -169,7 +170,7 @@ class NetworkFragment : PreferenceFragmentCompat() {
                     isChecked = trust.pinRouters
                     setOnPreferenceChangeListener { _, on ->
                         val now = if (here) engine.router else null
-                        Trust.update(ctx, key) {
+                        Trust.update(ctx, networkKey) {
                             // Switching it on starts fresh, with the router in use now.
                             if (on as Boolean) it.copy(pinRouters = true, routers = setOfNotNull(now))
                             else it.copy(pinRouters = false)
@@ -190,8 +191,8 @@ class NetworkFragment : PreferenceFragmentCompat() {
             title = getString(R.string.trust_remove)
             summary = getString(R.string.trust_remove_summary)
             setOnPreferenceClickListener {
-                Trust.forget(ctx, key)
-                Rules.set(ctx, key, null)
+                Trust.forget(ctx, networkKey)
+                Rules.set(ctx, networkKey, null)
                 engine.trustChanged()
                 requireActivity().finish()
                 true
@@ -223,7 +224,7 @@ class NetworkFragment : PreferenceFragmentCompat() {
     }
 
     private fun setDns(dns: String?) {
-        Trust.update(requireContext(), key) { it.copy(dns = dns) }
+        Trust.update(requireContext(), networkKey) { it.copy(dns = dns) }
         changed()
     }
 
@@ -233,7 +234,7 @@ class NetworkFragment : PreferenceFragmentCompat() {
             .setMessage(getString(R.string.home_check_details, home.address, readable(home.pin)))
             .setPositiveButton(R.string.home_check_again) { _, _ -> askHomeAddress(home.address) }
             .setNeutralButton(R.string.home_check_remove) { _, _ ->
-                Trust.update(requireContext(), key) { it.copy(home = null) }
+                Trust.update(requireContext(), networkKey) { it.copy(home = null) }
                 changed()
             }
             .setNegativeButton(R.string.cancel, null)
@@ -263,7 +264,7 @@ class NetworkFragment : PreferenceFragmentCompat() {
                 .setTitle(R.string.home_check_found)
                 .setMessage(getString(R.string.home_check_confirm, result.owner, result.address, readable(result.pin)))
                 .setPositiveButton(R.string.home_check_use) { _, _ ->
-                    Trust.update(ctx, key) { it.copy(home = HomeServer(host, port, result.pin)) }
+                    Trust.update(ctx, networkKey) { it.copy(home = HomeServer(host, port, result.pin)) }
                     changed()
                 }
                 .setNegativeButton(R.string.cancel, null)

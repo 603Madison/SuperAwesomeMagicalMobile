@@ -156,9 +156,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Per-app VPN for each WireGuard profile (D37).
 - [x] A custom MAC address for each saved Wi-Fi network (D38).
 - [x] Built-in WireGuard profiles (paste or file import; QR later), plus switching any VPN app on and off (D37).
-- [~] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice). *(D92, written 2026-12-23; test on the emulator next)*
-- [~] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization. *(D92, same)*
-- [~] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check. *(D92, same; a homelab profile can set it up, D93)*
+- [x] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice). *(D92, tested on the emulator 2026-12-23)*
+- [x] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization. *(D92, tested on the emulator 2026-12-23)*
+- [x] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check. *(D92, tested on the emulator 2026-12-23; a homelab profile can set it up, D93)*
 - [x] Handle captive-portal logins: the sign-in page skips the VPN; the kill switch stays on (D37, D51).
 - [~] **Free Wi-Fi spots (D79):** switched-on spots (McDonald's built in; add others such as Hannaford on the spot) join by themselves and accept the sign-in page's terms, to save mobile data. Never types anything; the Wi-Fi VPN rule stays on. *Built 2026-12-06 on branch `claude/free-wifi-spots`; emulator test against a fake sign-in page next. Later: "teach once" recording for pages the automatic way can't handle.*
 - [x] Keep wireless Android Auto out of the tunnel (D51).
@@ -170,7 +170,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Sensors permission: allowed by default, with a toggle per app. *The switch is in App info → Permissions. Testing (2026-12-23) showed that it blocked nothing: the half that enforces it (`frameworks/native`) was never ported, in the published releases too. Ported now, needs a build and a re-test.*
 - [~] VPN leak blocking. *Written (2026-12-22) on its own branch, `claude/vpn-leaks`; it ships alone. Not built or tested yet.*
 - [x] Quick tiles require unlocking before airplane mode or network toggles change (D42).
-- [~] Optional Wi-Fi/Bluetooth auto-off timers (off by default). *Written (2026-12-22), not tested yet.*
+- [x] Optional Wi-Fi/Bluetooth auto-off timers (off by default). *Tested on the emulator 2026-12-23.*
 
 ## Phase 4: Sandboxed Google Play (opt-in), Android Auto and RCS
 
@@ -234,7 +234,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Duress PIN (opt-in), called **Wipe PIN** in Settings. *Written (2026-12-22), not built or tested yet. It only gets tested on a throwaway emulator.*
 - [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22) and built. Its settings page closed itself after the screen lock PIN; fixed 2026-12-23, needs a new build to test.*
 - [x] Profile improvements: "end session", notification forwarding. *Both tested on the emulator 2026-12-23.*
-- [~] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Tested on the emulator 2026-12-23.*
+- [x] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Tested on the emulator 2026-12-23.*
 - [~] Network and Sensors permission screens for each app, in App info → Permissions (wave 2). *Written (2026-12-22), being tested on the emulator.*
 - [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt. *Looked at 2026-12-22: secure app spawning needs three other GrapheneOS systems first (its SELinux app flags, changes to the native app starter, per-app memory tagging). Parked until the rest of this wave is tested.*
 - [ ] Stretch goal: fork Auditor and AttestationServer with our keys.

@@ -47,13 +47,22 @@ class MainFragment : PreferenceFragmentCompat() {
         if (uri != null) importQrPicture(uri)
     }
 
+    /** Trust and rules can change under the open page, from the notification or the tile. */
+    private val watcher = Runnable { activity?.runOnUiThread { if (isResumed) rebuild() } }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext())
     }
 
     override fun onResume() {
         super.onResume()
+        SamaNetworkApp.engine.watchers += watcher
         rebuild()
+    }
+
+    override fun onPause() {
+        SamaNetworkApp.engine.watchers -= watcher
+        super.onPause()
     }
 
     private fun rebuild() {

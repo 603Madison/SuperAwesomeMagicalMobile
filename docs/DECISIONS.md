@@ -717,7 +717,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **How:** `Planner.kt` makes the decisions without touching Android, so it has its own tests (`tests/`). Do Not Disturb and gray go through Android's own modes, so they show up in Settings > Modes.
 
 ### D92: Trusted networks 🏗
-- **What (2026-12-23, written, not tested on a device yet):** in SAM Network, a saved Wi-Fi network can be marked as **trusted** (home, work). It adds to the rules from D37 and doesn't replace them. No VPN rule changes by itself.
+- **What (2026-12-23, tested on the emulator, not on a phone yet):** in SAM Network, a saved Wi-Fi network can be marked as **trusted** (home, work). It adds to the rules from D37 and doesn't replace them. No VPN rule changes by itself.
 - **Three ways to trust a network:** a one-time notice when you first join one (only if other Wi-Fi uses a VPN), a quick settings tile, and the list in SAM Network. All of them need an unlocked phone.
 - **Trust follows the saved network** (name and security type), not just the name. Networks without a password can't be trusted. Forgetting a network in Settings also forgets its trust and its rule.
 - **On a trusted network you can choose:** the VPN (off unless you pick one), the kill switch, and Private DNS (don't change it, the network's own, or a provider). Private DNS goes back to what it was when you leave.
