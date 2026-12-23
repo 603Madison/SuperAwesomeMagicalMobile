@@ -592,6 +592,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Notification forwarding:** one user can send a "you have a notification" note to the user currently on screen. **Off by default**, switched on per user.
   - **Wipe PIN** (GrapheneOS calls it a duress PIN): typing it wherever the phone asks for your PIN erases the phone's keys and eSIMs, then powers it off. **It can't be undone.** Off until you set it up. If it ever matches your real PIN, the real PIN wins. We call it "Wipe PIN" so nobody confuses it with emergency calling, which it doesn't touch.
   - **Fingerprint PIN** (GrapheneOS calls it a second factor PIN): the lock screen asks for a short PIN after your fingerprint. **Off** until you set it, in the fingerprint settings. Your normal PIN or password still works by itself, and the Wipe PIN works here too. We left out GrapheneOS's scrambled keypad because LineageOS already has one.
+- **Third batch (2026-12-22, written, not built or tested yet):** ported from GrapheneOS with our own wording, original authors kept in each patch:
+  - **Storage Scopes:** an app thinks it can see all your files, but sees only its own plus the ones you pick. **Off** until you turn it on for an app.
+  - **Contact Scopes:** an app thinks it can see your contacts, but sees only the numbers, emails, people or labels you pick, and can never change them. It also gets an empty SIM card phonebook. **Off** until you turn it on for an app.
+  - **Folder names:** apps without a storage permission can no longer read the names of folders that aren't theirs. This one is on for every app. If it breaks something: `adb shell settings put global sama_hide_folder_names 0`.
+  - **End session:** the user switcher can sign a user out, which locks away that user's files again.
+  - **LTE only:** one more choice in Preferred network type, off unless you pick it. Normal calls then need VoLTE. It only sets the preferred network and doesn't touch emergency calling.
 - **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
 
 ### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗

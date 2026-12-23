@@ -93,7 +93,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] **Hotspot "Route as phone data"**: tethered traffic leaves at TTL 64 like the phone's own and skips the carrier's tethering checks, with no custom kernel (D47). Real TTL test on the Pixel 7.
 - [x] **Mobile data speed limit** for downloads and uploads: 64 kbps to 50 Mbps, or type your own (D61).
 - [x] **"Satellite" in Preferred network type**: use only a satellite network such as T-Satellite, until restart (D62).
-- [ ] 🔒 LTE-only mode.
+- [~] 🔒 LTE-only mode. *Written (2026-12-22), not built or tested yet: "LTE only (calls need VoLTE)" in Preferred network type. Emergency calls must be checked before it ships.*
 - [ ] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk.
 - [ ] A per-SIM carrier config override engine. The friendly toggles below are presets built on it, all logged in settings history.
 - [ ] **Force-enable backup calling and SMS** toggle. Experimental, off by default. Real test on the Pixel 7 with both lines active, checking calls, plain SMS and MMS separately.
@@ -207,7 +207,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Test with Google's Desktop Head Unit (DHU) in the VM first, then in your car, wired and wireless.
 
 **🔒 GrapheneOS wave 3**
-- [ ] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone.
+- [~] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone. *Written (2026-12-22), not built or tested yet.*
 - [ ] Secure Paste, once GrapheneOS's version has settled.
 
 **RCS**
@@ -233,7 +233,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Block USB data while locked; charging always works. Wired Android Auto keeps working. *Written (2026-12-22): new USB data connections need the phone unlocked, by default. A cable that was already connected keeps working. **Needs a test on the real Pixel** (the emulator has no USB port).*
 - [~] Duress PIN (opt-in), called **Wipe PIN** in Settings. *Written (2026-12-22), not built or tested yet. It only gets tested on a throwaway emulator.*
 - [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22), not built or tested yet.*
-- [~] Profile improvements: "end session", notification forwarding. *Notification forwarding is written (2026-12-22), not built or tested yet. "End session" is still to do.*
+- [~] Profile improvements: "end session", notification forwarding. *Both are written (2026-12-22), not built or tested yet.*
 - [~] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Written (2026-12-22), being tested on the emulator.*
 - [~] Network and Sensors permission screens for each app, in App info → Permissions (wave 2). *Written (2026-12-22), being tested on the emulator.*
 - [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt. *Looked at 2026-12-22: secure app spawning needs three other GrapheneOS systems first (its SELinux app flags, changes to the native app starter, per-app memory tagging). Parked until the rest of this wave is tested.*
