@@ -266,7 +266,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] **Shade and menus like SAM Linux (D67):** done: the power button and Power off in red, the shade's time and date in blue, "You're all caught up" with a double tick in a soft circle. The volume panel already matches. To come: the home screen.
 - [x] **Wallpapers (D66):** 76 wallpapers (drawn, public domain and CC0), a daily spotlight, and four live wallpapers with an unlock animation.
 - [~] **"Wallpaper and style" picker:** palettes, fonts, icon shapes, clock faces, in one place. *Palettes done: SAM Linux's eight colour schemes in Settings → Display → Colour scheme (D74). To come: fonts, icon shapes, clock faces, and one place for all of them.*
-- [ ] **Driving mode:** when Android Auto connects, the phone switches to a calm driving lock screen and batches non-urgent notifications.
+- [~] **Driving mode:** when Android Auto connects, the phone switches to a calm driving lock screen and batches non-urgent notifications. *Written (D96), not tested yet: AARE turns on a "Driving" mode, and the lock screen says "Quiet while you drive".*
 
 ## Phase 7: SuperAwesomeMagical Messages
 

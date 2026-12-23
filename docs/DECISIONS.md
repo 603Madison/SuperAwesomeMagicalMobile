@@ -100,6 +100,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D93 | Homelab profile: one QR code or file, previewed first; updates can come from your own server | 🏗 |
 | D94 | Setup presets: "Just make it work", "Max privacy", "Tinkerer"; every setup page shows "Step 3 of 9" | 🏗 |
 | D95 | AI: one provider for the whole phone, apps ask first, everything sent is listed; a plain chat as the assistant | 🏗 |
+| D96 | Driving mode: AARE turns on an Android mode; non-urgent notifications wait until you arrive | 🏗 |
 
 ---
 
@@ -766,3 +767,17 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **The assistant's standing instructions** ("plain words, short sentences") go along with every question you ask there. You can read and change them.
 - **The key** is in the app's own storage, encrypted until you unlock the phone, and left out of backups.
 - **Later:** phone actions over MCP, local speech, call screening, models on the phone itself, and filling in the AI address from a homelab profile (D93).
+
+### D96: Driving mode 🏗
+**TL;DR:** when the car connects, the phone goes quiet and dim. What isn't urgent waits out of sight and shows up when you arrive.
+
+- **What (2026-12-23, written, not tested yet):** AARE turns on an Android mode called "Driving" when the car connects, and turns it off when the drive ends. If AARE crashes mid-drive, the mode ends the next time AARE starts.
+- **Still comes through:** calls from anyone, alarms, reminders, calendar events, media, texts from starred people, and priority conversations.
+- **Your texts still show on the car screen.** They only stay off the phone's screen. Navigation stays visible too.
+- **The lock screen** dims the wallpaper, doesn't light up by itself, and says "Quiet while you drive".
+- **You can change it.** The mode is in Settings > Modes. AARE never overwrites your changes. The switch in AARE turns it off completely.
+- **On by default** where AARE already has Do Not Disturb access: new phones have it, updated phones give it once from AARE's checklist. If you ever used AARE's switch, your choice stays.
+- **Why a mode and not our notification digest (D73):** the digest puts notifications away completely, so your texts would disappear from the car screen as well.
+- **Also fixed:** the lock screen no longer says "All caught up" while a mode hides notifications, because some may be waiting.
+- **Only AARE does this for now.** Google's own Android Auto (in the Play sandbox) doesn't turn it on.
+- **How:** AARE patch 0003 and frameworks/base patch 0136.
