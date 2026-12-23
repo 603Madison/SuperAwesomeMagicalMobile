@@ -53,12 +53,15 @@ property_files=$(get ota-property-files)
 [[ $timestamp =~ ^[0-9]+$ && $sdk =~ ^[0-9]+$ ]] || die "the OTA metadata lacks a timestamp or SDK level"
 # LineageOS spreads its props over the partitions (ro.lineage.version and releasetype are in
 # product's build.prop), so read all of them.
-props=$(for f in SYSTEM/build.prop PRODUCT/etc/build.prop SYSTEM_EXT/etc/build.prop; do
-  unzip -p "$dir/signed-target_files.zip" "$f" 2>/dev/null || true
-done)
+# The build job saves them in the release folder; older releases still have the target files.
+if [ -s "$dir/build.prop" ]; then props=$(cat "$dir/build.prop"); else
+  props=$(for f in SYSTEM/build.prop PRODUCT/etc/build.prop SYSTEM_EXT/etc/build.prop; do
+    unzip -p "$dir/signed-target_files.zip" "$f" 2>/dev/null || true
+  done)
+fi
 prop() { sed -n "s/^$1=//p" <<<"$props" | head -1; }
 device=$(prop ro.lineage.device); version=$(prop ro.lineage.build.version); type=$(prop ro.lineage.releasetype)
-[ -n "$device" ] && [ -n "$version" ] && [ -n "$type" ] || die "couldn't read the device, version and type from the target files"
+[ -n "$device" ] && [ -n "$version" ] && [ -n "$type" ] || die "couldn't read the device, version and type from build.prop or the target files"
 size=$(stat -c %s "$zip")
 sha=$(sha256sum "$zip" | cut -d' ' -f1)
 name=$(basename "$zip")

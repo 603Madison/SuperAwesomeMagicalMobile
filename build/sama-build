@@ -27,7 +27,8 @@
 #   boot            headless emulator boot test: waits for boot, saves a screenshot and logcat
 #   all             sync + emu + boot   (the Phase 1 "one command")
 #   view            run the emulator so you can use it from a web browser (background only)
-#   pixel           the Pixel 7 (panther) release, signed with our keys (see the Pixel 7 section below)
+#   pixel           a Pixel release, signed with our keys: the Pixel 7 (panther), or the phone in
+#                   SAMA_DEVICE (see build/devices, and the Pixel section below)
 #   privacy         privacy check: record a wiped phone's network traffic while it sits idle, and
 #                   fail if it contacted Google (report in logs/privacy-<time>/report.md)
 #
@@ -40,6 +41,9 @@
 #   VIEW_PORT       browser viewer port             (default: 6080)
 #   WIPE=1          view: factory-reset the emulator before starting it
 #   PRIVACY_MINUTES privacy: how long the phone sits idle (default: 15)
+#   SAMA_DEVICE     pixel: which phone, by codename (default: panther; the list is build/devices)
+#   SAMA_KEEP_BUILD=1  pixel, other phones: keep the target files, images, blobs and factory image
+#                   after a good release (about 45 GB; normally only what you install is kept)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
@@ -69,7 +73,8 @@ EMU_TARGET="sdk_phone_x86_64"
 EMU_OUT="out-emu"
 # GSI (Generic System Image): one system.img that boots on any Treble-capable phone (D82).
 # breakfast turns this short name into lineage_gsi_arm64-<release>-<variant>.
-GSI_TARGET="${GSI_TARGET:-gsi_arm64}"
+# SAMA_DEVICE=communicator makes the Clicks Communicator's version of it (D100).
+GSI_TARGET="${GSI_TARGET:-$([ "${SAMA_DEVICE:-}" = communicator ] && echo sama_communicator || echo gsi_arm64)}"
 GSI_VARIANT="${GSI_VARIANT:-userdebug}"
 GSI_OUT="out-gsi"
 # Build variants. The Pixel ships as "user" (2026-12-05, owner): no debug build signals, no root.
@@ -79,7 +84,9 @@ EMU_VARIANT="${EMU_VARIANT:-eng}"
 PIXEL_VARIANT="${PIXEL_VARIANT:-user}"
 # A Pixel build needs room for the release (~16 GB) plus the build's own growth. The Dec 13 2026
 # auto-update ran 5 hours and then died writing the release ("No space left on device").
-PIXEL_MIN_FREE_GB="${PIXEL_MIN_FREE_GB:-40}"
+# A phone other than the Pixel 7 starts from nothing: its output folder and factory image come on top.
+PIXEL_DEVICE="${SAMA_DEVICE:-panther}"
+PIXEL_MIN_FREE_GB="${PIXEL_MIN_FREE_GB:-$([ "$PIXEL_DEVICE" = panther ] && echo 40 || echo 55)}"
 # After a good release, keep this many newest release folders (plus any named in release/.keep,
 # e.g. lockable releases installed on the phone's slots) and delete the rest.
 RELEASE_KEEP="${RELEASE_KEEP:-3}"
@@ -106,6 +113,20 @@ REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
+# One column of a phone's line in build/devices: 2 name, 3 family tree, 4 chip tree, 5 status.
+device_info() {  # <codename> <column>
+  awk -F'|' -v d="$1" -v c="$2" '!/^#/ { n = $1; gsub(/ /, "", n); if (n == d) { gsub(/^ +| +$/, "", $c); print $c; exit } }' \
+    "$SCRIPT_DIR/devices"
+}
+check_device() {  # <job>: stops unless the phone in SAMA_DEVICE can be built
+  [ "$PIXEL_DEVICE" = communicator ] && [ "$1" = gsi ] && return 0
+  local status; status=$(device_info "$PIXEL_DEVICE" 5)
+  case "$status" in
+    main|builds) ;;
+    staged*) die "the $(device_info "$PIXEL_DEVICE" 2) ($PIXEL_DEVICE) can't be built yet: ${status#staged: }" ;;
+    *) die "unknown phone '$PIXEL_DEVICE'; the codenames are in build/devices" ;;
+  esac
+}
 # A path as you'd see it on the build VM (jobs see the tree at $CROOT).
 show() { local p="$1" h="${SAMA_HOST_ROOT:-$SAMA_ROOT}"; echo "${h}${p#"$SAMA_ROOT"}"; }
 
@@ -144,6 +165,7 @@ podman_args() {
     -e SAMA_HOST_ROOT="$SAMA_ROOT" \
     -e SAMA_KEEP_GOING="${SAMA_KEEP_GOING:-0}" \
     -e SAMA_TEST_APPS="$SAMA_TEST_APPS" \
+    -e SAMA_DEVICE="$PIXEL_DEVICE" -e SAMA_KEEP_BUILD="${SAMA_KEEP_BUILD:-}" \
     -e EMU_VARIANT="$EMU_VARIANT" -e PIXEL_VARIANT="$PIXEL_VARIANT" \
     -e LINEAGE_BRANCH="$LINEAGE_BRANCH" \
     -e JOBS="$JOBS" \
@@ -195,7 +217,7 @@ low_priority() {
 run_fg() {
   [ "$1" = view ] && die "the viewer only runs in the background: $0 start view"
   [ "$1" = m ] && [ $# -lt 2 ] && die "usage: $0 m <module...>"
-  preflight; check_emulator_free "$1"
+  check_device "$1"; preflight; check_emulator_free "$1"
   local tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-it)
   mapfile -t args < <(podman_args)
   mapfile -t pre < <(low_priority "$1")
@@ -203,7 +225,7 @@ run_fg() {
 }
 
 run_bg() {
-  local job="$1"; preflight; check_emulator_free "$job"
+  local job="$1"; check_device "$job"; preflight; check_emulator_free "$job"
   local name="sama-$job"
   if podman container exists "$name"; then
     running "$job" && die "job '$job' is already running; see '$0 status' (stop it with: $0 stop $job)"
@@ -343,16 +365,40 @@ envsetup() {
 # Copy our own code (rom/) into the tree and apply patches/ on top of the
 # revisions the LineageOS manifest pins. Safe to run again: unchanged projects
 # are skipped.
-# Our local manifests: the Pixel 7's device projects (what 'breakfast panther' would add) and extra
-# projects such as external/hardened_malloc (D84). The tree gets exactly the ones in this repo: a
-# dropped one is removed along with its source folder, because the build picks up any Android.bp it
+# The projects of the phone in SAMA_DEVICE, in the way 'breakfast' would add them. The Pixel 7's are
+# always there (build/local_manifests/roomservice.xml), so only the missing ones are listed.
+device_manifest() {
+  local family chip x done=" "
+  family=$(device_info "$PIXEL_DEVICE" 3); chip=$(device_info "$PIXEL_DEVICE" 4)
+  echo '<?xml version="1.0" encoding="UTF-8"?>'
+  echo "<!-- Written by build/sama-build for SAMA_DEVICE=$PIXEL_DEVICE. -->"
+  echo '<manifest>'
+  for x in "$PIXEL_DEVICE" "$family" "$chip" "$family-kernels"; do
+    [ "$family" = - ] && continue   # no device tree (the Communicator's GSI)
+    [[ $done == *" $x "* ]] && continue
+    done+="$x "
+    grep -q "path=\"device/google/$x\"" /sama/local_manifests/*.xml && continue
+    echo "  <project path=\"device/google/$x\" remote=\"github\" name=\"LineageOS/android_device_google_$x\" />"
+  done
+  echo '</manifest>'
+}
+
+# Our local manifests: the Pixel 7's device projects (what 'breakfast panther' would add), those of the
+# phone in SAMA_DEVICE and extra projects such as external/hardened_malloc (D84). The tree gets exactly
+# these: a dropped one is removed along with its source folder, because the build picks up any Android.bp it
 # finds and a leftover folder breaks it. Run by sync and apply, so switching branches is safe too.
 local_manifests() {
-  local dir="$SRC/.repo/local_manifests" before after p
+  local dir="$SRC/.repo/local_manifests" before after p want
   paths_in() { cat "$dir"/*.xml 2>/dev/null | grep -oP '<project\b[^>]*?\bpath="\K[^"]+' | sort -u || true; }
   mkdir -p "$dir"
   before=$(paths_in)
-  rsync -rc --delete /sama/local_manifests/ "$dir/"
+  want=$(mktemp -d)
+  cp /sama/local_manifests/*.xml "$want/"
+  device_manifest >"$want/sama-device.xml"
+  grep -q '<project' "$want/sama-device.xml" || rm "$want/sama-device.xml"
+  chmod 755 "$want"; chmod 644 "$want"/*
+  rsync -rc --delete "$want/" "$dir/"
+  rm -rf "$want"
   after=$(paths_in)
   while read -r p; do
     [ -n "$p" ] || continue
@@ -371,7 +417,7 @@ job_apply() {
   local_manifests
   local m missing=()
   while read -r m; do [ -z "$m" ] || [ -d "$SRC/$m" ] || missing+=("$m"); done \
-    < <(cat /sama/local_manifests/*.xml | grep -oP '<project\b[^>]*?\bpath="\K[^"]+')
+    < <(cat "$SRC"/.repo/local_manifests/*.xml | grep -oP '<project\b[^>]*?\bpath="\K[^"]+')
   if [ "${#missing[@]}" -gt 0 ]; then
     log "fetching ${missing[*]} (new in build/local_manifests)"
     (cd "$SRC" && repo sync -c --no-tags --no-clone-bundle "${missing[@]}") || die "couldn't fetch ${missing[*]}"
@@ -435,6 +481,8 @@ job_apply() {
   fi
   for proj in "${now[@]}"; do
     dir="$SRC/$proj"
+    # Trees of phones that aren't being built aren't fetched, so their patches wait.
+    [[ $proj == device/* && ! -e $dir/.git ]] && continue
     [ -d "$dir/.git" ] || die "patches/$proj: no such project in the tree"
     stamp="$(git -C "$dir" rev-parse --absolute-git-dir)/sama-applied"
     want="$(patch_stamp "$REPO/patches/$proj") $(git -C "$dir" rev-parse HEAD)"
@@ -497,18 +545,20 @@ job_gsi() {
   ls -lh "$ANDROID_PRODUCT_OUT"/system.img 2>/dev/null || true
 }
 
-# ---------------------------------------------------------------- Pixel 7 (panther) release
+# ---------------------------------------------------------------- Pixel releases
 #
-# The Pixel 7 build, signed with our own keys (not the public test keys):
+# The Pixel 7 (panther) unless SAMA_DEVICE names another phone from build/devices. Signed with our own
+# keys (not the public test keys):
 #   1. vendor blobs: extracted once from Google's factory image in $SAMA_ROOT/factory
-#      (you download it: Google's terms apply), minus the Google AI apps (device patch)
-#   2. apply our code and patches, 'breakfast panther user' (PIXEL_VARIANT), build the target files
+#      (build/fetch-factory gets the one the device tree asks for), minus the Google AI apps
+#      (device patch)
+#   2. apply our code and patches, 'breakfast <phone> user' (PIXEL_VARIANT; it also builds the
+#      kernel from source, into out-kernel/), build the target files
 #   3. sign the apps and APEXes with our keys (each APEX gets its own key, made on first use),
 #      and every verified-boot image with our AVB key
 #   4. a flashable OTA zip and the boot images, with SHA-256 sums, in $SAMA_ROOT/release
 # Keys live in $SAMA_ROOT/.android-certs, outside the repo. Back them up offline.
 
-PIXEL_DEVICE="panther"
 KEYS="$SAMA_ROOT/.android-certs"
 
 # The Pixel's extracted vendor blobs break every other target (Soong reads every Android.bp in the
@@ -532,20 +582,23 @@ blobs_in() {  # <device>: bring that device's blobs back for its build
 }
 
 pixel_blobs() {
-  local zip vendor="$SRC/vendor/google/$PIXEL_DEVICE"
-  zip=$(ls -t "$SAMA_ROOT"/factory/"$PIXEL_DEVICE"-*-factory-*.zip 2>/dev/null | head -1)
-  # Up to date: extracted from the newest factory image we have.
-  if [ -f "$vendor/$PIXEL_DEVICE-vendor.mk" ] &&
-     { [ -z "$zip" ] || [ "$(cat "$vendor/.sama-extracted-from" 2>/dev/null)" = "$(basename "$zip")" ]; }; then
+  local zip fw from family tree vendor="$SRC/vendor/google/$PIXEL_DEVICE"
+  family=$(device_info "$PIXEL_DEVICE" 3); tree="$SRC/device/google/$family"
+  fw=$(sed -n 's|.*BuildFingerprint=google/[a-z]*/[a-z]*:[0-9]*/\([A-Z0-9.]*\)/.*|\1|p' "$tree/lineage_$PIXEL_DEVICE.mk" | head -1)
+  [ -n "$fw" ] || die "can't read which firmware $tree/lineage_$PIXEL_DEVICE.mk asks for"
+  /sama/fetch-factory "$PIXEL_DEVICE" "$fw" || die "no factory image $fw for $PIXEL_DEVICE"
+  zip=$(ls -t "$SAMA_ROOT/factory/$PIXEL_DEVICE-${fw,,}"-factory-*.zip | head -1)
+  # Up to date: extracted from this factory image, with today's list of files.
+  from="$(basename "$zip") $(cat "$tree/$PIXEL_DEVICE"/proprietary-files*.txt | sha256sum | cut -c1-16)"
+  if [ -f "$vendor/$PIXEL_DEVICE-vendor.mk" ] && [ "$(cat "$vendor/.sama-extracted-from" 2>/dev/null)" = "$from" ]; then
     return 0
   fi
-  [ -n "$zip" ] || die "no vendor blobs yet: put Google's $PIXEL_DEVICE factory image zip in $SAMA_HOST_ROOT/factory first"
   log "extracting vendor blobs from $(basename "$zip")"
   rm -rf "$vendor"
-  (cd "$SRC/device/google/pantah/$PIXEL_DEVICE" && PYTHONPATH="$SRC/tools/extract-utils" python3 ./extract-files.py "$zip") \
+  (cd "$tree/$PIXEL_DEVICE" && PYTHONPATH="$SRC/tools/extract-utils" python3 ./extract-files.py "$zip") \
     || die "blob extraction failed"
   [ -f "$vendor/$PIXEL_DEVICE-vendor.mk" ] || die "extraction made no vendor makefile"
-  basename "$zip" >"$vendor/.sama-extracted-from"
+  echo "$from" >"$vendor/.sama-extracted-from"
 }
 
 # Each APEX in the build gets its own payload key and container certificate (4096-bit RSA).
@@ -570,6 +623,7 @@ pixel_apex_args() {  # <target files zip>; prints sign_target_files_apks argumen
 }
 
 job_pixel() {
+  check_device pixel
   [ -z "$SAMA_TEST_APPS" ] || die "a Pixel release never takes test apps; run it without SAMA_TEST_APPS"
   [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
   local free_gb
@@ -640,17 +694,32 @@ job_pixel() {
     >"$out/verify-avb.txt" 2>&1 || vrc=$?
   cat "$out/verify-avb.txt"
   [ "$vrc" = 0 ] || die "verified boot check failed (exit $vrc; see $out/verify-avb.txt): don't publish this release"
+  # What publish-ota needs from the target files, in case those are deleted.
+  for part in SYSTEM/build.prop PRODUCT/etc/build.prop SYSTEM_EXT/etc/build.prop; do
+    unzip -p "$out/signed-target_files.zip" "$part" 2>/dev/null || true
+  done >"$out/build.prop"
+  if [ "$PIXEL_DEVICE" != panther ] && [ -z "${SAMA_KEEP_BUILD:-}" ]; then slim_release "$out"; fi
   log "release ready: $SAMA_HOST_ROOT/release/$PIXEL_DEVICE-$stamp"
   ls -lh "$out"
   prune_releases
 }
 
-# Deletes old release folders: keeps the newest $RELEASE_KEEP and any named in release/.keep
+# A dozen phones don't fit on the disk with everything the Pixel 7 keeps. What you install stays: the
+# update zip, the boot images, our public key, the checksums and the verified-boot report (~2.6 GB).
+slim_release() {  # <release folder>
+  log "removing $PIXEL_DEVICE's build files (SAMA_KEEP_BUILD=1 keeps them)"
+  rm -f "$1/signed-target_files.zip" "$1/images.zip"
+  (cd "$1" && sha256sum ./*.zip ./*.img avb_pkmd.bin > SHA256SUMS)
+  rm -rf "${SRC:?}/out/target/product/$PIXEL_DEVICE" "$SRC/vendor/google/$PIXEL_DEVICE" "$BLOBS_STASH/google/$PIXEL_DEVICE"
+  rm -f "$SAMA_ROOT/factory/$PIXEL_DEVICE"-*-factory-*.zip
+}
+
+# Deletes old release folders of this phone: keeps the newest $RELEASE_KEEP and any named in release/.keep
 # (one folder name per line). Published updates stay downloadable from GitHub either way.
 prune_releases() {
   local dir="$SAMA_ROOT/release" keep=() d n=0
   [ -f "$dir/.keep" ] && mapfile -t keep < <(grep -v '^#' "$dir/.keep" | sed '/^$/d')
-  for d in $(ls -1td "$dir"/*/ 2>/dev/null); do
+  for d in $(ls -1td "$dir/$PIXEL_DEVICE"-*/ 2>/dev/null); do
     d="${d%/}"; n=$((n + 1))
     [ "$n" -le "$RELEASE_KEEP" ] && continue
     printf '%s\n' "${keep[@]}" | grep -qxF "$(basename "$d")" && continue
@@ -871,6 +940,6 @@ case "${1:-}" in
   shell)  preflight; mapfile -t args < <(podman_args)
           exec podman run --rm -it "${args[@]}" "$IMAGE" bash ;;
   inner)  shift; inner "$@" ;;
-  sync|apply|emu|boot|all|view|privacy|pixel|m) run_fg "$@" ;;
-  *)      sed -n '2,35p' "$0"; exit 1 ;;
+  sync|apply|emu|gsi|boot|all|view|privacy|pixel|m) run_fg "$@" ;;
+  *)      sed -n '2,/^set -euo/{/^#/p}' "$0"; exit 1 ;;
 esac; exit $?   # on the same line: bash must not read on if this file was edited during a job

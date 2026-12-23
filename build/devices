@@ -1,0 +1,29 @@
+# The phones this repo can build, one per line (read by build/sama-build and build/build-devices):
+#   codename | name | family tree | chip tree | status
+#
+# Trees are LineageOS's: device/google/<x> comes from LineageOS/android_device_google_<x>. For some
+# phones the family tree is the phone's own.
+# Status:
+#   main     the owner's phone: tested, published every month (build/auto-update)
+#   builds   LineageOS supports it and our patches fit; not tested on a real phone by us
+#   staged   can't be built yet; the last column says what's missing
+panther  | Pixel 7           | pantah   | gs201   | main
+cheetah  | Pixel 7 Pro       | pantah   | gs201   | builds
+shiba    | Pixel 8           | shusky   | zuma    | builds
+husky    | Pixel 8 Pro       | shusky   | zuma    | builds
+akita    | Pixel 8a          | akita    | zuma    | builds
+tokay    | Pixel 9           | caimito  | zumapro | builds
+caiman   | Pixel 9 Pro       | caimito  | zumapro | builds
+komodo   | Pixel 9 Pro XL    | caimito  | zumapro | builds
+comet    | Pixel 9 Pro Fold  | comet    | zumapro | builds
+tegu     | Pixel 9a          | tegu     | zumapro | builds
+frankel  | Pixel 10          | muzel    | laguna  | builds
+blazer   | Pixel 10 Pro      | muzel    | laguna  | builds
+mustang  | Pixel 10 Pro XL   | muzel    | laguna  | builds
+rango    | Pixel 10 Pro Fold | rango    | laguna  | builds
+stallion | Pixel 10a         | stallion | zumapro | builds
+cubs     | Pixel 11          | -        | -       | staged: LineageOS has no Pixel 11 device tree yet, and Google's firmware needs Android 17 QPR2 (LineageOS 24.0 is QPR1)
+grizzly  | Pixel 11 Pro      | -        | -       | staged: LineageOS has no Pixel 11 device tree yet, and Google's firmware needs Android 17 QPR2 (LineageOS 24.0 is QPR1)
+kodiak   | Pixel 11 Pro XL   | -        | -       | staged: LineageOS has no Pixel 11 device tree yet, and Google's firmware needs Android 17 QPR2 (LineageOS 24.0 is QPR1)
+yogi     | Pixel 11 Pro Fold | -        | -       | staged: LineageOS has no Pixel 11 device tree yet, and Google's firmware needs Android 17 QPR2 (LineageOS 24.0 is QPR1)
+communicator | Clicks Communicator | -  | -       | staged: no phones delivered yet, and no kernel source or device tree is public; only 'gsi' builds for it (docs/clicks-communicator.md)
