@@ -92,5 +92,19 @@
     <string name="next_up_allow_calendar">Allow the calendar</string>
     <string name="next_up_titles_hidden">Names are hidden, so it says \"In 25 min: calendar event\". To see names, let the lock screen show sensitive content. That shows the text of your notifications there too.</string>
     <string name="next_up_lock_screen_settings">Lock screen notifications</string>
+    <!-- Everything about how the phone looks, in one place (D98). -->
+    <string name="look">Wallpaper &amp; style</string>
+    <string name="look_wallpaper">Wallpaper and lock screen clock</string>
+    <string name="look_wallpaper_summary">Pictures, live wallpapers, four clocks and lock screen shortcuts</string>
+    <string name="look_daily">Daily wallpaper</string>
+    <string name="look_daily_summary">A new picture every day, without the internet</string>
+    <string name="look_font">Font</string>
+    <string name="look_font_summary">The letters everywhere on the phone</string>
+    <string name="look_icons">App icons</string>
+    <string name="look_icons_summary">Their shape and colours on the home screen</string>
+    <string name="look_dark">Dark theme</string>
+    <string name="look_dark_summary">Light text on a dark background</string>
+    <string name="look_size">Text and display size</string>
+    <string name="look_size_summary">Bigger or smaller, and bold text</string>
     <string name="back">Back</string>
 </resources>

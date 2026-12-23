@@ -1,0 +1,474 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 08:50:47 -0500
+Subject: [PATCH] SystemUI: four lock screen clocks to choose from
+
+Wallpaper & style listed one clock. There are four now: two colours (as before),
+one colour, Atkinson Hyperlegible and OpenDyslexic. They share the layout and the
+animations of the default clock.
+
+The clock colour that the person picks is used again: the two theme colours
+painted over it. The thin-to-bold slider has one group, because our fonts have no
+round variant, and it now starts at the clock's real weight.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/packages/SystemUI/customization/res/values/strings.xml b/packages/SystemUI/customization/res/values/strings.xml
+index 897c842b6..ffc2a70c1 100644
+--- a/packages/SystemUI/customization/res/values/strings.xml
++++ b/packages/SystemUI/customization/res/values/strings.xml
+@@ -18,8 +18,16 @@
+ -->
+ <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+     <!-- default clock face name [CHAR LIMIT=NONE]-->
+-    <string name="clock_default_name">Default</string>
++    <string name="clock_default_name">Two colors</string>
+ 
+     <!-- default clock face description [CHAR LIMIT=NONE]-->
+-    <string name="clock_default_description">Digital default</string>
++    <string name="clock_default_description">Hours and minutes in two colors</string>
++
++    <!-- SuperAwesomeMagicalMobile: other lock screen clocks. Name and description [CHAR LIMIT=NONE]-->
++    <string name="sama_clock_plain_name">One color</string>
++    <string name="sama_clock_plain_description">The whole clock in one color</string>
++    <string name="sama_clock_atkinson_name">Easy to read</string>
++    <string name="sama_clock_atkinson_description">Easy to read: digits that are hard to mix up</string>
++    <string name="sama_clock_opendyslexic_name">OpenDyslexic</string>
++    <string name="sama_clock_opendyslexic_description">OpenDyslexic: digits that are heavier at the bottom</string>
+ </resources>
+\ No newline at end of file
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt
+index c199a5fd0..b5357a14e 100644
+--- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt
+@@ -15,10 +15,8 @@ package com.android.systemui.shared.clocks
+ 
+ import android.content.Context
+ import android.content.res.Resources
+-import android.graphics.Typeface
+ import android.os.Vibrator
+ import android.view.LayoutInflater
+-import com.android.systemui.customization.R
+ import com.android.systemui.customization.clocks.ClockContextImpl
+ import com.android.systemui.customization.clocks.ClockLogger
+ import com.android.systemui.customization.clocks.TimeKeeper
+@@ -36,6 +34,7 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
+ import com.android.systemui.shared.clocks.controller.FlexClockController
+ import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.buildPresetGroup
+ import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.getDefaultAxes
++import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.presetStyleFor
+ 
+ private val TAG = DefaultClockProvider::class.simpleName
+ const val DEFAULT_CLOCK_ID = "DEFAULT"
+@@ -57,10 +56,9 @@ constructor(
+     }
+ 
+     override fun getClocks(): List<ClockMetadata> {
+-        return listOf(
+-            ClockMetadata(DEFAULT_CLOCK_ID),
+-            ClockMetadata(FLEX_CLOCK_ID, isDeprecated = true, replacementTarget = DEFAULT_CLOCK_ID),
+-        )
++        // SuperAwesomeMagicalMobile: more than one clock to choose from.
++        return SamaClockFace.entries.map { ClockMetadata(it.clockId) } +
++            ClockMetadata(FLEX_CLOCK_ID, isDeprecated = true, replacementTarget = DEFAULT_CLOCK_ID)
+     }
+ 
+     override fun createClock(ctx: Context, settings: ClockSettings): ClockController {
+@@ -73,7 +71,7 @@ constructor(
+         val clockSettings = settings.copy(axes = ClockAxisStyle(fontAxes))
+         val typefaceCache =
+             TypefaceCache<Unit>(buffers.infraMessageBuffer, NUM_CLOCK_FONT_ANIMATION_STEPS) {
+-                FLEX_TYPEFACE
++                SamaClockFace.of(settings.clockId).typeface
+             }
+         return FlexClockController(
+             FlexClockContext(
+@@ -97,22 +95,22 @@ constructor(
+             throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
+         }
+ 
++        val face = SamaClockFace.of(settings.clockId)
+         val fontAxes = getDefaultAxes(settings).merge(settings.axes)
+         return ClockPickerConfig(
+             settings.clockId ?: DEFAULT_CLOCK_ID,
+-            resources.getString(R.string.clock_default_name),
+-            resources.getString(R.string.clock_default_description),
+-            resources.getDrawable(R.drawable.clock_default_thumbnail, null),
++            resources.getString(face.nameRes),
++            resources.getString(face.descriptionRes),
++            face.createThumbnail(),
+             isReactiveToTone = true,
+             axes = fontAxes,
+             presetConfig =
+-                AxisPresetConfig(
+-                        listOf(
+-                            buildPresetGroup(resources, isRound = true),
+-                            buildPresetGroup(resources, isRound = false),
+-                        )
+-                    )
+-                    .let { cfg -> cfg.copy(current = cfg.findStyle(ClockAxisStyle(fontAxes))) },
++                // Our fonts have no round variant, so there is one group: thin to bold.
++                if (face.hasWeights) {
++                    AxisPresetConfig(listOf(buildPresetGroup(face.createThumbnail()))).let { cfg ->
++                        cfg.copy(current = cfg.findStyle(presetStyleFor(ClockAxisStyle(fontAxes))))
++                    }
++                } else null,
+         )
+     }
+ 
+@@ -120,11 +118,5 @@ constructor(
+         // 750ms @ 120hz -> 90 frames of animation
+         // In practice, 30 looks good enough and limits our memory usage
+         const val NUM_CLOCK_FONT_ANIMATION_STEPS = 30
+-
+-        val FLEX_TYPEFACE: Typeface by lazy {
+-            // SuperAwesomeMagicalMobile: the lock screen clock is Lexend, like the rest of the
+-            // system and SuperAwesomeMagicalLinux's lock screen.
+-            Typeface.create("lexend", Typeface.NORMAL)
+-        }
+     }
+ }
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/FlexClockContext.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/FlexClockContext.kt
+index 2d25817da..aab115229 100644
+--- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/FlexClockContext.kt
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/FlexClockContext.kt
+@@ -22,6 +22,9 @@ class FlexClockContext(
+     val typefaceCache: TypefaceCache<Unit>,
+     private val innerCtx: ClockContextImpl,
+ ) : ClockContext by innerCtx {
++    /** Which of the clocks to choose from this is. */
++    val face = SamaClockFace.of(innerCtx.settings.clockId)
++
+     fun copy(messageBuffer: MessageBuffer): FlexClockContext {
+         return FlexClockContext(typefaceCache, innerCtx.copy(messageBuffer = messageBuffer))
+     }
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/SamaClockFace.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/SamaClockFace.kt
+new file mode 100644
+index 000000000..e87df8e79
+--- /dev/null
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/SamaClockFace.kt
+@@ -0,0 +1,129 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.shared.clocks
++
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.ColorFilter
++import android.graphics.Paint
++import android.graphics.PixelFormat
++import android.graphics.Typeface
++import android.graphics.drawable.Drawable
++import androidx.annotation.StringRes
++import com.android.systemui.customization.R
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockId
++
++/**
++ * SuperAwesomeMagicalMobile: the lock screen clocks to choose from in Wallpaper & style. They are
++ * the same clock (same layout and animations) in another font or colouring.
++ */
++enum class SamaClockFace(
++    val clockId: ClockId,
++    fontFamily: String,
++    fontStyle: Int,
++    @StringRes val nameRes: Int,
++    @StringRes val descriptionRes: Int,
++    /** Hours and minutes in two theme colours, until the person picks a clock colour. */
++    val isTwoTone: Boolean,
++    /** Whether the font can be made thinner and bolder (the slider in the picker). */
++    val hasWeights: Boolean,
++) {
++    TWO_COLOURS(
++        DEFAULT_CLOCK_ID,
++        "lexend",
++        Typeface.NORMAL,
++        R.string.clock_default_name,
++        R.string.clock_default_description,
++        isTwoTone = true,
++        hasWeights = true,
++    ),
++    ONE_COLOUR(
++        "SAMA_PLAIN",
++        "lexend",
++        Typeface.NORMAL,
++        R.string.sama_clock_plain_name,
++        R.string.sama_clock_plain_description,
++        isTwoTone = false,
++        hasWeights = true,
++    ),
++    ATKINSON(
++        "SAMA_ATKINSON",
++        "atkinson-hyperlegible",
++        Typeface.NORMAL,
++        R.string.sama_clock_atkinson_name,
++        R.string.sama_clock_atkinson_description,
++        isTwoTone = false,
++        hasWeights = true,
++    ),
++    OPENDYSLEXIC(
++        "SAMA_OPENDYSLEXIC",
++        "opendyslexic",
++        Typeface.BOLD,
++        R.string.sama_clock_opendyslexic_name,
++        R.string.sama_clock_opendyslexic_description,
++        isTwoTone = false,
++        hasWeights = false,
++    );
++
++    val typeface: Typeface by lazy { Typeface.create(fontFamily, fontStyle) }
++
++    /** A small picture of the clock. The picker paints it in one colour, but keeps the alpha. */
++    fun createThumbnail(): Drawable = Thumbnail(typeface, isTwoTone)
++
++    private class Thumbnail(typeface: Typeface, private val isTwoTone: Boolean) : Drawable() {
++        private val paint =
++            Paint(Paint.ANTI_ALIAS_FLAG).apply {
++                this.typeface = typeface
++                fontVariationSettings = "'wght' 700"
++                color = Color.WHITE
++                textAlign = Paint.Align.CENTER
++            }
++        private var drawableAlpha = 255
++
++        override fun draw(canvas: Canvas) {
++            val lineHeight = bounds.height() / 2f
++            // Digits are about 0.7 em tall in all of these fonts, which leaves a gap between lines.
++            paint.textSize = lineHeight * 1.15f
++            val baseline = (lineHeight + paint.textSize * 0.7f) / 2f
++            paint.alpha = drawableAlpha
++            canvas.drawText("10", bounds.exactCenterX(), bounds.top + baseline, paint)
++            if (isTwoTone) paint.alpha = drawableAlpha * 55 / 100
++            canvas.drawText("36", bounds.exactCenterX(), bounds.top + lineHeight + baseline, paint)
++        }
++
++        override fun setAlpha(alpha: Int) {
++            drawableAlpha = alpha
++            invalidateSelf()
++        }
++
++        override fun getAlpha(): Int = drawableAlpha
++
++        override fun setColorFilter(colorFilter: ColorFilter?) {
++            paint.colorFilter = colorFilter
++            invalidateSelf()
++        }
++
++        @Deprecated("Deprecated in Java")
++        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
++    }
++
++    companion object {
++        /** The face for a clock ID. The old "flex" clock counts as the default one. */
++        fun of(clockId: ClockId?): SamaClockFace =
++            entries.firstOrNull { it.clockId == clockId } ?: TWO_COLOURS
++    }
++}
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockController.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockController.kt
+index 3fa5a3919..4cd9bdb83 100644
+--- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockController.kt
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockController.kt
+@@ -16,10 +16,10 @@
+ 
+ package com.android.systemui.shared.clocks.controller
+ 
+-import android.content.res.Resources
++import android.graphics.drawable.Drawable
+ import android.icu.util.TimeZone
+ import com.android.systemui.animation.GSFAxes
+-import com.android.systemui.customization.R
++import com.android.systemui.customization.clocks.utils.FontUtils.get
+ import com.android.systemui.customization.clocks.utils.FontUtils.put
+ import com.android.systemui.customization.clocks.utils.FontUtils.toClockAxis
+ import com.android.systemui.plugins.keyguard.data.model.AlarmData
+@@ -37,7 +37,6 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockFontAxis.Companion.m
+ import com.android.systemui.plugins.keyguard.ui.clocks.ClockMessageBuffers
+ import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
+ import com.android.systemui.plugins.keyguard.ui.clocks.TimeFormatKind
+-import com.android.systemui.shared.clocks.DEFAULT_CLOCK_ID
+ import com.android.systemui.shared.clocks.FLEX_CLOCK_ID
+ import com.android.systemui.shared.clocks.FlexClockContext
+ import java.io.PrintWriter
+@@ -61,10 +60,11 @@ class FlexClockController(
+         )
+ 
+     override val config: ClockConfig by lazy {
++        val face = clockCtx.face
+         ClockConfig(
+-            DEFAULT_CLOCK_ID,
+-            clockCtx.resources.getString(R.string.clock_default_name),
+-            clockCtx.resources.getString(R.string.clock_default_description),
++            face.clockId,
++            clockCtx.resources.getString(face.nameRes),
++            clockCtx.resources.getString(face.descriptionRes),
+         )
+     }
+ 
+@@ -179,50 +179,21 @@ class FlexClockController(
+             put(GSFAxes.SLANT, 0f)
+         }
+ 
+-        val BASE_PRESETS: List<ClockAxisStyle> =
+-            listOf(
+-                    ClockAxisStyle {
+-                        put(GSFAxes.WEIGHT, 800f)
+-                        put(GSFAxes.WIDTH, 30f)
+-                    },
+-                    ClockAxisStyle {
+-                        put(GSFAxes.WEIGHT, 700f)
+-                        put(GSFAxes.WIDTH, 55f)
+-                    },
+-                    ClockAxisStyle {
+-                        put(GSFAxes.WEIGHT, 600f)
+-                        put(GSFAxes.WIDTH, 80f)
+-                    },
+-                    ClockAxisStyle {
+-                        put(GSFAxes.WEIGHT, 500f)
+-                        put(GSFAxes.WIDTH, 100f)
+-                    },
+-                    ClockAxisStyle {
+-                        put(GSFAxes.WEIGHT, 400f)
+-                        put(GSFAxes.WIDTH, 108f)
+-                    },
+-                    ClockAxisStyle {
+-                        put(GSFAxes.WEIGHT, 300f)
+-                        put(GSFAxes.WIDTH, 116f)
+-                    },
+-                    ClockAxisStyle {
+-                        put(GSFAxes.WEIGHT, 200f)
+-                        put(GSFAxes.WIDTH, 120f)
+-                    },
+-                )
+-                .map {
+-                    it.put(GSFAxes.SLANT, 0f)
+-                    it.put(GSFAxes.ROUND, 0f)
+-                    it
+-                }
+-
+-        fun buildPresetGroup(resources: Resources, isRound: Boolean): AxisPresetConfig.Group {
+-            val round = if (isRound) GSFAxes.ROUND.maxValue else GSFAxes.ROUND.minValue
+-            return AxisPresetConfig.Group(
+-                presets = BASE_PRESETS.map { it.copy { put(GSFAxes.ROUND, round) } },
+-                // TODO(b/395647577): Placeholder Icon; Replace or remove
+-                icon = resources.getDrawable(R.drawable.clock_default_thumbnail, null),
+-            )
++        // SuperAwesomeMagicalMobile: Lexend and Atkinson Hyperlegible only have a weight axis.
++        private val PRESET_WEIGHTS = listOf(800f, 700f, 600f, 500f, 400f, 300f, 200f)
++
++        private fun presetStyle(weight: Float) = ClockAxisStyle {
++            put(GSFAxes.WEIGHT, weight)
++            put(GSFAxes.WIDTH, 100f)
++            put(GSFAxes.ROUND, 100f)
++            put(GSFAxes.SLANT, 0f)
+         }
++
++        /** The preset that looks like [style], whatever its axes our fonts don't have say. */
++        fun presetStyleFor(style: ClockAxisStyle): ClockAxisStyle =
++            presetStyle(style[GSFAxes.WEIGHT])
++
++        fun buildPresetGroup(icon: Drawable): AxisPresetConfig.Group =
++            AxisPresetConfig.Group(presets = PRESET_WEIGHTS.map(::presetStyle), icon = icon)
+     }
+ }
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockTextViewController.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockTextViewController.kt
+index 1542fa76f..da654fbfd 100644
+--- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockTextViewController.kt
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockTextViewController.kt
+@@ -196,6 +196,8 @@ class FlexClockTextViewController(
+             }
+ 
+             override fun onThemeChanged(theme: ThemeConfig) {
++                // A clock colour that the person picked wins over the two theme colours.
++                view.isTwoTone = clockCtx.face.isTwoTone && theme.seedColor == null
+                 view.updateColor(
+                     lockscreenColor = theme.getDefaultColor(clockCtx.context),
+                     aodColor = theme.getAodColor(clockCtx.context),
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockViewGroupController.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockViewGroupController.kt
+index d3c3079b7..f59d5b296 100644
+--- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockViewGroupController.kt
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/controller/FlexClockViewGroupController.kt
+@@ -184,6 +184,9 @@ class FlexClockViewGroupController(private val clockCtx: FlexClockContext) :
+             }
+ 
+             override fun onThemeChanged(theme: ThemeConfig) {
++                // A clock colour that the person picked wins over the two theme colours.
++                (view as? FlexClockViewGroup)?.isTwoTone =
++                    clockCtx.face.isTwoTone && theme.seedColor == null
+                 view.updateColor(
+                     lockscreenColor = theme.getDefaultColor(clockCtx.context),
+                     aodColor = theme.getAodColor(clockCtx.context),
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt
+index 7300a0667..c2113f604 100644
+--- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockTextView.kt
+@@ -60,6 +60,14 @@ class FlexClockTextView(clockCtx: FlexClockContext, private val isLargeClock: Bo
+     // the minutes in its secondary colour. The text is drawn once into a layer, then each part is
+     // recoloured where there are glyphs (SRC_ATOP), so the font animations are untouched. The large
+     // clock is two-tone already (FlexClockViewGroup), and the always-on display stays one colour.
++    var isTwoTone = false
++        set(value) {
++            if (field != value) {
++                field = value
++                invalidate()
++            }
++        }
++
+     private val samaRecolorPaint =
+         Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
+ 
+@@ -67,7 +75,14 @@ class FlexClockTextView(clockCtx: FlexClockContext, private val isLargeClock: Bo
+         val text = text?.toString().orEmpty()
+         val colon = text.indexOf(':')
+         val textLayout = layout
+-        if (isLargeClock || isVertical || dozeFraction >= 0.5f || colon < 0 || textLayout == null) {
++        if (
++            !isTwoTone ||
++                isLargeClock ||
++                isVertical ||
++                dozeFraction >= 0.5f ||
++                colon < 0 ||
++                textLayout == null
++        ) {
+             super.drawAnimators(canvas, drawTranslation)
+             return
+         }
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockViewGroup.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockViewGroup.kt
+index 1841acebd..5bb3e8a9b 100644
+--- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockViewGroup.kt
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/view/FlexClockViewGroup.kt
+@@ -49,6 +49,9 @@ class FlexClockViewGroup(clockCtx: FlexClockContext) :
+     override val children: Sequence<FlexClockTextView>
+         get() = (this as ViewGroup).children.filterIsInstance<FlexClockTextView>()
+ 
++    /** Hours and minutes in two theme colours. Set before [updateColor]. */
++    var isTwoTone = false
++
+     private var onAnimateDoze: (() -> Unit)? = null
+     private var isDozeReadyToAnimate = false
+ 
+@@ -122,6 +125,12 @@ class FlexClockViewGroup(clockCtx: FlexClockContext) :
+     }
+ 
+     override fun updateColor(lockscreenColor: Int, aodColor: Int) {
++        if (!isTwoTone) {
++            children.forEach { view -> view.updateColor(lockscreenColor, aodColor) }
++            invalidate()
++            return
++        }
++
+         // SuperAwesomeMagicalMobile: like SuperAwesomeMagicalLinux's lock screen, the hours are
+         // the theme's primary colour (aurora purple) and the minutes its secondary colour (aurora
+         // green). Light text means a dark wallpaper, so the dark-theme tones are used, and the

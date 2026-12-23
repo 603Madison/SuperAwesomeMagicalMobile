@@ -102,6 +102,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D95 | AI: one provider for the whole phone, apps ask first, everything sent is listed; a plain chat as the assistant | 🏗 |
 | D96 | Driving mode: AARE turns on an Android mode; non-urgent notifications wait until you arrive | 🏗 |
 | D97 | Next up on the lock screen: the next event or reminder, with how long until it starts | 🏗 |
+| D98 | Four lock screen clocks, and one "Wallpaper & style" page for everything about the look | 🏗 |
 
 ---
 
@@ -798,3 +799,17 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **On by default.** Settings > Display > Lock screen > *Greeting and next up* turns it off. The greeting finally has its switch there too.
 - **Timers** already show as a notification, so they aren't repeated. **Weather** can come later.
 - **How:** SAM Home (`NextUp.kt`) reads the calendar and reminders; frameworks/base patch 0137 picks one and draws the line.
+
+### D98: Lock screen clocks, and one page for the look 🏗
+**TL;DR:** pick from four clocks. Everything about how the phone looks is now in Settings > Wallpaper & style.
+
+- **What (2026-12-23, written, not tested yet):** four lock screen clocks.
+  1. **Two colors** (the default): Lexend, purple hours and green minutes.
+  2. **One color:** the same clock in a single colour, for less going on.
+  3. **Easy to read:** Atkinson Hyperlegible, where similar digits look clearly different.
+  4. **OpenDyslexic:** heavier at the bottom, so digits don't seem to flip.
+- **How thick:** a slider sets the thickness. OpenDyslexic has only one, so it has no slider.
+- **Fixed:** the clock ignored the colour you picked for it. Now a picked colour wins over purple and green.
+- **One page:** wallpaper and clock, daily wallpaper, colour scheme, font, app icons, dark theme, text size, and the lock screen greeting. Each row opens the page that was already there, so nothing moved.
+- **Holding a finger on the home screen** still opens Android's own picker directly.
+- **How:** frameworks/base patch 0138 (clocks), SAM Home's `LookActivity` (the page), Settings patch 0037 (opens it, or Android's picker if SAM Home is switched off).

@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 08:54:51 -0500
+Subject: [PATCH] Wallpaper & style opens the page with everything about the
+ look
+
+SAM Home has one page for wallpaper, clock, colours, font, icons and text
+size. Without SAM Home, this opens the wallpaper picker as before.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/src/com/android/settings/display/TopLevelWallpaperPreferenceController.java b/src/com/android/settings/display/TopLevelWallpaperPreferenceController.java
+index 6f4f37888f..9d40c93043 100644
+--- a/src/com/android/settings/display/TopLevelWallpaperPreferenceController.java
++++ b/src/com/android/settings/display/TopLevelWallpaperPreferenceController.java
+@@ -42,6 +42,10 @@ public class TopLevelWallpaperPreferenceController extends BasePreferenceControl
+     private static final String TAG = "TopLevelWallpaperPreferenceController";
+     private static final String LAUNCHED_SETTINGS = "app_launched_settings";
+ 
++    // SAM Home's page with everything about how the phone looks. It links to the picker.
++    private static final Intent SAMA_LOOK = new Intent("org.superawesomemagical.home.LOOK")
++            .setPackage("org.superawesomemagical.home");
++
+     private final String mWallpaperPackage;
+     private final String mWallpaperClass;
+     private final String mStylesAndWallpaperClass;
+@@ -100,6 +104,10 @@ public class TopLevelWallpaperPreferenceController extends BasePreferenceControl
+     @Override
+     public boolean handlePreferenceTreeClick(Preference preference) {
+         if (getPreferenceKey().equals(preference.getKey())) {
++            if (mContext.getPackageManager().resolveActivity(SAMA_LOOK, 0 /* flags */) != null) {
++                preference.getContext().startActivity(new Intent(SAMA_LOOK));
++                return true;
++            }
+             final Intent intent = new Intent().setComponent(
+                     getComponentName()).putExtra(mWallpaperLaunchExtra, LAUNCHED_SETTINGS);
+             if (areStylesAvailable() && !ActivityEmbeddingUtils.isEmbeddingActivityEnabled(
+diff --git a/tests/robotests/src/com/android/settings/display/TopLevelWallpaperPreferenceControllerTest.java b/tests/robotests/src/com/android/settings/display/TopLevelWallpaperPreferenceControllerTest.java
+index 62b34e2654..0e647095c4 100644
+--- a/tests/robotests/src/com/android/settings/display/TopLevelWallpaperPreferenceControllerTest.java
++++ b/tests/robotests/src/com/android/settings/display/TopLevelWallpaperPreferenceControllerTest.java
+@@ -189,6 +189,22 @@ public class TopLevelWallpaperPreferenceControllerTest {
+                 .isEqualTo(mContext.getString(R.string.config_styles_and_wallpaper_picker_class));
+     }
+ 
++    @Test
++    public void handlePreferenceTreeClick_samaLookPageInstalled_opensIt() {
++        Intent look = new Intent("org.superawesomemagical.home.LOOK")
++                .setPackage("org.superawesomemagical.home");
++        mShadowPackageManager.setResolveInfosForIntent(
++                look, Lists.newArrayList(mock(ResolveInfo.class)));
++        Preference preference = new Preference(mContext);
++        preference.setKey(TEST_KEY);
++
++        mController.handlePreferenceTreeClick(preference);
++
++        assertThat(Shadows.shadowOf(mContext)
++                .getNextStartedActivityForResult().intent.getAction())
++                .isEqualTo("org.superawesomemagical.home.LOOK");
++    }
++
+     @Test
+     public void handlePreferenceTreeClick_launchSourceExtra() {
+         mShadowPackageManager.setResolveInfosForIntent(

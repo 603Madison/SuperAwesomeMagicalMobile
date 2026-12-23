@@ -28,6 +28,11 @@
         <intent>
             <action android:name="android.intent.action.SHOW_ALARMS" />
         </intent>
+        <!-- The pages that Wallpaper & style leads to (D98). -->
+        <package android:name="com.android.wallpaper" />
+        <package android:name="org.superawesomemagical.fonts" />
+        <package android:name="org.superawesomemagical.wallpapers" />
+        <package android:name="com.android.settings" />
     </queries>
 
     <application
@@ -137,6 +142,19 @@
         </service>
 
         <!-- Colour scheme (D74): Settings > Display > Colour scheme. -->
+        <!-- Settings > Wallpaper & style opens this (D98, Settings patch 0037). -->
+        <activity
+            android:name=".LookActivity"
+            android:label="@string/look"
+            android:theme="@style/SamaScreen"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.superawesomemagical.home.LOOK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ColorSchemeActivity"
             android:label="@string/color_scheme"
