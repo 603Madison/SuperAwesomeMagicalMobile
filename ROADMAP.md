@@ -108,7 +108,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Hide mock locations (a GPS-emulator app) from chosen apps.
 
 **Camera**
-- [~] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option. *(Written 2026-12-22, crash fallback added 2026-12-23. Not built or tested yet.)*
+- [~] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option. *(Tested on the emulator 2026-12-23. On a locked phone the built-in camera opened behind the lock screen; that fix is written and waits for the next build.)*
 
 **🔒 GrapheneOS wave 1: quick wins** (small patches, invisible or nearly so)
 - [x] Auto-reboot after 72h locked (D39). Google's own version ships through Play services, so de-Googled phones need ours.
@@ -207,7 +207,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Test with Google's Desktop Head Unit (DHU) in the VM first, then in your car, wired and wireless.
 
 **🔒 GrapheneOS wave 3**
-- [~] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone. *Written (2026-12-22), not built or tested yet.*
+- [~] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone. *Tested on the emulator 2026-12-23. One fix (the Storage Scopes link was missing for preinstalled apps) waits for the next build.*
 - [ ] Secure Paste, once GrapheneOS's version has settled.
 
 **RCS**
@@ -234,7 +234,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Duress PIN (opt-in), called **Wipe PIN** in Settings. *Written (2026-12-22), not built or tested yet. It only gets tested on a throwaway emulator.*
 - [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22) and built. Its settings page closed itself after the screen lock PIN; fixed 2026-12-23, needs a new build to test.*
 - [x] Profile improvements: "end session", notification forwarding. *Both tested on the emulator 2026-12-23.*
-- [~] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Written (2026-12-22), being tested on the emulator.*
+- [~] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Tested on the emulator 2026-12-23.*
 - [~] Network and Sensors permission screens for each app, in App info → Permissions (wave 2). *Written (2026-12-22), being tested on the emulator.*
 - [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt. *Looked at 2026-12-22: secure app spawning needs three other GrapheneOS systems first (its SELinux app flags, changes to the native app starter, per-app memory tagging). Parked until the rest of this wave is tested.*
 - [ ] Stretch goal: fork Auditor and AttestationServer with our keys.
