@@ -94,6 +94,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D87 | No carrier remote management (OMA-DM) on the Pixel (My Verizon Services: ⏳) | 🏗 |
 | D88 | "Servers this phone uses": ours, yours or off; network location off by default (own A-GPS server: ⏳) | 🏗 |
 | D89 | "Protection level": Relaxed, Balanced or Hardened in one tap, with a preview and undo | 🏗 |
+| D90 | Font picker: the system font service swaps the font, not an overlay | 🏗 |
 
 ---
 
@@ -675,3 +676,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Only what works today is listed.** hardened_malloc, secure app spawning and dynamic code limits join when the ROM has them. See the table in [features.md](features.md#security-presets).
 - **Never automatic:** Wipe PIN (it erases the phone), Fingerprint PIN, and a new Wi-Fi address per connection (that's set for each network).
 - **Only the phone's main user** can change the level. Skipping the setup page changes nothing.
+
+### D90: Font picker 🏗
+- **What (2026-12-22, written, not built or tested yet):** Lexend, Atkinson Hyperlegible, OpenDyslexic or Roboto (D6), in our own app `SamaFonts`. It's in Settings > Display > Font, and a page of the setup wizard after the protection level. Each choice is written in its own font.
+- **How:** all four are named families in the system's font list. The system's font service makes the chosen one the default "sans-serif" (`SamaFont.java`). An overlay would miss apps that ask for "sans-serif" by name.
+- **Restart:** apps opened afterwards use the new font right away. Things that are already running, like the lock screen, need a restart. The screen says so and has a "Restart now" button.
+- **Limits:** web pages, and some apps, read Android's font list themselves, so their default stays Lexend.
+- **One font for the whole phone.** Only its main user can change it. Lexend stays the default, and skipping the setup page changes nothing.
+- **Files are unchanged from their makers:** Atkinson Hyperlegible Next 2.001 and OpenDyslexic 0.990, both OFL-1.1.
+- **To check on a device:** OpenDyslexic is much taller than Lexend, so look for cut-off text.

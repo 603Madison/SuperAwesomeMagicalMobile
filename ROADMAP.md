@@ -136,7 +136,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Setup wizard**
 - [ ] Usage presets: *Just make it work* / *Max privacy* / *Tinkerer*.
 - [ ] Security presets: Relaxed / **Balanced** / Hardened. *Written 2026-12-22 ("Protection level", D89): in Settings and as a setup page. Not tested on a device yet.*
-- [ ] Font picker.
+- [ ] Font picker. *Written 2026-12-22 (D90): Settings > Display > Font, and a setup page. Not tested on a device yet.*
 - [ ] A progress indicator. Every step is skippable, with no dark patterns.
 
 **Homelab profile** (details in [`docs/features.md`](docs/features.md#homelab-integration))

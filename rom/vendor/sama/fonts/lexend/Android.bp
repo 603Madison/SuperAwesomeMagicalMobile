@@ -19,5 +19,10 @@ prebuilt_font {
 filegroup {
     name: "Lexend",
     srcs: ["font_config.json"],
-    required: ["Lexend-VF.ttf"],
+    required: [
+        "Lexend-VF.ttf",
+        "AtkinsonHyperlegibleNext-VF.ttf",
+        "OpenDyslexic-Regular.otf",
+        "OpenDyslexic-Bold.otf",
+    ],
 }

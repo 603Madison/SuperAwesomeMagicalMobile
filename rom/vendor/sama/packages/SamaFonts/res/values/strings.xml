@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Font</string>
+    <string name="settings_summary">Lexend, Atkinson Hyperlegible, OpenDyslexic or Roboto</string>
+    <string name="admin_only">Only the phone\'s main user can change this.</string>
+    <string name="note">Apps you open from now on use the new font. Restart the phone to change everything. Some apps, and most websites, bring their own font.</string>
+    <!-- Letters and numbers that are easy to mix up, to compare the fonts -->
+    <string name="sample">Il1  O0  rn m  b d p q  5S 8B</string>
+
+    <string name="lexend">Lexend</string>
+    <string name="lexend_about">Wide and calm, made to read with less effort. This phone\'s own font.</string>
+    <string name="atkinson">Atkinson Hyperlegible</string>
+    <string name="atkinson_about">Letters that are hard to mix up. Made for people with low vision.</string>
+    <string name="opendyslexic">OpenDyslexic</string>
+    <string name="opendyslexic_about">Heavier at the bottom, so letters stay the right way up. Some people with dyslexia prefer it. Text gets taller.</string>
+    <string name="roboto">Roboto</string>
+    <string name="roboto_about">The usual Android font. Fits the most text on the screen.</string>
+
+    <string name="restart">Restart now</string>
+    <string name="restart_title">Restart the phone?</string>
+    <string name="restart_text">This takes about a minute. Save anything you\'re working on first.</string>
+
+    <!-- Setup wizard -->
+    <string name="setup_title">Which font is easiest to read?</string>
+    <string name="setup_text">Each one is written in its own font. You can change this later in Settings &gt; Display.</string>
+    <string name="next">Next</string>
+    <string name="skip">Skip</string>
+</resources>

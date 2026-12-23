@@ -41,7 +41,10 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 
 - **Default: Lexend** (OFL-1.1), designed to make reading easier.
 - **Alternatives** in setup and Settings: Atkinson Hyperlegible, OpenDyslexic, and Roboto (the AOSP default).
-- Implemented as a font overlay, so it applies system-wide, including in apps that use the system font.
+- **Where:** Settings > Display > Font, and a page of the setup wizard (`SamaFonts`, D90).
+- **When it changes:** apps you open afterwards use the new font. A restart changes everything.
+- **What it can't change:** most websites, and apps that bring their own font or read Android's font list themselves. Those that ask for the phone's default font that way get Lexend.
+- **Roboto** is the closest to what apps were designed for. **OpenDyslexic** is tall, so some text may be cut off.
 
 ## Design system and theme
 
