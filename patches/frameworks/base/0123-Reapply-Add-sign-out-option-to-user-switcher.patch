@@ -445,18 +445,10 @@ index d4fb5634b..e16a51a6f 100644
      /** Returns a new instance of [UserRecord] with its [isCurrent] set to the given value. */
      fun copyWithIsCurrent(isCurrent: Boolean): UserRecord {
 diff --git a/packages/SystemUI/src/com/android/systemui/user/domain/interactor/UserSwitcherInteractor.kt b/packages/SystemUI/src/com/android/systemui/user/domain/interactor/UserSwitcherInteractor.kt
-index df63af8d3..46a54bc2f 100644
+index df63af8d3..d3bcf32e6 100644
 --- a/packages/SystemUI/src/com/android/systemui/user/domain/interactor/UserSwitcherInteractor.kt
 +++ b/packages/SystemUI/src/com/android/systemui/user/domain/interactor/UserSwitcherInteractor.kt
-@@ -33,6 +33,7 @@ import com.android.app.tracing.coroutines.launchTraced as launch
- import com.android.internal.logging.UiEventLogger
- import com.android.keyguard.KeyguardUpdateMonitor
- import com.android.keyguard.KeyguardUpdateMonitorCallback
-+import com.android.systemui.Flags.userSwitcherAddSignOutOption
- import com.android.systemui.SystemUISecondaryUserService
- import com.android.systemui.animation.Expandable
- import com.android.systemui.broadcast.BroadcastDispatcher
-@@ -104,6 +105,7 @@ constructor(
+@@ -104,6 +104,7 @@ constructor(
      private val uiEventLogger: UiEventLogger,
      private val userRestrictionChecker: UserRestrictionChecker,
      private val processWrapper: ProcessWrapper,
@@ -464,20 +456,17 @@ index df63af8d3..46a54bc2f 100644
  ) {
      /**
       * Defines interface for classes that can be notified when the state of users on the device is
-@@ -235,6 +237,12 @@ constructor(
+@@ -235,6 +236,9 @@ constructor(
                          ) {
                              add(UserActionModel.NAVIGATE_TO_USER_MANAGEMENT)
                          }
-+                        if (
-+                            userSwitcherAddSignOutOption() &&
-+                                userLogoutInteractor.isLogoutEnabled.value
-+                        ) {
++                        if (userLogoutInteractor.isLogoutEnabled.value) {
 +                            add(UserActionModel.SIGN_OUT)
 +                        }
                      }
                  }
                  .flowOn(backgroundDispatcher)
-@@ -254,7 +262,8 @@ constructor(
+@@ -254,7 +258,8 @@ constructor(
                                  action = it,
                                  selectedUserId = selectedUserInfo.id,
                                  isRestricted =
@@ -487,7 +476,7 @@ index df63af8d3..46a54bc2f 100644
                                          it != UserActionModel.NAVIGATE_TO_USER_MANAGEMENT &&
                                          !settings.isAddUsersFromLockscreen,
                              )
-@@ -492,6 +501,10 @@ constructor(
+@@ -492,6 +497,10 @@ constructor(
                      Intent(Settings.ACTION_USER_SETTINGS),
                      /* dismissShade= */ true,
                  )
@@ -498,7 +487,7 @@ index df63af8d3..46a54bc2f 100644
          }
      }
  
-@@ -578,9 +591,10 @@ constructor(
+@@ -578,9 +587,10 @@ constructor(
              actionType = action,
              isRestricted = isRestricted,
              isSwitchToEnabled =
