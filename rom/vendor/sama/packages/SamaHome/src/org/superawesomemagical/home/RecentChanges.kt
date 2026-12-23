@@ -174,6 +174,7 @@ object RecentChanges {
         "doze_always_on" to "Always-on display",
         "screensaver_enabled" to "Screen saver",
         "sama_lockscreen_greeting" to "Lock screen greeting",
+        "sama_lockscreen_next_up" to "Next up on the lock screen",
         "screen_off_timeout" to "Screen timeout",
         "font_scale" to "Text size",
         "accelerometer_rotation" to "Auto-rotate",

@@ -81,5 +81,16 @@
     <string name="color_scheme">Colour scheme</string>
     <string name="color_scheme_summary">SuperAwesomeMagicalLinux\'s colours for the whole phone</string>
     <string name="color_scheme_intro">The colours of SuperAwesomeMagicalLinux\'s schemes, for menus, quick settings, the lock screen and apps that follow the system colours. Changes apply in a moment.</string>
+    <!-- Next up on the lock screen (D97). -->
+    <string name="next_up">Greeting and next up</string>
+    <string name="next_up_summary">What the lock screen says under the clock</string>
+    <string name="next_up_greeting_switch">Greeting</string>
+    <string name="next_up_greeting_note">\"Good morning\", with your name.</string>
+    <string name="next_up_switch">Next up</string>
+    <string name="next_up_note">Your next calendar event or reminder, starting two hours before: \"In 25 min: Dentist\". While an event is on, it says when it ends. The rest of the time there\'s nothing there.</string>
+    <string name="next_up_no_calendar">Only your reminders show now, because the calendar isn\'t allowed. This app can\'t use the internet, so your calendar stays on the phone.</string>
+    <string name="next_up_allow_calendar">Allow the calendar</string>
+    <string name="next_up_titles_hidden">Names are hidden, so it says \"In 25 min: calendar event\". To see names, let the lock screen show sensitive content. That shows the text of your notifications there too.</string>
+    <string name="next_up_lock_screen_settings">Lock screen notifications</string>
     <string name="back">Back</string>
 </resources>

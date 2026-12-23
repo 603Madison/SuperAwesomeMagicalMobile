@@ -70,6 +70,7 @@ object Reminders {
         // commit(), not apply(): the widget reads the list straight after.
         prefs(context).edit().putString(KEY_LIST, array.toString()).commit()
         GreetingWidget.updateAll(context)
+        NextUp.changed(context)
     }
 
     private fun get(context: Context, id: Int) = all(context).firstOrNull { it.id == id }

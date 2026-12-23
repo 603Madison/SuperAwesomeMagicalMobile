@@ -101,6 +101,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D94 | Setup presets: "Just make it work", "Max privacy", "Tinkerer"; every setup page shows "Step 3 of 9" | 🏗 |
 | D95 | AI: one provider for the whole phone, apps ask first, everything sent is listed; a plain chat as the assistant | 🏗 |
 | D96 | Driving mode: AARE turns on an Android mode; non-urgent notifications wait until you arrive | 🏗 |
+| D97 | Next up on the lock screen: the next event or reminder, with how long until it starts | 🏗 |
 
 ---
 
@@ -781,3 +782,19 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Also fixed:** the lock screen no longer says "All caught up" while a mode hides notifications, because some may be waiting.
 - **Only AARE does this for now.** Google's own Android Auto (in the Play sandbox) doesn't turn it on.
 - **How:** AARE patch 0003 and frameworks/base patch 0136.
+
+### D97: Next up on the lock screen 🏗
+**TL;DR:** the lock screen tells you what's next and how long you have: "In 25 min: Dentist".
+
+- **What (2026-12-23, written, not tested yet):** one calm line under the date, for calendar events and our Reminders app.
+- **What it picks, in this order:**
+  1. Something that starts within 30 minutes.
+  2. An event that's on now: "Until 3:00 PM: Meeting". Events longer than 4 hours don't count, so a work shift doesn't sit there all day.
+  3. Something that starts within 2 hours.
+  4. Otherwise there's nothing there.
+- **Why "in 25 min" and not just the time:** it helps with time blindness. The always-on display shows the start time instead ("2:30 PM: Dentist"), so it stays still.
+- **Left out:** all-day events, events you declined, cancelled events and hidden calendars.
+- **Private:** names show only if you let the lock screen show sensitive notifications. Otherwise it says "In 25 min: calendar event". Events marked private never show their name. Nobody else can read it: only the system may ask SAM Home, and SAM Home has no internet access.
+- **On by default.** Settings > Display > Lock screen > *Greeting and next up* turns it off. The greeting finally has its switch there too.
+- **Timers** already show as a notification, so they aren't repeated. **Weather** can come later.
+- **How:** SAM Home (`NextUp.kt`) reads the calendar and reminders; frameworks/base patch 0137 picks one and draws the line.

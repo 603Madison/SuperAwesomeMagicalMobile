@@ -19,7 +19,7 @@ android_app {
     required: ["sama-home-default-permissions.xml"],
 }
 
-// Grants the notification permission at first boot, for What's new (D71).
+// Grants notifications for What's new (D71) and the calendar for Next up (D97) at first boot.
 prebuilt_etc {
     name: "sama-home-default-permissions.xml",
     src: "default-permissions.xml",

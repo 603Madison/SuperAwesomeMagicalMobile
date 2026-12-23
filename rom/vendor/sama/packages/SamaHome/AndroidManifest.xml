@@ -19,8 +19,12 @@
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
+    <!-- Next up on the lock screen. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- Tapping the widget opens the alarms (Fossify Clock). -->
     <queries>
+        <provider android:authorities="com.android.calendar" />
         <intent>
             <action android:name="android.intent.action.SHOW_ALARMS" />
         </intent>
@@ -147,6 +151,36 @@
             <meta-data android:name="com.android.settings.summary"
                 android:resource="@string/color_scheme_summary" />
         </activity>
+
+        <!-- Next up (D97): Settings > Display > Lock screen > Greeting and next up. SystemUI, which
+             holds STATUS_BAR_SERVICE, reads the provider and draws the line. -->
+        <activity
+            android:name=".NextUpActivity"
+            android:label="@string/next_up"
+            android:theme="@style/SamaScreen"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.lockscreen" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/next_up_summary" />
+        </activity>
+        <provider
+            android:name=".NextUpProvider"
+            android:authorities="org.superawesomemagical.home.nextup"
+            android:permission="android.permission.STATUS_BAR_SERVICE"
+            android:exported="true" />
+        <receiver
+            android:name=".CalendarChangedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PROVIDER_CHANGED" />
+                <data android:scheme="content" android:host="com.android.calendar" />
+            </intent-filter>
+        </receiver>
 
         <!-- Calm mode (ROADMAP Phase 6): add it from the quick settings editor. -->
         <service
