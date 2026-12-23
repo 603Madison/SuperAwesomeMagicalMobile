@@ -103,6 +103,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D96 | Driving mode: AARE turns on an Android mode; non-urgent notifications wait until you arrive | 🏗 |
 | D97 | Next up on the lock screen: the next event or reminder, with how long until it starts | 🏗 |
 | D98 | Four lock screen clocks, and one "Wallpaper & style" page for everything about the look | 🏗 |
+| D99 | "What does this do?": a question mark button on settings pages, with plain-language texts | 🏗 |
 
 ---
 
@@ -813,3 +814,13 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **One page:** wallpaper and clock, daily wallpaper, colour scheme, font, app icons, dark theme, text size, and the lock screen greeting. Each row opens the page that was already there, so nothing moved.
 - **Holding a finger on the home screen** still opens Android's own picker directly.
 - **How:** frameworks/base patch 0138 (clocks), SAM Home's `LookActivity` (the page), Settings patch 0037 (opens it, or Android's picker if SAM Home is switched off).
+
+### D99: "What does this do?" on settings pages 🏗
+**TL;DR:** tap the question mark at the top of a settings page. It says in plain words what each setting there does.
+
+- **What (2026-12-23, written, not tested yet):** 131 settings have a text: network, SIM, security, privacy, notifications, sound, screen, battery, app pages and developer options.
+- **Each text says** what the setting does, then when you'd want to change it. No jargon.
+- **One button, not a line under every switch.** Extra text under every switch makes the pages longer and busier. This way the help is there when you want it.
+- **Only settings you can see** on the page are listed. A page with no texts has no button.
+- **Not yet:** our own apps (they already explain themselves on the page) and LineageOS's extra pages, such as the status bar.
+- **How:** Settings patch 0038. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
