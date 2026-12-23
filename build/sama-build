@@ -366,39 +366,45 @@ job_apply() {
     log "fetching ${missing[*]} (new in build/local_manifests)"
     (cd "$SRC" && repo sync -c --no-tags --no-clone-bundle "${missing[@]}") || die "couldn't fetch ${missing[*]}"
   fi
-  local d rel
+  # Changed files get the time of the copy, not the time they were written. The build only looks at
+  # times: a file from another branch that is older than the last build would count as built already.
+  local d rel copy=(rsync -a --no-times --checksum --delete)
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
     mkdir -p "$SRC/$rel"
-    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ --exclude /prebuilt/gmscompat/ --exclude /prebuilt/store/ --exclude /prebuilt/messages/ "$d" "$SRC/$rel/"
+    "${copy[@]}" --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ --exclude /prebuilt/gmscompat/ --exclude /prebuilt/store/ --exclude /prebuilt/messages/ "$d" "$SRC/$rel/"
   done
   if [ -d "$AARE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/aare"
-    rsync -a --delete "$AARE_CACHE/" "$SRC/vendor/sama/prebuilt/aare/"
+    "${copy[@]}" "$AARE_CACHE/" "$SRC/vendor/sama/prebuilt/aare/"
   fi
   if [ -d "$VOICE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/voice"
-    rsync -a --delete "$VOICE_CACHE/" "$SRC/vendor/sama/prebuilt/voice/"
+    "${copy[@]}" "$VOICE_CACHE/" "$SRC/vendor/sama/prebuilt/voice/"
   fi
   if [ -d "$WALLPAPERS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/wallpapers"
-    rsync -a --delete "$WALLPAPERS_CACHE/" "$SRC/vendor/sama/prebuilt/wallpapers/"
+    "${copy[@]}" "$WALLPAPERS_CACHE/" "$SRC/vendor/sama/prebuilt/wallpapers/"
   fi
   if [ -d "$GMSCOMPAT_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/gmscompat"
-    rsync -a --delete "$GMSCOMPAT_CACHE/" "$SRC/vendor/sama/prebuilt/gmscompat/"
+    "${copy[@]}" "$GMSCOMPAT_CACHE/" "$SRC/vendor/sama/prebuilt/gmscompat/"
   fi
   if [ -d "$STORE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/store"
-    rsync -a --delete "$STORE_CACHE/" "$SRC/vendor/sama/prebuilt/store/"
+    "${copy[@]}" "$STORE_CACHE/" "$SRC/vendor/sama/prebuilt/store/"
   fi
   if [ -d "$MESSAGES_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/messages"
-    rsync -a --delete "$MESSAGES_CACHE/" "$SRC/vendor/sama/prebuilt/messages/"
+    "${copy[@]}" "$MESSAGES_CACHE/" "$SRC/vendor/sama/prebuilt/messages/"
   fi
   if [ -d "$APPS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/apps"
-    rsync -a --delete "$APPS_CACHE/" "$SRC/vendor/sama/prebuilt/apps/"
+    "${copy[@]}" "$APPS_CACHE/" "$SRC/vendor/sama/prebuilt/apps/"
+  fi
+  if [ ! -f "$SRC/.sama-copy-times" ]; then   # once: files copied the old way may hide a change
+    for d in "$REPO"/rom/*/*/; do rel="${d#"$REPO"/rom/}"; find "$SRC/${rel%/}" -type f -exec touch {} +; done
+    touch "$SRC/.sama-copy-times"
   fi
   log "copied rom/ into the tree"
 
