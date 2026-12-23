@@ -232,7 +232,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Anti-downgrade protection and verified (fs-verity) system app updates.
 - [~] Block USB data while locked; charging always works. Wired Android Auto keeps working. *Written (2026-12-22): new USB data connections need the phone unlocked, by default. A cable that was already connected keeps working. **Needs a test on the real Pixel** (the emulator has no USB port).*
 - [~] Duress PIN (opt-in), called **Wipe PIN** in Settings. *Written (2026-12-22), not built or tested yet. It only gets tested on a throwaway emulator.*
-- [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22), not built or tested yet.*
+- [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22) and built. Its settings page closed itself after the screen lock PIN; fixed 2026-12-23, needs a new build to test.*
 - [~] Profile improvements: "end session", notification forwarding. *Both are written (2026-12-22), not built or tested yet.*
 - [~] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Written (2026-12-22), being tested on the emulator.*
 - [~] Network and Sensors permission screens for each app, in App info → Permissions (wave 2). *Written (2026-12-22), being tested on the emulator.*
