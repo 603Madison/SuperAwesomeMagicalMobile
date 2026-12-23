@@ -185,7 +185,7 @@ The network's own limits still apply. If the carrier blocks something on its end
 
 **Why it should work:** backup calling *is* Wi-Fi calling (IMS over IWLAN, through the carrier's ePDG gateway), except the internet connection is another carrier's mobile data instead of Wi-Fi. A carrier that supports Wi-Fi calling, as AT&T does, already accepts those connections from any internet provider.
 
-**How:** a carrier config preset sets `KEY_CARRIER_CROSS_SIM_IMS_AVAILABLE_BOOL = true` on that SIM, plus related keys as needed *(verify)*. The AOSP default is false, so carriers have to opt in. Once set, Android's own "Backup calling" setting appears and works normally.
+**How:** a carrier config preset sets `KEY_CARRIER_CROSS_SIM_IMS_AVAILABLE_BOOL = true` on that SIM, plus related keys as needed *(verify)*. The AOSP default is false, so carriers have to opt in. Android's own "Backup calling" switch is gone (see below), so we'd build the switch too. **⏳ Not built: it can change how a 911 call is sent, so the owner decides first (D86).**
 
 **Texts:**
 - **Plain SMS: yes, in principle.** Texts can travel over the same IMS connection as calls ("SMS over IMS"). That's how texting works over Wi-Fi calling with no cell signal, and backup calling uses the same path.
@@ -201,7 +201,7 @@ The network's own limits still apply. If the carrier blocks something on its end
 - Stock Pixel users report turning it on with the community "Pixel IMS" app (via Shizuku), which applies the same kind of override.
 - GrapheneOS users report mixed results: the toggle was missing on one Pixel 7 Pro, and some calls connected while later ones didn't.
 - Pixel's proprietary IMS service may have its own per-carrier rules we can't change. We'll find out in testing.
-- One forum comment claims Android 16 removed the Backup calling settings screen from AOSP *(unverified)*. If that's true, we build the toggle's UI ourselves. The cross-SIM plumbing itself is in Android's telephony code.
+- **Checked in the source (2026-12-22):** Android's Backup calling switch is gone. Settings now ties it to automatic data switching, behind a build option (`config_auto_data_switch_enables_cross_sim_calling`) that is off in our tree. The cross-SIM plumbing itself is still in Android's telephony code.
 
 **Prerequisites:**
 - Wi-Fi calling set up and working on that line. AT&T requires an emergency address for Wi-Fi calling.

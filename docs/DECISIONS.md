@@ -90,6 +90,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D80 | Fennec (Firefox built by F-Droid) is the browser until SuperAwesomeMagicalBrowser is ready | ✅ |
 | D81 | AARE follows upstream's main at the touchscreen calibration merge until 1.7.0 is tagged | ✅ |
 | D82 | GSI builds (lineage_gsi_arm64) for Treble phones beyond the Pixel 7 | 🏗 |
+| D86 | Carrier overrides: a short fixed list, applied live, one reset per SIM (backup calling: ⏳) | 🏗 |
 
 ---
 
@@ -610,6 +611,15 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Stopping an app happens in Android's own battery page**, one tap away, because that page already knows which apps must not be restricted.
 - **Emergency alerts (2026-12-22, written, not built or tested yet):** ported from GrapheneOS. Every type of alert can be turned off, including presidential alerts. **All of them stay on until you turn them off.** This only covers alerts sent *to* the phone. It doesn't touch emergency calls or satellite SOS.
 - **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
+
+### D86: Carrier config overrides 🏗
+- **What (2026-12-22, written, not built or tested yet):** a change to a SIM's carrier settings applies right away, also when you press Undo in Recent changes. The SIM's page gets **"Your changes to this SIM"**, which lists what you changed and puts it back.
+- **A short fixed list, not an open editor.** The phone process only accepts the settings on its own list. Today that's the carrier name. (The satellite bypass, D48, has its own code and is on the same reset.)
+- **Never on the list:** anything emergency calling or satellite SOS reads. That includes the switches that say whether a carrier has VoLTE or Wi-Fi calling.
+- **⏳ Owner question: backup calling (D21).** We planned a switch that forces it on. Android's code shows a catch:
+  - When a 911 call finds no cell signal, Android can send it over Wi-Fi calling, and it counts backup calling as Wi-Fi calling (`maybeDialOverWlan` in `EmergencyCallDomainSelector`, for carriers set up that way).
+  - So forcing it on can add a 911 route the carrier didn't set up. It's only used after the normal search for a cell network, but the dispatcher may get your saved Wi-Fi calling address instead of where you are.
+  - That breaks our rule that overrides never change emergency calls. **Not built until the owner decides:** leave it out, or allow this one exception.
 
 ### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗
 - **What (owner, 2026-12-19):** put our launcher, apps and feature set on the TCL Flip 2 / Dumbphone 2 (the companion phone in the main + mini setup) without wiping it. A full ROM if possible. Everything must work with the D-pad, because there's no touchscreen.
