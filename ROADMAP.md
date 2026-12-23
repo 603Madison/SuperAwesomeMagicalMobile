@@ -73,8 +73,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
   - [~] A-GPS / SUPL: off unless you turn it on, and the new screen says who it asks (D88). *A server of ours: ⏳ owner.*
   - [ ] GNSS assistance data (PSDS): the Pixel's GPS chip fetches it from Broadcom by itself. Needs a mirror we run, or off at build time (D88).
   - [x] DNS fallback: the hotspot uses Cloudflare's DNS when the upstream gives none (was Google's)
-  - [~] A Settings screen for *ours / yours / off*: **Servers this phone uses** (D88). *Written, not built or tested yet.*
-- [~] Network location through BeaconDB, or a server you run. Off until you turn it on (D88). *Written, not built or tested yet.*
+  - [~] A Settings screen for *ours / yours / off*: **Servers this phone uses** (D88). *Tested on the emulator 2026-12-23: the internet check and the clock work. A-GPS needs a real phone.*
+- [~] Network location through BeaconDB, or a server you run. Off until you turn it on (D88). *Android never found our location service (wrong name in its manifest); fixed 2026-12-23, needs a new build to test.*
 
 **Look and feel** (details in [`docs/features.md`](docs/features.md#design-system-and-theme))
 - [x] Make Lexend the default system font. (Alternatives Atkinson Hyperlegible / OpenDyslexic: later, in the font picker.)
@@ -233,7 +233,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Block USB data while locked; charging always works. Wired Android Auto keeps working. *Written (2026-12-22): new USB data connections need the phone unlocked, by default. A cable that was already connected keeps working. **Needs a test on the real Pixel** (the emulator has no USB port).*
 - [~] Duress PIN (opt-in), called **Wipe PIN** in Settings. *Written (2026-12-22), not built or tested yet. It only gets tested on a throwaway emulator.*
 - [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22) and built. Its settings page closed itself after the screen lock PIN; fixed 2026-12-23, needs a new build to test.*
-- [~] Profile improvements: "end session", notification forwarding. *Both are written (2026-12-22), not built or tested yet.*
+- [x] Profile improvements: "end session", notification forwarding. *Both tested on the emulator 2026-12-23.*
 - [~] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Written (2026-12-22), being tested on the emulator.*
 - [~] Network and Sensors permission screens for each app, in App info → Permissions (wave 2). *Written (2026-12-22), being tested on the emulator.*
 - [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt. *Looked at 2026-12-22: secure app spawning needs three other GrapheneOS systems first (its SELinux app flags, changes to the native app starter, per-app memory tagging). Parked until the rest of this wave is tested.*
