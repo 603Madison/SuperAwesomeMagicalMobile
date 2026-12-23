@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 11:39:15 -0500
+Subject: [PATCH] Protection levels: let the app use the settings a level is
+ made of
+
+The Sensors default and the Wi-Fi and Bluetooth auto-off timers may only be
+read and changed by the Settings app, so the protection level page crashed,
+also in the setup wizard.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/core/java/android/ext/KnownSystemPackage.java b/core/java/android/ext/KnownSystemPackage.java
+index bb88a92ed..cabe29f7b 100644
+--- a/core/java/android/ext/KnownSystemPackage.java
++++ b/core/java/android/ext/KnownSystemPackage.java
+@@ -13,6 +13,11 @@ public interface KnownSystemPackage {
+     int SHELL = 1;
+     int SYSTEM_UI = 2;
+     int SETUP_WIZARD = 3;
++    /**
++     * SuperAwesomeMagicalMobile's protection levels app.
++     * @hide
++     */
++    int SAMA_PROTECTION = 4;
+ 
+     /** @hide */
+     @IntDef(value = {
+@@ -20,6 +25,7 @@ public interface KnownSystemPackage {
+             SHELL,
+             SYSTEM_UI,
+             SETUP_WIZARD,
++            SAMA_PROTECTION,
+     })
+     @Retention(RetentionPolicy.SOURCE)
+     @interface Enum {}
+diff --git a/core/java/android/ext/KnownSystemPackages.java b/core/java/android/ext/KnownSystemPackages.java
+index 122272222..9af7a3aab 100644
+--- a/core/java/android/ext/KnownSystemPackages.java
++++ b/core/java/android/ext/KnownSystemPackages.java
+@@ -49,6 +49,7 @@ public final class KnownSystemPackages {
+             case KnownSystemPackage.SHELL -> shell;
+             case KnownSystemPackage.SYSTEM_UI -> systemUi;
+             case KnownSystemPackage.SETUP_WIZARD -> setupWizard;
++            case KnownSystemPackage.SAMA_PROTECTION -> "org.superawesomemagical.protection";
+             default -> throw new IllegalArgumentException();
+         };
+     }
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 7333a6dd6..d1c1cc3fb 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -7511,7 +7511,7 @@ public final class Settings {
+         // ExtSettings BEGIN
+ 
+         /** @hide */
+-        @Protected(readWrite = KnownSystemPackage.SETTINGS)
++        @Protected(readWrite = { KnownSystemPackage.SETTINGS, KnownSystemPackage.SAMA_PROTECTION })
+         public static final String AUTO_GRANT_OTHER_SENSORS_PERMISSION = "auto_grant_OTHER_SENSORS_perm";
+ 
+         // ExtSettings END
+@@ -14473,11 +14473,11 @@ public final class Settings {
+                 "allow_automatic_pkg_hardening_config"; // historical name
+ 
+         /** @hide */
+-        @Protected(readWrite = KnownSystemPackage.SETTINGS)
++        @Protected(readWrite = { KnownSystemPackage.SETTINGS, KnownSystemPackage.SAMA_PROTECTION })
+         public static final String WIFI_AUTO_OFF = "wifi_off_timeout";
+ 
+         /** @hide */
+-        @Protected(readWrite = KnownSystemPackage.SETTINGS)
++        @Protected(readWrite = { KnownSystemPackage.SETTINGS, KnownSystemPackage.SAMA_PROTECTION })
+         public static final String BLUETOOTH_AUTO_OFF = "bluetooth_off_timeout";
+ 
+         // ExtSettings END
