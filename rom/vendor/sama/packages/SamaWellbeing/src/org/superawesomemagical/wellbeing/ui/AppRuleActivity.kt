@@ -26,12 +26,12 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
+import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
 import org.superawesomemagical.wellbeing.AppRule
 import org.superawesomemagical.wellbeing.BlockMode
 import org.superawesomemagical.wellbeing.EndFocusActivity
@@ -45,7 +45,7 @@ import org.superawesomemagical.wellbeing.Window
 import java.util.Calendar
 
 /** Edit the rule for one app, a group, Focus or Bedtime. */
-class AppRuleActivity : AppCompatActivity() {
+class AppRuleActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pkg = intent.getStringExtra(EXTRA_PACKAGE) ?: run { finish(); return }
@@ -55,15 +55,14 @@ class AppRuleActivity : AppCompatActivity() {
             RuleKind.FOCUS -> getString(R.string.focus_title)
             RuleKind.BEDTIME -> getString(R.string.bedtime_title)
         }
-        setContentView(R.layout.activity_fragment)
         if (savedInstanceState == null) {
             supportFragmentManager.beginTransaction()
-                .replace(R.id.fragment_container, AppRuleFragment.create(pkg, intent.getStringExtra(EXTRA_NAME))).commit()
+                .replace(CONTENT, AppRuleFragment.create(pkg, intent.getStringExtra(EXTRA_NAME))).commit()
         }
     }
 
     // The arrow at the top asks about unsaved changes too.
-    override fun onSupportNavigateUp(): Boolean {
+    override fun onNavigateUp(): Boolean {
         onBackPressedDispatcher.onBackPressed()
         return true
     }

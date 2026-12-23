@@ -22,7 +22,7 @@
     <application
         android:label="@string/app_name"
         android:icon="@drawable/ic_wellbeing"
-        android:theme="@style/Theme.SamaWellbeing"
+        android:theme="@style/Theme.SubSettingsBase"
         android:directBootAware="true"
         android:allowClearUserData="false"
         android:supportsRtl="true">
@@ -60,7 +60,7 @@
             android:name=".BlockActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:theme="@style/Theme.AppCompat.DayNight.Dialog"
+            android:theme="@style/Theme.SamaWellbeing.Dialog"
             android:permission="android.permission.SEND_SHOW_SUSPENDED_APP_DETAILS">
             <intent-filter>
                 <action android:name="android.intent.action.SHOW_SUSPENDED_APP_DETAILS" />
@@ -74,7 +74,7 @@
             android:name=".EndFocusActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
+            android:theme="@style/Theme.SamaWellbeing.Dialog" />
 
         <service
             android:name=".FocusTile"

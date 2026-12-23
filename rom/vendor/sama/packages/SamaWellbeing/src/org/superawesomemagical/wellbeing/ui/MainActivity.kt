@@ -21,12 +21,12 @@ import android.os.Bundle
 import android.text.InputType
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
+import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
 import org.superawesomemagical.wellbeing.AppRule
 import org.superawesomemagical.wellbeing.FocusTile
 import org.superawesomemagical.wellbeing.R
@@ -34,14 +34,16 @@ import org.superawesomemagical.wellbeing.RuleKind
 import org.superawesomemagical.wellbeing.Wellbeing
 import org.superawesomemagical.wellbeing.WellbeingStore
 
+/** Where a page's list goes, below the title. */
+internal val CONTENT = com.android.settingslib.collapsingtoolbar.R.id.content_frame
+
 /** Wellbeing's home screen: the dashboard link, the managed apps, and the global settings. */
-class MainActivity : AppCompatActivity() {
+class MainActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_fragment)
         if (savedInstanceState == null) {
             supportFragmentManager.beginTransaction()
-                .replace(R.id.fragment_container, MainFragment()).commit()
+                .replace(CONTENT, MainFragment()).commit()
         }
     }
 }

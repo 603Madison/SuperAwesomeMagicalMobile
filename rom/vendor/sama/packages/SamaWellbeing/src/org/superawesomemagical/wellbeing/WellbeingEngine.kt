@@ -18,6 +18,8 @@ package org.superawesomemagical.wellbeing
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
@@ -27,6 +29,7 @@ import android.provider.AlarmClock
 import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.util.Log
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -200,10 +203,21 @@ class WellbeingEngine(private val context: Context) {
         val now = System.currentTimeMillis()
         return try {
             usage.queryAndAggregateUsageStats(start, now)
-                .mapValues { it.value.totalTimeInForeground }
+                .mapValues { it.value.totalTimeInForeground + openFor(it.value, start, now) }
         } catch (e: Exception) {
             Log.e(TAG, "usage query failed", e); emptyMap()
         }
+    }
+
+    /**
+     * How long an app that's on screen right now has been there. Android only adds a visit to its
+     * total once it ends, so without this a limit would never stop the app you're in.
+     */
+    private fun openFor(stats: UsageStats, start: Long, now: Long): Long {
+        val open = (0 until stats.mActivities.size()).any {
+            stats.mActivities.valueAt(it) == UsageEvents.Event.ACTIVITY_RESUMED
+        }
+        return if (open) (now - maxOf(stats.lastTimeUsed, start)).coerceAtLeast(0L) else 0L
     }
 
     /** Whole minutes per package since midnight, for the dashboard. */
@@ -250,7 +264,9 @@ class WellbeingEngine(private val context: Context) {
     } catch (e: Exception) { pkg }
 
     fun timeText(millis: Long): String {
-        val skeleton = if (DateFormat.is24HourFormat(context)) "EHm" else "Ehma"
+        val time = if (DateFormat.is24HourFormat(context)) "Hm" else "hma"
+        // The weekday only helps when it isn't today.
+        val skeleton = if (DateUtils.isToday(millis)) time else "E$time"
         return DateFormat.format(
             DateFormat.getBestDateTimePattern(context.resources.configuration.locales[0], skeleton),
             millis).toString()

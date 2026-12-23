@@ -182,7 +182,9 @@ class WellbeingStore private constructor(context: Context) {
         // "No way in" has no way out either, so it always needs an end.
         val length = if (rule.lengthMinutes == 0 && rule.blockMode == BlockMode.HARD) 25
         else rule.lengthMinutes
-        focusUntil = if (length == 0) FOCUS_NO_END else now + length * 60_000L
+        // End on a full minute, so every place that shows the time says the same one.
+        val end = now + length * 60_000L + 59_999L
+        focusUntil = if (length == 0) FOCUS_NO_END else end - end % 60_000L
         save()
     }
 

@@ -17,20 +17,19 @@
 package org.superawesomemagical.wellbeing.ui
 
 import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
 import org.superawesomemagical.wellbeing.R
 import org.superawesomemagical.wellbeing.WellbeingEngine
 
 /** Today's screen time per app, highest first. Stays on the phone. */
-class DashboardActivity : AppCompatActivity() {
+class DashboardActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_fragment)
         if (savedInstanceState == null) {
             supportFragmentManager.beginTransaction()
-                .replace(R.id.fragment_container, DashboardFragment()).commit()
+                .replace(CONTENT, DashboardFragment()).commit()
         }
     }
 }
