@@ -32,6 +32,7 @@ import org.superawesomemagical.wellbeing.FocusTile
 import org.superawesomemagical.wellbeing.R
 import org.superawesomemagical.wellbeing.RuleKind
 import org.superawesomemagical.wellbeing.Wellbeing
+import org.superawesomemagical.wellbeing.WellbeingEngine
 import org.superawesomemagical.wellbeing.WellbeingStore
 
 /** Where a page's list goes, below the title. */
@@ -85,11 +86,10 @@ class MainFragment : PreferenceFragmentCompat() {
             })
             addPreference(Preference(ctx).apply {
                 title = getString(R.string.bedtime_title)
-                val on = store.displayedRule(AppRule.BEDTIME_ID)?.enabled == true
+                val on = liveRule(AppRule.BEDTIME_ID)?.enabled == true
                 summary = getString(R.string.bedtime_summary,
                     getString(if (on) R.string.state_on else R.string.state_off)) +
-                    if (store.pendingEffectiveAt(AppRule.BEDTIME_ID) != null)
-                        " · " + getString(R.string.summary_pending) else ""
+                    (pendingText(AppRule.BEDTIME_ID)?.let { "\n$it" } ?: "")
                 setOnPreferenceClickListener { openRule(AppRule.BEDTIME_ID); true }
             })
         }
@@ -163,15 +163,22 @@ class MainFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** The rule that counts right now, not the edit that's still waiting. */
+    private fun liveRule(id: String): AppRule? = store.allRules().firstOrNull { it.packageName == id }
+
+    private fun pendingText(id: String): String? = store.pendingEffectiveAt(id)?.let {
+        getString(if (store.displayedRule(id) == null) R.string.summary_removing
+            else R.string.summary_pending, WellbeingEngine(requireContext()).timeText(it))
+    }
+
     private fun ruleSummary(pkg: String): String {
-        val r = store.displayedRule(pkg) ?: return getString(R.string.summary_removing)
+        val r = liveRule(pkg) ?: return getString(R.string.summary_no_limits)
         val parts = ArrayList<String>()
         if (r.kind == RuleKind.GROUP) parts.add(getString(R.string.summary_apps, r.members.size))
         if (r.hasSchedule) parts.add(getString(R.string.summary_scheduled, r.windows.size))
         if (r.hasLimit) parts.add(getString(R.string.summary_limit, r.dailyLimitMinutes))
         if (parts.isEmpty()) parts.add(getString(R.string.summary_no_limits))
-        store.pendingEffectiveAt(pkg)?.let { parts.add(getString(R.string.summary_pending)) }
-        return parts.joinToString(" · ")
+        return parts.joinToString(" · ") + (pendingText(pkg)?.let { "\n$it" } ?: "")
     }
 
     private fun openRule(pkg: String, name: String? = null) {

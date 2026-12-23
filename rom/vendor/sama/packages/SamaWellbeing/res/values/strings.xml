@@ -27,7 +27,7 @@
     <string name="summary_scheduled">%1$d allowed time(s)</string>
     <string name="summary_limit">%1$d min/day</string>
     <string name="summary_no_limits">Managed, no limits yet</string>
-    <string name="summary_pending">change pending</string>
+    <string name="summary_pending">Your change starts %1$s</string>
 
     <!-- Dashboard -->
     <string name="dashboard_empty">No screen time recorded today yet.</string>
@@ -118,8 +118,8 @@
     <string name="group_name_hint">For example: Social</string>
     <string name="group_remove">Remove this group</string>
     <string name="limit_message_group">How many minutes a day are these apps allowed, added together? Leave empty or tap No limit to remove it.</string>
-    <string name="summary_apps">%1$d app(s)</string>
-    <string name="summary_removing">Being removed</string>
+    <string name="summary_apps">Apps: %1$d</string>
+    <string name="summary_removing">Will be removed %1$s</string>
     <string name="paused_apps">Apps</string>
     <string name="paused_apps_none">None yet. Tap to pick.</string>
     <string name="paused_apps_pick">Pick apps</string>
