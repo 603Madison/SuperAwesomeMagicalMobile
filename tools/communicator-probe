@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# communicator-probe: what's inside a Clicks Communicator (or any phone we have no device tree for).
+#
+#   tools/communicator-probe [output folder]
+#
+# Needs the phone on USB with USB debugging on. It only reads: nothing on the phone changes, and
+# nothing leaves this computer. Serial numbers, IMEIs and network addresses are masked in what it
+# saves, but look through the folder before you share it.
+# What the answers are for: docs/clicks-communicator.md, "First day".
+set -euo pipefail
+
+ADB="${ADB:-adb}"
+out="${1:-communicator-probe-$(date +%Y%m%d-%H%M%S)}"
+command -v "$ADB" >/dev/null || { echo "adb isn't installed (or set ADB=/path/to/adb)" >&2; exit 1; }
+[ "$("$ADB" get-state 2>/dev/null)" = device ] || { echo "no phone: plug it in, turn on USB debugging, and accept the prompt" >&2; exit 1; }
+mkdir -p "$out"
+
+mask() {
+  sed -E -e 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/xx:xx:xx:xx:xx:xx/g' \
+    -e 's/\b[0-9]{14,20}\b/<number>/g' \
+    -e 's/^(\[[^]]*(serial|imei|meid|iccid|imsi|msisdn|mac|cid)[^]]*\]: ).*/\1[<masked>]/I' \
+    -e 's/(androidboot\.(serialno|cid|uid)[ =]+)[^ ]+/\1<masked>/g'
+}
+save() {  # <file> <command on the phone>; a refused command is saved as such, not an error
+  "$ADB" shell "$2" </dev/null 2>&1 | mask >"$out/$1" || true
+}
+prop() { "$ADB" shell getprop "$1" </dev/null | tr -d '\r'; }
+
+save props.txt         'getprop'
+save kernel.txt        'uname -a; cat /proc/version'
+save kernel-config.txt 'zcat /proc/config.gz'
+save modules.txt       'lsmod; ls /vendor/lib/modules /vendor_dlkm/lib/modules /system_dlkm/lib/modules'
+save cpu.txt           'cat /proc/cpuinfo'
+save partitions.txt    'ls -l /dev/block/by-name; cat /proc/partitions; mount'
+save input.txt         'getevent -lp; dumpsys input'
+save keylayouts.txt    'for f in /vendor/usr/key*/* /odm/usr/key*/* /product/usr/key*/* /system_ext/usr/key*/* /vendor/usr/idc/* /odm/usr/idc/*; do [ -f "$f" ] && echo "== $f" && cat "$f"; done'
+save lights.txt        'ls -l /sys/class/leds /sys/class/backlight; dumpsys lights'
+save sensors.txt       'dumpsys sensorservice'
+save display.txt       'wm size; wm density; dumpsys display'
+save hals.txt          'lshal; dumpsys -l; ls /vendor/etc/vintf /vendor/etc/vintf/manifest /odm/etc/vintf'
+save fingerprint.txt   'dumpsys fingerprint'
+save features.txt      'pm list features; pm list libraries'
+save packages.txt      'pm list packages -f'
+save telephony.txt     'getprop | grep -i -E "ril|radio|telephony|ims"'
+save treble.txt        'getprop ro.treble.enabled; getprop ro.product.first_api_level; getprop ro.board.api_level; getprop ro.vndk.version; getprop ro.boot.dynamic_partitions; getprop ro.boot.slot_suffix; getprop ro.boot.vbmeta.device_state; getprop ro.boot.verifiedbootstate; getprop ro.boot.flash.locked; getprop ro.oem_unlock_supported; getprop sys.oem_unlock_allowed'
+
+yes_no() { [ "$1" = "$2" ] && echo yes || echo "no (${1:-nothing reported})"; }
+flags=$(grep -m1 -i '^Features' "$out/cpu.txt" || true)
+cpu() { grep -qw "$1" <<<"$flags" && echo yes || echo no; }
+{
+  echo "Phone:                 $(prop ro.product.manufacturer) $(prop ro.product.model) ($(prop ro.product.device))"
+  echo "Chip:                  $(prop ro.soc.manufacturer) $(prop ro.soc.model)"
+  echo "Software:              Android $(prop ro.build.version.release), patch $(prop ro.build.version.security_patch), build $(prop ro.build.id)"
+  echo "Kernel:                $("$ADB" shell uname -r </dev/null | tr -d '\r')"
+  echo "Can take a GSI:        $(yes_no "$(prop ro.treble.enabled)" true)"
+  echo "64-bit ARM:            $(yes_no "$(prop ro.product.cpu.abi)" arm64-v8a)"
+  echo "A/B slots:             $([ -n "$(prop ro.boot.slot_suffix)" ] && echo yes || echo no)"
+  echo "Dynamic partitions:    $(yes_no "$(prop ro.boot.dynamic_partitions)" true)"
+  echo "Bootloader locked now: $(yes_no "$(prop ro.boot.flash.locked)" 1)"
+  echo "OEM unlock supported:  $(yes_no "$(prop ro.oem_unlock_supported)" 1)"
+  echo "PAC / BTI / MTE:       $(cpu paca) / $(cpu bti) / $(cpu mte)"
+  echo "StrongBox:             $(grep -q strongbox_keystore "$out/features.txt" && echo yes || echo no)"
+  echo "Kernel config saved:   $(grep -q '^CONFIG_' "$out/kernel-config.txt" && echo yes || echo no)"
+} | mask | tee "$out/SUMMARY.txt"
+echo
+echo "Saved in $out. Next: docs/clicks-communicator.md, \"First day\"."
