@@ -180,8 +180,11 @@ class AiFragment : PreferenceFragmentCompat() {
     private fun field(hintText: Int, variation: Int) = EditText(requireContext()).apply {
         setHint(hintText)
         isSingleLine = true
+        val font = typeface
         // After isSingleLine, which would otherwise show a key's letters.
         inputType = InputType.TYPE_CLASS_TEXT or variation
+        // A password field turns to a wide code font, which cuts the hint off.
+        typeface = font
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
     }
 
