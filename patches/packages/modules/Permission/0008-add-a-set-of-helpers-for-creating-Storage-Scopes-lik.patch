@@ -85,10 +85,13 @@ index 000000000..39eaef947
 +</resources>
 diff --git a/PermissionController/src/com/android/permissioncontroller/ext/BasePreferenceFragmentCompat.kt b/PermissionController/src/com/android/permissioncontroller/ext/BasePreferenceFragmentCompat.kt
 new file mode 100644
-index 000000000..55f4fe10d
+index 000000000..9b7962c4f
 --- /dev/null
 +++ b/PermissionController/src/com/android/permissioncontroller/ext/BasePreferenceFragmentCompat.kt
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,57 @@
++// SuperAwesomeMagicalMobile: this module treats warnings as errors, and the back arrow uses old calls.
++@file:Suppress("DEPRECATION")
++
 +package com.android.permissioncontroller.ext
 +
 +import android.content.Context
@@ -187,10 +190,13 @@ index 000000000..fee75475d
 +
 diff --git a/PermissionController/src/com/android/permissioncontroller/ext/BaseSettingsWithLargeHeaderFragment.kt b/PermissionController/src/com/android/permissioncontroller/ext/BaseSettingsWithLargeHeaderFragment.kt
 new file mode 100644
-index 000000000..a55509ef1
+index 000000000..7b8ee0702
 --- /dev/null
 +++ b/PermissionController/src/com/android/permissioncontroller/ext/BaseSettingsWithLargeHeaderFragment.kt
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,54 @@
++// SuperAwesomeMagicalMobile: this module treats warnings as errors, and the back arrow uses old calls.
++@file:Suppress("DEPRECATION")
++
 +package com.android.permissioncontroller.ext
 +
 +import android.content.Context
