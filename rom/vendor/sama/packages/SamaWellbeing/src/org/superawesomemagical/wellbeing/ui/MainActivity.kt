@@ -42,6 +42,7 @@ internal val CONTENT = com.android.settingslib.collapsingtoolbar.R.id.content_fr
 class MainActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Wellbeing.apply(this) // Puts things right if anything was missed.
         if (savedInstanceState == null) {
             supportFragmentManager.beginTransaction()
                 .replace(CONTENT, MainFragment()).commit()

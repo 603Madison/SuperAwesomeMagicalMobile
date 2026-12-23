@@ -60,6 +60,10 @@ class WellbeingEngine(private val context: Context) {
         val released = ArrayList<String>()
 
         val apps = planner.apps()
+        if (!leftoversChecked) {
+            leftoversChecked = true
+            released.addAll(releaseLeftovers(apps + store.suspendedSet()))
+        }
         // Release anything we paused that no rule is about any more.
         for (pkg in store.suspendedSet() - apps) {
             if (releaseIfNeeded(pkg)) released.add(pkg) else store.markReleased(pkg)
@@ -147,6 +151,24 @@ class WellbeingEngine(private val context: Context) {
             store.markReleased(pkg); true
         } catch (e: Exception) {
             Log.e(TAG, "release $pkg failed", e); false
+        }
+    }
+
+    /**
+     * Release apps we paused but have no note of, which happens when this app's data was cleared.
+     * Without this they'd stay paused forever. Only undoes our own pauses: Android keeps track of
+     * who paused what.
+     */
+    private fun releaseLeftovers(known: Set<String>): List<String> {
+        val left = pm.getInstalledPackages(0).map { it.packageName }
+            .filter { it !in known && isSuspendedByUs(it) }
+        if (left.isEmpty()) return left
+        return try {
+            pm.setPackagesSuspended(left.toTypedArray(), false, null, null,
+                null as SuspendDialogInfo?)
+            left
+        } catch (e: Exception) {
+            Log.e(TAG, "releasing leftovers failed", e); emptyList()
         }
     }
 
@@ -284,6 +306,8 @@ class WellbeingEngine(private val context: Context) {
     }
 
     companion object {
+        /** Once each time this app starts is enough. */
+        @Volatile private var leftoversChecked = false
         private const val TAG = "SamaWellbeing"
         const val ACTION_WAKE = "org.superawesomemagical.wellbeing.WAKE"
         /** Alarms, limits and the screens can all ask at once; one at a time. */
