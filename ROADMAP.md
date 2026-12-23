@@ -108,7 +108,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Hide mock locations (a GPS-emulator app) from chosen apps.
 
 **Camera**
-- [ ] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option. *(Written 2026-12-22, crash fallback added 2026-12-23. Not built or tested yet.)*
+- [~] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option. *(Written 2026-12-22, crash fallback added 2026-12-23. Not built or tested yet.)*
 
 **🔒 GrapheneOS wave 1: quick wins** (small patches, invisible or nearly so)
 - [x] Auto-reboot after 72h locked (D39). Google's own version ships through Play services, so de-Googled phones need ours.
@@ -167,10 +167,10 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **🔒 GrapheneOS wave 2: privacy controls**
 - [~] Network permission: apps are allowed by default, with a toggle when installing. *Written (2026-12-23), not built or tested yet: the install question has a "Let this app use the network" tick box, on by default. It shows for app stores too, SAM Store included. Updates don't ask again.*
-- [ ] Sensors permission: allowed by default, with a toggle per app.
-- [ ] VPN leak blocking.
+- [~] Sensors permission: allowed by default, with a toggle per app. *Written (2026-12-22), not tested yet: App info → Permissions.*
+- [~] VPN leak blocking. *Written (2026-12-22) on its own branch, `claude/vpn-leaks`; it ships alone. Not built or tested yet.*
 - [x] Quick tiles require unlocking before airplane mode or network toggles change (D42).
-- [ ] Optional Wi-Fi/Bluetooth auto-off timers (off by default).
+- [~] Optional Wi-Fi/Bluetooth auto-off timers (off by default). *Written (2026-12-22), not tested yet.*
 
 ## Phase 4: Sandboxed Google Play (opt-in), Android Auto and RCS
 
