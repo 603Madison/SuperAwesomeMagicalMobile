@@ -27,6 +27,8 @@
     <uses-permission android:name="android.permission.READ_PRIVILEGED_PHONE_STATE" />
     <!-- Listing apps for per-app VPN, and VPN apps to choose from. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- "VPN paused until 3:15" has to end at 3:15. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <!-- usesCleartextTraffic: Wi-Fi sign-in pages and Android's network check are plain http://
          (D79), as for Android's own sign-in app. The sign-in helper is SAM Network's only web

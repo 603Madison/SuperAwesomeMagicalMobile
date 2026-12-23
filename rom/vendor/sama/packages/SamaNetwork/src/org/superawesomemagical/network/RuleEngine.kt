@@ -4,8 +4,11 @@
 package org.superawesomemagical.network
 
 import android.app.AlarmManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -153,6 +156,12 @@ class RuleEngine(private val context: Context) {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         connectivity.registerNetworkCallback(wifiRequest, wifiCallback, handler)
+        // A changed clock can end a pause; see [Rules.pausedUntil].
+        context.registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                apply()
+            }
+        }, IntentFilter(Intent.ACTION_TIME_CHANGED), Context.RECEIVER_NOT_EXPORTED)
     }
 
     private data class Identity(val key: String?, val label: String?, val open: Boolean = false)
@@ -315,11 +324,17 @@ class RuleEngine(private val context: Context) {
     /** The escape hatch: no VPN on the current network for an hour. It comes back by itself. */
     fun pauseHere() {
         val key = networkKey ?: return
-        val until = System.currentTimeMillis() + PAUSE_MILLIS
-        Rules.pause(context, key, until)
-        context.getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP, until, VpnActionReceiver.pending(context, VpnActionReceiver.PAUSE_ENDED))
+        Rules.pause(context, key, System.currentTimeMillis() + Rules.PAUSE_MILLIS)
         apply()
+    }
+
+    /**
+     * Ends the pause on time. Exact, because Android can run an ordinary alarm 45 minutes late, and
+     * set again with every [apply], because alarms don't survive a restart and the pause does.
+     */
+    private fun endPauseAt(until: Long) {
+        context.getSystemService(AlarmManager::class.java)?.setExactAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP, until, VpnActionReceiver.pending(context, VpnActionReceiver.PAUSE_ENDED))
     }
 
     fun resume() {
@@ -346,8 +361,12 @@ class RuleEngine(private val context: Context) {
         if (!on) return@post stopHealthChecks()
         val key = networkKey ?: return@post // no network: leave things as they are
         val pausedUntil = Rules.pausedUntil(context, key)
-        if (pausedUntil != null) Notices.showPaused(context, networkLabel ?: "", pausedUntil)
-        else Notices.hidePaused(context)
+        if (pausedUntil != null) {
+            Notices.showPaused(context, networkLabel ?: "", pausedUntil)
+            endPauseAt(pausedUntil)
+        } else {
+            Notices.hidePaused(context)
+        }
         val rule = if (pausedUntil != null) Rules.NONE else currentRule(key)
         val lockdown = Rules.killSwitch(context) && here?.killSwitch != false
         // A Wi-Fi login page: Android's sign-in app is exempt from the VPN and the kill switch
@@ -451,7 +470,6 @@ class RuleEngine(private val context: Context) {
 
     private companion object {
         const val TAG = "SamaRuleEngine"
-        const val PAUSE_MILLIS = 60 * 60 * 1000L
         const val FAST_CHECK_MILLIS = 20_000L
         const val SLOW_CHECK_MILLIS = 60_000L
         /** What Android reports when it won't say which access point it is. */

@@ -23,6 +23,9 @@ object Rules {
     private const val PAUSED_NETWORK = "paused_network"
     private const val PAUSED_UNTIL = "paused_until"
 
+    /** How long "Pause for 1 hour" lasts. */
+    const val PAUSE_MILLIS = 60 * 60 * 1000L
+
     private fun prefs(context: Context) =
         context.createDeviceProtectedStorageContext().getSharedPreferences("rules", 0)
 
@@ -95,11 +98,15 @@ object Rules {
     fun pause(context: Context, key: String, until: Long) =
         prefs(context).edit().putString(PAUSED_NETWORK, key).putLong(PAUSED_UNTIL, until).apply()
 
-    /** When the pause on [key] ends, or null if it isn't paused (or the pause is over). */
+    /**
+     * When the pause on [key] ends, or null if it isn't paused (or the pause is over). An end more
+     * than an hour away means the clock was set back since; that counts as over, not as longer.
+     */
     fun pausedUntil(context: Context, key: String): Long? {
         val p = prefs(context)
         val until = p.getLong(PAUSED_UNTIL, 0)
-        return if (p.getString(PAUSED_NETWORK, null) == key && until > System.currentTimeMillis()) until else null
+        val left = until - System.currentTimeMillis()
+        return if (p.getString(PAUSED_NETWORK, null) == key && left in 1..PAUSE_MILLIS) until else null
     }
 
     fun resume(context: Context) =
