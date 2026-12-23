@@ -108,7 +108,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Hide mock locations (a GPS-emulator app) from chosen apps.
 
 **Camera**
-- [ ] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option.
+- [ ] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option. *(Written 2026-12-22, not built or tested yet. The crash fallback isn't written.)*
 
 **🔒 GrapheneOS wave 1: quick wins** (small patches, invisible or nearly so)
 - [x] Auto-reboot after 72h locked (D39). Google's own version ships through Play services, so de-Googled phones need ours.
