@@ -96,6 +96,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D89 | "Protection level": Relaxed, Balanced or Hardened in one tap, with a preview and undo | 🏗 |
 | D90 | Font picker: the system font service swaps the font, not an overlay | 🏗 |
 | D91 | Wellbeing groups, Focus and Bedtime: the strictest rule wins; phone, texts and alarms are never paused by them | 🏗 |
+| D92 | Trusted networks: trust follows the saved network, with optional router and home checks; a failed check means the normal Wi-Fi rule | 🏗 |
 
 ---
 
@@ -283,7 +284,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Changed 2026-12-03 (owner's request):** one **Wi-Fi** rule covers every Wi-Fi network, and **Add an exception (+)** picks a saved network to give its own rule (usually No VPN for home). The old screen listed every saved network, each one twice: Android lists a network saved as WPA2 *and* WPA3 once per security type. Those now count as one network, and a rule saved under either name is kept. Adding the first WireGuard profile makes it the Wi-Fi rule, unless a Wi-Fi rule was already picked; existing rules don't change.
 - **Added 2026-12-03, the "VPN can't connect" escape hatch:** WireGuard has no "connected" state, so SAM Network watches the tunnel's traffic. When the phone keeps sending and nothing comes back (and there's been no handshake for 3 minutes), a notice says "VPN can't connect on <network>", with **Try again** and **Pause for 1 hour**. Pausing turns the VPN off on *that network only*, needs the phone unlocked (so nobody can do it from the lock screen), and ends by itself; *Turn back on* ends it early. The main screen has the same pause and resume.
 - **Fixed 2026-12-03 (found testing the escape hatch):** when Android started SAM Network as the always-on VPN, the rules re-applied and restarted the tunnel that was already up, which could close it, leaving the network with no internet under the kill switch. Re-applying the same profile with the same config now does nothing, and a tunnel that stopped counts as "can't connect" right away (notice, Try again).
-- **Later:** the kernel WireGuard backend (faster, easier on the battery), the status-bar shield, and the smarter trust checks from D26 (router pinning, the homelab certificate check).
+- **Later:** the kernel WireGuard backend (faster, easier on the battery), the status-bar shield, and the smarter trust checks from D26 (router pinning, the homelab certificate check). *(The trust checks are D92.)*
 
 ### D38: A custom MAC address for each saved Wi-Fi network ✅
 - **What:** each saved Wi-Fi network gets a "Custom MAC address" setting. When it's set, that network sees exactly that MAC instead of the randomized or device MAC.
@@ -701,3 +702,19 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - "No way in" Focus always has an end time, so it can't lock you out for good.
 - **Off until you set it up**, like the rest of Wellbeing.
 - **How:** `Planner.kt` makes the decisions without touching Android, so it has its own tests (`tests/`). Do Not Disturb and gray go through Android's own modes, so they show up in Settings > Modes.
+
+### D92: Trusted networks 🏗
+- **What (2026-12-23, written, not tested on a device yet):** in SAM Network, a saved Wi-Fi network can be marked as **trusted** (home, work). It adds to the rules from D37 and doesn't replace them. No VPN rule changes by itself.
+- **Three ways to trust a network:** a one-time notice when you first join one (only if other Wi-Fi uses a VPN), a quick settings tile, and the list in SAM Network. All of them need an unlocked phone.
+- **Trust follows the saved network** (name and security type), not just the name. Networks without a password can't be trusted. Forgetting a network in Settings also forgets its trust and its rule.
+- **On a trusted network you can choose:** the VPN (off unless you pick one), the kill switch, and Private DNS (don't change it, the network's own, or a provider). Private DNS goes back to what it was when you leave.
+- **Two optional checks that it's really your network:**
+  - **Routers:** only trust routers you've added. A new one asks first. This stops simple copies only, because a router's address can be faked.
+  - **Home check:** a server on the network must answer with the key you confirmed. A copy of your network can't fake that. The server has to be on the local network, and shouldn't be reachable from the internet. A new key on the server means setting the check up again.
+- **If a check fails or is still running,** the network gets the same VPN rule as other Wi-Fi. If that rule is "No VPN", a failed check changes only the DNS and the Wi-Fi address.
+- **Wi-Fi address:** an optional switch gives the phone a new address each time it joins a network you don't trust. Off by default (D17), because some networks then ask you to sign in again. An address you picked yourself (D38) always wins.
+- **Roaming** can have its own rule. Without one it follows mobile data.
+- **Existing exceptions with "No VPN"** count as trusted, because that's what they were for. Others don't.
+- **Known limit:** when the phone moves to a router that has passed the home check before, trust stays on for the few seconds the check takes to run again. Otherwise the connection would drop in every room of the house.
+- **How:** `TrustLogic.kt` makes the decisions without touching Android, so it has its own tests (`tests/`). The home check looks names up with the network's own DNS, so names like `nas.lan` work.
+- **Later:** a shield in the status bar, blocking local network access on networks you don't trust, and setting up the home check from the homelab QR code.

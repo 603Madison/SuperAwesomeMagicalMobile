@@ -29,21 +29,94 @@
     <string name="rule_mobile">Mobile data</string>
     <string name="rule_mobile_sim">Mobile data: %1$s</string>
     <string name="rule_wifi_default">Wi-Fi</string>
-    <string name="rule_wifi_default_summary">Every Wi-Fi network, except your exceptions below</string>
+    <string name="rule_wifi_default_summary">Every Wi-Fi network, except the ones below</string>
     <string name="rule_none">No VPN</string>
     <string name="rule_wireguard">WireGuard: %1$s</string>
     <string name="rule_app">%1$s</string>
-    <string name="rules_footer">Add an exception for a network you trust, like home, so it skips the VPN. Café, hotel and airport Wi-Fi keep using it. A rule takes effect as soon as you join that network.</string>
+    <string name="rules_footer">Add a network you trust, like home, so it skips the VPN. Café, hotel and airport Wi-Fi keep using it. A rule takes effect as soon as you join that network.</string>
 
     <!-- Wi-Fi exceptions -->
-    <string name="exceptions_category">Wi-Fi exceptions</string>
-    <string name="exception_add">Add an exception</string>
+    <string name="exceptions_category">Trusted networks and exceptions</string>
+    <string name="exception_add">Add a network</string>
     <string name="exception_pick_network">Which saved network?</string>
-    <string name="exception_remove">Remove exception</string>
+    <string name="exception_remove">Remove its rule</string>
     <string name="exception_no_networks">There are no saved Wi-Fi networks yet. Join one first, then add it here.</string>
-    <string name="exception_all_done">Every saved Wi-Fi network already has its own rule.</string>
+    <string name="exception_all_done">Every saved Wi-Fi network is already in the list.</string>
     <string name="wifi_open_name">%1$s (no password)</string>
-    <string name="wifi_uses_new_profile">Wi-Fi now uses %1$s. To skip the VPN on a network you trust, like home, add an exception.</string>
+    <string name="wifi_uses_new_profile">Wi-Fi now uses %1$s. To skip the VPN on a network you trust, like home, add it to the list.</string>
+
+    <string name="trusted_with_rule">Trusted · %1$s</string>
+    <string name="rule_roaming">Mobile data while roaming</string>
+    <string name="rule_same_mobile">Same as mobile data</string>
+    <string name="rule_same_wifi">Same as other Wi-Fi</string>
+    <string name="mac_follows_title">New Wi-Fi address on networks you don\'t trust</string>
+    <string name="mac_follows_summary">The phone shows up as a new device each time it connects, so those networks can\'t recognize it. You may have to sign in again. Networks where you picked an address yourself don\'t change.</string>
+
+    <!-- One network: trust (D92) -->
+    <string name="trust_title">Trust this network</string>
+    <string name="trust_summary">For your home or work Wi-Fi. The VPN stays off here unless you pick one below.</string>
+    <string name="trust_state_no">Not trusted</string>
+    <string name="trust_state_checking">Checking that it\'s really this network…</string>
+    <string name="trust_state_yes">Trusted</string>
+    <string name="trust_state_router">Not trusted right now: this router is new</string>
+    <string name="trust_state_failed">Not trusted right now: the home check failed</string>
+    <string name="trust_state_away">You\'re not on this network now</string>
+    <string name="trust_vpn_title">VPN on this network</string>
+    <string name="trust_vpn_same">Same as other Wi-Fi: %1$s</string>
+    <string name="trust_kill_switch_summary">Off means apps can use this trusted network directly while the VPN connects</string>
+    <string name="trust_dns_title">Private DNS on this network</string>
+    <string name="trust_dns_same">Don\'t change it</string>
+    <string name="trust_dns_network">Use this network\'s own DNS (for example Pi-hole)</string>
+    <string name="trust_dns_provider">Use a provider</string>
+    <string name="trust_dns_hint">dns.example.org</string>
+    <string name="trust_dns_invalid">That isn\'t a provider name. It looks like dns.example.org</string>
+    <string name="trust_proof_category">Make sure it\'s really this network</string>
+    <string name="trust_proof_footer">Someone who knows your Wi-Fi password can set up a copy of your network. These checks spot that. If a check fails, the network gets the same VPN rule as other Wi-Fi.</string>
+    <string name="trust_remove">Remove from the list</string>
+    <string name="trust_remove_summary">The phone still joins it, like any other Wi-Fi</string>
+    <string name="pin_routers_title">Only trust routers I\'ve added</string>
+    <string name="pin_routers_summary">The phone tells you when this network comes from a router it hasn\'t seen. Good against simple copies; the home check is stronger.</string>
+    <plurals name="pin_routers_count">
+        <item quantity="one">%1$d router added. A new one asks first.</item>
+        <item quantity="other">%1$d routers added. A new one asks first.</item>
+    </plurals>
+    <string name="pin_routers_later">Next time you join this network, the phone asks to add its router</string>
+    <string name="home_check_title">Home check</string>
+    <string name="home_check_off">Off. Only trust this network if your own server answers on it</string>
+    <string name="home_check_on">On: %1$s has to answer</string>
+    <string name="home_check_hint">192.168.1.10 or nas.lan:8443</string>
+    <string name="home_check_explain">Type the address of something at home that uses https, like your router\'s page or a server.\n\nPick one that can\'t be reached from the internet.</string>
+    <string name="home_check_invalid">That isn\'t an address. It looks like 192.168.1.10 or nas.lan:8443</string>
+    <string name="home_check_be_there">Join this network first, then set this up</string>
+    <string name="home_check_asking">Asking the server…</string>
+    <string name="home_check_no_answer">%1$s didn\'t answer with https. Check the address and that it\'s switched on.</string>
+    <string name="home_check_not_local">%1$s is on the internet, so it would answer from any network. Pick something inside this network.</string>
+    <string name="home_check_found">Is this your server?</string>
+    <string name="home_check_confirm">Name: %1$s\nAddress: %2$s\n\nFingerprint of its key (SHA-256):\n%3$s\n\nFrom now on, this network is only trusted when this server answers. If its key ever changes, set the check up again.</string>
+    <string name="home_check_use">Yes, use it</string>
+    <string name="home_check_details">%1$s has to answer with this key (SHA-256):\n%2$s</string>
+    <string name="home_check_again">Set up again</string>
+    <string name="home_check_remove">Turn off</string>
+
+    <!-- The trust tile and notices -->
+    <string name="trust_tile_label">Trust this network</string>
+    <string name="trust_tile_no_wifi">Not on Wi-Fi</string>
+    <string name="trust_tile_open">No password</string>
+    <string name="trust_short_no">Not trusted</string>
+    <string name="trust_short_checking">Checking…</string>
+    <string name="trust_short_yes">Trusted</string>
+    <string name="trust_short_router">New router</string>
+    <string name="trust_short_failed">Check failed</string>
+    <string name="trust_channel">New networks</string>
+    <string name="notice_ask_trust_title">Is %1$s your home or work Wi-Fi?</string>
+    <string name="notice_ask_trust_text">If you trust it, the VPN stays off here. If not, there\'s nothing to do.</string>
+    <string name="notice_ask_trust_yes">Trust it</string>
+    <string name="notice_ask_trust_no">Not mine</string>
+    <string name="notice_new_router_title">New router on %1$s</string>
+    <string name="notice_new_router_text">This network comes from a router the phone hasn\'t seen, so it isn\'t trusted right now. If you got a new router or extender, add it.</string>
+    <string name="notice_new_router_add">Add this router</string>
+    <string name="notice_home_failed_title">%1$s isn\'t trusted right now</string>
+    <string name="notice_home_failed_text">Your server didn\'t answer, or something else answered in its place. The phone keeps checking. If the server\'s key changed, set up the home check again.</string>
 
     <!-- Profile screen -->
     <string name="profile_config">Config</string>

@@ -8,11 +8,13 @@ import android.content.Context
 /**
  * Which VPN each network uses. A rule is "none", "wg:<profile>" (a built-in WireGuard profile)
  * or "app:<package>" (any VPN app). Keys: [MOBILE] (any SIM), "mobile:<subscription id>" (one
- * SIM), [WIFI_DEFAULT], and "wifi:<network key>" for one saved Wi-Fi network (the key includes
- * the security type, so a look-alike open network with the same name doesn't match).
+ * SIM), [ROAMING], [WIFI_DEFAULT], and "wifi:<network key>" for one saved Wi-Fi network (the key
+ * includes the security type, so a look-alike open network with the same name doesn't match).
  */
 object Rules {
     const val MOBILE = "mobile"
+    /** Any SIM while roaming. Not set: roaming follows the SIM's own rule. */
+    const val ROAMING = "roaming"
     const val WIFI_DEFAULT = "wifi_default"
     const val NONE = "none"
     private const val ENGINE = "engine_enabled"
@@ -42,6 +44,10 @@ object Rules {
             else -> NONE
         }
 
+    /** The Wi-Fi networks that have their own rule. */
+    fun wifiKeys(context: Context): Set<String> =
+        prefs(context).all.keys.filter { it.startsWith("wifi:") }.toSet()
+
     fun hasOwnRule(context: Context, key: String) = prefs(context).contains(key)
 
     /**
@@ -66,6 +72,9 @@ object Rules {
     /** Rules that use this profile go back to "no VPN" (when the profile is deleted). */
     fun forgetProfile(context: Context, profile: String) {
         val p = prefs(context)
+        // Having no VPN because its profile is gone doesn't make a network trusted (D92).
+        wifiKeys(context).filter { p.getString(it, null) == "wg:$profile" && Trust.get(context, it).trusted == null }
+            .forEach { key -> Trust.update(context, key) { it.copy(trusted = false) } }
         p.edit().apply {
             p.all.forEach { (k, v) -> if (v == "wg:$profile") putString(k, NONE) }
         }.apply()

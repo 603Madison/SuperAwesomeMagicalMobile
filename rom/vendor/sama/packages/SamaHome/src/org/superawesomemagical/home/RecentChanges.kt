@@ -26,11 +26,16 @@ object RecentChanges {
         val result = context.contentResolver.call(
             Settings.AUTHORITY, "SAMA_GET_SETTINGS_HISTORY", null, null)
         val array = JSONArray(result?.getString("history") ?: "[]")
-        (0 until array.length()).map { array.getJSONObject(it).toChange() }.reversed()
+        (0 until array.length()).map { array.getJSONObject(it).toChange() }
+            .filterNot { automatic(it) }.reversed()
     } catch (e: Exception) {
         android.util.Log.w("SamaRecentChanges", "Couldn't read the settings history", e)
         emptyList()
     }
+
+    /** Private DNS that follows a trusted network (D92): it switches by itself, all day long. */
+    private fun automatic(change: Change) =
+        change.pkg == "org.superawesomemagical.network" && change.name.startsWith("private_dns_")
 
     private fun JSONObject.toChange() = Change(
         getLong("time"), getString("table"), getString("name"),

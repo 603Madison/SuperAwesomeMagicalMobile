@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The home check (D92) asks a server on the Wi-Fi network itself, even while a VPN app is
+         on. Without this, Android only lets an app pick a network its VPN allows. -->
+    <uses-permission android:name="android.permission.CONNECTIVITY_USE_RESTRICTED_NETWORKS" />
+    <!-- Private DNS that follows trust (D92). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <!-- Android 17 blocks traffic to the local network without this. A WireGuard server on the
          home network (a homelab) is on the local network. Granted at first boot
          (default-permissions/sama-network.xml). -->
@@ -63,6 +68,11 @@
             android:name=".ProfileActivity"
             android:exported="false" />
 
+        <!-- One Wi-Fi network: whether it's trusted, how it proves it, and its rule (D92). -->
+        <activity
+            android:name=".NetworkActivity"
+            android:exported="false" />
+
         <activity
             android:name=".ScanActivity"
             android:exported="false"
@@ -89,6 +99,17 @@
             android:exported="true"
             android:icon="@drawable/ic_vpn"
             android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".TrustTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_trust"
+            android:label="@string/trust_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

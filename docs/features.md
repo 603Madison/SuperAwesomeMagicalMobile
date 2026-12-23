@@ -315,16 +315,16 @@ Later, auto-discovery from just your domain (via `.well-known` files or DNS reco
 
 ## Trusted networks and auto-VPN
 
-**What it does:** you mark networks as **trusted** (home, work) or **untrusted** (everything else). On an untrusted network your VPN connects automatically, and nothing leaves the phone until it's up. On a trusted network it switches off, or stays on if you prefer. Planned for Phase 3.
+**What it does:** you mark networks as **trusted** (home, work) or **untrusted** (everything else). On an untrusted network your VPN connects automatically, and nothing leaves the phone until it's up. On a trusted network it switches off, or stays on if you prefer. Written 2026-12-23 (D92), not tested on a device yet.
 
 ### How it works for the user
 
-- It lives in **Settings → Network & internet → Network trust**.
-- **Every Wi-Fi network is untrusted unless you say otherwise.** Open (passwordless) Wi-Fi is always untrusted.
+- It lives in **SAM Network**, under "Trusted networks and exceptions".
+- **Every Wi-Fi network is untrusted unless you say otherwise,** and follows the Wi-Fi rule (which can also be "No VPN"). Open (passwordless) Wi-Fi is always untrusted.
 - **Trusting a network takes one tap:**
-  - a "This is my home or work network" checkbox when you first join a secured network
+  - a one-time "Is this your home or work Wi-Fi?" notice when you first join a secured network
   - a "Trust this network" quick-settings tile
-  - the list in Settings
+  - the list in SAM Network
 - **Mobile data has its own choice, per SIM.**
   - Default (Balanced): trusted, so the VPN stays off and saves battery.
   - Hardened preset: untrusted.
@@ -333,16 +333,16 @@ Later, auto-discovery from just your domain (via `.well-known` files or DNS reco
   - **built-in WireGuard profiles:** import a `.conf` file or scan a QR code (the homelab profile can include one), or
   - **any VPN app** (Tailscale with Headscale, OpenVPN, Mullvad, Proton…), which the system switches on and off for you.
   - One default VPN for untrusted networks, plus optional overrides per network (e.g. café Wi-Fi uses Mullvad, mobile data uses Tailscale).
-- **It's always clear what's happening:** a shield in the status bar and a quick-settings tile show "Trusted: Home" or "Untrusted: VPN on".
+- **It's always clear what's happening:** a quick settings tile shows "Trusted" or "Not trusted". A shield in the status bar comes later.
 
 ### Settings that follow the trust state
 
 | Setting | Trusted | Untrusted |
 |---|---|---|
 | VPN | Off (or on, your choice) | On |
-| Block all traffic until the VPN is up (kill switch) | Off | On |
-| Private DNS | Your home resolver (e.g. Pi-hole, AdGuard Home) | Through the VPN |
-| Wi-Fi MAC address | Stable, so DHCP reservations keep working | A new random address each connection |
+| Block all traffic until the VPN is up (kill switch) | On if you keep the VPN on here; can be turned off | On (one switch for all) |
+| Private DNS | Your choice: don't change it, the network's own (e.g. Pi-hole, AdGuard Home), or a provider | Your normal setting |
+| Wi-Fi MAC address | Stable, so DHCP reservations keep working | A new random address each connection, if you turn that on |
 | Local network access (casting, KDE Connect, file sharing) | Allowed | Blocked *(later; verify how far Android allows this)* |
 
 ### Smart trust: stopping look-alike networks
@@ -351,11 +351,11 @@ Later, auto-discovery from just your domain (via `.well-known` files or DNS reco
 
 Our checks, from basic to strongest:
 
-1. **Trust follows the saved network, not just the name.** Android already won't treat an open "HomeWiFi" as your saved, password-protected one, so trust is tied to the name, the security type and the saved password together.
-2. **Optional router pinning:** remember the access point's hardware address (BSSID), and warn if it changes.
-3. **Home check (the strongest):** a network only counts as trusted if a server on it (your router or homelab) answers with the certificate you pinned. An impostor network can't fake that. The homelab QR code can set this up.
+1. **Trust follows the saved network, not just the name.** Android already won't treat an open "HomeWiFi" as your saved, password-protected one, so trust is tied to the name, the security type together, and forgetting the network forgets its trust.
+2. **Optional router pinning:** remember the access point's hardware address (BSSID), and ask if it changes.
+3. **Home check (the strongest):** a network only counts as trusted if a server on it (your router or homelab) answers with the key you confirmed. An impostor network can't fake that. Later, the homelab QR code can set this up.
 
-If any check fails, the network is treated as untrusted and the VPN goes on.
+If any check fails, the network is treated like any other Wi-Fi, so your Wi-Fi rule applies.
 
 ### Things that need special handling
 

@@ -7,7 +7,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.net.VpnService
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import android.os.Bundle
@@ -75,7 +74,7 @@ class MainFragment : PreferenceFragmentCompat() {
                 title = getString(R.string.resume_title)
                 setOnPreferenceClickListener { engine.resume(); rebuild(); true }
             })
-        } else if (key != null && Rules.engineEnabled(ctx) && Rules.forNetwork(ctx, key) != Rules.NONE) {
+        } else if (key != null && Rules.engineEnabled(ctx) && engine.usesVpnHere()) {
             screen.addPreference(Preference(ctx).apply {
                 title = getString(R.string.pause_here_title)
                 summary = getString(R.string.pause_here_summary)
@@ -129,9 +128,11 @@ class MainFragment : PreferenceFragmentCompat() {
         if (sims.size >= 2) {
             for ((id, name) in sims) {
                 rules.addPreference(rulePreference(ctx, Rules.simKey(id),
-                    getString(R.string.rule_mobile_sim, name), null))
+                    getString(R.string.rule_mobile_sim, name), null, getString(R.string.rule_same_mobile)))
             }
         }
+        rules.addPreference(rulePreference(ctx, Rules.ROAMING, getString(R.string.rule_roaming), null,
+            getString(R.string.rule_same_mobile)))
         rules.addPreference(rulePreference(ctx, Rules.WIFI_DEFAULT,
             getString(R.string.rule_wifi_default), getString(R.string.rule_wifi_default_summary)))
         rules.addPreference(SwitchPreferenceCompat(ctx).apply {
@@ -146,21 +147,35 @@ class MainFragment : PreferenceFragmentCompat() {
             }
         })
 
-        // Wi-Fi exceptions: saved networks with their own rule, and + to add one.
+        // Trusted networks (D92) and other Wi-Fi with its own rule, and + to add one.
         val exceptions = PreferenceCategory(ctx).apply { title = getString(R.string.exceptions_category) }
         screen.addPreference(exceptions)
         val saved = WifiNetworks.saved(ctx)
-        for (network in saved.filter { Rules.hasOwnRule(ctx, it.key) }) {
+        for (network in saved.filter { listed(ctx, it) }) {
+            val rule = RuleChoices.label(ctx, Rules.forNetwork(ctx, network.key))
             exceptions.addPreference(Preference(ctx).apply {
                 title = displayName(network)
-                summary = labelFor(ctx, Rules.get(ctx, network.key), ruleChoices(ctx))
-                setOnPreferenceClickListener { chooseException(network, isNew = false); true }
+                summary = if (!Trust.marked(ctx, network.key, network.open)) rule
+                else if (network.key == engine.networkKey && engine.trust.unproven) getString(TrustText.long(engine.trust))
+                else getString(R.string.trusted_with_rule, rule)
+                setOnPreferenceClickListener { open(network); true }
             })
         }
         exceptions.addPreference(Preference(ctx).apply {
             title = getString(R.string.exception_add)
             setIcon(R.drawable.ic_add)
             setOnPreferenceClickListener { askForException(); true }
+        })
+        exceptions.addPreference(SwitchPreferenceCompat(ctx).apply {
+            title = getString(R.string.mac_follows_title)
+            summary = getString(R.string.mac_follows_summary)
+            isPersistent = false
+            isChecked = Trust.macFollows(ctx)
+            setOnPreferenceChangeListener { _, on ->
+                Trust.setMacFollows(ctx, on as Boolean)
+                engine.trustChanged()
+                true
+            }
         })
         exceptions.addPreference(Preference(ctx).apply {
             summary = getString(R.string.rules_footer)
@@ -309,27 +324,43 @@ class MainFragment : PreferenceFragmentCompat() {
     private fun displayName(network: SavedWifi) =
         if (network.open) getString(R.string.wifi_open_name, network.name) else network.name
 
-    /** Lists the saved networks that don't have their own rule yet. */
+    private fun listed(ctx: Context, network: SavedWifi) =
+        Rules.hasOwnRule(ctx, network.key) || Trust.marked(ctx, network.key, network.open)
+
+    /** A network with a password has its own page; one without can't be trusted, only have a rule. */
+    private fun open(network: SavedWifi) {
+        if (network.open) chooseException(network, isNew = false)
+        else startActivity(NetworkActivity.intent(requireContext(), network))
+    }
+
+    /** Lists the saved networks that aren't in the list yet. */
     private fun askForException() {
         val ctx = requireContext()
         val saved = WifiNetworks.saved(ctx)
-        val candidates = saved.filterNot { Rules.hasOwnRule(ctx, it.key) }
+        val candidates = saved.filterNot { listed(ctx, it) }
         if (candidates.isEmpty()) {
             return toast(getString(if (saved.isEmpty()) R.string.exception_no_networks else R.string.exception_all_done))
         }
         AlertDialog.Builder(ctx)
             .setTitle(R.string.exception_pick_network)
             .setItems(candidates.map { displayName(it) }.toTypedArray()) { _, which ->
-                chooseException(candidates[which], isNew = true)
+                val network = candidates[which]
+                if (network.open) {
+                    chooseException(network, isNew = true)
+                } else {
+                    Trust.setTrusted(ctx, network.key, true)
+                    SamaNetworkApp.engine.trustChanged()
+                    open(network)
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
-    /** Picks the rule for one Wi-Fi exception, or removes it. */
+    /** Picks the rule for one Wi-Fi network without a password, or removes it. */
     private fun chooseException(network: SavedWifi, isNew: Boolean) {
         val ctx = requireContext()
-        val choices = ruleChoices(ctx)
+        val choices = RuleChoices.all(ctx)
         // A new exception suggests the first rule that differs from Wi-Fi's (usually No VPN).
         val wifiRule = Rules.get(ctx, Rules.WIFI_DEFAULT)
         val selected = if (isNew) {
@@ -369,65 +400,30 @@ class MainFragment : PreferenceFragmentCompat() {
             Tunnels.lastError != null -> getString(R.string.vpn_failed, Tunnels.lastError)
             engine.unreachable -> getString(R.string.vpn_unreachable, Tunnels.current ?: "")
             Tunnels.current != null -> getString(R.string.vpn_wireguard_on, Tunnels.current)
-            engine.alwaysOnPackage() != null -> appLabel(ctx, engine.alwaysOnPackage()!!)
+            engine.alwaysOnPackage() != null -> RuleChoices.appLabel(ctx, engine.alwaysOnPackage()!!)
             else -> getString(R.string.vpn_off)
         }
         return getString(R.string.status_line, network, vpn)
     }
 
-    /** A row that shows a network's rule and lets the person pick another. */
-    private fun rulePreference(ctx: Context, key: String, title: String, extra: String?) =
+    /**
+     * A row that shows a network's rule and lets the person pick another. [unset] is for networks
+     * that follow mobile data's rule until they have their own: what to call that choice.
+     */
+    private fun rulePreference(ctx: Context, key: String, title: String, extra: String?, unset: String? = null) =
         Preference(ctx).apply {
             this.title = title
-            val choices = ruleChoices(ctx)
-            val follows = key.startsWith("mobile:")
-            val current = if (follows && !Rules.hasOwnRule(ctx, key)) {
-                null // follows "Mobile data"
-            } else {
-                Rules.get(ctx, key)
-            }
-            val currentLabel = current?.let { c -> choices.firstOrNull { it.first == c }?.second }
-            summary = listOfNotNull(
-                currentLabel ?: (if (current == null) labelFor(ctx, Rules.forNetwork(ctx, key), choices) else null),
-                extra,
-            ).joinToString("\n")
+            val own = unset == null || Rules.hasOwnRule(ctx, key)
+            val current = if (own) Rules.get(ctx, key) else null
+            summary = listOfNotNull(current?.let { RuleChoices.label(ctx, it) } ?: unset, extra).joinToString("\n")
             setOnPreferenceClickListener {
-                val selected = choices.indexOfFirst { it.first == (current ?: Rules.forNetwork(ctx, key)) }
-                AlertDialog.Builder(ctx)
-                    .setTitle(title)
-                    .setSingleChoiceItems(choices.map { it.second }.toTypedArray(), selected) { d, which ->
-                        Rules.set(ctx, key, choices[which].first)
-                        SamaNetworkApp.engine.apply()
-                        d.dismiss()
-                        rebuild()
-                    }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
+                RuleChoices.ask(ctx, title, current, unset) { picked ->
+                    Rules.set(ctx, key, picked)
+                    SamaNetworkApp.engine.apply()
+                    rebuild()
+                }
                 true
             }
-        }
-
-    private fun labelFor(ctx: Context, rule: String, choices: List<Pair<String, String>>) =
-        choices.firstOrNull { it.first == rule }?.second ?: getString(R.string.rule_none)
-
-    /** "No VPN", each WireGuard profile, then each installed VPN app. */
-    private fun ruleChoices(ctx: Context): List<Pair<String, String>> {
-        val list = mutableListOf(Rules.NONE to getString(R.string.rule_none))
-        Profiles.names(ctx).forEach { list += "wg:$it" to getString(R.string.rule_wireguard, it) }
-        ctx.packageManager.queryIntentServices(Intent(VpnService.SERVICE_INTERFACE), 0)
-            .map { it.serviceInfo.packageName }
-            .filter { it != ctx.packageName }
-            .distinct()
-            .sortedBy { appLabel(ctx, it).lowercase() }
-            .forEach { list += "app:$it" to getString(R.string.rule_app, appLabel(ctx, it)) }
-        return list
-    }
-
-    private fun appLabel(ctx: Context, pkg: String): String =
-        try {
-            ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
-        } catch (e: Exception) {
-            pkg
         }
 
     private fun askHowToAdd() {

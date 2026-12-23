@@ -156,9 +156,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Per-app VPN for each WireGuard profile (D37).
 - [x] A custom MAC address for each saved Wi-Fi network (D38).
 - [x] Built-in WireGuard profiles (paste or file import; QR later), plus switching any VPN app on and off (D37).
-- [ ] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice).
-- [ ] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization.
-- [ ] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check.
+- [~] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice). *(D92, written 2026-12-23; test on the emulator next)*
+- [~] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization. *(D92, same)*
+- [~] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check. *(D92, same; setting it up from the homelab QR code comes later)*
 - [x] Handle captive-portal logins: the sign-in page skips the VPN; the kill switch stays on (D37, D51).
 - [~] **Free Wi-Fi spots (D79):** switched-on spots (McDonald's built in; add others such as Hannaford on the spot) join by themselves and accept the sign-in page's terms, to save mobile data. Never types anything; the Wi-Fi VPN rule stays on. *Built 2026-12-06 on branch `claude/free-wifi-spots`; emulator test against a fake sign-in page next. Later: "teach once" recording for pages the automatic way can't handle.*
 - [x] Keep wireless Android Auto out of the tunnel (D51).

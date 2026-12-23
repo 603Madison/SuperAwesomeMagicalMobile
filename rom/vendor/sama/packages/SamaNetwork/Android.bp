@@ -48,3 +48,20 @@ prebuilt_etc {
     sub_dir: "default-permissions",
     system_ext_specific: true,
 }
+
+// Checks when a network counts as trusted (D92):
+//   m SamaNetworkTrustTest, then run it on the build machine (atest --host, or java -jar)
+java_test_host {
+    name: "SamaNetworkTrustTest",
+    srcs: [
+        "src/org/superawesomemagical/network/TrustLogic.kt",
+        "tests/**/*.kt",
+    ],
+    static_libs: [
+        "json-prebuilt",
+        "junit",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+}
