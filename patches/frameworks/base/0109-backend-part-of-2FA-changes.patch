@@ -1271,6 +1271,27 @@ index 29c126753..ba73f90f9 100644
          private long authenticateWithPrompt(
                  final long operationId,
                  @NonNull final FingerprintSensorPropertiesInternal props,
+diff --git a/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java b/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java
+index 7982505b9..10359d7a1 100644
+--- a/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java
++++ b/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java
+@@ -11,6 +11,7 @@ import com.android.internal.widget.VerifyCredentialResponse;
+ import java.util.Objects;
+ import java.util.UUID;
+ 
++import static com.android.internal.widget.LockDomain.Primary;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_NONE;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_PASSWORD;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_PIN;
+@@ -69,7 +70,7 @@ public class DuressPasswordHelper {
+             }
+         } else {
+             VerifyCredentialResponse response = lockSettingsService.checkCredential(ownerCredential,
+-                    userId, null);
++                    Primary, userId, null);
+ 
+             if (!response.isMatched()) {
+                 throw new SecurityException("owner credential verification failed; " + response);
 diff --git a/services/core/java/com/android/server/locksettings/LockSettingsService.java b/services/core/java/com/android/server/locksettings/LockSettingsService.java
 index febc4681c..10ae0bd52 100644
 --- a/services/core/java/com/android/server/locksettings/LockSettingsService.java
