@@ -3,7 +3,6 @@ From: Fred Underwood <underwoodfred@proton.me>
 Date: Mon, 23 Dec 2024 12:38:28 +1000
 Subject: [PATCH] add second factor to PinPrivacyPreferenceController
 
-Change-Id: I822c33e79b25fbaf47668446e005db52350c3443
 
 diff --git a/src/com/android/settings/password/ChooseLockGeneric.java b/src/com/android/settings/password/ChooseLockGeneric.java
 index 1d7ae3205f..21088e8e02 100644
@@ -57,10 +56,19 @@ index 78656e8841..626a2b29bf 100644
      Preference.OnPreferenceChangeListener {
  
 diff --git a/src/com/android/settings/security/screenlock/ScreenLockSettings.java b/src/com/android/settings/security/screenlock/ScreenLockSettings.java
-index 1c66b71138..b1b4d1a870 100644
+index 1c66b71138..b466a68d54 100644
 --- a/src/com/android/settings/security/screenlock/ScreenLockSettings.java
 +++ b/src/com/android/settings/security/screenlock/ScreenLockSettings.java
-@@ -25,6 +25,7 @@ import android.os.UserHandle;
+@@ -16,6 +16,8 @@
+ 
+ package com.android.settings.security.screenlock;
+ 
++import static com.android.internal.widget.LockDomain.Primary;
++
+ import android.app.Activity;
+ import android.app.settings.SettingsEnums;
+ import android.content.Context;
+@@ -25,6 +27,7 @@ import android.os.UserHandle;
  import androidx.annotation.Nullable;
  
  import com.android.internal.widget.LockPatternUtils;
@@ -68,7 +76,7 @@ index 1c66b71138..b1b4d1a870 100644
  import com.android.settings.R;
  import com.android.settings.dashboard.DashboardFragment;
  import com.android.settings.search.BaseSearchIndexProvider;
-@@ -81,7 +82,7 @@ public class ScreenLockSettings extends DashboardFragment
+@@ -81,7 +84,7 @@ public class ScreenLockSettings extends DashboardFragment
          controllers.add(new PatternVisiblePreferenceController(
                  context, MY_USER_ID, lockPatternUtils));
          controllers.add(new PinPrivacyPreferenceController(
