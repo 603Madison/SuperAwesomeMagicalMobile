@@ -86,13 +86,22 @@ RELEASE_KEEP="${RELEASE_KEEP:-3}"
 MIN_FREE_GB=300
 VIEW_PORT="${VIEW_PORT:-6080}"
 VIEW_DIR="$SAMA_ROOT/.viewer"
+# Apps we build ourselves live in $SAMA_ROOT/prebuilt-*, and releases take whatever is there. With
+# SAMA_TEST_APPS=1, app builds go to $SAMA_ROOT/test-apps instead and emulator builds look there
+# first, so an app that isn't merged yet can be tested without ending up in a release.
+SAMA_TEST_APPS="${SAMA_TEST_APPS:-}"
+TEST_APPS="$SAMA_ROOT/test-apps"
+app_cache() {
+  if [ -n "$SAMA_TEST_APPS" ] && [ -d "$TEST_APPS/prebuilt-$1" ]; then echo "$TEST_APPS/prebuilt-$1"
+  else echo "$SAMA_ROOT/prebuilt-$1"; fi
+}
 APPS_CACHE="$SAMA_ROOT/prebuilt-apps"
-AARE_CACHE="$SAMA_ROOT/prebuilt-aare"
-VOICE_CACHE="$SAMA_ROOT/prebuilt-voice"
-WALLPAPERS_CACHE="$SAMA_ROOT/prebuilt-wallpapers"
-GMSCOMPAT_CACHE="$SAMA_ROOT/prebuilt-gmscompat"
-STORE_CACHE="$SAMA_ROOT/prebuilt-store"
-MESSAGES_CACHE="$SAMA_ROOT/prebuilt-messages"
+AARE_CACHE="$(app_cache aare)"
+VOICE_CACHE="$(app_cache voice)"
+WALLPAPERS_CACHE="$(app_cache wallpapers)"
+GMSCOMPAT_CACHE="$(app_cache gmscompat)"
+STORE_CACHE="$(app_cache store)"
+MESSAGES_CACHE="$(app_cache messages)"
 REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
@@ -134,6 +143,7 @@ podman_args() {
     -e SAMA_ROOT="$CROOT" \
     -e SAMA_HOST_ROOT="$SAMA_ROOT" \
     -e SAMA_KEEP_GOING="${SAMA_KEEP_GOING:-0}" \
+    -e SAMA_TEST_APPS="$SAMA_TEST_APPS" \
     -e EMU_VARIANT="$EMU_VARIANT" -e PIXEL_VARIANT="$PIXEL_VARIANT" \
     -e LINEAGE_BRANCH="$LINEAGE_BRANCH" \
     -e JOBS="$JOBS" \
@@ -366,39 +376,45 @@ job_apply() {
     log "fetching ${missing[*]} (new in build/local_manifests)"
     (cd "$SRC" && repo sync -c --no-tags --no-clone-bundle "${missing[@]}") || die "couldn't fetch ${missing[*]}"
   fi
-  local d rel
+  # Changed files get the time of the copy, not the time they were written. The build only looks at
+  # times: a file from another branch that is older than the last build would count as built already.
+  local d rel copy=(rsync -a --no-times --checksum --delete)
   for d in "$REPO"/rom/*/*/; do
     rel="${d#"$REPO"/rom/}"; rel="${rel%/}"
     mkdir -p "$SRC/$rel"
-    rsync -a --delete --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ --exclude /prebuilt/gmscompat/ --exclude /prebuilt/store/ --exclude /prebuilt/messages/ "$d" "$SRC/$rel/"
+    "${copy[@]}" --exclude /prebuilt/apps/ --exclude /prebuilt/aare/ --exclude /prebuilt/voice/ --exclude /prebuilt/wallpapers/ --exclude /prebuilt/gmscompat/ --exclude /prebuilt/store/ --exclude /prebuilt/messages/ "$d" "$SRC/$rel/"
   done
   if [ -d "$AARE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/aare"
-    rsync -a --delete "$AARE_CACHE/" "$SRC/vendor/sama/prebuilt/aare/"
+    "${copy[@]}" "$AARE_CACHE/" "$SRC/vendor/sama/prebuilt/aare/"
   fi
   if [ -d "$VOICE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/voice"
-    rsync -a --delete "$VOICE_CACHE/" "$SRC/vendor/sama/prebuilt/voice/"
+    "${copy[@]}" "$VOICE_CACHE/" "$SRC/vendor/sama/prebuilt/voice/"
   fi
   if [ -d "$WALLPAPERS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/wallpapers"
-    rsync -a --delete "$WALLPAPERS_CACHE/" "$SRC/vendor/sama/prebuilt/wallpapers/"
+    "${copy[@]}" "$WALLPAPERS_CACHE/" "$SRC/vendor/sama/prebuilt/wallpapers/"
   fi
   if [ -d "$GMSCOMPAT_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/gmscompat"
-    rsync -a --delete "$GMSCOMPAT_CACHE/" "$SRC/vendor/sama/prebuilt/gmscompat/"
+    "${copy[@]}" "$GMSCOMPAT_CACHE/" "$SRC/vendor/sama/prebuilt/gmscompat/"
   fi
   if [ -d "$STORE_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/store"
-    rsync -a --delete "$STORE_CACHE/" "$SRC/vendor/sama/prebuilt/store/"
+    "${copy[@]}" "$STORE_CACHE/" "$SRC/vendor/sama/prebuilt/store/"
   fi
   if [ -d "$MESSAGES_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/messages"
-    rsync -a --delete "$MESSAGES_CACHE/" "$SRC/vendor/sama/prebuilt/messages/"
+    "${copy[@]}" "$MESSAGES_CACHE/" "$SRC/vendor/sama/prebuilt/messages/"
   fi
   if [ -d "$APPS_CACHE" ]; then
     mkdir -p "$SRC/vendor/sama/prebuilt/apps"
-    rsync -a --delete "$APPS_CACHE/" "$SRC/vendor/sama/prebuilt/apps/"
+    "${copy[@]}" "$APPS_CACHE/" "$SRC/vendor/sama/prebuilt/apps/"
+  fi
+  if [ ! -f "$SRC/.sama-copy-times" ]; then   # once: files copied the old way may hide a change
+    for d in "$REPO"/rom/*/*/; do rel="${d#"$REPO"/rom/}"; find "$SRC/${rel%/}" -type f -exec touch {} +; done
+    touch "$SRC/.sama-copy-times"
   fi
   log "copied rom/ into the tree"
 
@@ -554,6 +570,7 @@ pixel_apex_args() {  # <target files zip>; prints sign_target_files_apks argumen
 }
 
 job_pixel() {
+  [ -z "$SAMA_TEST_APPS" ] || die "a Pixel release never takes test apps; run it without SAMA_TEST_APPS"
   [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
   local free_gb
   free_gb=$(df -P -BG "$SAMA_ROOT" | awk 'NR==2 { sub("G", "", $4); print $4 }')
