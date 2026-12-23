@@ -86,13 +86,22 @@ RELEASE_KEEP="${RELEASE_KEEP:-3}"
 MIN_FREE_GB=300
 VIEW_PORT="${VIEW_PORT:-6080}"
 VIEW_DIR="$SAMA_ROOT/.viewer"
+# Apps we build ourselves live in $SAMA_ROOT/prebuilt-*, and releases take whatever is there. With
+# SAMA_TEST_APPS=1, app builds go to $SAMA_ROOT/test-apps instead and emulator builds look there
+# first, so an app that isn't merged yet can be tested without ending up in a release.
+SAMA_TEST_APPS="${SAMA_TEST_APPS:-}"
+TEST_APPS="$SAMA_ROOT/test-apps"
+app_cache() {
+  if [ -n "$SAMA_TEST_APPS" ] && [ -d "$TEST_APPS/prebuilt-$1" ]; then echo "$TEST_APPS/prebuilt-$1"
+  else echo "$SAMA_ROOT/prebuilt-$1"; fi
+}
 APPS_CACHE="$SAMA_ROOT/prebuilt-apps"
-AARE_CACHE="$SAMA_ROOT/prebuilt-aare"
-VOICE_CACHE="$SAMA_ROOT/prebuilt-voice"
-WALLPAPERS_CACHE="$SAMA_ROOT/prebuilt-wallpapers"
-GMSCOMPAT_CACHE="$SAMA_ROOT/prebuilt-gmscompat"
-STORE_CACHE="$SAMA_ROOT/prebuilt-store"
-MESSAGES_CACHE="$SAMA_ROOT/prebuilt-messages"
+AARE_CACHE="$(app_cache aare)"
+VOICE_CACHE="$(app_cache voice)"
+WALLPAPERS_CACHE="$(app_cache wallpapers)"
+GMSCOMPAT_CACHE="$(app_cache gmscompat)"
+STORE_CACHE="$(app_cache store)"
+MESSAGES_CACHE="$(app_cache messages)"
 REPO=/sama-repo   # this repo, read-only, inside the container
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
@@ -134,6 +143,7 @@ podman_args() {
     -e SAMA_ROOT="$CROOT" \
     -e SAMA_HOST_ROOT="$SAMA_ROOT" \
     -e SAMA_KEEP_GOING="${SAMA_KEEP_GOING:-0}" \
+    -e SAMA_TEST_APPS="$SAMA_TEST_APPS" \
     -e EMU_VARIANT="$EMU_VARIANT" -e PIXEL_VARIANT="$PIXEL_VARIANT" \
     -e LINEAGE_BRANCH="$LINEAGE_BRANCH" \
     -e JOBS="$JOBS" \
@@ -560,6 +570,7 @@ pixel_apex_args() {  # <target files zip>; prints sign_target_files_apks argumen
 }
 
 job_pixel() {
+  [ -z "$SAMA_TEST_APPS" ] || die "a Pixel release never takes test apps; run it without SAMA_TEST_APPS"
   [ -f "$SRC/build/envsetup.sh" ] || die "no source tree yet; run the sync job first"
   local free_gb
   free_gb=$(df -P -BG "$SAMA_ROOT" | awk 'NR==2 { sub("G", "", $4); print $4 }')
