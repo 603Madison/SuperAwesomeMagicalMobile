@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Tue, 16 May 2023 17:34:36 +0300
+Subject: [PATCH] cscopes: add a stub implementation of SimPhonebookProvider
+
+Provides an empty immutable SIM phonebook to apps that use Contact Scopes.
+
+Change-Id: I22ee58ebf84289ba8f316cdc728976d14b9f3e70
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 78dd4ecf..a73a3bd5 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -230,6 +230,11 @@
+             android:readPermission="android.permission.READ_CONTACTS"
+             android:writePermission="android.permission.WRITE_CONTACTS" />
+ 
++        <provider
++            android:name=".SimPhonebookProviderStub"
++            android:authorities="com.android.simphonebook.stub"
++            android:exported="true" />
++
+         <provider android:name="com.android.ims.rcs.uce.eab.EabProvider"
+                 android:authorities="eab"
+                 android:exported="false"/>
+diff --git a/src/com/android/phone/SimPhonebookProvider.java b/src/com/android/phone/SimPhonebookProvider.java
+index dfd17c92..a6800df8 100644
+--- a/src/com/android/phone/SimPhonebookProvider.java
++++ b/src/com/android/phone/SimPhonebookProvider.java
+@@ -107,12 +107,12 @@ public class SimPhonebookProvider extends ContentProvider {
+ 
+     private static final int WRITE_TIMEOUT_SECONDS = 30;
+ 
+-    private static final UriMatcher URI_MATCHER = new UriMatcher(UriMatcher.NO_MATCH);
++    static final UriMatcher URI_MATCHER = new UriMatcher(UriMatcher.NO_MATCH);
+ 
+-    private static final int ELEMENTARY_FILES = 100;
+-    private static final int ELEMENTARY_FILES_ITEM = 101;
+-    private static final int SIM_RECORDS = 200;
+-    private static final int SIM_RECORDS_ITEM = 201;
++    static final int ELEMENTARY_FILES = 100;
++    static final int ELEMENTARY_FILES_ITEM = 101;
++    static final int SIM_RECORDS = 200;
++    static final int SIM_RECORDS_ITEM = 201;
+ 
+     static {
+         URI_MATCHER.addURI(SimPhonebookContract.AUTHORITY,
+diff --git a/src/com/android/phone/SimPhonebookProviderStub.java b/src/com/android/phone/SimPhonebookProviderStub.java
+new file mode 100644
+index 00000000..ea3e38cc
+--- /dev/null
++++ b/src/com/android/phone/SimPhonebookProviderStub.java
+@@ -0,0 +1,47 @@
++package com.android.phone;
++
++import android.annotation.Nullable;
++import android.database.Cursor;
++import android.database.MatrixCursor;
++import android.net.Uri;
++import android.provider.SimPhonebookContract;
++
++import com.android.internal.app.RedirectedContentProvider;
++
++import static com.android.phone.SimPhonebookProvider.ELEMENTARY_FILES;
++import static com.android.phone.SimPhonebookProvider.ELEMENTARY_FILES_ALL_COLUMNS;
++import static com.android.phone.SimPhonebookProvider.ELEMENTARY_FILES_ITEM;
++import static com.android.phone.SimPhonebookProvider.SIM_RECORDS;
++import static com.android.phone.SimPhonebookProvider.SIM_RECORDS_ALL_COLUMNS;
++import static com.android.phone.SimPhonebookProvider.SIM_RECORDS_ITEM;
++
++public class SimPhonebookProviderStub extends RedirectedContentProvider {
++    @Override
++    public boolean onCreate() {
++        TAG = "SimPBProviderStub";
++        authorityOverride = SimPhonebookContract.AUTHORITY;
++        super.onCreate();
++        return true;
++    }
++
++    @Override
++    public Cursor queryInner(Uri uri, @Nullable String[] projection, @Nullable String selection,
++         @Nullable String[] selectionArgs, @Nullable String sortOrder) {
++        if (projection == null) {
++            switch (SimPhonebookProvider.URI_MATCHER.match(uri)) {
++                case ELEMENTARY_FILES:
++                case ELEMENTARY_FILES_ITEM:
++                    projection = ELEMENTARY_FILES_ALL_COLUMNS;
++                    break;
++                case SIM_RECORDS:
++                case SIM_RECORDS_ITEM:
++                    projection = SIM_RECORDS_ALL_COLUMNS;
++                    break;
++                default:
++                    throw new IllegalArgumentException("Unsupported Uri " + uri);
++            }
++        }
++
++        return new MatrixCursor(projection, 0);
++    }
++}

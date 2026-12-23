@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sat, 2 Mar 2024 11:22:22 +0200
+Subject: [PATCH] add Contact Scopes link to the "App info" screen
+
+Change-Id: Ie89d80c5062911c870d71f82f6c373c5a0a85251
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index a773329e6b..45f7011410 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -219,4 +219,5 @@ Pick something you would never type by accident, and very different from your re
+     <string name="duress_pwd_same_as_real">This is your real PIN or password. Pick a different one.</string>
+     <!-- Storage Scopes and Contact Scopes -->
+     <string name="storage_scopes">Storage Scopes</string>
++    <string name="contact_scopes">Contact Scopes</string>
+ </resources>
+diff --git a/src/com/android/settings/spa/app/appinfo/AppContactScopesPreference.kt b/src/com/android/settings/spa/app/appinfo/AppContactScopesPreference.kt
+new file mode 100644
+index 0000000000..be4cf6fadb
+--- /dev/null
++++ b/src/com/android/settings/spa/app/appinfo/AppContactScopesPreference.kt
+@@ -0,0 +1,32 @@
++package com.android.settings.spa.app.appinfo
++
++import android.content.pm.ApplicationInfo
++import android.content.pm.GosPackageState
++import android.content.pm.GosPackageStateFlag
++import android.ext.cscopes.ContactScopesApi
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import com.android.settings.R
++import com.android.settingslib.spa.widget.preference.Preference
++import com.android.settingslib.spa.widget.preference.PreferenceModel
++import com.android.settingslib.spaprivileged.model.app.userHandle
++import com.android.settingslib.spaprivileged.model.app.userId
++
++@Composable
++fun AppContactScopesPreference(app: ApplicationInfo) {
++    val pkgName = app.packageName
++    if (!GosPackageState.get(pkgName, app.userId).hasFlag(GosPackageStateFlag.CONTACT_SCOPES_ENABLED)) {
++        return
++    }
++
++    val context = LocalContext.current
++
++    Preference(object : PreferenceModel {
++        override val title = stringResource(R.string.contact_scopes)
++        override val onClick = {
++            val intent = ContactScopesApi.createConfigActivityIntent(pkgName)
++            context.startActivityAsUser(intent, app.userHandle)
++        }
++    })
++}
+diff --git a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+index 1e0a9a30f2..b1f1d86567 100644
+--- a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
++++ b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+@@ -164,6 +164,7 @@ private fun AppInfoSettings(packageInfoPresenter: PackageInfoPresenter) {
+             ManageTargetAppFunctionAccessPreference(app)
+             ManageAgentAppFunctionAccessPreference(app)
+             AppStorageScopesPreference(app)
++            AppContactScopesPreference(app)
+             AppStoragePreference(app)
+             InstantAppDomainsPreference(app)
+             AppDataUsagePreference(app)

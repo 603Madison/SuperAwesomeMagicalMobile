@@ -1,0 +1,1024 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sat, 2 Jul 2022 14:30:31 +0300
+Subject: [PATCH] Storage Scopes feature
+
+See StorageScopes.md for documentation
+
+13: 93ba10b8f
+Change-Id: Idaeb4e56b6810ed687ab07b8ee4051dbc161624b
+
+diff --git a/StorageScopes.md b/StorageScopes.md
+new file mode 100644
+index 00000000..8f51a945
+--- /dev/null
++++ b/StorageScopes.md
+@@ -0,0 +1,70 @@
++For an introduction, read https://developer.android.com/training/data-storage#permissions and
++https://source.android.com/devices/storage/scoped
++
++The purpose of the Storage Scopes feature is to allow the user to configure which files a given
++app has access to.
++
++As a baseline, MediaProvider allows a modern app (targetSdk >= 29, unless legacy external storage
++is enabled for that app) to see all files that were created by it. No storage permission is needed
++for this type of access.
++
++When the Storage Scopes feature is enabled, modern external storage is enforced regardless of the
++targetSdk value, and the app assumes that it has all of storage permissions that were declared in its
++AndroidManifest (both runtime and app-op storage permission self-checks are spoofed for that app).
++Enabling the Storage Scopes feature is allowed only when the app isn't granted any storage permission.
++
++If the app expects to be granted the "All files access" permission (it has an explicit
++"All files access" permission declaration or would normally use legacy external storage and has
++declared the WRITE_EXTERNAL_STORAGE permission), then the write restrictions that are normally
++enforced for apps that don't have a storage permission are slightly relaxed:
++- app is allowed to create directories in any external storage directory (except Android/data
++and Android/obb). Normally, directory creation is allowed only inside the standard directories
++(Documents, Music, Pictures etc)
++- app is allowed to create files in any external storage directory (again, except Android/data and
++Android/obb). Normally, file creation is allowed only inside the standard directories and the file type
++is enforced (eg lyrics.txt file is not allowed to be created inside the Music directory)
++- app is allowed to remove empty top-level directories. Normally, removal is allowed only for
++non-top-level empty directories
++- app is allowed to rename files / directories in (and into) the root of external storage, but
++only if all affected files are writable by the app
++
++Optionally, the user can specify additional files and directories that the app can access (ie those
++that weren't created by the app itself). The standard SAF picker is used to select them, and the list
++of picked locations (scopes) is persisted via GrapheneOS-specific PackageManagerService extension
++(GosPackageState).
++
++Read-write access to user-picked scopes is granted only if the app declares the need for write
++storage access in its AndroidManifest, otherwise read-only access is granted.
++
++All of the above specified changes apply to both traditional file access APIs (POSIX, java.io.File etc)
++and MediaProvider APIs (query(), insert(), update(), delete() etc)
++
++# Changes to visibility of directory names
++Upstream MediaProvider allows apps that don't have any storage permission to read the list of
++all external storage directories via readdir(), java.io.File#list() etc.
++
++This metadata leak is addressed by returning only those directories for which at least one of the
++following conditions is true:
++- it has files that the app created
++- it has files / directories that are in the list of user-picked scopes
++- it's inside a user-picked directory
++
++Note that unlike all other changes described above, this change applies to all apps that don't have
++a storage permission, regardless of whether the Storage Scopes feature is enabled.
++This behavior of the upstream MediaProvider is undocumented, only a small number of apps (if any)
++will be negatively affected by this change.
++
++# Limitations
++- If the app is reinstalled, it will lose access to all files that it created previously. This doesn't
++affect user-picked directories / files.
++- Access to files that the app created inside external storage, but outside its private Android/data
++directory and outside user-picked directories is significantly slower than accessing files inside those
++directories. This affects apps that use shared external storage instead of their private Android/data
++or internal /data/data directories to store large number of files that they access frequently.
++As a workaround, if these files are inside an app-specific directory (they almost always are),
++this directory can be added to the list of user-picked directories.
++Note that this performance difference applies only to operations that involve paths (open(), stat(),
++getdents() etc). Operations on file descriptors (read(), write(), fstat(), lseek() etc) aren't affected.
++- A directory that is created outside the user-picked directories isn't visible in the directory
++listing until at least one file is created inside of it. This kind of directory is still visible
++via stat() (which is used by java.io.File#{exists(), isDirectory()} etc).
+diff --git a/jni/MediaProviderWrapper.cpp b/jni/MediaProviderWrapper.cpp
+index 2b936314..8c149690 100644
+--- a/jni/MediaProviderWrapper.cpp
++++ b/jni/MediaProviderWrapper.cpp
+@@ -126,7 +126,7 @@ bool isUidAllowedAccessToDataOrObbPathInternal(JNIEnv* env, jobject media_provid
+ 
+ std::vector<std::shared_ptr<DirectoryEntry>> getFilesInDirectoryInternal(
+         JNIEnv* env, jobject media_provider_object, jmethodID mid_get_files_in_dir, uid_t uid,
+-        const string& path) {
++        const string& path, bool* skip_add_dirs) {
+     std::vector<std::shared_ptr<DirectoryEntry>> directory_entries;
+     ScopedLocalRef<jstring> j_path(env, env->NewStringUTF(path.c_str()));
+ 
+@@ -155,6 +155,8 @@ std::vector<std::shared_ptr<DirectoryEntry>> getFilesInDirectoryInternal(
+         }
+     }
+ 
++    int de_type = DT_REG;
++
+     for (int i = 0; i < de_count; i++) {
+         ScopedLocalRef<jstring> j_d_name(env,
+                                          (jstring)env->GetObjectArrayElement(files_list.get(), i));
+@@ -166,7 +168,14 @@ std::vector<std::shared_ptr<DirectoryEntry>> getFilesInDirectoryInternal(
+             directory_entries.push_back(std::make_shared<DirectoryEntry>("", EFAULT));
+             break;
+         }
+-        directory_entries.push_back(std::make_shared<DirectoryEntry>(d_name.c_str(), DT_REG));
++
++        if (d_name.c_str()[0] == 0) { // see StorageScopesHooks#obtainDirContents
++            de_type = DT_DIR;
++            *skip_add_dirs = true;
++            continue;
++        }
++
++        directory_entries.push_back(std::make_shared<DirectoryEntry>(d_name.c_str(), de_type));
+     }
+     return directory_entries;
+ }
+@@ -410,7 +419,8 @@ std::vector<std::shared_ptr<DirectoryEntry>> MediaProviderWrapper::GetDirectoryE
+     }
+ 
+     JNIEnv* env = MaybeAttachCurrentThread();
+-    res = getFilesInDirectoryInternal(env, media_provider_object_, mid_get_files_in_dir_, uid, path);
++    bool skip_add_dirs = false;
++    res = getFilesInDirectoryInternal(env, media_provider_object_, mid_get_files_in_dir_, uid, path, &skip_add_dirs);
+ 
+     const int res_size = res.size();
+     if (res_size && res[0]->d_name[0] == '/') {
+@@ -419,7 +429,9 @@ std::vector<std::shared_ptr<DirectoryEntry>> MediaProviderWrapper::GetDirectoryE
+         addDirectoryEntriesFromLowerFs(dirp, /* filter */ nullptr, &res);
+     } else if (res_size == 0 || !res[0]->d_name.empty()) {
+         // add directory names from lower file system.
+-        addDirectoryEntriesFromLowerFs(dirp, /* filter */ &isDirectory, &res);
++        if (!skip_add_dirs) {
++            addDirectoryEntriesFromLowerFs(dirp, /* filter */ &isDirectory, &res);
++        }
+     }
+     return res;
+ }
+diff --git a/src/com/android/providers/media/LocalCallingIdentity.java b/src/com/android/providers/media/LocalCallingIdentity.java
+index 03fc2107..d983153e 100644
+--- a/src/com/android/providers/media/LocalCallingIdentity.java
++++ b/src/com/android/providers/media/LocalCallingIdentity.java
+@@ -45,6 +45,7 @@ import static com.android.providers.media.util.PermissionUtils.checkWriteImagesO
+ 
+ import android.annotation.Nullable;
+ import android.app.AppOpsManager;
++import android.app.StorageScope;
+ import android.app.compat.CompatChanges;
+ import android.compat.annotation.ChangeId;
+ import android.compat.annotation.EnabledAfter;
+@@ -52,6 +53,8 @@ import android.compat.annotation.EnabledSince;
+ import android.content.ContentProvider;
+ import android.content.Context;
+ import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
+ import android.content.pm.PackageManager.NameNotFoundException;
+ import android.os.Binder;
+ import android.os.Build;
+@@ -519,6 +522,11 @@ public class LocalCallingIdentity {
+     }
+ 
+     private boolean isLegacyStorageGranted() {
++        GosPackageState ps = getGosPackageState();
++        if (ps.hasFlag(GosPackageStateFlag.STORAGE_SCOPES_ENABLED)) {
++            return false;
++        }
++
+         boolean defaultScopedStorage = CompatChanges.isChangeEnabled(
+                 DEFAULT_SCOPED_STORAGE, getPackageName(), UserHandle.getUserHandleForUid(uid));
+         boolean forceEnableScopedStorage = CompatChanges.isChangeEnabled(
+@@ -875,4 +883,40 @@ public class LocalCallingIdentity {
+         }
+         return builder.toString();
+     }
++
++    private volatile GosPackageState gosPackageState;
++
++    @NonNull
++    public GosPackageState getGosPackageState() {
++        GosPackageState cache = gosPackageState;
++        if (cache != null) {
++            return cache;
++        }
++        return gosPackageState = GosPackageState.get(getPackageName(), getUser());
++    }
++
++    // no need for volatile (write-once field guarded by storageScopesResolved)
++    private StorageScope[] storageScopes;
++    private volatile boolean storageScopesResolved;
++
++    @Nullable
++    StorageScope[] getStorageScopes() {
++        if (storageScopesResolved) {
++            return storageScopes;
++        }
++
++        StorageScope[] scopes = null;
++
++        GosPackageState ps = getGosPackageState();
++        if (ps.hasFlag(GosPackageStateFlag.STORAGE_SCOPES_ENABLED)) {
++            scopes = StorageScope.deserializeArray(ps);
++        }
++
++        storageScopes = scopes;
++        storageScopesResolved = true;
++        return scopes;
++    }
++
++    volatile String storageScopesSqlFragment;
++    volatile String storageScopesSqlFragmentForWrite;
+ }
+diff --git a/src/com/android/providers/media/MediaProvider.java b/src/com/android/providers/media/MediaProvider.java
+index f71b1430..535ebf1f 100644
+--- a/src/com/android/providers/media/MediaProvider.java
++++ b/src/com/android/providers/media/MediaProvider.java
+@@ -92,6 +92,7 @@ import static com.android.providers.media.LocalCallingIdentity.PERMISSION_IS_RED
+ import static com.android.providers.media.LocalCallingIdentity.PERMISSION_IS_SELF;
+ import static com.android.providers.media.LocalCallingIdentity.PERMISSION_IS_SHELL;
+ import static com.android.providers.media.LocalCallingIdentity.PERMISSION_IS_SYSTEM_GALLERY;
++import static com.android.providers.media.LocalCallingIdentity.PERMISSION_READ_AUDIO;
+ import static com.android.providers.media.LocalCallingIdentity.PERMISSION_READ_IMAGES;
+ import static com.android.providers.media.LocalCallingIdentity.PERMISSION_READ_VIDEO;
+ import static com.android.providers.media.LocalCallingIdentity.PERMISSION_WRITE_EXTERNAL_STORAGE;
+@@ -208,6 +209,7 @@ import android.app.DownloadManager;
+ import android.app.PendingIntent;
+ import android.app.RecoverableSecurityException;
+ import android.app.RemoteAction;
++import android.app.StorageScope;
+ import android.app.compat.CompatChanges;
+ import android.compat.annotation.ChangeId;
+ import android.compat.annotation.EnabledAfter;
+@@ -3302,7 +3304,7 @@ public class MediaProvider extends ContentProvider {
+      * A list with empty string[""] is returned if the calling package doesn't have access to the
+      * given path.
+      *
+-     * <p>Directory names are always obtained from lower file system.
++     * <p>When the app has a storage permission, directory names are obtained from lower file system.
+      *
+      * Called from JNI in jni/MediaProviderWrapper.cpp
+      */
+@@ -3312,6 +3314,8 @@ public class MediaProvider extends ContentProvider {
+                 clearLocalCallingIdentity(getCachedCallingIdentityForFuse(uid));
+         PulledMetrics.logFileAccessViaFuse(getCallingUidOrSelf(), path);
+ 
++        boolean storageScopesQueryBuilderHookInhibited = false;
++
+         try {
+             if (isPrivatePackagePathNotAccessibleByCaller(path)) {
+                 return new String[] {""};
+@@ -3351,6 +3355,13 @@ public class MediaProvider extends ContentProvider {
+             if (userIdFromPath == -1) {
+                 userIdFromPath = sUserId;
+             }
++
++            // Paths that belong to app's StorageScopes are handled by shouldBypassFuseRestrictions()
++            // call above. Disable matching against StorageScopes in the queries of this call to
++            // improve performance
++            StorageScopesHooks.inhibitQueryBuilderHook();
++            storageScopesQueryBuilderHookInhibited = true;
++
+             // For all other paths, get file names from media provider database.
+             // Return media and non-media files visible to the calling package.
+             ArrayList<String> fileNamesList = new ArrayList<>();
+@@ -3365,14 +3376,36 @@ public class MediaProvider extends ContentProvider {
+                     String.valueOf(userIdFromPath)});
+             // Get database entries for files from MediaProvider database with
+             // MediaColumns.RELATIVE_PATH as the given path.
+-            try (final Cursor cursor = query(FileUtils.getContentUriForPath(path), projection,
++            final Uri volumeUri = FileUtils.getContentUriForPath(path);
++            try (final Cursor cursor = query(volumeUri, projection,
+                     queryArgs, null)) {
+                 while(cursor.moveToNext()) {
+                     fileNamesList.add(extractDisplayName(cursor.getString(0)));
+                 }
+             }
+-            return fileNamesList.toArray(new String[fileNamesList.size()]);
++
++            final LocalCallingIdentity callingIdentity = mCallingIdentity.get();
++
++            if (relativePath.equals("Android/")
++                    || callingIdentity.hasPermission(PERMISSION_READ_AUDIO)
++                    || callingIdentity.hasPermission(PERMISSION_READ_IMAGES)
++                    || callingIdentity.hasPermission(PERMISSION_READ_VIDEO))
++            {
++                /*
++                Match the behavior of upstream MediaProvider in these cases.
++                (native code will obtain the list of directories from the lower FS when the list
++                of dir entries doesn't have an empty string ("") element)
++                 */
++
++                return fileNamesList.toArray(new String[0]);
++            } else {
++                return StorageScopesHooks.obtainDirContents(this, path, volumeUri, relativePath,
++                        callingIdentity, fileNamesList);
++            }
+         } finally {
++            if (storageScopesQueryBuilderHookInhibited) {
++                StorageScopesHooks.uninhibitQueryBuilderHook();
++            }
+             restoreLocalCallingIdentity(token);
+         }
+     }
+@@ -4120,7 +4153,8 @@ public class MediaProvider extends ContentProvider {
+                     }
+                 }
+             }
+-            if (newRelativePath.length == 1 && TextUtils.isEmpty(newRelativePath[0])) {
++            if (newRelativePath.length == 1 && TextUtils.isEmpty(newRelativePath[0])
++                    && !StorageScopesHooks.shouldRelaxWriteRestrictions(mCallingIdentity.get())) {
+                 Log.e(TAG, errorMessage +  newPath + " is in root folder."
+                         + " Renaming a file/directory to root folder is not allowed");
+                 return OsConstants.EPERM;
+@@ -5426,7 +5460,8 @@ public class MediaProvider extends ContentProvider {
+ 
+             // Allow apps with MANAGE_EXTERNAL_STORAGE to create files anywhere
+             if (!validPath) {
+-                validPath = isCallingPackageManager();
++                validPath = isCallingPackageManager()
++                        || StorageScopesHooks.shouldRelaxWriteRestrictions(mCallingIdentity.get());
+             }
+ 
+             // Allow system gallery to create image/video files.
+@@ -7277,6 +7312,36 @@ public class MediaProvider extends ContentProvider {
+                     includedDefaultDirectoriesOptional));
+         }
+ 
++
++        // keep in sync with AccessChecker.getWhereForConstrainedAccess()
++        switch (uriType) {
++            case AUDIO_ARTISTS_ID:
++            case AUDIO_ARTISTS:
++            case AUDIO_ARTISTS_ID_ALBUMS:
++            case AUDIO_ALBUMS_ID:
++            case AUDIO_ALBUMS:
++            case AUDIO_ALBUMART_ID:
++            case AUDIO_ALBUMART:
++            case AUDIO_GENRES_ID:
++            case AUDIO_GENRES:
++            case AUDIO_MEDIA_ID_GENRES_ID:
++            case AUDIO_MEDIA_ID_GENRES:
++            case AUDIO_GENRES_ID_MEMBERS:
++            case AUDIO_GENRES_ALL_MEMBERS:
++            case AUDIO_PLAYLISTS_ID_MEMBERS_ID:
++            case AUDIO_PLAYLISTS_ID_MEMBERS:
++                // these Uri types don't support scoped access
++                break;
++            default: {
++                String storageScopesWhereClause = StorageScopesHooks.getWhereClause(mCallingIdentity.get(), forWrite);
++                if (storageScopesWhereClause != null) {
++                    // Allow access to files that the user selected via Storage Scopes
++                    options.add(storageScopesWhereClause);
++                }
++                break;
++            }
++        }
++
+         appendWhereStandalone(qb, TextUtils.join(" OR ", options));
+     }
+ 
+@@ -7883,6 +7948,64 @@ public class MediaProvider extends ContentProvider {
+             case MediaStore.BULK_UPDATE_OEM_METADATA_CALL: {
+                 callForBulkUpdateOemMetadataColumn();
+                 return new Bundle();
++	    }
++            case StorageScope.MEDIA_PROVIDER_METHOD_INVALIDATE_MEDIA_PROVIDER_CACHE: {
++                // the only caller of this method is PermissionController
++                getContext().enforceCallingPermission(android.Manifest.permission.GRANT_RUNTIME_PERMISSIONS, null);
++
++                String packageName = extras.getString(Intent.EXTRA_PACKAGE_NAME);
++                invalidateLocalCallingIdentityCache(packageName, "StorageScopes");
++
++                ArrayList<String> changedPaths = extras.getStringArrayList(Intent.EXTRA_TEXT);
++
++                if (changedPaths == null) {
++                    return null;
++                }
++
++                ArraySet<Uri> changedVolumes = new ArraySet<>();
++
++                for (String changedPath : changedPaths) {
++                    changedVolumes.add(FileUtils.getContentUriForPath(changedPath));
++                }
++
++                for (Uri volume : changedVolumes) {
++                    final DatabaseHelper helper;
++                    try {
++                        helper = getDatabaseForUri(volume);
++                    } catch (MediaProvider.VolumeNotFoundException e) {
++                        throw new IllegalStateException(e);
++                    }
++
++                    // needed to update the "generation number" that is used by apps to detect
++                    // MediaStore changes, see MediaStore#getGeneration(Context, String volumeName)
++                    helper.beginTransaction();
++                    helper.setTransactionSuccessful();
++                    helper.endTransaction();
++                }
++
++                return null;
++            }
++            case StorageScope.MEDIA_PROVIDER_METHOD_MEDIA_ID_TO_FILE_PATH: {
++                // the only caller of this method is PermissionController
++                getContext().enforceCallingPermission(android.Manifest.permission.GRANT_RUNTIME_PERMISSIONS, null);
++
++                String mediaId = arg;
++                Uri uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL, Long.parseLong(mediaId));
++
++                final CallingIdentity providerToken = clearCallingIdentity();
++                try {
++                    File f = queryForDataFile(uri, null);
++                    if (f != null) {
++                        var res = new Bundle();
++                        res.putString(mediaId, f.getAbsolutePath());
++                        return res;
++                    }
++                } catch (IOException e) {
++                    Log.d(TAG, "", e);
++                } finally {
++                    restoreCallingIdentity(providerToken);
++                }
++                return null;
+             }
+             case MediaStore.QUERY_FILE_ATTRS_FROM_LEVELDB: {
+                 getResultForQueryFileAccessAttrsFromLevelDb(arg);
+@@ -11681,6 +11804,13 @@ public class MediaProvider extends ContentProvider {
+             return false;
+         }
+ 
++        // Storage Scopes grant the same level of access that the app would have if it used SAF.
++        // SAF doesn't respect ACCESS_MEDIA_LOCATION perm.
++        // Also, apps that use MediaStore.PARAM_REQUIRE_ORIGINAL would break without this check
++        if (StorageScopesHooks.shouldBypassMediaLocationPermissionCheck(mCallingIdentity.get(), file)) {
++            return false;
++        }
++
+         return isRedactionNeeded();
+     }
+ 
+@@ -11774,7 +11904,14 @@ public class MediaProvider extends ContentProvider {
+                 // database updates for SystemGallery targeting R or above on R OS.
+                 return false;
+             }
+-            return mCallingIdentity.get().shouldBypassDatabase(true /*isSystemGallery*/);
++            LocalCallingIdentity callingIdentity = mCallingIdentity.get();
++            boolean res = callingIdentity.shouldBypassDatabase(true /*isSystemGallery*/);
++
++            if (res && callingIdentity.getStorageScopes() != null) {
++                return false;
++            }
++
++            return res;
+         }
+         return false;
+     }
+@@ -11819,6 +11956,10 @@ public class MediaProvider extends ContentProvider {
+             return true;
+         }
+ 
++        if (StorageScopesHooks.isAllowedPath(filePath, mCallingIdentity.get(), forWrite)) {
++            return true;
++        }
++
+         // Check if the caller has access to private app directories. Checks for Android/data,
+         // Android/media and Android/obb
+         boolean isUidAllowedAccessToDataOrObbPath =
+@@ -12507,7 +12648,9 @@ public class MediaProvider extends ContentProvider {
+ 
+             final String mimeType = MimeUtils.resolveMimeType(new File(path));
+ 
+-            if (shouldBypassFuseRestrictions(/* forWrite */ true, path)) {
++            if (shouldBypassFuseRestrictions(/* forWrite */ true, path)
++                            || StorageScopesHooks.shouldRelaxWriteRestrictions(mCallingIdentity.get()))
++            {
+                 final boolean callerRequestingLegacy = isCallingPackageRequestingLegacy();
+                 if (!fileExists(path)) {
+                     // If app has already inserted the db row, inserting the row again might set
+@@ -12742,6 +12885,10 @@ public class MediaProvider extends ContentProvider {
+                 if (isTopLevelDir) {
+                     // We don't allow deletion of any top-level folders
+                     if (accessType == DIRECTORY_ACCESS_FOR_DELETE) {
++                        if (StorageScopesHooks.shouldRelaxWriteRestrictions(mCallingIdentity.get())) {
++                            return 0;
++                        }
++
+                         Log.e(TAG, "Deleting top level directories are not allowed!");
+                         return OsConstants.EACCES;
+                     }
+@@ -12754,6 +12901,10 @@ public class MediaProvider extends ContentProvider {
+                         return 0;
+                     }
+ 
++                    if (StorageScopesHooks.shouldRelaxWriteRestrictions(mCallingIdentity.get())) {
++                        return 0;
++                    }
++
+                     Log.e(TAG,
+                             "Creating or writing to a non-default top level directory is not "
+                                     + "allowed!");
+diff --git a/src/com/android/providers/media/PermissionActivity.java b/src/com/android/providers/media/PermissionActivity.java
+index ece1c5a6..c700b19e 100644
+--- a/src/com/android/providers/media/PermissionActivity.java
++++ b/src/com/android/providers/media/PermissionActivity.java
+@@ -235,7 +235,8 @@ public class PermissionActivity extends Activity {
+                     appInfo.packageName, null /* attributionTag */, verb);
+         }
+ 
+-        if (!shouldShowActionDialog) {
++        if (!shouldShowActionDialog || StorageScopesHooks.shouldSkipConfirmationDialog(this,
++                    getCallingPackage(), UserHandle.getUserId(appInfo.uid), uris)) {
+             onPositiveAction(null, 0);
+             return;
+         }
+diff --git a/src/com/android/providers/media/StorageScopesHooks.java b/src/com/android/providers/media/StorageScopesHooks.java
+new file mode 100644
+index 00000000..cbaec45c
+--- /dev/null
++++ b/src/com/android/providers/media/StorageScopesHooks.java
+@@ -0,0 +1,498 @@
++/*
++ * Copyright (C) 2022 GrapheneOS
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.providers.media;
++
++import android.annotation.Nullable;
++import android.annotation.UserIdInt;
++import android.app.StorageScope;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.pm.GosPackageState;
++import android.database.Cursor;
++import android.ext.DerivedPackageFlag;
++import android.net.Uri;
++import android.os.Bundle;
++import android.provider.MediaStore.MediaColumns;
++import android.text.TextUtils;
++import android.util.ArraySet;
++import android.util.Log;
++
++import com.android.providers.media.util.DatabaseUtils;
++
++import java.io.File;
++import java.util.ArrayList;
++import java.util.List;
++
++import static android.ext.DerivedPackageFlag.EXPECTS_ALL_FILES_ACCESS;
++import static android.ext.DerivedPackageFlag.EXPECTS_STORAGE_WRITE_ACCESS;
++import static android.content.pm.GosPackageStateFlag.STORAGE_SCOPES_ENABLED;
++
++class StorageScopesHooks {
++
++    private static final String TAG = "StorageScopesHooks";
++
++    // Media#getFilesInDirectoryForFuse(String path, int uid),
++    // when the caller doesn't have any storage permission
++    static String[] obtainDirContents(MediaProvider mp, final String dirPath,
++                                      Uri volumeUri, final String dirRelativePath,
++                                      LocalCallingIdentity callingIdentity, ArrayList<String> fileNamesList)
++    {
++        /*
++        Upstream MediaProvider allows apps that don't have any storage permission to read the
++        list of all external storage directories.
++
++        Address this metadata leak by returning only those directories that either
++         - have files that the app created
++         - visible via StorageScopes
++         */
++
++        Bundle queryArgs = new Bundle(3);
++        //  ESCAPE '\\' is needed by DatabaseUtils.escapeForLike() below
++        final String selection = MediaColumns.DATA + " LIKE ? ESCAPE '\\' and " + MediaColumns.MIME_TYPE + " not like 'null'";
++
++        queryArgs.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection);
++        queryArgs.putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, new String[] { DatabaseUtils.escapeForLike(dirPath) + "/%" });
++        queryArgs.putString(ContentResolver.QUERY_ARG_SQL_GROUP_BY, MediaColumns.RELATIVE_PATH);
++
++        final String[] projection = { MediaColumns.RELATIVE_PATH };
++
++        final ArraySet<String> dirEntries;
++        final ArrayList<String> dirNamesList;
++
++        try (final Cursor cursor = mp.query(volumeUri, projection, queryArgs, null)) {
++            dirNamesList = new ArrayList<>(cursor.getCount() + StorageScope.maxArrayLength() + 1);
++
++            // needed to ensure uniqueness of all dir entries (both files and dirs)
++            dirEntries = new ArraySet<>(fileNamesList.size() + dirNamesList.size());
++            dirEntries.addAll(fileNamesList);
++
++            if (dirRelativePath.equals("/")) {
++                // "Android" dir should always be visible for compatibility
++                maybeAddDirEntry("Android", dirEntries, dirNamesList);
++            }
++
++            while (cursor.moveToNext()) {
++                String childRelativePath = cursor.getString(0);
++
++                String childDirName = maybeExtractChildDirNameFromRelativePaths(
++                        dirRelativePath, childRelativePath);
++
++                if (childDirName != null) {
++                    maybeAddDirEntry(childDirName, dirEntries, dirNamesList);
++                }
++            }
++        }
++
++        StorageScope[] scopes = callingIdentity.getStorageScopes();
++
++        if (scopes != null) {
++            for (StorageScope scope : scopes) {
++                maybeExtractChildNameFromStorageScope(dirPath, scope,
++                        dirEntries, dirNamesList, fileNamesList);
++            }
++        }
++
++        fileNamesList.ensureCapacity(1 + dirNamesList.size());
++
++        // separator between files and dirs
++        fileNamesList.add("");
++
++        fileNamesList.addAll(dirNamesList);
++
++        return fileNamesList.toArray(new String[0]);
++    }
++
++    // #shouldBypassFuseRestrictions(boolean forWrite, String filePath)
++    static boolean isAllowedPath(String filePath, LocalCallingIdentity callingIdentity, boolean forWrite) {
++        return isAllowedPath(callingIdentity.getStorageScopes(), filePath, forWrite);
++    }
++
++    private static boolean isAllowedPath(@Nullable StorageScope[] scopes, @Nullable String filePath, boolean forWrite) {
++        if (scopes == null || filePath == null) {
++            return false;
++        }
++
++        for (StorageScope scope : scopes) {
++            if (forWrite && !scope.isWritable()) {
++                continue;
++            }
++
++            String scopePath = scope.path;
++
++            if (scope.isDirectory()) {
++                if (filePath.startsWith(scopePath)) {
++                    int len = scopePath.length();
++                    if (filePath.length() == len) {
++                        // exact match
++                        return true;
++                    }
++                    if (filePath.charAt(len) == '/') {
++                        // filePath is a sub-path of scopePath
++                        return true;
++                    }
++                }
++            } else if (scope.isFile()) {
++                if (filePath.equals(scopePath)) {
++                    // in case a directory was created with the same name
++                    if (new File(filePath).isFile()) {
++                        return true;
++                    }
++                }
++            }
++        }
++
++        return false;
++    }
++
++
++    /*
++    Allow to perform write operations that are normally allowed only if the app holds the
++    "All files access" permission, but only if these operations don't affect files that the app
++    doesn't have access to.
++
++    #isOpendirAllowedForFuse, #isDirectoryCreationOrDeletionAllowedForFuse: allow to create
++    top-level directories, allow to delete empty top-level directories
++
++    #ensureFileColumns, #insertFileIfNecessaryForFuse: allow to create files of any type in all
++    accessible directories
++
++    #renameForFuse: allow to rename files / directories in (and into) the root of external storage,
++    but only if all affected files are writable by the app
++     */
++    static boolean shouldRelaxWriteRestrictions(LocalCallingIdentity callingIdentity) {
++        GosPackageState ps = callingIdentity.getGosPackageState();
++        return ps.hasFlag(STORAGE_SCOPES_ENABLED)
++                && ps.hasDerivedFlag(EXPECTS_ALL_FILES_ACCESS)
++                && ps.hasDerivedFlag(EXPECTS_STORAGE_WRITE_ACCESS);
++    }
++
++    private static final ThreadLocal<Boolean> queryBuilderHookInhibited = new ThreadLocal<>();
++
++    static void inhibitQueryBuilderHook() {
++        queryBuilderHookInhibited.set(Boolean.TRUE);
++    }
++
++    static void uninhibitQueryBuilderHook() {
++        queryBuilderHookInhibited.set(Boolean.FALSE);
++    }
++
++    // #appendAccessCheckQuery
++    static String getWhereClause(LocalCallingIdentity callingIdentity, boolean forWrite) {
++        StorageScope[] scopes = callingIdentity.getStorageScopes();
++        if (scopes == null) {
++            return null;
++        }
++
++        if (queryBuilderHookInhibited.get() == Boolean.TRUE) {
++            return null;
++        }
++
++        String fragment = getWhereClauseInner(scopes, callingIdentity, forWrite);
++        if (TextUtils.isEmpty(fragment)) { // empty fragments are cached too
++            return null;
++        }
++
++        return fragment;
++    }
++
++    // PermissionActivity, after shouldShowActionDialog() returns true
++    static boolean shouldSkipConfirmationDialog(Context context, String packageName, @UserIdInt int userId, List<Uri> uris) {
++        if (uris.size() > 10) {
++            // checking each Uri is slow when there's too many of them
++            return false;
++        }
++
++        GosPackageState ps = GosPackageState.get(packageName, userId);
++
++        if (!(ps.hasDerivedFlag(DerivedPackageFlag.HAS_MANAGE_MEDIA_DECLARATION) && ps.hasFlag(STORAGE_SCOPES_ENABLED))) {
++            return false;
++        }
++
++        StorageScope[] scopes = StorageScope.deserializeArray(ps);
++
++        String[] projection = { MediaColumns.DATA };
++        for (Uri uri : uris) {
++            try {
++                try (Cursor c = context.getContentResolver().query(uri, projection, null, null)) {
++                    if (c == null || !c.moveToFirst()) {
++                        return false;
++                    }
++
++                    if (!isAllowedPath(scopes, c.getString(0), true)) {
++                        return false;
++                    }
++                }
++            } catch (Exception e) {
++                Log.d(TAG, "", e);
++                return false;
++            }
++        }
++
++        return true;
++    }
++
++    // #openFileAndEnforcePathPermissionsHelper
++    static boolean shouldBypassMediaLocationPermissionCheck(LocalCallingIdentity callingIdentity, File file) {
++        GosPackageState ps = callingIdentity.getGosPackageState();
++
++        if (!ps.hasDerivedFlag(DerivedPackageFlag.HAS_ACCESS_MEDIA_LOCATION_DECLARATION)) {
++            return false;
++        }
++
++        // ACCESS_MEDIA_LOCATION permission is auto-granted on stock OS when READ_EXTERNAL_STORAGE or
++        // MANAGE_EXTERNAL_STORAGE are granted. Not spoofing it for StorageScopes paths would lead to
++        // SecurityExceptions in apps that use MediaStore#setRequireOriginal(uri)
++
++        return isAllowedPath(file.getAbsolutePath(), callingIdentity, false);
++    }
++
++    private static String getWhereClauseInner(StorageScope[] scopes, LocalCallingIdentity callingIdentity, boolean forWrite) {
++        String cache = forWrite ? callingIdentity.storageScopesSqlFragmentForWrite : callingIdentity.storageScopesSqlFragment;
++        if (cache != null) {
++            return cache;
++        }
++
++        final int scopeCount = scopes.length;
++
++        if (scopeCount == 0) {
++            return null;
++        }
++
++        boolean atLeastOneReadOnly = false;
++
++        StorageScope[] dirs = null;
++        int dirCount = 0;
++        StorageScope[] files = null;
++        int fileCount = 0;
++
++        int sbCapacityEstimate = 0;
++
++        for (int scopeIdx = 0; scopeIdx < scopeCount; ++scopeIdx) {
++            StorageScope scope = scopes[scopeIdx];
++            if (!scope.isWritable()) {
++                atLeastOneReadOnly = true;
++
++                if (forWrite) {
++                    continue;
++                }
++            }
++
++            int pathLen = scope.path.length();
++
++            if (scope.isDirectory()) {
++                if (dirs == null) {
++                    dirs = new StorageScope[scopeCount - scopeIdx];
++                }
++                dirs[dirCount++] = scope;
++                sbCapacityEstimate += pathLen + 25;
++            } else if (scope.isFile()) {
++                if (files == null) {
++                    files = new StorageScope[scopeCount - scopeIdx];
++                }
++                files[fileCount++] = scope;
++                sbCapacityEstimate += pathLen + 10;
++            }
++        }
++
++        StringBuilder sb = new StringBuilder(sbCapacityEstimate);
++
++        if (dirCount != 0) {
++            for (int dirIdx = 0; dirIdx < dirCount; ++dirIdx) {
++                if (dirIdx != 0) {
++                    sb.append(" OR ");
++                }
++                StorageScope dir = dirs[dirIdx];
++                String path = dir.path;
++
++                sb.append(MediaColumns.DATA + " LIKE '");
++
++                // unfortunately, binding arguments is unsupported by the SQLiteQueryBuilder
++
++                for (int i = 0, m = path.length(); i < m; ++i) {
++                    char c = path.charAt(i);
++                    switch (c) {
++                        case '%':
++                        case '_':
++                        case '\\':
++                            sb.append('\\');
++                            break;
++                        case '\'':
++                            sb.append('\'');
++                            break;
++                    }
++                    sb.append(c);
++                }
++                sb.append("/%' ESCAPE '\\'");
++            }
++        }
++
++        if (fileCount != 0) {
++            if (dirCount != 0) {
++                sb.append(" OR ");
++            }
++
++            sb.append(MediaColumns.DATA + " IN (");
++
++            for (int fileIdx = 0; fileIdx < fileCount; ++fileIdx) {
++                if (fileIdx != 0) {
++                    sb.append(',');
++                }
++
++                StorageScope file = files[fileIdx];
++
++                String path = file.path;
++
++                sb.append('\'');
++
++                for (int i = 0, m = path.length(); i < m; ++i) {
++                    char c = path.charAt(i);
++                    if (c == '\'') {
++                        // escape '
++                        sb.append('\'');
++                    }
++                    sb.append(c);
++                }
++
++                sb.append('\'');
++            }
++
++            sb.append(')');
++        }
++
++        String res = sb.toString();
++
++        if (forWrite) {
++            callingIdentity.storageScopesSqlFragmentForWrite = res;
++            if (!atLeastOneReadOnly) {
++                callingIdentity.storageScopesSqlFragment = res;
++            }
++        } else {
++            callingIdentity.storageScopesSqlFragment = res;
++            if (!atLeastOneReadOnly) {
++                callingIdentity.storageScopesSqlFragmentForWrite = res;
++            }
++        }
++        return res;
++    }
++
++    // MediaProvider doesn't enforce validity of file paths in all cases, which means that the
++    // values of MediaColumns.DATA and MediaColumns.RELATIVE_PATH columns might be malformed
++    private static boolean validateDirEntryName(String n) {
++        return n.length() != 0
++                && n.indexOf('/') < 0
++                && n.indexOf('\0') < 0;
++    }
++
++    private static void maybeAddDirEntry(String dirEntry, ArraySet<String> dirEntries, ArrayList<String> dest) {
++        if (!validateDirEntryName(dirEntry)) {
++            Log.e(TAG, "invalid dirEntry name" + dirEntry);
++            return;
++        }
++
++        if (dirEntries.add(dirEntry)) {
++            dest.add(dirEntry);
++        } // else dir entry was already present
++    }
++
++    @Nullable
++    private static String maybeExtractChildDirNameFromRelativePaths(String parentPath, String childPath) {
++        int adjustedParentLen = parentPath.length();
++        if (adjustedParentLen == 1) {
++            // relative path of the volume root is "/" instead of "", which is inconsistent with all
++            // other relative paths (eg "Android/", not "/Android/")
++
++            if (!parentPath.equals("/")) {
++                Log.e(TAG, "unexpected parentPath " + parentPath);
++                return null;
++            }
++            adjustedParentLen = 0;
++        }
++
++        int childLen = childPath.length();
++
++        int minChildLen = adjustedParentLen + 2; // two extra characters: '/' and a single-letter file name
++
++        if (childLen < minChildLen) {
++            if (childLen != parentPath.length()) {
++                Log.w(TAG, "inconsistent relative path " + childPath);
++            }
++            return null;
++        }
++
++        int dirNameStart = adjustedParentLen;
++        int dirNameEnd = childPath.indexOf('/', dirNameStart);
++
++        if (dirNameEnd <= dirNameStart) {
++            Log.w(TAG, "dirNameEnd not found, childPath: " + childPath);
++            return null;
++        }
++
++        return childPath.substring(dirNameStart, dirNameEnd);
++    }
++
++    private static void maybeExtractChildNameFromStorageScope(
++            String dirPath, StorageScope scope, ArraySet<String> dirEntries,
++            ArrayList<String> dirNames, ArrayList<String> fileNames)
++    {
++        final String scopePath = scope.path;
++
++        final int dirPathLen = dirPath.length();
++        final int minScopePathLen = dirPathLen + 2; // two characters: '/' and a single-letter dir entry name
++
++        if (scopePath.length() < minScopePathLen) {
++            return;
++        }
++
++        if (!scopePath.startsWith(dirPath)) {
++            return;
++        }
++
++        if (scopePath.charAt(dirPathLen) != '/') {
++            return;
++        }
++
++        final int nameStart = dirPathLen + 1;
++        int nameEnd = scopePath.indexOf('/', nameStart);
++
++        boolean fullPath = false;
++        if (nameEnd < 0) {
++            nameEnd = scopePath.length();
++            fullPath = true;
++        }
++
++        final String name = scopePath.substring(nameStart, nameEnd);
++
++        if (fullPath) {
++            File scopeFile = new File(scopePath);
++
++            if (scope.isDirectory()) {
++                if (scopeFile.isDirectory()) {
++                    maybeAddDirEntry(name, dirEntries, dirNames);
++                }
++            } else if (scope.isFile()) {
++                if (scopeFile.isFile()) {
++                    maybeAddDirEntry(name, dirEntries, fileNames);
++                }
++            }
++        } else {
++            File child = new File(scopePath.substring(0, nameEnd));
++            if (child.isDirectory()) {
++                maybeAddDirEntry(name, dirEntries, dirNames);
++            }
++        }
++    }
++}

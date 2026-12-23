@@ -1,0 +1,668 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sun, 28 May 2023 20:41:49 +0300
+Subject: [PATCH] add a set of helpers for creating Storage Scopes-like UI
+
+
+diff --git a/PermissionController/Android.bp b/PermissionController/Android.bp
+index 60fde09ee..c8f587648 100644
+--- a/PermissionController/Android.bp
++++ b/PermissionController/Android.bp
+@@ -143,7 +143,9 @@ android_library {
+         "SettingsLibSelectorWithWidgetPreference",
+         "SettingsLibTopIntroPreference",
+         "SettingsLibTwoTargetPreference",
++        "SettingsLibActionButtonsPreference",
+         "SettingsLibIllustrationPreference",
++        "SettingsLibMainSwitchPreference",
+         "SettingsLibZeroStatePreference",
+         "androidx.annotation_annotation",
+         "permissioncontroller-statsd",
+diff --git a/PermissionController/res/drawable/ic_item_remove.xml b/PermissionController/res/drawable/ic_item_remove.xml
+new file mode 100644
+index 000000000..8a318d096
+--- /dev/null
++++ b/PermissionController/res/drawable/ic_item_remove.xml
+@@ -0,0 +1,28 @@
++<!--
++  Copyright (C) 2018 The Android Open Source Project
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++       http://www.apache.org/licenses/LICENSE-2.0
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++  -->
++
++<!--ic_settings_close from packages/apps/Settings-->
++
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24"
++    android:tint="?android:attr/colorControlNormal">
++  <path
++      android:fillColor="@android:color/white"
++      android:pathData="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41z"/>
++</vector>
+diff --git a/PermissionController/res/layout/preference_widget_image_button.xml b/PermissionController/res/layout/preference_widget_image_button.xml
+new file mode 100644
+index 000000000..3bb8f0238
+--- /dev/null
++++ b/PermissionController/res/layout/preference_widget_image_button.xml
+@@ -0,0 +1,13 @@
++<ImageButton
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:id="@+id/preference_widget_image_button"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:layout_gravity="center"
++    android:minWidth="@dimen/two_target_min_width"
++    android:paddingStart="?android:attr/listPreferredItemPaddingEnd"
++    android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
++    android:background="?android:attr/selectableItemBackground"
++    android:scaleType="center"
++    android:tint="?android:attr/colorAccent" />
++
+diff --git a/PermissionController/res/values/strings_ext.xml b/PermissionController/res/values/strings_ext.xml
+new file mode 100644
+index 000000000..39eaef947
+--- /dev/null
++++ b/PermissionController/res/values/strings_ext.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="scopes_list_is_full">Scope list is full</string>
++    <string name="scopes_menu_item_turn_off">Turn off</string>
++    <string name="scopes_btn_remove_scope">Remove</string>
++</resources>
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/BasePreferenceFragmentCompat.kt b/PermissionController/src/com/android/permissioncontroller/ext/BasePreferenceFragmentCompat.kt
+new file mode 100644
+index 000000000..55f4fe10d
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/BasePreferenceFragmentCompat.kt
+@@ -0,0 +1,54 @@
++package com.android.permissioncontroller.ext
++
++import android.content.Context
++import android.os.Bundle
++import android.view.MenuItem
++import androidx.preference.PreferenceFragmentCompat
++import com.android.permissioncontroller.permission.ui.handheld.pressBack
++
++abstract class BasePreferenceFragmentCompat : PreferenceFragmentCompat() {
++    val context_: Context
++        get() = requireContext()
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++
++        setHasOptionsMenu(true) // needed for the "back arrow" button even when there's no menu
++    }
++
++    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
++        preferenceScreen = preferenceManager.createPreferenceScreen(context_)
++    }
++
++    private var callUpdateOnResume = false
++
++    override fun onResume() {
++        super.onResume()
++        if (callUpdateOnResume) {
++            update()
++        } else {
++            // update() has to be called by subclasses from onCreate() to avoid state loss after
++            // configuration change. onCreate() is called right before the first onResume()
++            callUpdateOnResume = true
++        }
++    }
++
++    override fun onStart() {
++        super.onStart()
++        requireActivity().title = getTitle()
++    }
++
++    override fun onOptionsItemSelected(item: MenuItem): Boolean {
++        if (item.itemId == android.R.id.home) {
++            this.pressBack()
++            return true
++        }
++        return super.onOptionsItemSelected(item)
++    }
++
++    abstract fun update()
++
++    abstract fun getTitle(): CharSequence
++
++    val toastManager = ToastManager(this)
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/BaseSettingsActivity.java b/PermissionController/src/com/android/permissioncontroller/ext/BaseSettingsActivity.java
+new file mode 100644
+index 000000000..fee75475d
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/BaseSettingsActivity.java
+@@ -0,0 +1,36 @@
++package com.android.permissioncontroller.ext;
++
++import android.os.Bundle;
++
++import androidx.annotation.Nullable;
++import androidx.navigation.NavGraph;
++import androidx.navigation.NavInflater;
++import androidx.navigation.fragment.NavHostFragment;
++
++import com.android.permissioncontroller.R;
++import com.android.permissioncontroller.permission.ui.SettingsActivity;
++
++public abstract class BaseSettingsActivity extends SettingsActivity {
++
++    @Override
++    protected void onCreate(@Nullable Bundle savedInstanceState) {
++        super.onCreate(savedInstanceState);
++        setContentView(R.layout.nav_host_fragment);
++
++        NavHostFragment navHost = (NavHostFragment) getSupportFragmentManager()
++                .findFragmentById(R.id.nav_host_fragment);
++        NavInflater inflater = navHost.getNavController().getNavInflater();
++        NavGraph graph = inflater.inflate(R.navigation.nav_graph);
++        graph.setStartDestination(getNavGraphStart());
++
++        navHost.getNavController().setGraph(graph, getFragmentArgs());
++    }
++
++    public abstract int getNavGraphStart();
++
++    @Nullable
++    public Bundle getFragmentArgs() {
++        return null;
++    }
++}
++
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/BaseSettingsWithLargeHeaderFragment.kt b/PermissionController/src/com/android/permissioncontroller/ext/BaseSettingsWithLargeHeaderFragment.kt
+new file mode 100644
+index 000000000..a55509ef1
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/BaseSettingsWithLargeHeaderFragment.kt
+@@ -0,0 +1,51 @@
++package com.android.permissioncontroller.ext
++
++import android.content.Context
++import android.os.Bundle
++import android.view.MenuItem
++import com.android.permissioncontroller.permission.ui.handheld.SettingsWithLargeHeader
++import com.android.permissioncontroller.permission.ui.handheld.pressBack
++
++abstract class BaseSettingsWithLargeHeaderFragment : SettingsWithLargeHeader() {
++    val context_: Context
++        get() = requireContext()
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++
++        setHasOptionsMenu(true) // needed for the "back arrow" button even when there's no menu
++        preferenceScreen = preferenceManager.createPreferenceScreen(context_)
++    }
++
++    abstract fun getTitle(): CharSequence
++
++    override fun onOptionsItemSelected(item: MenuItem): Boolean {
++        if (item.itemId == android.R.id.home) {
++            this.pressBack()
++            return true
++        }
++        return super.onOptionsItemSelected(item)
++    }
++
++    private var callUpdateOnResume = false
++
++    override fun onResume() {
++        super.onResume()
++        if (callUpdateOnResume) {
++            update()
++        } else {
++            // update() has to be called by subclasses from onCreate() to avoid state loss after
++            // configuration change. onCreate() is called right before the first onResume()
++            callUpdateOnResume = true
++        }
++    }
++
++    override fun onStart() {
++        super.onStart()
++        requireActivity().title = getTitle()
++    }
++
++    abstract fun update()
++
++    val toastManager = ToastManager(this)
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/PackageExtraConfigActivity.kt b/PermissionController/src/com/android/permissioncontroller/ext/PackageExtraConfigActivity.kt
+new file mode 100644
+index 000000000..ba2ecea7f
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/PackageExtraConfigActivity.kt
+@@ -0,0 +1,22 @@
++package com.android.permissioncontroller.ext
++
++import android.content.Intent
++import android.os.Bundle
++import android.os.UserHandle
++
++abstract class PackageExtraConfigActivity : BaseSettingsActivity() {
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++
++        val user = intent.getParcelableExtra(Intent.EXTRA_USER, UserHandle::class.java)
++        check(user == null || user == this.user)
++    }
++
++    override fun getFragmentArgs(): Bundle {
++        val packageName = intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME)
++        return Bundle().apply {
++            putString(Intent.EXTRA_PACKAGE_NAME, packageName)
++        }
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/PackageExtraConfigFragment.kt b/PermissionController/src/com/android/permissioncontroller/ext/PackageExtraConfigFragment.kt
+new file mode 100644
+index 000000000..6e6445e54
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/PackageExtraConfigFragment.kt
+@@ -0,0 +1,42 @@
++package com.android.permissioncontroller.ext
++
++import android.content.Intent
++import android.content.pm.GosPackageState
++import android.os.Bundle
++import android.text.TextUtils
++import com.android.permissioncontroller.permission.ui.handheld.pressBack
++import com.android.permissioncontroller.permission.utils.KotlinUtils.getBadgedPackageIcon
++import com.android.permissioncontroller.permission.utils.KotlinUtils.getPackageLabel
++
++abstract class PackageExtraConfigFragment : BaseSettingsWithLargeHeaderFragment() {
++    protected lateinit var pkgName: String
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        pkgName = requireArguments().getString(Intent.EXTRA_PACKAGE_NAME)!!
++
++        val application = requireActivity().application
++        val user = requireContext().user
++        val label = getPackageLabel(application, pkgName, user)
++
++        if (TextUtils.isEmpty(label)) {
++            this.pressBack()
++            return
++        }
++        val icon = getBadgedPackageIcon(application, pkgName, user)
++        setHeader(icon!!, label, null, user, false)
++    }
++
++    fun getGosPackageState(): GosPackageState {
++        return GosPackageState.get(pkgName, requireContext().user)
++    }
++
++    fun GosPackageState.Editor.applyOrPressBack() {
++        if (apply()) {
++            update()
++        } else {
++            // apply() fails only if the package is uninstalled
++            pressBack()
++        }
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/PreferenceFragementUtils.kt b/PermissionController/src/com/android/permissioncontroller/ext/PreferenceFragementUtils.kt
+new file mode 100644
+index 000000000..35a29a22f
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/PreferenceFragementUtils.kt
+@@ -0,0 +1,77 @@
++package com.android.permissioncontroller.ext
++
++import android.content.Context
++import android.view.Menu
++import android.view.MenuItem
++import androidx.annotation.DrawableRes
++import androidx.annotation.StringRes
++import androidx.preference.Preference
++import androidx.preference.PreferenceCategory
++import androidx.preference.PreferenceFragmentCompat
++import androidx.preference.PreferenceGroup
++import com.android.settingslib.widget.FooterPreference
++
++fun PreferenceFragmentCompat.createFooterPreference(): FooterPreference {
++    return FooterPreference(requireContext()).apply {
++        isSelectable = false
++    }
++}
++
++fun PreferenceGroup.addOrRemove(p: Preference,  add: Boolean) {
++    val added = p.parent != null
++    if (add == added) {
++        return
++    }
++    if (add) {
++        addPreference(p)
++    } else {
++        removePreference(p)
++    }
++}
++
++fun PreferenceFragmentCompat.createCategory(title: Int): PreferenceCategory {
++    return PreferenceCategory(requireContext()).apply {
++        setTitle(title)
++        key = Integer.toString(title)
++    }
++}
++
++fun createPref(ctx: Context, title: CharSequence, @DrawableRes icon: Int,
++                                        l: Preference.OnPreferenceClickListener?): Preference {
++    val p = Preference(ctx)
++    p.title = title
++    if (icon != 0) {
++        p.setIcon(icon)
++    }
++    if (l != null) {
++        p.onPreferenceClickListener = l
++    }
++    return p
++}
++
++fun PreferenceFragmentCompat.addPref(title: CharSequence, icon: Int = 0, l: Preference.OnPreferenceClickListener? = null): Preference {
++    return preferenceScreen.addPref(title, icon, l)
++}
++
++fun PreferenceGroup.addPref(title: CharSequence, icon: Int = 0, l: Preference.OnPreferenceClickListener? = null): Preference {
++    val p = createPref(this.context, title, icon, l)
++    addPreference(p)
++    return p
++}
++
++fun PreferenceGroup.addCategory(@StringRes title: Int) = addCategory(context.getText(title))
++
++fun PreferenceGroup.addCategory(title: CharSequence): PreferenceCategory {
++    return PreferenceCategory(this.context).apply {
++        this.title = title
++        this@addCategory.addPreference(this)
++    }
++}
++
++fun PreferenceFragmentCompat.addOrRemove(p: Preference, add: Boolean) {
++    preferenceScreen.addOrRemove(p, add)
++}
++
++fun addMenuItem(@StringRes title: Int, menu: Menu): MenuItem {
++    return menu.add(Menu.NONE, title, Menu.NONE, title)
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/PreferenceWithImageButton.java b/PermissionController/src/com/android/permissioncontroller/ext/PreferenceWithImageButton.java
+new file mode 100644
+index 000000000..94e2edf1f
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/PreferenceWithImageButton.java
+@@ -0,0 +1,47 @@
++package com.android.permissioncontroller.ext;
++
++import android.content.Context;
++import android.view.View;
++import android.widget.ImageButton;
++
++import androidx.preference.PreferenceViewHolder;
++
++import com.android.permissioncontroller.R;
++import com.android.settingslib.widget.TwoTargetPreference;
++
++public class PreferenceWithImageButton extends TwoTargetPreference implements View.OnClickListener {
++
++    public PreferenceWithImageButton(Context ctx) {
++        super(ctx);
++    }
++
++    @Override
++    public void onBindViewHolder(PreferenceViewHolder holder) {
++        super.onBindViewHolder(holder);
++
++        ImageButton btn = (ImageButton) holder.findViewById(R.id.preference_widget_image_button);
++        btn.setImageResource(imageButtonResource);
++        btn.setContentDescription(imageButtonDescription);
++        btn.setOnClickListener(this);
++    }
++
++    @Override
++    public void onClick(View v) {
++        imageButtonListener.run();
++    }
++
++    private int imageButtonResource;
++    private CharSequence imageButtonDescription;
++    private Runnable imageButtonListener;
++
++    public void setupButton(int resource, CharSequence description, Runnable onClickListener) {
++        imageButtonResource = resource;
++        imageButtonDescription = description;
++        imageButtonListener = onClickListener;
++    }
++
++    @Override
++    protected int getSecondTargetResId() {
++        return R.layout.preference_widget_image_button;
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/ScopesUtils.kt b/PermissionController/src/com/android/permissioncontroller/ext/ScopesUtils.kt
+new file mode 100644
+index 000000000..6701f1fda
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/ScopesUtils.kt
+@@ -0,0 +1,61 @@
++package com.android.permissioncontroller.ext
++
++import android.app.AppOpsManager
++import android.content.Context
++import android.content.pm.PackageManager
++import android.os.Process
++import com.android.permissioncontroller.permission.utils.PermissionMapping
++
++object ScopesUtils {
++
++    fun getGroupPerms(groups: Set<String>): List<String> {
++        return groups.fold(ArrayList(groups.size * 4)) { list, group ->
++            list.addAll(PermissionMapping.getPlatformPermissionNamesOfGroup(group))
++            list
++        }
++    }
++
++    // returns whether at least one permission was revoked
++    fun revokePermissions(ctx: Context, pkgName: String,
++                          perms: List<String>, appOpPerms: Array<String> = emptyArray()): Boolean {
++        val pm = ctx.packageManager
++        val uid: Int
++        val targetSdk: Int
++        try {
++            uid = pm.getPackageUid(pkgName, 0)
++            targetSdk = pm.getApplicationInfo(pkgName, 0).targetSdkVersion
++        } catch (e: PackageManager.NameNotFoundException) {
++            return false
++        }
++
++        val appOps = ctx.getSystemService(AppOpsManager::class.java)!!
++        val user = Process.myUserHandle()
++        var numOfRevokations = 0
++        for (permission in perms) {
++            if (targetSdk >= 23) { // runtime permissions are always granted for targetSdk < 23 apps
++                if (pm.checkPermission(permission, pkgName) == PackageManager.PERMISSION_GRANTED) {
++                    pm.revokeRuntimePermission(pkgName, permission, user, "Scopes")
++                    val permFlag = PackageManager.FLAG_PERMISSION_USER_SET
++                    pm.updatePermissionFlags(permission, pkgName, permFlag, permFlag, user)
++                    ++numOfRevokations
++                }
++            }
++            val op = AppOpsManager.permissionToOp(permission) ?: continue
++            if (AppOpsManager.opToDefaultMode(op) != AppOpsManager.MODE_ALLOWED
++                    // checkOpNoThrow is a better option than noteOpNoThrow for this particular use-case
++                    && appOps.checkOpNoThrow(op, uid, pkgName) == AppOpsManager.MODE_ALLOWED) {
++                appOps.setUidMode(op, uid, AppOpsManager.MODE_IGNORED)
++                ++numOfRevokations
++            }
++        }
++
++        for (opPerm in appOpPerms) {
++            val op = AppOpsManager.permissionToOp(opPerm)
++            if (appOps.checkOpNoThrow(op!!, uid, pkgName) == AppOpsManager.MODE_ALLOWED) {
++                appOps.setUidMode(op, uid, AppOpsManager.MODE_ERRORED)
++                ++numOfRevokations
++            }
++        }
++        return numOfRevokations != 0
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/StringUtils.java b/PermissionController/src/com/android/permissioncontroller/ext/StringUtils.java
+new file mode 100644
+index 000000000..500c7bb85
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/StringUtils.java
+@@ -0,0 +1,53 @@
++package com.android.permissioncontroller.ext;
++
++import android.icu.text.BreakIterator;
++
++public class StringUtils {
++
++    public static boolean validateName(String s, int maxLength) {
++        if (!isUtf16(s)) {
++            return false;
++        }
++
++        int cnt = countGraphemeClusters(s);
++
++        return cnt > 0 && cnt <= maxLength;
++    }
++
++    public static int countGraphemeClusters(String s) {
++        BreakIterator breakIterator = BreakIterator.getCharacterInstance();
++        breakIterator.setText(s);
++
++        int cnt = 0;
++        while (breakIterator.next() != BreakIterator.DONE) {
++            ++ cnt;
++        }
++        return cnt;
++    }
++
++    public static boolean isUtf16(String str) {
++        return isUtf16(str, 0, str.length());
++    }
++
++    public static boolean isUtf16(String str, int a, int b) {
++        while (a != b) {
++            int c1 = str.charAt(a++);
++
++            if (c1 < 0xd800 || c1 > 0xdfff) {
++                continue;
++            }
++
++            // check validity of a surrogate pair
++
++            // d800..dbff
++            if (c1 <= 0xdbff && a != b) {
++                int c2 = str.charAt(a++);
++                if (c2 >= 0xdc00 && c2 <= 0xdfff) {
++                    continue;
++                }
++            }
++            return false;
++        }
++        return true;
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/ToastManager.kt b/PermissionController/src/com/android/permissioncontroller/ext/ToastManager.kt
+new file mode 100644
+index 000000000..f1db6c84b
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/ext/ToastManager.kt
+@@ -0,0 +1,20 @@
++package com.android.permissioncontroller.ext
++
++import android.widget.Toast
++import androidx.fragment.app.Fragment
++
++class ToastManager(val fragment: Fragment) {
++    private var toast: Toast? = null
++
++    fun showToast(text: Int) {
++        showToast(fragment.getText(text))
++    }
++
++    fun showToast(text: CharSequence, duration: Int = Toast.LENGTH_SHORT) {
++        toast?.cancel()
++
++        val toast = Toast.makeText(fragment.requireContext(), text, duration)
++        toast.show()
++        this.toast = toast
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/max35/LegacyAppPermissionFragment.java b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/max35/LegacyAppPermissionFragment.java
+index 1e17d35d1..33571a45d 100644
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/max35/LegacyAppPermissionFragment.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/max35/LegacyAppPermissionFragment.java
+@@ -264,6 +264,7 @@ public class LegacyAppPermissionFragment extends SettingsWithLargeHeader
+         mAskOneTimeButton = root.requireViewById(R.id.ask_one_time_radio_button);
+         mAskButton = root.requireViewById(R.id.ask_radio_button);
+         mSelectButton = root.requireViewById(R.id.select_radio_button);
++        mExtraViews = root.requireViewById(R.id.layout_app_permission_extra_views);
+         mDenyButton = root.requireViewById(R.id.deny_radio_button);
+         mDenyForegroundButton = root.requireViewById(R.id.deny_foreground_radio_button);
+ 
+@@ -797,25 +798,22 @@ public class LegacyAppPermissionFragment extends SettingsWithLargeHeader
+ 
+     private CharSequence mOrigDenyButtonText;
+ 
+-    private void setupExtraViews() {
+-        View rootView = getView();
+-        if (rootView == null) {
+-            return;
+-        }
++    private ViewGroup mExtraViews;
+ 
++    private void setupExtraViews() {
+         if (!mDenyButton.isEnabled()) {
+             return;
+         }
+ 
+-        ExtraPermissionLink link = ExtraPermissionLinkKt.getExtraPermissionLink(requireContext(),
++        Context ctx = mDenyButton.getContext();
++
++        ExtraPermissionLink link = ExtraPermissionLinkKt.getExtraPermissionLink(ctx,
+                 mPackageName, mUser, mPermGroupName);
+ 
+         if (link == null) {
+             return;
+         }
+ 
+-        Context ctx = requireContext();
+-
+         String packageName = mPackageName;
+         GosPackageState packageState = GosPackageState.get(packageName, mUser);
+ 
+@@ -832,14 +830,12 @@ public class LegacyAppPermissionFragment extends SettingsWithLargeHeader
+             }
+         }
+ 
+-        ViewGroup layout = rootView.requireViewById(R.id.layout_app_permission_extra_views);
+-
+-        TextView view = layout.requireViewById(R.id.app_permission_extra_link_1);
++        TextView view = mExtraViews.requireViewById(R.id.app_permission_extra_link_1);
+ 
+         view.setText(link.getSettingsLinkText(ctx));
+         view.setOnClickListener(v -> link.onSettingsLinkClick(v.getContext(), mPackageName, mUser));
+ 
+-        layout.setVisibility(View.VISIBLE);
++        mExtraViews.setVisibility(View.VISIBLE);
+     }
+ }
+ // LINT.ThenChange(../v36/AppPermissionFragment.java)

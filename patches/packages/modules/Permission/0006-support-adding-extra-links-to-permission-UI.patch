@@ -1,0 +1,530 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sun, 28 May 2023 20:43:43 +0300
+Subject: [PATCH] support adding extra links to permission UI
+
+Specifically, permission request dialog and permission state screen ("App info" -> Permissions).
+
+diff --git a/PermissionController/res/layout-v36/grant_permissions_expressive.xml b/PermissionController/res/layout-v36/grant_permissions_expressive.xml
+index 093f324ce..6592f9e3d 100644
+--- a/PermissionController/res/layout-v36/grant_permissions_expressive.xml
++++ b/PermissionController/res/layout-v36/grant_permissions_expressive.xml
+@@ -188,6 +188,10 @@
+                     android:text="@string/grant_dialog_button_dont_select_more"
+                     style="@style/PermissionGrantButtonDontAllowMoreExpressive" />
+ 
++                <com.android.permissioncontroller.permission.ui.widget.SecureButton
++                    android:id="@+id/permission_extra_button_1"
++                    style="@style/PermissionGrantButtonDontAllowMoreExpressive" />
++
+             </LinearLayout>
+ 
+             <com.android.permissioncontroller.permission.ui.v33.widget.SafetyProtectionSectionView
+diff --git a/PermissionController/res/layout-v37/grant_permissions_new_location_design.xml b/PermissionController/res/layout-v37/grant_permissions_new_location_design.xml
+index ac2784b2e..b1f4c0f65 100644
+--- a/PermissionController/res/layout-v37/grant_permissions_new_location_design.xml
++++ b/PermissionController/res/layout-v37/grant_permissions_new_location_design.xml
+@@ -199,6 +199,10 @@
+                     android:text="@string/grant_dialog_button_dont_select_more"
+                     style="@style/PermissionGrantButtonDontAllowMoreExpressive" />
+ 
++                <com.android.permissioncontroller.permission.ui.widget.SecureButton
++                    android:id="@+id/permission_extra_button_1"
++                    style="@style/PermissionGrantButtonDontAllowMoreExpressive" />
++
+             </LinearLayout>
+ 
+             <com.android.permissioncontroller.permission.ui.v33.widget.SafetyProtectionSectionView
+diff --git a/PermissionController/res/layout/app_permission.xml b/PermissionController/res/layout/app_permission.xml
+index e551a7118..f46cbd557 100644
+--- a/PermissionController/res/layout/app_permission.xml
++++ b/PermissionController/res/layout/app_permission.xml
+@@ -195,6 +195,8 @@
+ 
+                 </LinearLayout>
+ 
++                <include layout="@layout/app_permission_extra_views" />
++
+                 <LinearLayout
+                     android:layout_width="match_parent"
+                     android:layout_height="wrap_content"
+diff --git a/PermissionController/res/layout/app_permission_extra_views.xml b/PermissionController/res/layout/app_permission_extra_views.xml
+new file mode 100644
+index 000000000..158585cc7
+--- /dev/null
++++ b/PermissionController/res/layout/app_permission_extra_views.xml
+@@ -0,0 +1,36 @@
++<?xml version="1.0" encoding="utf-8"?>
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:id="@+id/layout_app_permission_extra_views"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:layout_marginTop="16dp"
++    android:orientation="vertical"
++    android:visibility="gone">
++
++    <View
++        android:layout_height="1dp"
++        android:layout_width="match_parent"
++        android:background="@drawable/list_divider" />
++
++    <TextView
++        android:id="@+id/app_permission_extra_link_1"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:paddingStart="8dp"
++        android:paddingEnd="8dp"
++        android:paddingTop="16dp"
++        android:paddingBottom="16dp"
++
++        android:clickable="true"
++        android:focusable="true"
++        android:textAppearance="?android:attr/textAppearanceMedium"
++        android:textColor="?android:attr/textColorPrimary"
++        android:background="?android:attr/selectableItemBackground"
++    />
++
++    <View
++        android:layout_height="1dp"
++        android:layout_width="match_parent"
++        android:background="@drawable/list_divider" />
++
++</LinearLayout>
+diff --git a/PermissionController/res/layout/grant_permissions.xml b/PermissionController/res/layout/grant_permissions.xml
+index 69656f2d6..dc21c8901 100644
+--- a/PermissionController/res/layout/grant_permissions.xml
++++ b/PermissionController/res/layout/grant_permissions.xml
+@@ -186,6 +186,10 @@
+                     android:id="@+id/permission_dont_allow_more_selected_button"
+                     android:text="@string/grant_dialog_button_dont_select_more"
+                     style="@style/PermissionGrantButtonDontAllowMore" />
++
++                <com.android.permissioncontroller.permission.ui.widget.SecureButton
++                    android:id="@+id/permission_extra_button_1"
++                    style="@style/PermissionGrantButtonDeny" />
+             </LinearLayout>
+ 
+         </LinearLayout>
+diff --git a/PermissionController/res/layout/grant_permissions_material3.xml b/PermissionController/res/layout/grant_permissions_material3.xml
+index 8f9746468..697015a10 100644
+--- a/PermissionController/res/layout/grant_permissions_material3.xml
++++ b/PermissionController/res/layout/grant_permissions_material3.xml
+@@ -188,6 +188,10 @@
+                     android:text="@string/grant_dialog_button_dont_select_more"
+                     style="@style/PermissionGrantButtonDontAllowMoreMaterial3" />
+ 
++
++                <com.android.permissioncontroller.permission.ui.widget.SecureButton
++                    android:id="@+id/permission_extra_button_1"
++                    style="@style/PermissionGrantButtonDenyMaterial3" />
+             </LinearLayout>
+ 
+             <com.android.permissioncontroller.permission.ui.v33.widget.SafetyProtectionSectionView
+diff --git a/PermissionController/res/xml-v35/app_permission.xml b/PermissionController/res/xml-v35/app_permission.xml
+index c552d40e3..6b2fdce9a 100644
+--- a/PermissionController/res/xml-v35/app_permission.xml
++++ b/PermissionController/res/xml-v35/app_permission.xml
+@@ -82,6 +82,10 @@
+         android:title="@string/app_permission_location_accuracy"
+         app:isPreferenceVisible="false" />
+ 
++    <Preference
++        android:key="app_permission_extra_link_1"
++        app:isPreferenceVisible="false" />
++
+     <com.android.permissioncontroller.permission.ui.handheld.v36.PermissionTwoTargetPreference
+         android:key="app_permission_details"
+         android:selectable="false"
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java b/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
+index 85fa4803d..9782ccde5 100644
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
+@@ -88,7 +88,9 @@ import com.android.modules.utils.build.SdkLevel;
+ import com.android.permissioncontroller.DeviceUtils;
+ import com.android.permissioncontroller.R;
+ import com.android.permissioncontroller.ecm.EnhancedConfirmationStatsLogUtils;
++import com.android.permissioncontroller.permission.model.livedatatypes.LightPermGroupInfo;
+ import com.android.permissioncontroller.permission.ui.auto.GrantPermissionsAutoViewHandler;
++import com.android.permissioncontroller.permission.ui.handheld.ExtraPermissionLinkKt;
+ import com.android.permissioncontroller.permission.ui.model.DenyButton;
+ import com.android.permissioncontroller.permission.ui.model.GrantPermissionsViewModel;
+ import com.android.permissioncontroller.permission.ui.model.GrantPermissionsViewModel.RequestInfo;
+@@ -130,7 +132,7 @@ public class GrantPermissionsActivity extends FragmentActivity
+ 
+     public static final String ANNOTATION_ID = "link";
+ 
+-    public static final int NEXT_BUTTON = 15;
++    public static final int NEXT_BUTTON = 16;
+     public static final int ALLOW_BUTTON = 0;
+     public static final int ALLOW_ALWAYS_BUTTON = 1; // Used in auto
+     public static final int ALLOW_FOREGROUND_BUTTON = 2;
+@@ -147,6 +149,7 @@ public class GrantPermissionsActivity extends FragmentActivity
+     // button to cancel a request for more data with a picker
+     public static final int DONT_ALLOW_MORE_SELECTED_BUTTON = 13;
+     public static final int LINK_TO_PERMISSION_RATIONALE = 14;
++    public static final int EXTRA_BUTTON_1 = 15;
+ 
+     public static final int NEXT_LOCATION_DIALOG = 6;
+     public static final int LOCATION_ACCURACY_LAYOUT = 0;
+@@ -433,7 +436,7 @@ public class GrantPermissionsActivity extends FragmentActivity
+                     .setResultListener(this);
+         } else {
+             mViewHandler = new com.android.permissioncontroller.permission.ui.handheld
+-                    .GrantPermissionsViewHandlerImpl(this, this);
++                    .GrantPermissionsViewHandlerImpl(this, mTargetPackage, this);
+         }
+ 
+         if (!mDelegated) {
+@@ -838,7 +841,7 @@ public class GrantPermissionsActivity extends FragmentActivity
+             setTitle(message);
+         }
+ 
+-        mButtonVisibilities = getButtonsForPrompt(info.getPrompt(), info.getDeny(),
++        mButtonVisibilities = getButtonsForPrompt(info.getGroupInfo(), info.getPrompt(), info.getDeny(),
+                 info.getShowRationale());
+         mInitialPrompt = info.getPrompt();
+ 
+@@ -898,7 +901,7 @@ public class GrantPermissionsActivity extends FragmentActivity
+         };
+     }
+ 
+-    private boolean[] getButtonsForPrompt(Prompt prompt, DenyButton denyButton,
++    private boolean[] getButtonsForPrompt(LightPermGroupInfo groupInfo, Prompt prompt, DenyButton denyButton,
+                                           boolean shouldShowRationale) {
+         ArraySet<Integer> buttons = new ArraySet<>();
+         switch (prompt) {
+@@ -928,6 +931,12 @@ public class GrantPermissionsActivity extends FragmentActivity
+         if (shouldShowRationale) {
+             buttons.add(LINK_TO_PERMISSION_RATIONALE);
+         }
++
++        if (ExtraPermissionLinkKt.getExtraPermissionLink(this, mTargetPackage, getUser(),
++                groupInfo.getName()) != null) {
++            buttons.add(EXTRA_BUTTON_1);
++        }
++
+         return convertSetToBoolList(buttons, NEXT_BUTTON);
+     }
+ 
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/ExtraPermissionLink.kt b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/ExtraPermissionLink.kt
+new file mode 100644
+index 000000000..eab1ffa9c
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/ExtraPermissionLink.kt
+@@ -0,0 +1,36 @@
++package com.android.permissioncontroller.permission.ui.handheld
++
++import android.content.Context
++import android.content.pm.GosPackageState
++import android.os.UserHandle
++import android.widget.Button
++import com.android.permissioncontroller.cscopes.ContactScopesLinks
++import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity
++import com.android.permissioncontroller.sscopes.StorageScopesLinks
++
++abstract class ExtraPermissionLink {
++    abstract fun isVisible(ctx: Context, groupName: String, packageName: String, user: UserHandle): Boolean
++
++    abstract fun setupDialogButton(button: Button)
++
++    abstract fun onDialogButtonClick(activity: GrantPermissionsActivity, packageName: String)
++
++    open fun isAllowPermissionSettingsButtonBlocked(ctx: Context, packageName: String, user: UserHandle): Boolean = false
++
++    open fun onAllowPermissionSettingsButtonClick(ctx: Context) {}
++
++    abstract fun getSettingsDeniedRadioButtonSuffix(ctx: Context, packageState: GosPackageState): String?
++
++    abstract fun getSettingsLinkText(ctx: Context): CharSequence
++
++    abstract fun onSettingsLinkClick(ctx: Context, packageName: String, user: UserHandle)
++}
++
++private val allExtraPermissionLinks = arrayOf(
++        StorageScopesLinks,
++        ContactScopesLinks,
++)
++
++fun getExtraPermissionLink(ctx: Context, packageName: String, user: UserHandle, groupName: String): ExtraPermissionLink? {
++    return allExtraPermissionLinks.find { it.isVisible(ctx, groupName, packageName, user) }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt
+index 940bf0ddc..c0f3c79b5 100644
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/GrantPermissionsViewHandlerImpl.kt
+@@ -50,6 +50,7 @@ import com.airbnb.lottie.LottieCompositionFactory
+ import com.airbnb.lottie.LottieDrawable
+ import com.android.modules.utils.build.SdkLevel
+ import com.android.permissioncontroller.R
++import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity.ALLOW_ALL_BUTTON
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity.ALLOW_ALWAYS_BUTTON
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity.ALLOW_BUTTON
+@@ -71,6 +72,7 @@ import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity.N
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity.NO_UPGRADE_BUTTON
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity.NO_UPGRADE_OT_AND_DONT_ASK_AGAIN_BUTTON
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity.NO_UPGRADE_OT_BUTTON
++import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity.EXTRA_BUTTON_1
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsViewHandler
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsViewHandler.CANCELED
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsViewHandler.DENIED
+@@ -86,6 +88,7 @@ import com.android.settingslib.widget.SettingsThemeHelper
+ 
+ class GrantPermissionsViewHandlerImpl(
+     private val mActivity: Activity,
++    private val mAppPackageName: String,
+     private val resultListener: ResultListener,
+ ) : GrantPermissionsViewHandler, OnClickListener {
+ 
+@@ -122,6 +125,8 @@ class GrantPermissionsViewHandlerImpl(
+     private var fineOffLayerDrawable: LayerDrawable? = null
+     private var fineOnLayerDrawable: LayerDrawable? = null
+ 
++    private var extraButton1: ExtraPermissionLink? = null
++
+     // Views
+     private var iconView: ImageView? = null
+     private var messageView: TextView? = null
+@@ -425,6 +430,11 @@ class GrantPermissionsViewHandlerImpl(
+                         mActivity.resources.getString(R.string.grant_dialog_button_deny)
+                 }
+             }
++            if (pos == EXTRA_BUTTON_1 && buttonVisibilities[pos]) {
++                val spec = getExtraPermissionLink(mActivity, mAppPackageName, mActivity.user, groupName!!)!!
++                this.extraButton1 = spec
++                spec.setupDialogButton(buttons[pos]!!)
++            }
+             buttons[pos]?.requestLayout()
+         }
+     }
+@@ -742,6 +752,11 @@ class GrantPermissionsViewHandlerImpl(
+                     DENIED_DO_NOT_ASK_AGAIN,
+                 )
+             }
++            EXTRA_BUTTON_1 -> {
++                view.performAccessibilityAction(
++                    AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null)
++                extraButton1!!.onDialogButtonClick(mActivity as GrantPermissionsActivity, mAppPackageName)
++            }
+         }
+     }
+ 
+@@ -810,6 +825,9 @@ class GrantPermissionsViewHandlerImpl(
+                 R.id.permission_dont_allow_more_selected_button,
+                 DONT_ALLOW_MORE_SELECTED_BUTTON,
+             )
++            BUTTON_RES_ID_TO_NUM.put(R.id.permission_extra_button_1,
++                GrantPermissionsActivity.EXTRA_BUTTON_1
++            )
+ 
+             LOCATION_RES_ID_TO_NUM.put(R.id.permission_location_accuracy, LOCATION_ACCURACY_LAYOUT)
+             LOCATION_RES_ID_TO_NUM.put(
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/max35/LegacyAppPermissionFragment.java b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/max35/LegacyAppPermissionFragment.java
+index 635de52f3..1e17d35d1 100644
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/max35/LegacyAppPermissionFragment.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/max35/LegacyAppPermissionFragment.java
+@@ -49,6 +49,7 @@ import android.app.role.RoleManager;
+ import android.content.Context;
+ import android.content.DialogInterface;
+ import android.content.Intent;
++import android.content.pm.GosPackageState;
+ import android.graphics.drawable.Drawable;
+ import android.os.Build;
+ import android.os.Bundle;
+@@ -61,6 +62,7 @@ import android.util.ArrayMap;
+ import android.util.Log;
+ import android.view.LayoutInflater;
+ import android.view.MenuItem;
++import android.view.MotionEvent;
+ import android.view.View;
+ import android.view.ViewGroup;
+ import android.widget.CompoundButton;
+@@ -84,6 +86,8 @@ import com.android.permissioncontroller.permission.data.FullStoragePermissionApp
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsViewHandler;
+ import com.android.permissioncontroller.permission.ui.handheld.AllAppPermissionsFragment;
+ import com.android.permissioncontroller.permission.ui.handheld.AppPermissionGroupsFragment;
++import com.android.permissioncontroller.permission.ui.handheld.ExtraPermissionLink;
++import com.android.permissioncontroller.permission.ui.handheld.ExtraPermissionLinkKt;
+ import com.android.permissioncontroller.permission.ui.handheld.PermissionAppsFragment;
+ import com.android.permissioncontroller.permission.ui.handheld.SettingsWithLargeHeader;
+ import com.android.permissioncontroller.permission.ui.model.AppPermissionViewModel;
+@@ -501,6 +505,8 @@ public class LegacyAppPermissionFragment extends SettingsWithLargeHeader
+             setSpecialStorageState(mViewModel.getFullStorageStateLiveData().getValue());
+         }
+ 
++        setupExtraViews();
++
+         // Also update the Allow for Compatibility footer visibility based on button visibility
+         View view = getView();
+         if (view != null) {
+@@ -522,6 +528,13 @@ public class LegacyAppPermissionFragment extends SettingsWithLargeHeader
+         if (!mAllowButton.isEnabled()) {
+             mViewModel.handleDisabledAllowButton(this);
+         } else {
++            Context ctx = requireContext();
++            var epl = ExtraPermissionLinkKt.getExtraPermissionLink(ctx, mPackageName, mUser, mPermGroupName);
++            if (epl != null && epl.isAllowPermissionSettingsButtonBlocked(ctx, mPackageName, mUser)) {
++                epl.onAllowPermissionSettingsButtonClick(ctx);
++                return;
++            }
++
+             markSingleButtonAsChecked(ButtonType.ALLOW);
+             mViewModel.requestChange(false, this, this, ChangeRequest.GRANT_FOREGROUND,
+                     APP_PERMISSION_FRAGMENT_ACTION_REPORTED__BUTTON_PRESSED__ALLOW);
+@@ -781,5 +794,52 @@ public class LegacyAppPermissionFragment extends SettingsWithLargeHeader
+         }
+         b.show();
+     }
++
++    private CharSequence mOrigDenyButtonText;
++
++    private void setupExtraViews() {
++        View rootView = getView();
++        if (rootView == null) {
++            return;
++        }
++
++        if (!mDenyButton.isEnabled()) {
++            return;
++        }
++
++        ExtraPermissionLink link = ExtraPermissionLinkKt.getExtraPermissionLink(requireContext(),
++                mPackageName, mUser, mPermGroupName);
++
++        if (link == null) {
++            return;
++        }
++
++        Context ctx = requireContext();
++
++        String packageName = mPackageName;
++        GosPackageState packageState = GosPackageState.get(packageName, mUser);
++
++        String denyItemSuffix = link.getSettingsDeniedRadioButtonSuffix(ctx, packageState);
++
++        if (denyItemSuffix != null) {
++            if (mOrigDenyButtonText == null) {
++                mOrigDenyButtonText = mDenyButton.getText();
++            }
++            mDenyButton.setText(mOrigDenyButtonText + denyItemSuffix);
++        } else {
++            if (mOrigDenyButtonText != null) {
++                mDenyButton.setText(mOrigDenyButtonText);
++            }
++        }
++
++        ViewGroup layout = rootView.requireViewById(R.id.layout_app_permission_extra_views);
++
++        TextView view = layout.requireViewById(R.id.app_permission_extra_link_1);
++
++        view.setText(link.getSettingsLinkText(ctx));
++        view.setOnClickListener(v -> link.onSettingsLinkClick(v.getContext(), mPackageName, mUser));
++
++        layout.setVisibility(View.VISIBLE);
++    }
+ }
+ // LINT.ThenChange(../v36/AppPermissionFragment.java)
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/v36/AppPermissionFragment.java b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/v36/AppPermissionFragment.java
+index fe998aaf2..30a79ef0a 100644
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/v36/AppPermissionFragment.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/handheld/v36/AppPermissionFragment.java
+@@ -49,6 +49,7 @@ import android.app.role.RoleManager;
+ import android.content.Context;
+ import android.content.DialogInterface;
+ import android.content.Intent;
++import android.content.pm.GosPackageState;
+ import android.graphics.drawable.Drawable;
+ import android.os.Build;
+ import android.os.Bundle;
+@@ -80,6 +81,8 @@ import com.android.permissioncontroller.permission.data.FullStoragePermissionApp
+ import com.android.permissioncontroller.permission.ui.GrantPermissionsViewHandler;
+ import com.android.permissioncontroller.permission.ui.handheld.AllAppPermissionsFragment;
+ import com.android.permissioncontroller.permission.ui.handheld.AppPermissionGroupsFragment;
++import com.android.permissioncontroller.permission.ui.handheld.ExtraPermissionLink;
++import com.android.permissioncontroller.permission.ui.handheld.ExtraPermissionLinkKt;
+ import com.android.permissioncontroller.permission.ui.handheld.PermissionAppsFragment;
+ import com.android.permissioncontroller.permission.ui.handheld.PermissionFooterPreference;
+ import com.android.permissioncontroller.permission.ui.handheld.PermissionPreference;
+@@ -137,6 +140,7 @@ public class AppPermissionFragment extends SettingsWithLargeHeader
+     private @NonNull SelectorWithWidgetPreference mDenyButton;
+     private @NonNull SelectorWithWidgetPreference mDenyForegroundButton;
+     private @NonNull TwoStatePreference mLocationAccuracySwitch;
++    private @NonNull Preference mExtraLink1;
+     private @NonNull PermissionTwoTargetPreference mDetails;
+     private @NonNull AppPermissionFooterLinkPreference mFooterLink1;
+     private @NonNull AppPermissionFooterLinkPreference mFooterLink2;
+@@ -249,6 +253,7 @@ public class AppPermissionFragment extends SettingsWithLargeHeader
+         } else {
+             mLocationAccuracySwitch = requirePreference("app_permission_location_accuracy_switch");
+         }
++        mExtraLink1 = requirePreference("app_permission_extra_link_1");
+         mDetails = requirePreference("app_permission_details");
+         mFooterLink1 = requirePreference("app_permission_footer_link_1");
+         mFooterLink2 = requirePreference("app_permission_footer_link_2");
+@@ -333,6 +338,9 @@ public class AppPermissionFragment extends SettingsWithLargeHeader
+         super.onResume();
+         // If we're returning to the fragment, photo picker hasn't been triggered
+         mPhotoPickerTriggered = false;
++        if (!mIsInitialLoad) {
++            setRadioButtonsState(mViewModel.getButtonStateLiveData().getValue());
++        }
+     }
+ 
+     private void showPermissionRationaleDialog(Boolean showPermissionRationale) {
+@@ -521,6 +529,10 @@ public class AppPermissionFragment extends SettingsWithLargeHeader
+             setSpecialStorageState(mViewModel.getFullStorageStateLiveData().getValue());
+         }
+ 
++        if (!setupExtraLinks()) {
++            mExtraLink1.setVisible(false);
++        }
++
+         AppPermissionViewModel.ButtonState allowForCompatibilityButtonState =
+                 states.get(ButtonType.ALLOW_FOR_COMPATIBILITY);
+         mShowAllowForCompatibilityFooter = allowForCompatibilityButtonState.isShown();
+@@ -778,5 +790,45 @@ public class AppPermissionFragment extends SettingsWithLargeHeader
+         }
+         b.show();
+     }
++
++    private CharSequence mOrigDenyButtonTitle;
++
++    private boolean setupExtraLinks() {
++        if (!mDenyButton.isEnabled()) {
++            return false;
++        }
++
++        Context ctx = mDenyButton.getContext();
++        String packageName = mPackageName;
++        UserHandle user = mUser;
++
++        ExtraPermissionLink link = ExtraPermissionLinkKt.getExtraPermissionLink(ctx,
++                packageName, user, mPermGroupName);
++        if (link == null) {
++            return false;
++        }
++
++        GosPackageState packageState = GosPackageState.get(packageName, user);
++        String denyItemSuffix = link.getSettingsDeniedRadioButtonSuffix(ctx, packageState);
++
++        if (denyItemSuffix != null) {
++            if (mOrigDenyButtonTitle == null) {
++                mOrigDenyButtonTitle = mDenyButton.getTitle();
++            }
++            mDenyButton.setTitle(mOrigDenyButtonTitle + denyItemSuffix);
++        } else {
++            if (mOrigDenyButtonTitle != null) {
++                mDenyButton.setTitle(mOrigDenyButtonTitle);
++            }
++        }
++
++        mExtraLink1.setTitle(link.getSettingsLinkText(ctx));
++        mExtraLink1.setOnPreferenceClickListener(p -> {
++            link.onSettingsLinkClick(p.getContext(), mPackageName, mUser);
++            return true;
++        });
++        mExtraLink1.setVisible(true);
++        return true;
++    }
+ }
+ // LINT.ThenChange(../max35/LegacyAppPermissionFragment.java)

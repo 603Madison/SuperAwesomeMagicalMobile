@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 6 May 2026 05:06:59 +0000
+Subject: [PATCH] cscopes: add missing handling for the default account query
+
+The QUERY_DEFAULT_ACCOUNT_FOR_NEW_CONTACTS_METHOD was added in Android 16.
+
+diff --git a/src/com/android/providers/contacts/ScopedContactsProvider.java b/src/com/android/providers/contacts/ScopedContactsProvider.java
+index c3f5e6a..d5ef872 100644
+--- a/src/com/android/providers/contacts/ScopedContactsProvider.java
++++ b/src/com/android/providers/contacts/ScopedContactsProvider.java
+@@ -15,6 +15,7 @@ import android.os.Binder;
+ import android.os.Bundle;
+ import android.provider.BaseColumns;
+ import android.provider.ContactsContract;
++import android.provider.ContactsContract.RawContacts.DefaultAccount.DefaultAccountAndState;
+ import android.text.TextUtils;
+ import android.util.ArraySet;
+ import android.util.Log;
+@@ -503,6 +504,12 @@ public class ScopedContactsProvider extends RedirectedContentProvider {
+         Bundle superRes = super.call(method, arg, extras);
+ 
+         switch (method) {
++            case ContactsContract.RawContacts.DefaultAccount.QUERY_DEFAULT_ACCOUNT_FOR_NEW_CONTACTS_METHOD: {
++                var res = new Bundle();
++                res.putInt(ContactsContract.RawContacts.DefaultAccount.KEY_DEFAULT_ACCOUNT_STATE,
++                        DefaultAccountAndState.DEFAULT_ACCOUNT_STATE_LOCAL);
++                return res;
++            }
+             case ContactScopesApi.METHOD_GET_IDS_FROM_URIS: {
+                 checkContactScopesUiCaller();
+                 Uri[] uris = extras.getParcelableArray(ContactScopesApi.KEY_URIS, Uri.class);
