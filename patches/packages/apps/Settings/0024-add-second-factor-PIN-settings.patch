@@ -3,7 +3,6 @@ From: Fred Underwood <underwoodfred@proton.me>
 Date: Mon, 23 Dec 2024 12:47:04 +1000
 Subject: [PATCH] add second factor PIN settings
 
-
 diff --git a/res/values/strings.xml b/res/values/strings.xml
 index 0ea0d49daf..86b942708b 100644
 --- a/res/values/strings.xml
@@ -32,10 +31,10 @@ index 0ea0d49daf..86b942708b 100644
      <!-- Introduction subtitle message shown in fingerprint enrollment introduction screen in setup wizard. [CHAR LIMIT=NONE]-->
 diff --git a/res/xml/biometric_second_factor_pin_settings.xml b/res/xml/biometric_second_factor_pin_settings.xml
 new file mode 100644
-index 0000000000..4fca3a8db7
+index 0000000000..837ba31207
 --- /dev/null
 +++ b/res/xml/biometric_second_factor_pin_settings.xml
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,36 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +
 +<PreferenceScreen
@@ -57,10 +56,6 @@ index 0000000000..4fca3a8db7
 +        android:title="@string/biometric_second_factor_pin_settings_category_title">
 +
 +        <SwitchPreferenceCompat
-+            android:key="scramble_pin_layout"
-+            android:title="@string/scramble_pin_title" />
-+
-+        <SwitchPreferenceCompat
 +            android:key="enhancedPinPrivacy"
 +            android:title="@string/lockpattern_settings_enhanced_pin_privacy_title"
 +            android:summary="@string/lockpattern_settings_enhanced_pin_privacy_summary" />
@@ -78,10 +73,10 @@ index 0000000000..4fca3a8db7
 +</PreferenceScreen>
 diff --git a/src/com/android/settings/security/screenlock/BiometricSecondFactorPinSettings.java b/src/com/android/settings/security/screenlock/BiometricSecondFactorPinSettings.java
 new file mode 100644
-index 0000000000..f5faa28d74
+index 0000000000..7053c29d81
 --- /dev/null
 +++ b/src/com/android/settings/security/screenlock/BiometricSecondFactorPinSettings.java
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,181 @@
 +package com.android.settings.security.screenlock;
 +
 +import static android.app.Activity.RESULT_FIRST_USER;
@@ -91,7 +86,6 @@ index 0000000000..f5faa28d74
 +import android.content.Context;
 +import android.content.Intent;
 +import android.os.Bundle;
-+import android.os.UserHandle;
 +
 +import androidx.preference.Preference;
 +
@@ -174,7 +168,6 @@ index 0000000000..f5faa28d74
 +        final List<AbstractPreferenceController> controllers = new ArrayList<>();
 +        controllers.add(new PinPrivacyPreferenceController(context, userId,
 +                new WrappedLockPatternUtils(lockPatternUtils, Secondary)));
-+        controllers.add(new PinScramblingPrefController(context, Secondary, UserHandle.of(userId)));
 +        controllers.add(new DeleteBiometricSecondFactorPinPreferenceController(context, parent,
 +                userId, primaryCredential));
 +        controllers.add(new ChangeBiometricSecondFactorPinPreferenceController(context, parent,
