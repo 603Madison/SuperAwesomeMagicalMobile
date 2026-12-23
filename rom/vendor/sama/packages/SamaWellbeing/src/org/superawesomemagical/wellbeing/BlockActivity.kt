@@ -27,44 +27,41 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * Shown when a blocked app is opened, from the suspend dialog's button. Enforces the app's block
- * mode: unlock with the Wellbeing PIN, or wait out a countdown. (Hard-blocked apps have no button,
- * so they never reach here.) On success the app is let in for a short grace window.
+ * A screen that asks for the Wellbeing PIN, or a wait, before letting the user do something.
  */
-class BlockActivity : AppCompatActivity() {
+abstract class GateActivity : AppCompatActivity() {
 
-    private val store by lazy { WellbeingStore.get(this) }
-    private lateinit var pkg: String
+    protected val store by lazy { WellbeingStore.get(this) }
     private var timer: CountDownTimer? = null
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        pkg = intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME) ?: run { finish(); return }
-        val rule = store.effectiveRule(pkg) ?: run { finish(); return }
+    /** What to do once the user is through. */
+    protected abstract fun onPassed()
 
+    protected fun setUp(
+        title: String, mode: BlockMode, waitSeconds: Int,
+        pinPrompt: Int, waitPrompt: Int, actionText: Int,
+    ) {
         setContentView(R.layout.activity_block)
-        val label = WellbeingEngine(this).appLabel(pkg)
-        findViewById<TextView>(R.id.block_title).text = getString(R.string.block_title, label)
+        findViewById<TextView>(R.id.block_title).text = title
         val action = findViewById<Button>(R.id.block_action)
+        action.setText(actionText)
         findViewById<Button>(R.id.block_cancel).setOnClickListener { finish() }
-
-        when (rule.blockMode) {
-            BlockMode.PIN -> setUpPin(action)
-            BlockMode.WAIT -> setUpWait(action, rule.waitSeconds)
-            BlockMode.HARD -> { finish(); return }
+        when (mode) {
+            BlockMode.PIN -> setUpPin(action, pinPrompt)
+            BlockMode.WAIT -> setUpWait(action, waitSeconds, waitPrompt)
+            BlockMode.HARD -> finish()
         }
     }
 
-    private fun setUpPin(action: Button) {
+    private fun setUpPin(action: Button, prompt: Int) {
         findViewById<TextView>(R.id.block_message).setText(
-            if (store.hasPin()) R.string.block_pin_prompt else R.string.block_no_pin)
+            if (store.hasPin()) prompt else R.string.block_no_pin)
         val pin = findViewById<EditText>(R.id.block_pin)
         if (!store.hasPin()) { action.isEnabled = false; return }
         pin.visibility = android.view.View.VISIBLE
         pin.addTextChangedListener(afterChanged = { action.isEnabled = it.length >= 4 })
-        action.setText(R.string.block_open)
         action.setOnClickListener {
-            if (store.checkPin(pin.text.toString())) return@setOnClickListener letIn()
+            if (store.checkPin(pin.text.toString())) return@setOnClickListener onPassed()
             pin.setText("")
             val locked = store.pinLockedFor()
             Toast.makeText(this,
@@ -73,11 +70,10 @@ class BlockActivity : AppCompatActivity() {
         }
     }
 
-    private fun setUpWait(action: Button, seconds: Int) {
-        findViewById<TextView>(R.id.block_message).setText(R.string.block_wait_prompt)
+    private fun setUpWait(action: Button, seconds: Int, prompt: Int) {
+        findViewById<TextView>(R.id.block_message).setText(prompt)
         val countdown = findViewById<TextView>(R.id.block_countdown)
         countdown.visibility = android.view.View.VISIBLE
-        action.setText(R.string.block_open)
         timer = object : CountDownTimer(seconds * 1000L, 1000L) {
             override fun onTick(ms: Long) {
                 countdown.text = ((ms / 1000) + 1).toString()
@@ -87,7 +83,43 @@ class BlockActivity : AppCompatActivity() {
                 action.isEnabled = true
             }
         }.start()
-        action.setOnClickListener { letIn() }
+        action.setOnClickListener { onPassed() }
+    }
+
+    override fun onDestroy() {
+        timer?.cancel()
+        super.onDestroy()
+    }
+}
+
+/**
+ * Shown when a blocked app is opened, from the suspend dialog's button. Enforces the app's block
+ * mode: unlock with the Wellbeing PIN, or wait out a countdown. (Hard-blocked apps have no button,
+ * so they never reach here.) On success the app is let in for a short grace window.
+ */
+class BlockActivity : GateActivity() {
+
+    private lateinit var pkg: String
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        pkg = intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME) ?: run { finish(); return }
+        val engine = WellbeingEngine(this)
+        val rule = engine.verdict(pkg)?.rule ?: run {
+            // Nothing pauses it any more: put that right instead of asking for anything.
+            Wellbeing.apply(this); finish(); return
+        }
+        setUp(getString(R.string.block_title, engine.appLabel(pkg)), rule.blockMode,
+            rule.waitSeconds, R.string.block_pin_prompt, R.string.block_wait_prompt,
+            R.string.block_open)
+    }
+
+    override fun onPassed() {
+        // Something stricter may have started while this screen was open.
+        if (WellbeingEngine(this).verdict(pkg)?.rule?.blockMode == BlockMode.HARD) {
+            Wellbeing.apply(this); finish(); return
+        }
+        letIn()
     }
 
     /** Let the app run for a short grace window, then recompute. */
@@ -107,13 +139,33 @@ class BlockActivity : AppCompatActivity() {
         finish()
     }
 
-    override fun onDestroy() {
-        timer?.cancel()
-        super.onDestroy()
-    }
-
     companion object {
         private const val GRACE_MINUTES = 10L
+    }
+}
+
+/** Ends Focus early: the same PIN or wait as opening an app that Focus paused. */
+class EndFocusActivity : GateActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val rule = store.focusRule()
+        if (!store.isFocusOn()) { finish(); return }
+        if (rule.blockMode == BlockMode.HARD) {
+            Toast.makeText(this, getString(R.string.focus_no_way_out,
+                WellbeingEngine(this).timeText(store.focusUntil())), Toast.LENGTH_LONG).show()
+            finish(); return
+        }
+        // Without a PIN there'd be no way out, so ask for the wait instead.
+        val mode = if (store.hasPin()) rule.blockMode else BlockMode.WAIT
+        setUp(getString(R.string.focus_end_title), mode, rule.waitSeconds,
+            R.string.focus_end_pin, R.string.focus_end_wait, R.string.focus_end)
+    }
+
+    override fun onPassed() {
+        store.endFocus()
+        Wellbeing.apply(this)
+        finish()
     }
 }
 

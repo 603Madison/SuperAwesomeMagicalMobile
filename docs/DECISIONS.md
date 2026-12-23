@@ -95,6 +95,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D88 | "Servers this phone uses": ours, yours or off; network location off by default (own A-GPS server: ⏳) | 🏗 |
 | D89 | "Protection level": Relaxed, Balanced or Hardened in one tap, with a preview and undo | 🏗 |
 | D90 | Font picker: the system font service swaps the font, not an overlay | 🏗 |
+| D91 | Wellbeing groups, Focus and Bedtime: the strictest rule wins; phone, texts and alarms are never paused by them | 🏗 |
 
 ---
 
@@ -359,7 +360,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Can't undo on impulse:** making a rule stricter applies at once; **relaxing or removing a rule only takes effect after a delay** (default 24 h).
 - **How:** a platform-signed system_ext app holding signature-level `SUSPEND_APPS`, `OBSERVE_APP_USAGE` and `PACKAGE_USAGE_STATS`. The engine blocks an app by suspending it with a custom pause dialog; it's driven by schedule-boundary alarms, daily-limit usage observers and a direct-boot `BootReceiver`, so blocks hold from boot. State is JSON in device-protected storage.
 - **Verified** in the emulator: an app opened outside its allowed window is paused at boot with "… is outside its allowed hours. Available again at …".
-- **Next slice:** app groups and focus / bedtime modes (the model and engine are built to add them cleanly).
+- **Next slice:** app groups, Focus and Bedtime: see D91.
 - **Hardened 2026-11-19 (security review):** the "Open with PIN / after a wait" button works (it never opened before); every kind of loosening waits (moving an allowed window, a shorter wait time, a weaker block mode, a shorter delay setting); time comes from the network clock, so changing the phone's clock doesn't open apps; the PIN needs 4+ digits, slows down after 5 wrong tries, and changing it needs the old one; Wellbeing's data can't be wiped with "Clear storage".
 
 ### D50: FUTO Keyboard is the standard keyboard ✅
@@ -685,3 +686,18 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **One font for the whole phone.** Only its main user can change it. Lexend stays the default, and skipping the setup page changes nothing.
 - **Files are unchanged from their makers:** Atkinson Hyperlegible Next 2.001 and OpenDyslexic 0.990, both OFL-1.1.
 - **To check on a device:** OpenDyslexic is much taller than Lexend, so look for cut-off text.
+
+### D91: Wellbeing groups, Focus and Bedtime 🏗
+- **What (2026-12-22, written, not tested on a device yet):** the second slice of D49, in `SamaWellbeing`.
+  - **Groups:** several apps share one time limit, or the same allowed hours.
+  - **Focus:** pauses the apps you picked, for 15 minutes to 2 hours or until you end it. It has a quick settings tile.
+  - **Bedtime:** pauses the apps you picked during your bedtime hours.
+  - **Focus and Bedtime can also** turn on Do Not Disturb and make the screen gray.
+- **If several rules cover an app, the strictest one wins.**
+- **Never paused by a group, Focus or Bedtime:** the phone and texting apps, alarm apps, Settings, the home screen and emergency info. Alarms ring during their Do Not Disturb.
+- **Changing your mind:**
+  - Groups and Bedtime follow D49: stricter applies now, looser waits.
+  - Focus can be edited freely while it's off. While it's on, it can't be made easier. Ending it early takes the PIN or the wait.
+  - "No way in" Focus always has an end time, so it can't lock you out for good.
+- **Off until you set it up**, like the rest of Wellbeing.
+- **How:** `Planner.kt` makes the decisions without touching Android, so it has its own tests (`tests/`). Do Not Disturb and gray go through Android's own modes, so they show up in Settings > Modes.

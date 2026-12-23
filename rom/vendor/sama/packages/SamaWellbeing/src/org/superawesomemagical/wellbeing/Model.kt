@@ -56,13 +56,6 @@ data class Window(val dayMask: Int, val startMinute: Int, val endMinute: Int) {
 
     private fun hasDay(dow: Int) = (dayMask shr dow) and 1 == 1
 
-    /** Rough weekly allowed minutes, for comparing how permissive two rules are. */
-    fun weeklyMinutes(): Int {
-        val span = if (endMinute > startMinute) endMinute - startMinute
-        else (24 * 60 - startMinute) + endMinute
-        return span * Integer.bitCount(dayMask and 0x7F)
-    }
-
     fun toJson(): JSONObject = JSONObject()
         .put("d", dayMask).put("s", startMinute).put("e", endMinute)
 
@@ -72,9 +65,17 @@ data class Window(val dayMask: Int, val startMinute: Int, val endMinute: Int) {
     }
 }
 
+/** What a rule is about. The kind is in the rule's id, so ids can't be mixed up. */
+enum class RuleKind { APP, GROUP, FOCUS, BEDTIME }
+
 /**
- * A rule for one app. [windows] empty means "no schedule" (allowed any time, subject to a daily
- * limit). [dailyLimitMinutes] 0 means "no limit".
+ * A rule for one app, a group of apps, Focus or Bedtime.
+ *
+ * - App: [packageName] is the app. [windows] are its allowed times (none = any time), and
+ *   [dailyLimitMinutes] its daily limit (0 = none).
+ * - Group: the same, shared by all [members]. The limit counts their time added together.
+ * - Focus: pauses [members] while Focus is on. It has no schedule; the store knows if it's on.
+ * - Bedtime: pauses [members] during [windows]. Here the windows are *blocked* times.
  */
 data class AppRule(
     val packageName: String,
@@ -82,12 +83,37 @@ data class AppRule(
     val dailyLimitMinutes: Int = 0,
     val blockMode: BlockMode = BlockMode.HARD,
     val waitSeconds: Int = 60,
+    val name: String = "",
+    val members: Set<String> = emptySet(),
+    /** Only Bedtime uses this, so it can be switched off without losing its settings. */
+    val enabled: Boolean = true,
+    /** Focus and Bedtime: turn on Do Not Disturb. */
+    val quiet: Boolean = false,
+    /** Focus and Bedtime: turn the screen gray. */
+    val grayscale: Boolean = false,
+    /** Focus: how long it stays on (0 = until it's turned off). */
+    val lengthMinutes: Int = 25,
 ) {
+    val kind get() = kindOf(packageName)
     val hasSchedule get() = windows.isNotEmpty()
     val hasLimit get() = dailyLimitMinutes > 0
 
+    /** The apps this rule pauses. */
+    val apps: Set<String> get() = if (kind == RuleKind.APP) setOf(packageName) else members
+
+    /** Whether this rule could ever pause anything. */
+    val restricts get() = enabled && apps.isNotEmpty() && when (kind) {
+        RuleKind.APP, RuleKind.GROUP -> hasSchedule || hasLimit
+        RuleKind.FOCUS -> true
+        RuleKind.BEDTIME -> hasSchedule
+    }
+
     /** Whether the schedule allows use at [cal] (true if there is no schedule). */
-    fun scheduleAllows(cal: Calendar) = !hasSchedule || windows.any { it.contains(cal) }
+    fun scheduleAllows(cal: Calendar) = when {
+        !enabled || !hasSchedule -> true
+        kind == RuleKind.BEDTIME -> windows.none { it.contains(cal) }
+        else -> windows.any { it.contains(cal) }
+    }
 
     fun toJson(): JSONObject = JSONObject()
         .put("pkg", packageName)
@@ -95,18 +121,33 @@ data class AppRule(
         .put("limit", dailyLimitMinutes)
         .put("block", blockMode.name)
         .put("wait", waitSeconds)
+        .apply {
+            if (kind == RuleKind.APP) return@apply
+            put("name", name)
+            put("members", JSONArray().apply { members.sorted().forEach { put(it) } })
+            put("enabled", enabled)
+            put("quiet", quiet)
+            put("gray", grayscale)
+            put("length", lengthMinutes)
+        }
 
     /**
-     * True if [other] would allow something this rule blocks (more time, wider schedule, or an
-     * easier-to-bypass block mode). Used so loosening a rule can be delayed.
+     * True if this rule would allow something that [other] blocks (more time, a wider schedule,
+     * fewer paused apps, or an easier way in). Used so loosening a rule can be delayed.
      */
     fun isLooserThan(other: AppRule): Boolean {
-        val limitLooser = (dailyLimitMinutes == 0 && other.dailyLimitMinutes > 0) ||
-            (dailyLimitMinutes > other.dailyLimitMinutes && other.dailyLimitMinutes > 0)
+        if (!other.restricts) return false
+        if (!restricts) return true
+        if ((other.apps - apps).isNotEmpty()) return true
+        val limitLooser = other.hasLimit &&
+            (!hasLimit || dailyLimitMinutes > other.dailyLimitMinutes)
         // Any minute of the week this rule allows that the other doesn't. (Comparing totals
         // would let an allowed window be moved to "right now" without waiting.)
-        val scheduleLooser = other.hasSchedule &&
-            (!hasSchedule || weekMinutes().hasBitsNotIn(other.weekMinutes()))
+        val scheduleLooser = other.hasSchedule && when {
+            !hasSchedule -> true
+            kind == RuleKind.BEDTIME -> other.weekMinutes().hasBitsNotIn(weekMinutes())
+            else -> weekMinutes().hasBitsNotIn(other.weekMinutes())
+        }
         val blockLooser = blockMode.ordinal > other.blockMode.ordinal // HARD<PIN<WAIT
         val waitLooser = blockMode == BlockMode.WAIT && other.blockMode == BlockMode.WAIT &&
             waitSeconds < other.waitSeconds
@@ -137,7 +178,38 @@ data class AppRule(
             dailyLimitMinutes = o.optInt("limit", 0),
             blockMode = BlockMode.from(o.optString("block")),
             waitSeconds = o.optInt("wait", 60),
+            name = o.optString("name", ""),
+            members = o.optJSONArray("members")
+                ?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(),
+            enabled = o.optBoolean("enabled", true),
+            quiet = o.optBoolean("quiet", false),
+            grayscale = o.optBoolean("gray", false),
+            lengthMinutes = o.optInt("length", 25),
         )
+
+        // A ":" can't be in a package name, so these never clash with an app.
+        private const val GROUP_PREFIX = "group:"
+        const val FOCUS_ID = "mode:focus"
+        const val BEDTIME_ID = "mode:bedtime"
+
+        fun kindOf(id: String) = when {
+            id == FOCUS_ID -> RuleKind.FOCUS
+            id == BEDTIME_ID -> RuleKind.BEDTIME
+            id.startsWith(GROUP_PREFIX) -> RuleKind.GROUP
+            else -> RuleKind.APP
+        }
+
+        fun newGroupId() = GROUP_PREFIX + java.util.UUID.randomUUID()
+
+        /** What a rule starts out as, before the user has set anything. */
+        fun default(id: String) = when (kindOf(id)) {
+            RuleKind.APP -> AppRule(id)
+            RuleKind.GROUP -> AppRule(id, blockMode = BlockMode.WAIT)
+            RuleKind.FOCUS -> AppRule(id, blockMode = BlockMode.WAIT, waitSeconds = 30)
+            RuleKind.BEDTIME -> AppRule(id, blockMode = BlockMode.WAIT, enabled = false,
+                windows = listOf(Window(Window.ALL_DAYS, 22 * 60, 7 * 60)),
+                quiet = true, grayscale = true)
+        }
     }
 }
 

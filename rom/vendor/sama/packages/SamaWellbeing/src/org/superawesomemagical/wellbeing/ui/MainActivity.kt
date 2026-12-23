@@ -27,7 +27,10 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
+import org.superawesomemagical.wellbeing.AppRule
+import org.superawesomemagical.wellbeing.FocusTile
 import org.superawesomemagical.wellbeing.R
+import org.superawesomemagical.wellbeing.RuleKind
 import org.superawesomemagical.wellbeing.Wellbeing
 import org.superawesomemagical.wellbeing.WellbeingStore
 
@@ -67,6 +70,51 @@ class MainFragment : PreferenceFragmentCompat() {
                 startActivity(Intent(ctx, DashboardActivity::class.java)); true
             }
             screen.addPreference(this)
+        }
+
+        PreferenceCategory(ctx).apply {
+            title = getString(R.string.modes)
+            screen.addPreference(this)
+            addPreference(Preference(ctx).apply {
+                title = getString(R.string.focus_title)
+                summary = getString(R.string.focus_summary,
+                    FocusTile.focusText(ctx, store.focusUntil()))
+                setOnPreferenceClickListener { openRule(AppRule.FOCUS_ID); true }
+            })
+            addPreference(Preference(ctx).apply {
+                title = getString(R.string.bedtime_title)
+                val on = store.displayedRule(AppRule.BEDTIME_ID)?.enabled == true
+                summary = getString(R.string.bedtime_summary,
+                    getString(if (on) R.string.state_on else R.string.state_off)) +
+                    if (store.pendingEffectiveAt(AppRule.BEDTIME_ID) != null)
+                        " · " + getString(R.string.summary_pending) else ""
+                setOnPreferenceClickListener { openRule(AppRule.BEDTIME_ID); true }
+            })
+        }
+
+        PreferenceCategory(ctx).apply {
+            title = getString(R.string.groups)
+            screen.addPreference(this)
+            val groups = store.groupIds()
+            if (groups.isEmpty()) {
+                addPreference(Preference(ctx).apply {
+                    summary = getString(R.string.no_groups); isSelectable = false
+                })
+            }
+            for (id in groups) {
+                addPreference(Preference(ctx).apply {
+                    // A group that's on its way out has no "displayed" rule.
+                    title = (store.displayedRule(id) ?: store.allRules().first { it.packageName == id }).name
+                    summary = ruleSummary(id)
+                    setOnPreferenceClickListener { openRule(id); true }
+                })
+            }
+            addPreference(Preference(ctx).apply {
+                title = getString(R.string.add_group)
+                setOnPreferenceClickListener {
+                    AppPicker.askName(ctx, "") { openRule(AppRule.newGroupId(), it) }; true
+                }
+            })
         }
 
         PreferenceCategory(ctx).apply {
@@ -114,8 +162,9 @@ class MainFragment : PreferenceFragmentCompat() {
     }
 
     private fun ruleSummary(pkg: String): String {
-        val r = store.displayedRule(pkg) ?: return ""
+        val r = store.displayedRule(pkg) ?: return getString(R.string.summary_removing)
         val parts = ArrayList<String>()
+        if (r.kind == RuleKind.GROUP) parts.add(getString(R.string.summary_apps, r.members.size))
         if (r.hasSchedule) parts.add(getString(R.string.summary_scheduled, r.windows.size))
         if (r.hasLimit) parts.add(getString(R.string.summary_limit, r.dailyLimitMinutes))
         if (parts.isEmpty()) parts.add(getString(R.string.summary_no_limits))
@@ -123,9 +172,10 @@ class MainFragment : PreferenceFragmentCompat() {
         return parts.joinToString(" · ")
     }
 
-    private fun openRule(pkg: String) {
+    private fun openRule(pkg: String, name: String? = null) {
         startActivity(Intent(requireContext(), AppRuleActivity::class.java)
-            .putExtra(AppRuleActivity.EXTRA_PACKAGE, pkg))
+            .putExtra(AppRuleActivity.EXTRA_PACKAGE, pkg)
+            .putExtra(AppRuleActivity.EXTRA_NAME, name))
     }
 
     private fun pickApp() {

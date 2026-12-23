@@ -280,7 +280,7 @@ This is what sets the ROM apart; nobody else owns this niche.
 - **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration.
 - **Sensory controls:** easy control over haptics, animation speed and notification sounds, with no surprise vibrations.
 - **Notification batching:** non-urgent notifications arrive as a digest at times you pick. Urgent ones (calls, chosen contacts) still come through.
-- **Focus tools that use friction, not hard blocks:** a pause, a breath, a "still want to open this?" prompt. Digital Wellbeing is Google-proprietary and not in AOSP, so this is our own implementation.
+- **Focus tools that use friction, not hard blocks:** a pause, a breath, a "still want to open this?" prompt. Digital Wellbeing is Google-proprietary and not in AOSP, so this is our own implementation. It has rules per app and per group, Focus and Bedtime (D49, D91).
 - **Help with time blindness:** visible countdown timers, and reminders that keep nagging until done or dismissed.
 - **Setup presets:** *Just make it work* / *Max privacy* / *Tinkerer*. Short, skippable, with a progress indicator and no dark patterns.
 - **Phone anxiety:** optional AI call screening through *your own* AI endpoint ([AI integration](#ai-integration)), plus quick "reply with text" templates.
