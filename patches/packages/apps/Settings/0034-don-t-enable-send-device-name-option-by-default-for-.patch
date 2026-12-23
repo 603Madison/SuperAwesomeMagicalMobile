@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Fri, 18 Oct 2024 11:39:47 +0300
+Subject: [PATCH] don't enable "send device name" option by default for new
+ Wi-Fi networks
+
+(cherry picked from commit 16a548d63ad75fb489d5902c52963f2c087c3179)
+
+diff --git a/src/com/android/settings/wifi/WifiConfigController2.java b/src/com/android/settings/wifi/WifiConfigController2.java
+index dfd036ca79..65e629ac7e 100644
+--- a/src/com/android/settings/wifi/WifiConfigController2.java
++++ b/src/com/android/settings/wifi/WifiConfigController2.java
+@@ -367,6 +367,13 @@ public class WifiConfigController2 implements TextWatcher,
+             if (Flags.androidVWifiApi()) {
+                 mDhcpSettingsSpinner = mView.findViewById(R.id.dhcp_settings);
+                 mDhcpSettingsSpinner.setAdapter(getSpinnerAdapter(R.array.wifi_dhcp_entries));
++                {
++                    int selection = 1;
++                    if (WifiPrivacyPreferenceController.Companion.translatePrefValueToSendDhcpHostnameEnabled(selection)) {
++                        throw new IllegalStateException("unexpected order of DHCP hostname setting entries");
++                    }
++                    mDhcpSettingsSpinner.setSelection(selection);
++                }
+             }
+             mView.findViewById(R.id.privacy_settings_fields).setVisibility(View.VISIBLE);
+         }

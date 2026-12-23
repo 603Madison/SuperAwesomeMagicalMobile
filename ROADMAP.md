@@ -117,7 +117,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Fingerprint limited to 5 attempts; passwords up to 128 characters. *Checked 2026-12-03: Android 17 already allows 64-character passwords (128 would change a public API constant, not worth it); on the Pixel 7 the fingerprint sensor's own firmware enforces lockout, so it's not an Android setting. Revisit with the Communicator.*
 - [ ] Native debugging (ptrace) blocked for bundled apps.
 - [x] Location indicator for *all* location access.
-- [ ] Wi-Fi MAC randomization options and DHCP state flushing.
+- [ ] Wi-Fi MAC randomization options and DHCP state flushing. *(Written 2026-12-22, not built or tested yet.)*
 - [ ] Full control over emergency alerts.
 
 **Battery** (owner's request, 2026-11-18; for the next release)

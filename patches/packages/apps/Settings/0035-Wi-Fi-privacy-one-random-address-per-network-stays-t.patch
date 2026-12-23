@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 20:23:56 -0500
+Subject: [PATCH] Wi-Fi privacy: one random address per network stays the
+ default
+
+Order and plain wording for the three choices, AUTO shown as per network
+instead of the real address, no debug stack traces, and no per-connection
+choice on Passpoint networks, which can't store it.
+
+Change-Id: I68c64fb2a323acfd1d4fefea545f3006c8f5375f
+
+diff --git a/res/values/arrays.xml b/res/values/arrays.xml
+index be9875b226..4ed153de3b 100644
+--- a/res/values/arrays.xml
++++ b/res/values/arrays.xml
+@@ -1236,9 +1236,9 @@
+     </string-array>
+ 
+     <string-array name="wifi_privacy_entries_ext">
+-        <item>Use per-connection randomized MAC (default)</item>
+-        <item>Use per-network randomized MAC</item>
+-        <item>Use device MAC</item>
++        <item>Random address for each network (default)</item>
++        <item>New random address every time you connect</item>
++        <item>This phone\'s real address</item>
+     </string-array>
+ 
+     <string-array name="wifi_dhcp_entries">
+@@ -1258,8 +1258,8 @@
+     </string-array>
+ 
+     <string-array name="wifi_privacy_values_ext" translatable="false">
+-        <item>100</item>
+         <item>1</item>
++        <item>100</item>
+         <item>0</item>
+     </string-array>
+ 
+diff --git a/src/com/android/settings/wifi/WifiConfigController.java b/src/com/android/settings/wifi/WifiConfigController.java
+index 79fca9a794..706839e280 100644
+--- a/src/com/android/settings/wifi/WifiConfigController.java
++++ b/src/com/android/settings/wifi/WifiConfigController.java
+@@ -152,8 +152,8 @@ public class WifiConfigController implements TextWatcher,
+     };
+ 
+     // Should be the same index value as wifi_privacy_entries in arrays.xml
+-    public static final int PRIVACY_PREF_INDEX_PER_CONNECTION_RANDOMIZED_MAC = 0;
+-    public static final int PRIVACY_PREF_INDEX_PER_NETWORK_RANDOMIZED_MAC = 1;
++    public static final int PRIVACY_PREF_INDEX_PER_CONNECTION_RANDOMIZED_MAC = 1;
++    public static final int PRIVACY_PREF_INDEX_PER_NETWORK_RANDOMIZED_MAC = 0;
+     public static final int PRIVACY_PREF_INDEX_DEVICE_MAC = 2;
+ 
+     // Should be the same index value as wifi_dhcp_entries in arrays.xml
+diff --git a/src/com/android/settings/wifi/details2/WifiPrivacyPageProvider.kt b/src/com/android/settings/wifi/details2/WifiPrivacyPageProvider.kt
+index ca323f94ab..979c22b77b 100644
+--- a/src/com/android/settings/wifi/details2/WifiPrivacyPageProvider.kt
++++ b/src/com/android/settings/wifi/details2/WifiPrivacyPageProvider.kt
+@@ -96,6 +96,9 @@ fun WifiPrivacyPage(wifiEntry: WifiEntry) {
+             val dataList = remember {
+                 wifiPrivacyEntries.mapIndexed { index, text ->
+                     ListPreferenceOption(id = wifiPrivacyValues[index].toInt(), text = text)
++                }.filter {
++                    // Passpoint networks can't store "every time you connect".
++                    it.id != WifiEntry.PRIVACY_RANDOMIZATION_ALWAYS || !wifiEntry.isSubscription
+                 }
+             }
+             RadioPreferences(remember {
+diff --git a/src/com/android/settings/wifi/details2/WifiPrivacyPreferenceController2.java b/src/com/android/settings/wifi/details2/WifiPrivacyPreferenceController2.java
+index ce89af0793..3abbe13e54 100644
+--- a/src/com/android/settings/wifi/details2/WifiPrivacyPreferenceController2.java
++++ b/src/com/android/settings/wifi/details2/WifiPrivacyPreferenceController2.java
+@@ -19,7 +19,6 @@ package com.android.settings.wifi.details2;
+ import android.content.Context;
+ import android.net.wifi.WifiConfiguration;
+ import android.net.wifi.WifiManager;
+-import android.util.Log;
+ 
+ import androidx.annotation.NonNull;
+ import androidx.annotation.VisibleForTesting;
+@@ -109,12 +108,11 @@ public class WifiPrivacyPreferenceController2 extends BasePreferenceController i
+      * @return index value of preference
+      */
+     public static int translateWifiEntryPrivacyToPrefValue(@WifiEntry.Privacy int privacy) {
+-        Log.d("WifiMacRnd", "translateMacRandomizedValueToPrefValue called from", new Throwable());
+         return switch (privacy) {
+             case WifiEntry.PRIVACY_RANDOMIZATION_ALWAYS -> PRIVACY_PREF_INDEX_PER_CONNECTION_RANDOMIZED_MAC;
+-            case WifiEntry.PRIVACY_RANDOMIZED_MAC -> PRIVACY_PREF_INDEX_PER_NETWORK_RANDOMIZED_MAC;
+             case WifiEntry.PRIVACY_DEVICE_MAC -> PRIVACY_PREF_INDEX_DEVICE_MAC;
+-            default -> PRIVACY_PREF_INDEX_DEVICE_MAC;
++            // Also WifiConfiguration's own AUTO and NON_PERSISTENT, which some callers pass in.
++            default -> PRIVACY_PREF_INDEX_PER_NETWORK_RANDOMIZED_MAC;
+         };
+     }
+ 
+@@ -125,12 +123,10 @@ public class WifiPrivacyPreferenceController2 extends BasePreferenceController i
+      * @return WifiConfiguration.MacRandomizationSetting value
+      */
+     public static int translatePrefValueToWifiConfigSetting(int prefMacRandomized) {
+-        Log.d("WifiMacRnd", "translatePrefValueToWifiConfigSetting called from", new Throwable());
+         return switch (prefMacRandomized) {
+             case PRIVACY_PREF_INDEX_DEVICE_MAC -> WifiConfiguration.RANDOMIZATION_NONE;
+-            case PRIVACY_PREF_INDEX_PER_NETWORK_RANDOMIZED_MAC -> WifiConfiguration.RANDOMIZATION_PERSISTENT;
+             case PRIVACY_PREF_INDEX_PER_CONNECTION_RANDOMIZED_MAC -> WifiConfiguration.RANDOMIZATION_ALWAYS;
+-            default -> WifiConfiguration.RANDOMIZATION_ALWAYS;
++            default -> WifiConfiguration.RANDOMIZATION_AUTO;
+         };
+     }
+ 
+diff --git a/tests/robotests/src/com/android/settings/wifi/WifiConfigControllerTest.java b/tests/robotests/src/com/android/settings/wifi/WifiConfigControllerTest.java
+index 88bc63d9f9..ea585f31bf 100644
+--- a/tests/robotests/src/com/android/settings/wifi/WifiConfigControllerTest.java
++++ b/tests/robotests/src/com/android/settings/wifi/WifiConfigControllerTest.java
+@@ -17,7 +17,7 @@
+ package com.android.settings.wifi;
+ 
+ import static com.android.settings.wifi.WifiConfigController.PRIVACY_PREF_INDEX_DEVICE_MAC;
+-import static com.android.settings.wifi.WifiConfigController.PRIVACY_PREF_INDEX_PER_CONNECTION_RANDOMIZED_MAC;
++import static com.android.settings.wifi.WifiConfigController.PRIVACY_PREF_INDEX_PER_NETWORK_RANDOMIZED_MAC;
+ import static com.android.settings.wifi.WifiConfigController.DHCP_SPINNER_INDEX_SEND_DHCP_HOST_NAME_ENABLE;
+ import static com.android.settings.wifi.WifiConfigController.DHCP_SPINNER_INDEX_SEND_DHCP_HOST_NAME_DISABLE;
+ 
+@@ -359,7 +359,7 @@ public class WifiConfigControllerTest {
+ 
+         assertThat(privacySetting.getVisibility()).isEqualTo(View.VISIBLE);
+         assertThat(privacySetting.getSelectedItemPosition()).isEqualTo(
+-                PRIVACY_PREF_INDEX_PER_CONNECTION_RANDOMIZED_MAC);
++                PRIVACY_PREF_INDEX_PER_NETWORK_RANDOMIZED_MAC);
+     }
+ 
+     @Test

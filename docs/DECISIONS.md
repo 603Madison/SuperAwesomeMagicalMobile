@@ -598,6 +598,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Folder names:** apps without a storage permission can no longer read the names of folders that aren't theirs. This one is on for every app. If it breaks something: `adb shell settings put global sama_hide_folder_names 0`.
   - **End session:** the user switcher can sign a user out, which locks away that user's files again.
   - **LTE only:** one more choice in Preferred network type, off unless you pick it. Normal calls then need VoLTE. It only sets the preferred network and doesn't touch emergency calling.
+- **Wi-Fi privacy (2026-12-22, written, not built or tested yet):** ported from GrapheneOS, with a different default.
+  - **New choice for each network:** "New random address every time you connect". The network can't recognize the phone next time. It also asks for a fresh IP address instead of reusing the old one.
+  - **The default stays one random address per network.** GrapheneOS's default is a new one each time, but then hotel and cafe Wi-Fi asks you to log in again on every connection.
+  - **The phone no longer tells new networks its name** (the "send device name" switch starts off). Networks you already saved keep their setting.
+  - A custom MAC address you typed in still wins over all of this.
+  - Passpoint networks (sign-in by SIM or profile) don't get the new choice, because Android can't save it for them.
 - **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
 
 ### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗
