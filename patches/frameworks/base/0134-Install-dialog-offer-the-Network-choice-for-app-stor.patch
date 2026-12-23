@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 07:16:25 -0500
+Subject: [PATCH] Install dialog: offer the Network choice for app stores too,
+ in plain words
+
+App stores (SAM Store among them) ask for approval before the download, when
+only the app name is known. Show the checkbox there as well; the system ignores
+the choice if the app never requests the network. Also add the checkbox to the
+older layout, which would otherwise crash, and say what it does in plain words.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/packages/PackageInstaller/res/layout/install_fragment_layout.xml b/packages/PackageInstaller/res/layout/install_fragment_layout.xml
+index 390b41161..80cbc5096 100644
+--- a/packages/PackageInstaller/res/layout/install_fragment_layout.xml
++++ b/packages/PackageInstaller/res/layout/install_fragment_layout.xml
+@@ -30,6 +30,19 @@
+ 
+         <include layout="@layout/app_snippet_layout" />
+ 
++        <CheckBox
++            android:id="@+id/install_allow_INTERNET_permission"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/dialog_inter_element_margin"
++            android:minHeight="48dp"
++            android:paddingStart="@dimen/dialog_inter_element_vertical_margin"
++            android:paddingEnd="0dp"
++            android:text="@string/allow_network_permission_checkbox"
++            android:textAppearance="?attr/textAppearanceInstallerCustomMessage"
++            android:checked="true"
++            android:visibility="gone" />
++
+         <ProgressBar
+             android:id="@+id/indeterminate_progress_bar"
+             android:indeterminate="true"
+diff --git a/packages/PackageInstaller/res/layout/install_fragment_material_layout.xml b/packages/PackageInstaller/res/layout/install_fragment_material_layout.xml
+index 95f9912e2..3d9a15a08 100644
+--- a/packages/PackageInstaller/res/layout/install_fragment_material_layout.xml
++++ b/packages/PackageInstaller/res/layout/install_fragment_material_layout.xml
+@@ -32,10 +32,14 @@
+ 
+         <CheckBox
+             android:id="@+id/install_allow_INTERNET_permission"
+-            android:layout_width="wrap_content"
++            android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+-            style="@android:style/TextAppearance.Material.Subhead"
++            android:layout_marginTop="@dimen/dialog_inter_element_margin"
++            android:minHeight="48dp"
++            android:paddingStart="@dimen/dialog_inter_element_vertical_margin"
++            android:paddingEnd="0dp"
+             android:text="@string/allow_network_permission_checkbox"
++            android:textAppearance="?attr/textAppearanceInstallerCustomMessage"
+             android:checked="true"
+             android:visibility="gone" />
+ 
+diff --git a/packages/PackageInstaller/res/values/strings.xml b/packages/PackageInstaller/res/values/strings.xml
+index 9516bb5f8..6af1f92cc 100644
+--- a/packages/PackageInstaller/res/values/strings.xml
++++ b/packages/PackageInstaller/res/values/strings.xml
+@@ -364,5 +364,6 @@
+     <!-- Dialog action to close a dialog. [CHAR LIMIT=30] -->
+     <string name="close">Close</string>
+ 
+-    <string name="allow_network_permission_checkbox">Allow Network permission</string>
++    <!-- Checkbox in the install dialog, on by default. Unticked, the app is installed without the Network permission. -->
++    <string name="allow_network_permission_checkbox">Let this app use the network\nYou can change this later in App info.</string>
+ </resources>
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt b/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt
+index 7f2455b01..56404a939 100644
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt
+@@ -789,8 +789,15 @@ class InstallRepository(private val context: Context) : EventResultPersister.Eve
+         val (existingUpdateOwner, requestedUpdateOwner) =
+             getUpdateOwners(newPackageInfo, userActionReason, isAppUpdating)
+ 
++        // App stores ask before the download, so what the app requests isn't known yet. Offer the
++        // Network choice anyway: the system ignores it if the app never asks for the network.
++        val packageInfo = generateStubPackageInfo(sessionInfo.getAppPackageName()).apply {
++            requestedPermissions = arrayOf(Manifest.permission.INTERNET)
++        }
++
+         return InstallUserActionRequired(USER_ACTION_REASON_INSTALL_CONFIRMATION, appSnippet,
+-            isAppUpdating, existingUpdateOwner, requestedUpdateOwner)
++            isAppUpdating, existingUpdateOwner, requestedUpdateOwner,
++            packageInfo = packageInfo)
+     }
+ 
+     private fun getUpdateOwners(

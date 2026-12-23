@@ -166,7 +166,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] A VPN quick settings tile showing the network and VPN (D37). A status bar shield: later.
 
 **🔒 GrapheneOS wave 2: privacy controls**
-- [ ] Network permission: apps are allowed by default, with a toggle when installing.
+- [~] Network permission: apps are allowed by default, with a toggle when installing. *Written (2026-12-23), not built or tested yet: the install question has a "Let this app use the network" tick box, on by default. It shows for app stores too, SAM Store included. Updates don't ask again.*
 - [ ] Sensors permission: allowed by default, with a toggle per app.
 - [ ] VPN leak blocking.
 - [x] Quick tiles require unlocking before airplane mode or network toggles change (D42).
