@@ -1,0 +1,42 @@
+// "Protection level": Relaxed, Balanced or Hardened in one tap (D17, D89). Shown in Settings >
+// Security & privacy > More security & privacy, and as a page of the setup wizard. It only changes
+// settings that also have their own switch elsewhere. No internet permission. Our own code.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "SamaProtection",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    static_libs: [
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+        "androidx.preference_preference",
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibSettingsTheme",
+        "org.lineageos.platform.internal",
+        "setupcompat",
+        "setupdesign",
+    ],
+    optimize: {
+        enabled: false,
+    },
+}
+
+// Checks what each level changes:
+//   m SamaProtectionLevelsTest, then run it on the build machine (atest --host, or java -jar)
+java_test_host {
+    name: "SamaProtectionLevelsTest",
+    srcs: [
+        "src/org/superawesomemagical/protection/Levels.kt",
+        "tests/**/*.kt",
+    ],
+    static_libs: ["junit"],
+    test_options: {
+        unit_test: true,
+    },
+}

@@ -103,4 +103,6 @@ Some of GrapheneOS's protections come from the hardware, not code we can port.
 - **Balanced (default):** everything marked "Default" above.
 - **Hardened:** everything in the "Hardened" columns. The setup wizard offers to set up a duress PIN and two-factor fingerprint.
 
+This is the plan. What the levels change **today** is in [features.md](features.md#security-presets).
+
 Users can change any individual setting after choosing a preset. Presets are just starting points.

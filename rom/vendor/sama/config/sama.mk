@@ -52,6 +52,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     SamaServers
 
+# Protection level (D89): Relaxed, Balanced or Hardened in one tap. In Settings > Security &
+# privacy > More security & privacy, and as a page of the setup wizard. No internet permission.
+PRODUCT_PACKAGES += \
+    SamaProtection
+
 # SAM Home: the SAM greeting widget, like the greeting card on SuperAwesomeMagicalLinux's
 # dashboard (D67). A new phone's first home screen starts with it.
 PRODUCT_PACKAGES += \

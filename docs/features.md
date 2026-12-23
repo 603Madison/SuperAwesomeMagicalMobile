@@ -251,13 +251,19 @@ AOSP already sends double-press power to a camera app, but which app is fixed wh
 
 ## Security presets
 
-Chosen in the setup wizard. Every individual setting can still be changed afterwards.
+Chosen in the setup wizard, or later in Settings > Security & privacy > More security & privacy > **Protection level** (our app `SamaProtection`, D89). Every individual setting can still be changed afterwards.
 
-| Preset | Who it's for | What it means |
-|---|---|---|
-| **Relaxed** | "I just want everything to work" | hardened_malloc only for the OS; auto-reboot off. |
-| **Balanced** (default) | Most people | GrapheneOS-derived protections that are invisible or nearly so. Obstructive ones are off: duress PIN, scrambled PIN, a new MAC every connection, secure spawning, per-app dynamic code restrictions. |
-| **Hardened** | Higher-risk users | Everything on, including the above. Shorter auto-reboot (18h). Setup offers a duress PIN and two-factor fingerprint. |
+| Setting | Relaxed | Balanced (default) | Hardened |
+|---|---|---|---|
+| Restart when locked | Never | After 72 hours | After 18 hours |
+| Mix up the PIN keys | Off | Off | On |
+| Motion sensors for new apps | Allowed | Allowed | Blocked |
+| Turn off unused Wi-Fi | Never | Never | After 15 minutes |
+| Turn off unused Bluetooth | Never | Never | After 15 minutes |
+
+- **You see every change first,** and one tap undoes the last one.
+- **Offered, never turned on for you:** Wipe PIN, Fingerprint PIN, and a new Wi-Fi address every time you connect.
+- **Not part of it yet,** because the ROM doesn't have them: hardened_malloc, secure app spawning, and per-app dynamic code limits.
 
 Full mapping in [grapheneos-features.md](grapheneos-features.md).
 

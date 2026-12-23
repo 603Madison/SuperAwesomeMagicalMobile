@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Protection level</string>
+    <string name="settings_summary">Relaxed, Balanced or Hardened</string>
+    <string name="admin_only">Only the phone\'s main user can change this.</string>
+    <string name="intro">Pick a starting point. You see every change before it happens, and you can still change each setting by itself.</string>
+
+    <!-- Levels -->
+    <string name="relaxed">Relaxed</string>
+    <string name="relaxed_about">Fewest surprises. The phone never restarts itself.</string>
+    <string name="balanced">Balanced</string>
+    <string name="balanced_about">Good for most people, and what new phones start with. Protects you without getting in the way.</string>
+    <string name="hardened">Hardened</string>
+    <string name="hardened_about">For higher risk. Some things take more effort: the PIN keys move around, new apps can\'t use motion sensors, and Wi-Fi and Bluetooth turn off when unused.</string>
+    <!-- e.g. "Balanced (chosen)" -->
+    <string name="chosen">%1$s (chosen)</string>
+    <string name="own_mix">Your own mix</string>
+    <string name="own_mix_about">Your settings don\'t match any level. That\'s fine. Picking a level replaces the settings listed below.</string>
+
+    <!-- Asking first -->
+    <string name="ask_title">Use %1$s?</string>
+    <string name="ask_text">This changes:</string>
+    <!-- Name of a setting, then its old and new value -->
+    <string name="change">%1$s\n%2$s → %3$s</string>
+    <string name="use_it">Use it</string>
+    <string name="already">%1$s is already chosen</string>
+    <string name="done">Done</string>
+    <string name="undo">Undo the last change</string>
+    <string name="undo_about">Puts the settings back as they were before you picked a level</string>
+
+    <!-- What's set now -->
+    <string name="now_title">Set right now</string>
+    <!-- e.g. "Restart when locked: after 72 hours" -->
+    <string name="now_line">%1$s: %2$s</string>
+    <string name="restart">Restart when locked</string>
+    <string name="scramble">Mix up the PIN keys</string>
+    <string name="sensors">Motion sensors for new apps</string>
+    <string name="wifi">Turn off unused Wi-Fi</string>
+    <string name="bluetooth">Turn off unused Bluetooth</string>
+    <string name="never">never</string>
+    <string name="on">on</string>
+    <string name="off">off</string>
+    <string name="allowed">allowed</string>
+    <string name="blocked">blocked</string>
+    <plurals name="hours">
+        <item quantity="one">after %1$d hour</item>
+        <item quantity="other">after %1$d hours</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="one">after %1$d minute</item>
+        <item quantity="other">after %1$d minutes</item>
+    </plurals>
+
+    <!-- Things a level never turns on by itself -->
+    <string name="more_title">Worth a look if you pick Hardened</string>
+    <string name="more_text">No level turns these on for you:\n\n• Wipe PIN: a second PIN that erases the phone. Settings &gt; Security &amp; privacy &gt; Device unlock.\n\n• Fingerprint PIN: a short PIN after your fingerprint. In the fingerprint settings.\n\n• A new Wi-Fi address every time you connect. In each network\'s Privacy setting.</string>
+
+    <!-- Setup wizard -->
+    <string name="setup_title">How protected should this phone be?</string>
+    <string name="setup_text">You can change this later in Settings &gt; Security &amp; privacy. If you\'re not sure, keep Balanced.</string>
+    <string name="next">Next</string>
+    <string name="skip">Skip</string>
+</resources>

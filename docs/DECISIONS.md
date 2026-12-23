@@ -93,6 +93,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D86 | Carrier overrides: a short fixed list, applied live, one reset per SIM (backup calling: ⏳) | 🏗 |
 | D87 | No carrier remote management (OMA-DM) on the Pixel (My Verizon Services: ⏳) | 🏗 |
 | D88 | "Servers this phone uses": ours, yours or off; network location off by default (own A-GPS server: ⏳) | 🏗 |
+| D89 | "Protection level": Relaxed, Balanced or Hardened in one tap, with a preview and undo | 🏗 |
 
 ---
 
@@ -665,3 +666,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Key helper (2026-12-22):** the phone opens its own app for the mail key before any app sees the press, so catching it needs an accessibility service that filters keys. Ours asks for keys only (it can't read the screen), acts only on taught keys, stores nothing, and does nothing while the phone is locked. Call, end call, numbers, power, volume, D-pad, OK, soft keys, Back and Home can never be taught. Setup asks before turning it on, and `--restore` turns it off.
 - **What can't move over:** anything that needs platform signing or our system patches (SAM Wellbeing's app pausing, location spoofing, the telephony/satellite/hotspot changes, system-wide theming).
 - **Status (2026-12-19):** SAM Home (flip) built and tested on the emulator with keys only. SAM Messages installs and becomes the texting app, but needs the focus ring and the Commons fix (see [flip2.md](flip2.md#known-problems)) before it's usable without a touchscreen.
+
+### D89: "Protection level" 🏗
+- **What (2026-12-22, written, not built or tested yet):** the three levels from D17, as our own app `SamaProtection`. It's in Settings > Security & privacy > More security & privacy, and a page of the setup wizard after the screen lock.
+- **Levels only change settings that have their own switch elsewhere.** There's no hidden "mode". If your settings match no level, the screen says "Your own mix".
+- **Balanced is exactly what the ROM starts with.** If a default changes, `Levels.kt` has to change too.
+- **Preview and undo:** picking a level lists each old and new value first. Undo puts back only what that level changed.
+- **Only what works today is listed.** hardened_malloc, secure app spawning and dynamic code limits join when the ROM has them. See the table in [features.md](features.md#security-presets).
+- **Never automatic:** Wipe PIN (it erases the phone), Fingerprint PIN, and a new Wi-Fi address per connection (that's set for each network).
+- **Only the phone's main user** can change the level. Skipping the setup page changes nothing.

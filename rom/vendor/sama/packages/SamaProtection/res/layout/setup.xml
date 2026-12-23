@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.setupdesign.GlifLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/setup"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:icon="@drawable/ic_protection"
+    app:sucHeaderText="@string/setup_title"
+    app:sudDescriptionText="@string/setup_text">
+
+    <LinearLayout
+        style="@style/SudContentFrame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <RadioGroup
+            android:id="@+id/levels"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton android:id="@+id/relaxed" style="@style/LevelCard" />
+            <RadioButton android:id="@+id/balanced" style="@style/LevelCard" />
+            <RadioButton android:id="@+id/hardened" style="@style/LevelCard" />
+        </RadioGroup>
+    </LinearLayout>
+</com.google.android.setupdesign.GlifLayout>

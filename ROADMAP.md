@@ -135,7 +135,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **Setup wizard**
 - [ ] Usage presets: *Just make it work* / *Max privacy* / *Tinkerer*.
-- [ ] Security presets: Relaxed / **Balanced** / Hardened.
+- [ ] Security presets: Relaxed / **Balanced** / Hardened. *Written 2026-12-22 ("Protection level", D89): in Settings and as a setup page. Not tested on a device yet.*
 - [ ] Font picker.
 - [ ] A progress indicator. Every step is skippable, with no dark patterns.
 
