@@ -167,7 +167,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **🔒 GrapheneOS wave 2: privacy controls**
 - [~] Network permission: apps are allowed by default, with a toggle when installing. *Written (2026-12-23), not built or tested yet: the install question has a "Let this app use the network" tick box, on by default. It shows for app stores too, SAM Store included. Updates don't ask again.*
-- [~] Sensors permission: allowed by default, with a toggle per app. *Written (2026-12-22), not tested yet: App info → Permissions.*
+- [~] Sensors permission: allowed by default, with a toggle per app. *The switch is in App info → Permissions. Testing (2026-12-23) showed that it blocked nothing: the half that enforces it (`frameworks/native`) was never ported, in the published releases too. Ported now, needs a build and a re-test.*
 - [~] VPN leak blocking. *Written (2026-12-22) on its own branch, `claude/vpn-leaks`; it ships alone. Not built or tested yet.*
 - [x] Quick tiles require unlocking before airplane mode or network toggles change (D42).
 - [~] Optional Wi-Fi/Bluetooth auto-off timers (off by default). *Written (2026-12-22), not tested yet.*
@@ -184,7 +184,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] 🔒 GmsCompatConfig ships in the system image and updates with our own OTAs (no upstream store), 2026-12-03.
 - [x] ART: the compat library gets platform API access (fixes Messages / eSIM manager / Pixel Camera Services crashing with `NoSuchMethodError`), released panther-20261205-2132.
 - [ ] **Network and Sensors permissions need their screens.** The framework port made them per-app permissions, but our permission screens (PermissionController, `packages/modules/Permission`) don't show them, so they can't be changed in Settings. Port GrapheneOS's Network and Sensors permission UI (or add switches to App info).
-- [ ] **Apps installed before panther-20261205-0046 lost Network and Sensors in that upgrade** (the port only grants them at install; it had no carry-over from the old always-on behaviour). The owner's phone is the only one affected; restore with `adb shell pm grant <app> android.permission.INTERNET` (and `OTHER_SENSORS`) once the owner says so. Lesson: turning an existing permission into a runtime one needs an upgrade step.
+- [ ] **Apps installed before panther-20261205-0046 lost Network and Sensors in that upgrade** (the port only grants them at install; it had no carry-over from the old always-on behaviour). The owner's phone is the only one affected; restore with `adb shell pm grant <app> android.permission.INTERNET` (and `OTHER_SENSORS`) once the owner says so. Sensors: such apps get it back once, by themselves, in the build that starts enforcing it (2026-12-23, not built yet). Network still waits for the owner. Lesson: turning an existing permission into a runtime one needs an upgrade step.
 
 **Opt-in experience**
 - [ ] Google app source: our mirror, or bring your own. The OS only accepts APKs signed with Google's key.

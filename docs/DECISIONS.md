@@ -603,6 +603,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - SystemUI and the system server clear leftovers (like your PIN) from memory after the phone locks.
   - Wi-Fi and Bluetooth can turn themselves off when nothing is connected. **Off by default**; the switches are ours, in the Wi-Fi and Bluetooth settings.
   - **Network** and **Sensors** get their own permission screens in App info.
+    - *Fixed 2026-12-23, not built yet:* the Sensors switch had no effect, because the sensor service never checked it. It does now. Apps installed before the permission existed keep their sensors (one-time step), unless someone said no.
   - Browsers that come with the phone no longer get location without asking.
 - **USB while locked (2026-12-22):** we use LineageOS's own Trust setting and change its default to "only when unlocked". Charging always works, and a connection made while unlocked stays up after locking. **Wired Android Auto:** unlock the phone once when you plug it in. Not tested on a real phone yet.
 - **Second batch (2026-12-22, written, not built or tested yet):**
