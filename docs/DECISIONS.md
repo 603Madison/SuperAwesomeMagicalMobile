@@ -497,6 +497,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (2026-12-02, ROADMAP Phase 6):** *Settings → System → Recent changes* lists the settings changed lately, newest first, in plain words ("Mobile data speed limit: Off → 1 Mbps · 3:12 PM · by Settings"), each with **Undo** (after a confirmation).
 - **What's recorded:** only settings people change on purpose: airplane mode, Wi-Fi, Bluetooth, mobile data and roaming, Private DNS, location, Do Not Disturb, Battery Saver, screen timeout, text size, auto-rotate, colour correction, keyboard, touch sounds and vibration, animation speed, developer options and USB debugging, and our own (speed limit, carrier name, satellite bypass, lock screen greeting). Not volume or brightness (they change all the time), and nothing private. The last 200 changes, kept on the phone.
 - **How:** Android's settings storage (SettingsProvider) notes each change with the app that made it, writing its small file in the background; every failure is caught so settings keep working. SAM Home reads it through a call that needs the protected-settings permission, and Undo writes the old value back.
+- **APNs too (2026-12-23, 🏗 not tested on a device yet):** adding, changing, deleting, choosing or resetting an APN shows up as "APN: <name>", with what changed.
+  - **Undo:** the Settings app puts the APN back itself, because only it kept the old one (the last 50 changes). A deleted APN comes back, and so do your own APNs after "Reset to default".
+  - **Private:** the list never shows a user name or password, only that it changed. The old values stay in the Settings app's own storage on the phone.
+  - **Emergency:** changes to an APN used for emergency calls are listed, but have no Undo button.
 
 ### D71: What's new after an update ✅
 - **What (2026-12-02, ROADMAP Phase 6, predictable updates):** after each update, one quiet notification, "Your phone updated", opens a plain-language list of what changed, with the security patch level. Also in Settings → System → *What's new*. A security-only update says just that. A new phone's first start says nothing.

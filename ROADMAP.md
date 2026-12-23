@@ -252,7 +252,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** everyday use feels calm and predictable, you never wonder "what did I just change?", and the launcher and lock screen feel like one design.
 
 **Behavior**
-- [~] **Settings history with undo:** "You changed the APN at 3:12pm. Revert?" *Done for settings (D70): Settings > System > Recent changes, with Undo. APNs and carrier settings to come.*
+- [~] **Settings history with undo:** "You changed the APN at 3:12pm. Revert?" *Done for settings (D70): Settings > System > Recent changes, with Undo. APN changes are written, not tested on a device yet. Carrier setting changes have their own page, "Your changes to this SIM".*
 - [~] **"What does this do?"** in plain language under every toggle, especially the advanced ones. *Written for 131 settings (D99), not tested yet: a question mark button on each page. Our own apps and LineageOS's extra pages don't have it yet.*
 - [x] **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration. *Calm mode tile (D69): touch sounds and touch vibration off; ringtones and alarms untouched.*
 - [x] **Notification batching:** non-urgent notifications arrive as a digest at times you choose. *Notification digest (D73).*

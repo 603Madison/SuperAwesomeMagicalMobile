@@ -57,7 +57,7 @@ class RecentChangesActivity : Activity() {
             row.addView(text(RecentChanges.title(change), 17f, bold = true))
             row.addView(text(RecentChanges.describe(this, change), 16f))
             row.addView(text(RecentChanges.detail(this, change), 14f, quiet = true))
-            row.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            if (change.canUndo) row.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
                 text = getString(R.string.recent_changes_undo)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -73,10 +73,12 @@ class RecentChangesActivity : Activity() {
             .setTitle(getString(R.string.recent_changes_undo_title, title))
             .setMessage(RecentChanges.describe(this, change.copy(old = change.new, new = change.old)))
             .setPositiveButton(R.string.recent_changes_undo) { _, _ ->
-                val ok = RecentChanges.undo(this, change)
-                Toast.makeText(this, if (ok) getString(R.string.recent_changes_undone, title)
-                    else getString(R.string.recent_changes_undo_failed), Toast.LENGTH_SHORT).show()
-                show()
+                RecentChanges.undo(this, change) { ok ->
+                    if (isDestroyed) return@undo
+                    Toast.makeText(this, if (ok) getString(R.string.recent_changes_undone, title)
+                        else getString(R.string.recent_changes_undo_failed), Toast.LENGTH_SHORT).show()
+                    show()
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
