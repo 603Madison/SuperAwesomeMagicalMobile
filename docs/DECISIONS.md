@@ -90,6 +90,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D80 | Fennec (Firefox built by F-Droid) is the browser until SuperAwesomeMagicalBrowser is ready | ✅ |
 | D81 | AARE follows upstream's main at the touchscreen calibration merge until 1.7.0 is tagged | ✅ |
 | D82 | GSI builds (lineage_gsi_arm64) for Treble phones beyond the Pixel 7 | 🏗 |
+| D100 | Build for every Pixel LineageOS supports (7 Pro, 8, 9, 10); stage the Pixel 11 and the Communicator | 🏗 |
 
 ---
 
@@ -591,3 +592,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Key helper (2026-12-22):** the phone opens its own app for the mail key before any app sees the press, so catching it needs an accessibility service that filters keys. Ours asks for keys only (it can't read the screen), acts only on taught keys, stores nothing, and does nothing while the phone is locked. Call, end call, numbers, power, volume, D-pad, OK, soft keys, Back and Home can never be taught. Setup asks before turning it on, and `--restore` turns it off.
 - **What can't move over:** anything that needs platform signing or our system patches (SAM Wellbeing's app pausing, location spoofing, the telephony/satellite/hotspot changes, system-wide theming).
 - **Status (2026-12-19):** SAM Home (flip) built and tested on the emulator with keys only. SAM Messages installs and becomes the texting app, but needs the focus ring and the Commons fix (see [flip2.md](flip2.md#known-problems)) before it's usable without a touchscreen.
+
+### D100: More phones: every Pixel LineageOS supports 🏗
+- **What (owner, 2026-12-23):** builds for the Pixel 8, 9, 10 and 11 with their Pro models, and a staged Clicks Communicator version.
+- **How:** `build/devices` lists the phones. `SAMA_DEVICE=<codename> build/sama-build start pixel` fetches that phone's LineageOS trees and Google's factory image, then builds, signs and checks it like the Pixel 7. `build/build-devices` does several in a row.
+- **Same OS everywhere:** all phones get the same patches and apps. Each phone family has its own small patch that leaves out Google's AI, Now Playing and hotword apps, like the Pixel 7's. Satellite SOS, eSIM, Wi-Fi calling and carrier parts stay.
+- **Disk:** for phones other than the Pixel 7, only the files you install are kept (about 2.6 GB). `SAMA_KEEP_BUILD=1` keeps the rest. An update zip that only sends the changes can't be made later without the rest.
+- **Not tested means not published:** the emulator can't test another phone's drivers, and we own none of these except a stock Pixel 9. So builds stay local, and D60's automatic publishing covers only the Pixel 7. ⏳ Owner decides if and how others get them.
+- **Pixel 11:** staged only. LineageOS has no device tree for its chip, and its firmware needs Android 17 QPR2 while LineageOS 24.0 is QPR1.
+- **Communicator (adds to D2):** a generic image (D82) with its own product name, a probe script and a checklist: [clicks-communicator.md](clicks-communicator.md). A full port still waits for a device tree.

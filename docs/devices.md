@@ -1,7 +1,7 @@
 # Devices
 
-> **TL;DR:** develop on the **Pixel 7** now. The **Clicks Communicator** is the end goal, but we wait until someone else publishes a working ROM or device tree for it.
-> Research date: 2026-11-08.
+> **TL;DR:** develop on the **Pixel 7**. The other Pixels up to the 10 can be built but are untested. The **Clicks Communicator** is the end goal: a generic image for it is staged, and a full port waits for a device tree.
+> Research date: 2026-11-08; other Pixels and the Communicator 2026-12-23.
 
 ## Pixel 7 (`panther`): development device
 
@@ -15,36 +15,39 @@
 - **Dual SIM:** physical SIM + eSIM, so it can test backup calling with two lines.
 - **Before the first flash:** see the [safety rules](testing-and-safety.md#pixel-7-safety-rules).
 
+## More Pixels
+
+> **TL;DR:** the 7 Pro and the whole Pixel 8, 9 and 10 families can be built. **None of them has been tested on a real phone.** The Pixel 11 has to wait.
+
+The list the build scripts use is [`build/devices`](../build/devices). To build one: `SAMA_DEVICE=shiba build/sama-build start pixel`. To install one: [pixel-install.md](pixel-install.md).
+
+| Phones | Chip | Can we build it? |
+|---|---|---|
+| Pixel 7, 7 Pro | Tensor G2 | Yes. The Pixel 7 is the one we test and publish |
+| Pixel 8, 8 Pro, 8a | Tensor G3 | Yes, untested |
+| Pixel 9, 9 Pro, 9 Pro XL, 9 Pro Fold, 9a, and the 10a | Tensor G4 | Yes, untested |
+| Pixel 10, 10 Pro, 10 Pro XL, 10 Pro Fold | Tensor G5 | Yes, untested |
+| Pixel 11, 11 Pro, 11 Pro XL, 11 Pro Fold | Tensor G6 | **Not yet** |
+
+There's no "Plus" Pixel. The Pro and Pro XL are the bigger versions.
+
+**What the Pixel 11 is waiting for:**
+- **A LineageOS device tree.** There isn't one for its chip yet.
+- **A newer Android base.** Google's Pixel 11 firmware is Android 17 QPR2. LineageOS 24.0 is QPR1.
+- GrapheneOS has experimental support, so it can be done. Once LineageOS supports it, we add a line to `build/devices` and the patch that removes Google's AI apps.
+
+**Removed on every Pixel:** Google's AI, Now Playing and hotword apps, and Google's Health Intelligence app on the models that have it. Carrier settings, eSIM, Wi-Fi calling and satellite SOS parts stay.
+
 ## Clicks Communicator: target device
 
-**Specs** (from Wikipedia and Clicks press releases):
-
-| | |
-|---|---|
-| Chip | MediaTek **Dimensity 8300** (MT8883), 4nm. Cortex-A715 + A510 (Armv9), Mali-G615 MC6 GPU |
-| RAM / storage | 12 GB (upgraded from 8 GB in Sept 2026) / 256 GB + microSD up to 2 TB |
-| Display | 4.03" AMOLED, about 415 ppi |
-| Input | Backlit physical keyboard (QWERTY, QWERTZ, AZERTY, Korean, Arabic), capacitive keys with swipe scrolling, **fingerprint sensor in the space bar** |
-| Special hardware | **Signal Light** in the **Prompt Key** (color-coded by contact or app), a **privacy switch** (DND, airplane mode, or light off) |
-| Other | 4,350 mAh, 15W Qi2, 3.5mm headphone jack, nanoSIM + eSIM, 50 MP rear / 24 MP front cameras |
-| Software | Ships with **Android 17**. Update reports conflict: Wikipedia says 4 OS upgrades and 5 years of security patches, while other coverage cites a shorter OS commitment |
-| Ships | Q4 2026 (reportedly December) |
-
-**Unknowns that decide everything:**
-- **Bootloader:** community posts say Clicks has stated it can be unlocked. **Unconfirmed officially.**
-- **Re-locking with custom keys:** unknown. This is common on Pixels and rare on MediaTek phones.
-- **Kernel source:** Clicks owes it under the GPL. Watch for the release.
-- **LineageOS:** no port exists yet.
-- **GrapheneOS:** reportedly said it will **never** support the device, citing the update commitment and missing hardware security features.
-- **MediaTek** phones are historically harder to build custom ROMs for than Qualcomm ones.
-- **Satellite direct-to-cell support** (e.g. T-Satellite): unknown. Check its LTE band 25 support.
+Not delivered to anyone yet (planned for the end of January 2027). What we know, what's ready, and the first-day checklist: [clicks-communicator.md](clicks-communicator.md).
 
 **Signals to watch for (any of these starts Phase 9):**
 - A LineageOS (or other) device tree for the Communicator.
 - Clicks publishing kernel source, plus confirmation that the bootloader unlocks.
 - XDA threads with working custom builds.
 
-**Stopgap: GSI.** A Generic System Image boots on most unlocked Treble devices without a device tree. It's less polished, but it could run our ROM early.
+**GrapheneOS** reportedly said it will never support the phone, citing the update commitment and missing hardware security features.
 
 **Hardware-security outlook:** see the table in [grapheneos-features.md](grapheneos-features.md#features-that-depend-on-the-hardware). Notably, its Armv9 cores probably give it **BTI/PAC, which the Pixel 7 lacks.**
 
@@ -59,3 +62,5 @@
 - [Open Source For You: Google makes Pixel kernel source harder to access](https://www.opensourceforu.com/2026/08/google-makes-pixel-kernel-source-harder-to-access/)
 - [Android Authority: AOSP changes and custom ROMs](https://www.androidauthority.com/google-not-killing-aosp-3566882/)
 - [gHacks: AOSP changes and Pixel device trees](https://www.ghacks.net/2025/06/13/googles-aosp-changes-may-make-custom-roms-harder-to-build-for-pixel-devices/)
+- [LineageOS device list](https://wiki.lineageos.org/devices/)
+- [Gadget Review: GrapheneOS adds experimental Pixel 11 support](https://www.gadgetreview.com/grapheneos-adds-experimental-pixel-11-support-after-firmware-standoff)

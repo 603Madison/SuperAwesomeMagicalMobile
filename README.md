@@ -25,7 +25,9 @@ A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by def
 | Device | Role |
 |---|---|
 | Google Pixel 7 (`panther`) | Development and test device |
-| Clicks Communicator | Target, once a community device tree exists |
+| Pixel 7 Pro and the Pixel 8, 9 and 10 families | Can be built, **not tested on real phones** ([list](docs/devices.md#more-pixels)) |
+| Pixel 11 family | Waiting for LineageOS support |
+| Clicks Communicator | Target. A generic image is staged ([plan](docs/clicks-communicator.md)); a full port waits for a device tree |
 
 ## Docs
 
@@ -38,7 +40,9 @@ A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by def
 | [docs/sandboxed-google-play.md](docs/sandboxed-google-play.md) | The opt-in Google Play plan, and RCS |
 | [docs/messaging.md](docs/messaging.md) | Messages app, RCS landscape, Matrix plan |
 | [docs/android-auto.md](docs/android-auto.md) | Making Android Auto work, our car apps, and the AARE redesign path |
-| [docs/devices.md](docs/devices.md) | Pixel 7 and Communicator research |
+| [docs/devices.md](docs/devices.md) | Which phones we can build for, and what's known about them |
+| [docs/pixel-install.md](docs/pixel-install.md) | Installing on Pixels other than the 7 |
+| [docs/clicks-communicator.md](docs/clicks-communicator.md) | What's ready for the Communicator, and the first-day checklist |
 | [docs/testing-and-safety.md](docs/testing-and-safety.md) | Emulator plan, build VM, how not to brick the phone |
 | [docs/licensing.md](docs/licensing.md) | Why Apache-2.0, and the license of every component |
 

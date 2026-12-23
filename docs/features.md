@@ -378,7 +378,7 @@ If any check fails, the network is treated as untrusted and the VPN goes on.
 
 ## Clicks Communicator extras
 
-(Phase 9, once a community device tree exists.)
+(Phase 9, once a community device tree exists. What's staged now, and how each part would be tried: [clicks-communicator.md](clicks-communicator.md).)
 
 - **Type-to-act from the home screen:** start typing on the physical keyboard to search, launch apps, or run actions, like BlackBerry 10's "Instant Actions".
 - **System-wide keyboard shortcuts.**

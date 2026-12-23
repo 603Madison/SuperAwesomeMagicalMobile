@@ -1,6 +1,6 @@
 # Notes for Claude sessions
 
-This repo plans (and will later contain) a de-Googled, FOSS-first ROM built on LineageOS. It targets the Pixel 7 now and the Clicks Communicator later. Read these before doing anything:
+This repo plans (and will later contain) a de-Googled, FOSS-first ROM built on LineageOS. It targets the Pixel 7 now and the Clicks Communicator later; other Pixels can be built but are untested (`build/devices`). Read these before doing anything:
 
 1. [ROADMAP.md](ROADMAP.md): the current phase and what's next.
 2. [docs/DECISIONS.md](docs/DECISIONS.md): settled decisions. Don't re-argue ✅ ones. Ask the owner about ⏳ ones.
