@@ -31,7 +31,8 @@ IMAGE="localhost/sama-voice:jdk21"
 LEX_IMAGE="localhost/sama-voice-lexicon:py313"
 SRC="$SAMA_ROOT/voice-src"
 CACHE="$SAMA_ROOT/voice-cache"
-OUT="$SAMA_ROOT/prebuilt-voice"
+mkdir -p "$SAMA_ROOT/${SAMA_TEST_APPS:+test-apps/}"
+OUT="$SAMA_ROOT/${SAMA_TEST_APPS:+test-apps/}prebuilt-voice"   # SAMA_TEST_APPS=1: not for releases
 GRADLE_HOME="$SAMA_ROOT/aare-gradle"   # shared with AARE: one Gradle cache
 SDK="$SAMA_ROOT/aare-sdk"              # shared with AARE: one Android SDK
 JOBS="${JOBS:-$(( ($(nproc) + 1) / 2 ))}"

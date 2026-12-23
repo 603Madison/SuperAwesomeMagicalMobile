@@ -23,7 +23,8 @@ SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
 APP_DIR="$REPO_DIR/apps/SamaStore"
 IMAGE="localhost/sama-aare:jdk21"
 SRC="$SAMA_ROOT/store-src"
-OUT="$SAMA_ROOT/prebuilt-store"
+mkdir -p "$SAMA_ROOT/${SAMA_TEST_APPS:+test-apps/}"
+OUT="$SAMA_ROOT/${SAMA_TEST_APPS:+test-apps/}prebuilt-store"   # SAMA_TEST_APPS=1: not for releases
 GRADLE_HOME="$SAMA_ROOT/store-gradle"
 SDK="$SAMA_ROOT/aare-sdk"
 
