@@ -16,13 +16,13 @@
 
 package org.superawesomemagical.wellbeing.ui
 
-import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.text.format.DateFormat
 import android.widget.EditText
+import android.widget.TimePicker
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -367,8 +367,9 @@ class AppRuleFragment : PreferenceFragmentCompat() {
                 var mask = 0
                 for (i in 0..6) if (checked[i]) mask = mask or (1 shl i)
                 if (mask == 0) mask = Window.ALL_DAYS
-                pickTime(R.string.start_time) { startMin ->
-                    pickTime(R.string.end_time) { endMin ->
+                val bed = kind == RuleKind.BEDTIME
+                pickTime(R.string.start_time, if (bed) 22 else 9) { startMin ->
+                    pickTime(R.string.end_time, if (bed) 7 else 17) { endMin ->
                         rule = rule.copy(windows = rule.windows + Window(mask, startMin, endMin))
                         rebuild()
                     }
@@ -378,13 +379,23 @@ class AppRuleFragment : PreferenceFragmentCompat() {
             .show()
     }
 
-    private fun pickTime(titleRes: Int, onPicked: (Int) -> Unit) {
-        val now = Calendar.getInstance()
-        TimePickerDialog(requireContext(), { _, h, m -> onPicked(h * 60 + m) },
-            now.get(Calendar.HOUR_OF_DAY), 0, DateFormat.is24HourFormat(requireContext())).apply {
-            setTitle(titleRes)
-            show()
+    /** Android's own clock pop-up never shows a title, and two clocks in a row need one. */
+    private fun pickTime(titleRes: Int, startHour: Int, onPicked: (Int) -> Unit) {
+        val ctx = requireContext()
+        val clock = TimePicker(ctx).apply {
+            setIs24HourView(DateFormat.is24HourFormat(ctx))
+            hour = startHour
+            minute = 0
         }
+        AlertDialog.Builder(ctx)
+            .setTitle(titleRes)
+            .setView(clock)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                clock.clearFocus()
+                onPicked(clock.hour * 60 + clock.minute)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun deleteWindow(index: Int) {
