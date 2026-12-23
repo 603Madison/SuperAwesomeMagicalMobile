@@ -18,6 +18,29 @@ class Store(private val context: Context) {
 
     fun now(): Map<Item, String> = Item.entries.associateWith { it.now() }
 
+    // ------------------------------------------------------------------ Setup presets
+
+    /** The preset chosen so far in the setup wizard, or null. */
+    fun preset(): Preset? = Preset.entries.firstOrNull { it.name == notes.getString(PRESET, null) }
+
+    /** Going back in the wizard and choosing another preset leaves nothing of the first one behind. */
+    fun choose(preset: Preset) {
+        clearPreset()
+        val changes = Presets.changes(KNOBS.associateWith { it.now() }, preset)
+        notes.edit().putString(PRESET, preset.name).putString(PRESET_NOTE, Levels.write(changes)).commit()
+        changes.forEach { it.item.set(it.to) }
+    }
+
+    /** Puts back what the preset changed, except settings the person has changed since. */
+    fun clearPreset() {
+        val preset = preset() ?: return
+        Presets.restore(KNOBS.associateWith { it.now() }, preset, Levels.read(notes.getString(PRESET_NOTE, null)))
+            .forEach { (item, old) -> item.set(old) }
+        notes.edit().remove(PRESET).remove(PRESET_NOTE).commit()
+    }
+
+    // ------------------------------------------------------------------ Protection levels
+
     /** Changes the settings and remembers how they were, for [undo]. */
     fun choose(level: Level) {
         val changes = Levels.changes(now(), level)
@@ -27,7 +50,7 @@ class Store(private val context: Context) {
     }
 
     /** The settings that [undo] would really change. Empty means there's nothing to undo. */
-    fun undoable(): Map<Item, String> = Levels.read(notes.getString(NOTE, null)).filter { (item, old) -> item.now() != old }
+    fun undoable(): Map<Knob, String> = Levels.read(notes.getString(NOTE, null)).filter { (item, old) -> item.now() != old }
 
     fun undo() {
         undoable().forEach { (item, old) -> item.set(old) }
@@ -38,14 +61,15 @@ class Store(private val context: Context) {
         notes.edit().remove(NOTE).apply()
     }
 
-    private fun Item.now(): String {
+    private fun Knob.now(): String {
         val value = when (place) {
             Place.GLOBAL -> Settings.Global.getString(resolver, key)
             Place.SECURE -> Settings.Secure.getString(resolver, key)
             Place.LINEAGE_SYSTEM -> LineageSettings.System.getString(resolver, key)
+            Place.LINEAGE_SECURE -> LineageSettings.Secure.getString(resolver, key)
         }
         return when (value) {
-            null, "" -> balanced
+            null, "" -> usual
             // Android's own on/off settings may also be written as words.
             "true" -> "1"
             "false" -> "0"
@@ -53,15 +77,18 @@ class Store(private val context: Context) {
         }
     }
 
-    private fun Item.set(value: String) {
+    private fun Knob.set(value: String) {
         when (place) {
             Place.GLOBAL -> Settings.Global.putString(resolver, key, value)
             Place.SECURE -> Settings.Secure.putString(resolver, key, value)
             Place.LINEAGE_SYSTEM -> LineageSettings.System.putString(resolver, key, value)
+            Place.LINEAGE_SECURE -> LineageSettings.Secure.putString(resolver, key, value)
         }
     }
 
     private companion object {
         const val NOTE = "before"
+        const val PRESET = "preset"
+        const val PRESET_NOTE = "before_preset"
     }
 }

@@ -98,6 +98,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D91 | Wellbeing groups, Focus and Bedtime: the strictest rule wins; phone, texts and alarms are never paused by them | 🏗 |
 | D92 | Trusted networks: trust follows the saved network, with optional router and home checks; a failed check means the normal Wi-Fi rule | 🏗 |
 | D93 | Homelab profile: one QR code or file, previewed first; updates can come from your own server | 🏗 |
+| D94 | Setup presets: "Just make it work", "Max privacy", "Tinkerer"; every setup page shows "Step 3 of 9" | 🏗 |
 
 ---
 
@@ -730,3 +731,20 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Plain JSON, not signed or encrypted.** Easy to make by hand or with `tools/homelab-profile.py`. The price: a profile with a VPN key in it has to be kept private.
 - **Updates from your own server:** a small patch to the Updater reads the address from the global setting `sama_update_server` (https only). Updates still have to carry our signature, so a server can hold them back but can't change them. `tools/mirror-updates.py` keeps the copy.
 - **Later:** a page in the setup wizard, and finding the servers from just your domain.
+
+### D94: Setup presets and a step counter 🏗
+- **What (2026-12-23, written, not tested on a device yet):** right after the language, setup asks "How do you want to use this phone?" There are three answers, or Skip.
+
+| | Protection level | Also changes | Setup pages left out |
+|---|---|---|---|
+| **Just make it work** | Balanced | Nothing | Protection level, font, colors, navigation |
+| **Max privacy** | Hardened | Location off, notification text hidden on the lock screen | Protection level |
+| **Tinkerer** | Balanced | Developer options and the advanced restart menu on | Protection level |
+
+- **Nothing is marked in advance.** Next only works after you pick a card. Skip keeps our usual settings and shows every page.
+- **Changing your mind is safe.** Go back and pick another one: what the first one changed is put back, except settings you changed yourself in between.
+- **Tinkerer doesn't turn on USB debugging.** That stays your own choice, because it lets a computer into the phone.
+- **Max privacy doesn't touch emergency calls or assisted GPS.** It only sets the ordinary location switch, which the location page then shows as off.
+- **"Step 3 of 9"** in the corner counts only the pages your phone will really show. Pages from Android's own Settings (Wi-Fi, screen lock) can't show it, but they are counted. The total can change when a SIM is found or after you pick a preset.
+- **How:** the page is in `SamaProtection`; SetupWizard patch 0004 opens it, leaves pages out and counts.
+- **Waiting:** "Do you need Google apps?" isn't asked yet. Google's apps can only be put on the phone from a computer for now (D54), so a "yes" would lead nowhere.

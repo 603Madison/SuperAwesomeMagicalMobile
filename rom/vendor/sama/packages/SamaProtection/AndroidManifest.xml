@@ -36,7 +36,20 @@
             <meta-data android:name="com.android.settings.order" android:value="-5" />
         </activity>
 
-        <!-- The setup wizard's page. Only the system may open it. -->
+        <!-- The setup wizard's "How do you want to use this phone?" page. Only the system may open it. -->
+        <activity
+            android:name=".PresetActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:theme="@style/Theme.Setup">
+            <intent-filter>
+                <action android:name="org.superawesomemagical.protection.PRESET" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- The setup wizard's protection level page. Only the system may open it. -->
         <activity
             android:name=".SetupActivity"
             android:exported="true"

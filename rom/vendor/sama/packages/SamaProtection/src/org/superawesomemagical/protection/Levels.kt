@@ -4,16 +4,27 @@
 package org.superawesomemagical.protection
 
 /** Where Android keeps a setting. */
-enum class Place { GLOBAL, SECURE, LINEAGE_SYSTEM }
+enum class Place { GLOBAL, SECURE, LINEAGE_SYSTEM, LINEAGE_SECURE }
 
 enum class Level { RELAXED, BALANCED, HARDENED }
+
+/** One real Android setting. [usual] is the ROM's own default. */
+sealed interface Knob {
+    val name: String
+    val place: Place
+    val key: String
+    val usual: String
+}
 
 /**
  * Every setting a level sets. Each one also has its own switch in Settings. Only settings that
  * really work in this ROM belong here. BALANCED is always the ROM's own default, so a phone nobody
  * has touched is at Balanced (LevelsTest checks what it can of that).
  */
-enum class Item(val place: Place, val key: String, val relaxed: String, val balanced: String, val hardened: String) {
+enum class Item(
+    override val place: Place, override val key: String,
+    val relaxed: String, val balanced: String, val hardened: String,
+) : Knob {
     /** Hours locked before the phone restarts itself. 0 = never. SamaAutoRebootService. */
     RESTART(Place.GLOBAL, "sama_auto_reboot_hours", "0", "72", "18"),
     /** LineageOS's switch. Fingerprint PIN follows it too. */
@@ -25,6 +36,8 @@ enum class Item(val place: Place, val key: String, val relaxed: String, val bala
     /** Milliseconds without a device before Bluetooth turns off. 0 = never. */
     BLUETOOTH(Place.GLOBAL, "bluetooth_off_timeout", "0", "0", "900000");
 
+    override val usual get() = balanced
+
     fun at(level: Level): String = when (level) {
         Level.RELAXED -> relaxed
         Level.BALANCED -> balanced
@@ -32,7 +45,7 @@ enum class Item(val place: Place, val key: String, val relaxed: String, val bala
     }
 }
 
-class Change(val item: Item, val from: String, val to: String)
+class Change(val item: Knob, val from: String, val to: String)
 
 object Levels {
     /** The level these values are exactly, or null for the person's own mix. */
@@ -49,12 +62,12 @@ object Levels {
 
     // ------------------------------------------------------------------ The undo note
 
-    /** "RESTART=72,WIFI=0": what the settings were before the last level was chosen. */
+    /** "RESTART=72,WIFI=0": what the settings were before the last choice. */
     fun write(changes: List<Change>): String = changes.joinToString(",") { "${it.item.name}=${it.from}" }
 
-    /** Only whole numbers come back out, whatever is in the note. */
-    fun read(note: String?): Map<Item, String> = note.orEmpty().split(",").mapNotNull { part ->
-        val item = Item.entries.firstOrNull { it.name == part.substringBefore("=") }
+    /** Only settings we know and whole numbers come back out, whatever is in the note. */
+    fun read(note: String?): Map<Knob, String> = note.orEmpty().split(",").mapNotNull { part ->
+        val item = KNOBS.firstOrNull { it.name == part.substringBefore("=") }
         val value = part.substringAfter("=", "").takeIf { it.toLongOrNull() != null }
         if (item == null || value == null) null else item to value
     }.toMap()

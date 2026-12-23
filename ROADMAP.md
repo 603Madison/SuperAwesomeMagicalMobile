@@ -134,10 +134,10 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** a fresh install can scan one QR code and end up synced with your servers, and joining café Wi-Fi brings your VPN up automatically with nothing leaking first.
 
 **Setup wizard**
-- [ ] Usage presets: *Just make it work* / *Max privacy* / *Tinkerer*.
+- [ ] Usage presets: *Just make it work* / *Max privacy* / *Tinkerer*. *Written 2026-12-23 (D94). Not tested on a device yet.*
 - [ ] Security presets: Relaxed / **Balanced** / Hardened. *Written 2026-12-22 ("Protection level", D89): in Settings and as a setup page. Not tested on a device yet.*
 - [ ] Font picker. *Written 2026-12-22 (D90): Settings > Display > Font, and a setup page. Not tested on a device yet.*
-- [ ] A progress indicator. Every step is skippable, with no dark patterns.
+- [ ] A progress indicator. Every step is skippable, with no dark patterns. *Written 2026-12-23 ("Step 3 of 9", D94). Not tested on a device yet.*
 
 **Homelab profile** (details in [`docs/features.md`](docs/features.md#homelab-integration))
 - [~] Import from a QR code or config file. *Written 2026-12-23 (D93), not tested on a device yet. The phone sets up the VPN, home network, Private DNS, location and update servers; the other addresses are shown for you to fill in. The setup wizard page comes later.* One import sets up:
@@ -188,7 +188,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **Opt-in experience**
 - [ ] Google app source: our mirror, or bring your own. The OS only accepts APKs signed with Google's key.
-- [ ] Setup asks "Do you need Google apps? Most people don't." The default is **No**.
+- [ ] Setup asks "Do you need Google apps? Most people don't." The default is **No**. *Waits for a way to get Google's apps without a computer (D94).*
 - [x] **Per-app switch (D76):** "Allow Google Play services" in each app's App info, off by default; apps with it off can't see Google's apps. A notification offers it after a Play Store install.
 - [ ] An option to install into Private Space (a "Google box").
 - [ ] 🔒 Reroute Play's location requests to our network location.

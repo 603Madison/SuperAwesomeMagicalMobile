@@ -4,7 +4,12 @@
 package org.superawesomemagical.fonts
 
 import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.widget.RadioGroup
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.setupcompat.template.FooterBarMixin
 import com.google.android.setupcompat.template.FooterButton
@@ -40,10 +45,28 @@ class SetupActivity : AppCompatActivity() {
             .setTheme(com.google.android.setupdesign.R.style.SudGlifButton_Secondary)
             .setListener { leave(RESULT_SKIP) }
             .build())
+        intent.getStringExtra(EXTRA_STEP)?.let { showStep(it) }
+    }
+
+    /** "Step 3 of 9", in the top corner like on the wizard's own pages. */
+    private fun showStep(step: String) {
+        val label = TextView(this, null, 0, R.style.StepLabel)
+        label.text = step
+        addContentView(label, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
+        label.setOnApplyWindowInsetsListener { view, insets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            view.translationY = bars.top.toFloat()
+            insets
+        }
+        label.requestApplyInsets()
     }
 
     private fun leave(result: Int) {
         setResult(result)
         finish()
+    }
+
+    private companion object {
+        const val EXTRA_STEP = "org.superawesomemagical.extra.STEP"
     }
 }

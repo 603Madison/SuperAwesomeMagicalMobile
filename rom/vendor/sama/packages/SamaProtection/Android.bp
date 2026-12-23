@@ -1,5 +1,6 @@
 // "Protection level": Relaxed, Balanced or Hardened in one tap (D17, D89). Shown in Settings >
-// Security & privacy > More security & privacy, and as a page of the setup wizard. It only changes
+// Security & privacy > More security & privacy, and as a page of the setup wizard. Also
+// the wizard's "How do you want to use this phone?" page (D94). It only changes
 // settings that also have their own switch elsewhere. No internet permission. Our own code.
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
@@ -27,12 +28,13 @@ android_app {
     },
 }
 
-// Checks what each level changes:
+// Checks what each level and preset changes:
 //   m SamaProtectionLevelsTest, then run it on the build machine (atest --host, or java -jar)
 java_test_host {
     name: "SamaProtectionLevelsTest",
     srcs: [
         "src/org/superawesomemagical/protection/Levels.kt",
+        "src/org/superawesomemagical/protection/Presets.kt",
         "tests/**/*.kt",
     ],
     static_libs: ["junit"],

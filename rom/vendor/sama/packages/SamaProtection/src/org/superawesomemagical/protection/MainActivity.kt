@@ -81,7 +81,7 @@ class LevelsFragment : PreferenceFragmentCompat() {
 
     private fun askUndo() {
         val now = store.now()
-        val changes = store.undoable().map { (item, old) -> Change(item, now.getValue(item), old) }
+        val changes = store.undoable().map { (item, old) -> Change(item, now[item] ?: item.usual, old) }
         if (changes.isEmpty()) rebuild() else confirm(getString(R.string.undo), changes, R.string.undo) { store.undo() }
     }
 

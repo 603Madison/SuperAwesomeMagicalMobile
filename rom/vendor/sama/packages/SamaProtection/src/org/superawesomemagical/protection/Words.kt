@@ -19,15 +19,31 @@ object Words {
         Level.HARDENED -> R.string.hardened_about
     }
 
-    fun name(item: Item): Int = when (item) {
+    fun name(preset: Preset): Int = when (preset) {
+        Preset.JUST_WORKS -> R.string.just_works
+        Preset.MAX_PRIVACY -> R.string.max_privacy
+        Preset.TINKERER -> R.string.tinkerer
+    }
+
+    fun about(preset: Preset): Int = when (preset) {
+        Preset.JUST_WORKS -> R.string.just_works_about
+        Preset.MAX_PRIVACY -> R.string.max_privacy_about
+        Preset.TINKERER -> R.string.tinkerer_about
+    }
+
+    fun name(item: Knob): Int = when (item) {
         Item.RESTART -> R.string.restart
         Item.SCRAMBLE -> R.string.scramble
         Item.SENSORS -> R.string.sensors
         Item.WIFI -> R.string.wifi
         Item.BLUETOOTH -> R.string.bluetooth
+        Extra.LOCATION -> R.string.location
+        Extra.NOTIFICATIONS -> R.string.notifications
+        Extra.DEVELOPER -> R.string.developer
+        Extra.ADVANCED_RESTART -> R.string.advanced_restart
     }
 
-    fun value(context: Context, item: Item, value: String): String {
+    fun value(context: Context, item: Knob, value: String): String {
         val number = value.toLongOrNull() ?: return value
         return when (item) {
             Item.RESTART ->
@@ -37,7 +53,7 @@ object Words {
                 if (number <= 0) context.getString(R.string.never)
                 else plural(context, R.plurals.minutes, maxOf(1, number / 60_000))
             Item.SENSORS -> context.getString(if (number == 0L) R.string.blocked else R.string.allowed)
-            Item.SCRAMBLE -> context.getString(if (number == 0L) R.string.off else R.string.on)
+            Item.SCRAMBLE, is Extra -> context.getString(if (number == 0L) R.string.off else R.string.on)
         }
     }
 

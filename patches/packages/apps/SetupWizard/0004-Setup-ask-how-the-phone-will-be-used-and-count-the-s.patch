@@ -1,0 +1,373 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 07:12:01 -0500
+Subject: [PATCH] Setup: ask how the phone will be used, and count the steps
+
+A new page after the language: "Just make it work", "Max privacy" or
+"Tinkerer". Our Protection level app shows it. Every choice already
+includes a protection level, so that page is left out; "Just make it
+work" also leaves out the font, theme and navigation pages.
+
+Each page also says "Step 3 of 9" in the corner. Only pages that will
+really be shown on this phone are counted.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: Iad69d3cde3c176406524e41371de4613aa74b06a
+
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index b048a9c..af154c6 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -263,6 +263,19 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity
++            android:name=".user.PresetActivity"
++            android:label="@string/activity_label_empty"
++            android:configChanges="mcc|mnc"
++            android:immersive="true"
++            android:exported="false"
++            android:windowSoftInputMode="stateAlwaysHidden">
++            <intent-filter>
++                <action android:name="org.lineageos.setupwizard.PRESET" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++        </activity>
++
+         <activity
+             android:name=".user.ProtectionLevelActivity"
+             android:label="@string/activity_label_empty"
+diff --git a/app/src/main/java/org/lineageos/setupwizard/SetupWizardApp.kt b/app/src/main/java/org/lineageos/setupwizard/SetupWizardApp.kt
+index 95056e1..f900b38 100644
+--- a/app/src/main/java/org/lineageos/setupwizard/SetupWizardApp.kt
++++ b/app/src/main/java/org/lineageos/setupwizard/SetupWizardApp.kt
+@@ -25,6 +25,8 @@ const val ACTION_LOAD = "com.android.wizard.LOAD"
+ const val EXTRA_WIZARD_BUNDLE = "wizardBundle"
+ const val EXTRA_SCRIPT_URI = "scriptUri"
+ const val EXTRA_ACTION_ID = "actionId"
++/** "Step 3 of 9" for our own setup pages in other apps. */
++const val EXTRA_STEP = "org.superawesomemagical.extra.STEP"
+ const val EXTRA_RESULT_CODE = "com.android.setupwizard.ResultCode"
+ const val EXTRA_PREFS_SHOW_BUTTON_BAR = "extra_prefs_show_button_bar"
+ const val EXTRA_PREFS_SHOW_SKIP = "extra_prefs_show_skip"
+diff --git a/app/src/main/java/org/lineageos/setupwizard/base/BaseSetupWizardActivity.kt b/app/src/main/java/org/lineageos/setupwizard/base/BaseSetupWizardActivity.kt
+index 2c716dc..0ae9a9d 100644
+--- a/app/src/main/java/org/lineageos/setupwizard/base/BaseSetupWizardActivity.kt
++++ b/app/src/main/java/org/lineageos/setupwizard/base/BaseSetupWizardActivity.kt
+@@ -12,8 +12,13 @@ import android.net.wifi.WifiManager
+ import android.os.Bundle
+ import android.text.TextUtils
+ import android.util.Log
++import android.view.Gravity
+ import android.view.View
++import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
++import android.view.WindowInsets
+ import android.widget.Button
++import android.widget.FrameLayout
++import android.widget.TextView
+ import androidx.activity.OnBackPressedCallback
+ import androidx.activity.result.ActivityResult
+ import androidx.activity.result.ActivityResultLauncher
+@@ -36,6 +41,7 @@ import org.lineageos.setupwizard.LOGV
+ import org.lineageos.setupwizard.R
+ import org.lineageos.setupwizard.util.SetupWizardUtils
+ import org.lineageos.setupwizard.wizardmanager.WizardManager
++import org.lineageos.setupwizard.wizardmanager.WizardSteps
+ 
+ abstract class BaseSetupWizardActivity : AppCompatActivity() {
+ 
+@@ -83,6 +89,7 @@ abstract class BaseSetupWizardActivity : AppCompatActivity() {
+     override fun onResume() {
+         if (LOGV) logActivityState("onResume")
+         super.onResume()
++        showStep()
+     }
+ 
+     override fun onPause() {
+@@ -138,6 +145,49 @@ abstract class BaseSetupWizardActivity : AppCompatActivity() {
+         return nextAction.getIntent()?.action == ACTION_SETUP_COMPLETE
+     }
+ 
++    /** "Step 3 of 9", or null for a page that isn't a step. */
++    protected fun stepLabel(): String? {
++        if (SetupWizardUtils.hasLeanback(this)) return null
++        val wizardBundle = intent.getBundleExtra(EXTRA_WIZARD_BUNDLE) ?: return null
++        val scriptUri = wizardBundle.getString(EXTRA_SCRIPT_URI) ?: return null
++        val actionId = wizardBundle.getString(EXTRA_ACTION_ID) ?: return null
++        return runCatching { WizardSteps.label(this, scriptUri, actionId) }
++            .onFailure { Log.w(TAG, "Could not count the steps", it) }
++            .getOrNull()
++    }
++
++    /**
++     * Puts the step in the top corner, across from the Back button. Updated on every resume: an
++     * answer on another page can change how many steps there are.
++     */
++    private fun showStep() {
++        // The loading page is only behind a page from another app.
++        if (isFinishing || layoutResId == -1 || layoutResId == R.layout.setup_loading_page) return
++        val label = stepLabel()
++        val view =
++            findViewById<TextView>(R.id.setup_step)
++                ?: if (label == null) return else addStepView()
++        view.text = label
++        view.visibility = if (label == null) View.GONE else View.VISIBLE
++    }
++
++    private fun addStepView(): TextView {
++        val view = TextView(this, null, 0, R.style.SetupStep)
++        view.id = R.id.setup_step
++        addContentView(
++            view,
++            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END),
++        )
++        view.setOnApplyWindowInsetsListener { v, insets ->
++            val bars =
++                insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
++            v.translationY = bars.top.toFloat()
++            insets
++        }
++        view.requestApplyInsets()
++        return view
++    }
++
+     private fun setupFooterBar() {
+         val mixin = glifLayout.getMixin(FooterBarMixin::class.java)
+         footerBarMixin = mixin
+diff --git a/app/src/main/java/org/lineageos/setupwizard/base/SubBaseActivity.kt b/app/src/main/java/org/lineageos/setupwizard/base/SubBaseActivity.kt
+index 017518d..dd08d51 100644
+--- a/app/src/main/java/org/lineageos/setupwizard/base/SubBaseActivity.kt
++++ b/app/src/main/java/org/lineageos/setupwizard/base/SubBaseActivity.kt
+@@ -12,6 +12,7 @@ import androidx.activity.result.ActivityResult
+ import androidx.activity.result.ActivityResultLauncher
+ import com.google.android.setupcompat.util.ResultCodes.RESULT_ACTIVITY_NOT_FOUND
+ import org.lineageos.setupwizard.EXTRA_SCRIPT_URI
++import org.lineageos.setupwizard.EXTRA_STEP
+ import org.lineageos.setupwizard.EXTRA_WIZARD_BUNDLE
+ import org.lineageos.setupwizard.LOGV
+ import org.lineageos.setupwizard.R
+@@ -65,6 +66,7 @@ abstract class SubBaseActivity : BaseSetupWizardActivity() {
+                 subactivityIntent.putExtra(EXTRA_WIZARD_BUNDLE, it)
+             }
+         }
++        stepLabel()?.let { subactivityIntent.putExtra(EXTRA_STEP, it) }
+         runCatching { subactivityResultLauncher.launch(subactivityIntent) }
+             .onFailure {
+                 Log.w(TAG, "activity not found; start next screen and finish; intent=$parentIntent")
+diff --git a/app/src/main/java/org/lineageos/setupwizard/user/PresetActivity.kt b/app/src/main/java/org/lineageos/setupwizard/user/PresetActivity.kt
+new file mode 100644
+index 0000000..21944fe
+--- /dev/null
++++ b/app/src/main/java/org/lineageos/setupwizard/user/PresetActivity.kt
+@@ -0,0 +1,61 @@
++/*
++ * SPDX-FileCopyrightText: 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.lineageos.setupwizard.user
++
++import android.content.Intent
++import androidx.activity.result.ActivityResult
++import org.lineageos.setupwizard.base.SubBaseActivity
++import org.lineageos.setupwizard.settings.NavigationSettingsActivity
++import org.lineageos.setupwizard.settings.ThemeSettingsActivity
++import org.lineageos.setupwizard.util.SetupWizardUtils
++
++/**
++ * "How do you want to use this phone?", shown by the "Protection level" app. The answer decides
++ * which later pages are left out. Pages are left out by disabling them, like the wizard already
++ * does elsewhere: a page that skipped itself would break the Back button.
++ */
++class PresetActivity : SubBaseActivity() {
++
++    override fun onStartSubactivity() {
++        startSubactivity(Intent(ACTION_PRESET).setPackage(PACKAGE))
++    }
++
++    override fun onSubactivityResult(activityResult: ActivityResult) {
++        if (activityResult.resultCode == RESULT_CANCELED) {
++            super.onSubactivityResult(activityResult)
++            return
++        }
++        // Skip gives RESULT_SKIP: then every page is shown, also after coming back here.
++        val chosen = activityResult.resultCode == RESULT_OK
++        val fewer = chosen && activityResult.data?.getBooleanExtra(EXTRA_FEWER, false) == true
++        // Every preset already includes a protection level.
++        show(ProtectionLevelActivity::class.java, !chosen)
++        FEWER_LEAVES_OUT.forEach { show(it, !fewer) }
++        nextAction(activityResult.resultCode)
++    }
++
++    private fun show(page: Class<*>, shown: Boolean) {
++        if (shown) {
++            SetupWizardUtils.enableComponent(this, page)
++        } else {
++            SetupWizardUtils.disableComponent(this, page)
++        }
++    }
++
++    companion object {
++        private const val PACKAGE = "org.superawesomemagical.protection"
++        private const val ACTION_PRESET = "$PACKAGE.PRESET"
++        private const val EXTRA_FEWER = "org.superawesomemagical.extra.FEWER_QUESTIONS"
++
++        /** Pages about looks and feel, with good defaults. All of them are in Settings too. */
++        private val FEWER_LEAVES_OUT =
++            listOf(
++                FontActivity::class.java,
++                ThemeSettingsActivity::class.java,
++                NavigationSettingsActivity::class.java,
++            )
++    }
++}
+diff --git a/app/src/main/java/org/lineageos/setupwizard/wizardmanager/WizardManager.kt b/app/src/main/java/org/lineageos/setupwizard/wizardmanager/WizardManager.kt
+index 49c1e7a..0da365f 100644
+--- a/app/src/main/java/org/lineageos/setupwizard/wizardmanager/WizardManager.kt
++++ b/app/src/main/java/org/lineageos/setupwizard/wizardmanager/WizardManager.kt
+@@ -167,6 +167,18 @@ class WizardManager : Activity() {
+             resultCode: Int,
+         ): WizardAction? = checkNextAction(context, scriptUri, actionId, resultCode)
+ 
++        /** The pages in order when nothing is skipped, without the ones that are turned off. */
++        fun getPages(context: Context, scriptUri: String): List<WizardAction> {
++            val script = getWizardScript(context, scriptUri)
++            val seen = mutableSetOf<String>()
++            return generateSequence(script.firstAction) {
++                    script.getNextAction(it.id, RESULT_OK)
++                }
++                .takeWhile { seen.add(it.id) }
++                .filter { isActionAvailable(context, it) }
++                .toList()
++        }
++
+         private fun checkNextAction(
+             context: Context,
+             scriptUri: String,
+diff --git a/app/src/main/java/org/lineageos/setupwizard/wizardmanager/WizardSteps.kt b/app/src/main/java/org/lineageos/setupwizard/wizardmanager/WizardSteps.kt
+new file mode 100644
+index 0000000..58afc22
+--- /dev/null
++++ b/app/src/main/java/org/lineageos/setupwizard/wizardmanager/WizardSteps.kt
+@@ -0,0 +1,61 @@
++/*
++ * SPDX-FileCopyrightText: 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.lineageos.setupwizard.wizardmanager
++
++import android.content.Context
++import android.content.Intent
++import android.view.WindowManagerPolicyConstants.NAV_BAR_MODE_3BUTTON_OVERLAY
++import android.view.WindowManagerPolicyConstants.NAV_BAR_MODE_GESTURAL_OVERLAY
++import lineageos.hardware.LineageHardwareManager
++import org.lineageos.setupwizard.R
++import org.lineageos.setupwizard.util.SetupWizardUtils
++
++/**
++ * "Step 3 of 9". Counts only pages that will really be shown on this phone, so the number of steps
++ * doesn't promise more than there is.
++ */
++object WizardSteps {
++
++    /** The text for page [actionId], or null for a page that isn't a step (welcome, finish). */
++    fun label(context: Context, scriptUri: String, actionId: String): String? {
++        val steps =
++            WizardManager.getPages(context, scriptUri)
++                .filter { isStep(context, it.getIntent()?.action) }
++                .map { it.id }
++        val index = steps.indexOf(actionId)
++        return if (index < 0) null
++        else context.getString(R.string.setup_step, index + 1, steps.size)
++    }
++
++    /** The same conditions these pages use to skip themselves. */
++    private fun isStep(context: Context, action: String?): Boolean =
++        when (action?.removePrefix(PREFIX)) {
++            null,
++            "LINEAGE_WELCOME",
++            "LINEAGE_SETUP_COMPLETE",
++            "LINEAGE_BLUETOOTH_SETUP" -> false
++            "LINEAGE_NETWORK_SETUP" ->
++                (SetupWizardUtils.hasWifi(context) || SetupWizardUtils.hasTelephony(context)) &&
++                    !SetupWizardUtils.isNetworkConnectedToInternetViaEthernet(context)
++            "LINEAGE_SIM_MISSING" ->
++                SetupWizardUtils.hasTelephony(context) && SetupWizardUtils.simMissing(context)
++            "DEVICE_SPECIFIC" ->
++                Intent(ACTION_SETUP_DEVICE).resolveActivity(context.packageManager) != null
++            "LINEAGE_RECOVERY_UPDATE" -> SetupWizardUtils.hasRecoveryUpdater(context)
++            "LINEAGE_SETTINGS" ->
++                LineageHardwareManager.getInstance(context)
++                    .isSupported(LineageHardwareManager.FEATURE_KEY_DISABLE)
++            "LINEAGE_BIOMETRIC_SETTINGS" -> SetupWizardUtils.hasBiometric(context)
++            "LINEAGE_LOCKSCREEN_SETTINGS" -> !SetupWizardUtils.hasBiometric(context)
++            "NAVIGATION_SETTINGS" ->
++                SetupWizardUtils.isPackageInstalled(context, NAV_BAR_MODE_GESTURAL_OVERLAY) &&
++                    SetupWizardUtils.isPackageInstalled(context, NAV_BAR_MODE_3BUTTON_OVERLAY)
++            else -> true
++        }
++
++    private const val PREFIX = "org.lineageos.setupwizard."
++    private const val ACTION_SETUP_DEVICE = "org.lineageos.settings.device.SUW_SETTINGS"
++}
+diff --git a/app/src/main/res/raw/lineage_wizard_script.xml b/app/src/main/res/raw/lineage_wizard_script.xml
+index 3a54ff5..1e5a39b 100644
+--- a/app/src/main/res/raw/lineage_wizard_script.xml
++++ b/app/src/main/res/raw/lineage_wizard_script.xml
+@@ -25,6 +25,12 @@
+     <WizardAction
+         id="locale"
+         wizard:uri="intent:#Intent;action=org.lineageos.setupwizard.LINEAGE_LOCALE;end">
++        <result wizard:action="preset" />
++    </WizardAction>
++
++    <WizardAction
++        id="preset"
++        wizard:uri="intent:#Intent;action=org.lineageos.setupwizard.PRESET;end">
+         <result wizard:action="network_setup" />
+     </WizardAction>
+ 
+diff --git a/app/src/main/res/values/ids.xml b/app/src/main/res/values/ids.xml
+index 8241243..19625f2 100644
+--- a/app/src/main/res/values/ids.xml
++++ b/app/src/main/res/values/ids.xml
+@@ -8,4 +8,5 @@
+     <item name="setup_description" type="id" />
+     <item name="setup_icon" type="id" />
+     <item name="setup_items" type="id" />
++    <item name="setup_step" type="id" />
+ </resources>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index ed0a970..75ebe48 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -23,6 +23,9 @@
+     <string name="ok">OK</string>
+     <string name="loading">Just a sec\u2026</string>
+ 
++    <!-- Shown in the corner of each page -->
++    <string name="setup_step">Step <xliff:g id="step" example="3">%1$d</xliff:g> of <xliff:g id="total" example="9">%2$d</xliff:g></string>
++
+     <!-- Welcome page -->
+     <string name="setup_welcome_message">Welcome to <xliff:g id="name" example="LineageOS">%1$s</xliff:g></string>
+     <string name="setup_managed_profile_welcome_message">Set up your work profile</string>
+diff --git a/app/src/main/res/values/styles.xml b/app/src/main/res/values/styles.xml
+index 14ca26f..39387f5 100644
+--- a/app/src/main/res/values/styles.xml
++++ b/app/src/main/res/values/styles.xml
+@@ -57,4 +57,13 @@
+         <item name="android:statusBarColor">?attr/android:windowBackground</item>
+         <item name="android:navigationBarColor">?attr/android:windowBackground</item>
+     </style>
++
++    <!-- "Step 3 of 9" -->
++    <style name="SetupStep">
++        <item name="android:paddingTop">16dp</item>
++        <item name="android:paddingStart">24dp</item>
++        <item name="android:paddingEnd">24dp</item>
++        <item name="android:textColor">?android:attr/textColorSecondary</item>
++        <item name="android:textSize">14sp</item>
++    </style>
+ </resources>

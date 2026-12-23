@@ -34,8 +34,9 @@ class LevelsTest {
     @Test fun undoNoteComesBackTheSame() {
         val mix = at(Level.BALANCED) + (Item.WIFI to "420000")
         val changes = Levels.changes(mix, Level.HARDENED)
-        val after = mix + changes.associate { it.item to it.to }
-        assertEquals(Level.HARDENED, Levels.matching(after))
+        assertEquals(Item.entries.size, changes.size)
+        val after: Map<Knob, String> = mix + changes.associate { it.item to it.to }
+        assertTrue(changes.all { after[it.item] == (it.item as Item).hardened })
         assertEquals(mix, after + Levels.read(Levels.write(changes)))
     }
 

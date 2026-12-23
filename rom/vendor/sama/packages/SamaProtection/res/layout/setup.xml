@@ -4,9 +4,7 @@
     android:id="@+id/setup"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:icon="@drawable/ic_protection"
-    app:sucHeaderText="@string/setup_title"
-    app:sudDescriptionText="@string/setup_text">
+    android:icon="@drawable/ic_protection">
 
     <LinearLayout
         style="@style/SudContentFrame"
@@ -15,14 +13,14 @@
         android:orientation="vertical">
 
         <RadioGroup
-            android:id="@+id/levels"
+            android:id="@+id/cards"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <RadioButton android:id="@+id/relaxed" style="@style/LevelCard" />
-            <RadioButton android:id="@+id/balanced" style="@style/LevelCard" />
-            <RadioButton android:id="@+id/hardened" style="@style/LevelCard" />
+            <RadioButton android:id="@+id/card1" style="@style/LevelCard" />
+            <RadioButton android:id="@+id/card2" style="@style/LevelCard" />
+            <RadioButton android:id="@+id/card3" style="@style/LevelCard" />
         </RadioGroup>
     </LinearLayout>
 </com.google.android.setupdesign.GlifLayout>

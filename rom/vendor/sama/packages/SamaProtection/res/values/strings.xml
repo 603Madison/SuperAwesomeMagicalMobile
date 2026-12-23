@@ -55,6 +55,20 @@
     <string name="more_title">Worth a look if you pick Hardened</string>
     <string name="more_text">No level turns these on for you:\n\n• Wipe PIN: a second PIN that erases the phone. Settings &gt; Security &amp; privacy &gt; Device unlock.\n\n• Fingerprint PIN: a short PIN after your fingerprint. In the fingerprint settings.\n\n• A new Wi-Fi address every time you connect. In each network\'s Privacy setting.</string>
 
+    <!-- Setup presets -->
+    <string name="preset_title">How do you want to use this phone?</string>
+    <string name="preset_text">This picks a starting point. You can change every part of it later in Settings.</string>
+    <string name="just_works">Just make it work</string>
+    <string name="just_works_about">Our usual settings and the fewest questions. Setup skips the pages about protection, fonts, colors and navigation. A good choice if you\'re not sure.</string>
+    <string name="max_privacy">Max privacy</string>
+    <string name="max_privacy_about">The most protection, but some things take more effort.\n• Location starts off\n• The lock screen hides what notifications say\n• The phone restarts itself after 18 hours locked\n• The PIN keys move around\n• New apps can\'t use motion sensors\n• Unused Wi-Fi and Bluetooth turn off after 15 minutes</string>
+    <string name="tinkerer">Tinkerer</string>
+    <string name="tinkerer_about">Our usual protection, with more to play with.\n• Developer options are on\n• The restart menu also offers recovery and the bootloader\n• USB debugging stays off until you turn it on</string>
+    <string name="location">Location</string>
+    <string name="notifications">Notification text on the lock screen</string>
+    <string name="developer">Developer options</string>
+    <string name="advanced_restart">Advanced restart menu</string>
+
     <!-- Setup wizard -->
     <string name="setup_title">How protected should this phone be?</string>
     <string name="setup_text">You can change this later in Settings &gt; Security &amp; privacy. If you\'re not sure, keep Balanced.</string>
