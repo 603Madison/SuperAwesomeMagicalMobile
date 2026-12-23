@@ -94,7 +94,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] **Mobile data speed limit** for downloads and uploads: 64 kbps to 50 Mbps, or type your own (D61).
 - [x] **"Satellite" in Preferred network type**: use only a satellite network such as T-Satellite, until restart (D62).
 - [~] 🔒 LTE-only mode. *Written (2026-12-22), not built or tested yet: "LTE only (calls need VoLTE)" in Preferred network type. Emergency calls must be checked before it ships.*
-- [ ] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk.
+- [~] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk. *(Written 2026-12-22, not built or tested yet. The emulator can't show this one, it needs a Pixel build. My Verizon Services stays until the owner decides, D87.)*
 - [~] A per-SIM carrier config override engine (D86). *Written (2026-12-22), not built or tested yet: changes apply right away (also after Undo), and "Your changes to this SIM" lists them and resets them. Only settings that emergency calls never read are allowed.*
 - [ ] ⏳ **Force-enable backup calling and SMS** toggle. *Waiting on the owner: it can change how a 911 call is sent when there's no cell signal (D86).* Experimental, off by default. Real test on the Pixel 7 with both lines active, checking calls, plain SMS and MMS separately.
 - [x] **Satellite as regular LTE** toggle ("Bypass satellite data restrictions"): built and verified in the emulator (status bar flips to LTE, real satellite state kept for emergency/SOS), D48. Experimental, off by default. Real data test still to come on the Pixel 7.

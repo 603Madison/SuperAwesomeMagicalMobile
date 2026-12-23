@@ -91,6 +91,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D81 | AARE follows upstream's main at the touchscreen calibration merge until 1.7.0 is tagged | ✅ |
 | D82 | GSI builds (lineage_gsi_arm64) for Treble phones beyond the Pixel 7 | 🏗 |
 | D86 | Carrier overrides: a short fixed list, applied live, one reset per SIM (backup calling: ⏳) | 🏗 |
+| D87 | No carrier remote management (OMA-DM) on the Pixel (My Verizon Services: ⏳) | 🏗 |
 
 ---
 
@@ -620,6 +621,14 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - When a 911 call finds no cell signal, Android can send it over Wi-Fi calling, and it counts backup calling as Wi-Fi calling (`maybeDialOverWlan` in `EmergencyCallDomainSelector`, for carriers set up that way).
   - So forcing it on can add a 911 route the carrier didn't set up. It's only used after the normal search for a cell network, but the dispatcher may get your saved Wi-Fi calling address instead of where you are.
   - That breaks our rule that overrides never change emergency calls. **Not built until the owner decides:** leave it out, or allow this one exception.
+
+### D87: No carrier remote management on the Pixel 🏗
+- **What (2026-12-22, written, not built or tested yet):** Google's Pixel files include apps that let a carrier's server read and change phone settings over the network (OMA-DM). We leave them out.
+- **Gone:** Carrier Provisioning Service (`DMService`) with its helpers (`ConnMO`, `DCMO`, `DiagMon`, `OemDmTrigger`), and Verizon's `AppDirectedSMSService`, which hands some texts to an app instead of your inbox. The accounts built into Carrier Provisioning Service are for Sprint, Verizon and US Cellular.
+- **Kept, because calling needs it:** Wi-Fi calling setup, eSIM, carrier settings, and the calling service itself. We found nothing in them that uses the removed apps.
+- **Small known risk:** a few carriers' settings say VoLTE must be switched on by the carrier first. One of them, Mediacom Mobile (US, runs on Verizon), lists no other way to do that. If VoLTE stays off there, this is the first thing to check. Verizon itself doesn't need it.
+- **⏳ Owner question: My Verizon Services.** It's Verizon's own app, so it's junk for everyone else. But it's also where a Verizon customer enters the address used for 911 over Wi-Fi. Removing it could change emergency calling, so it stays until the owner decides.
+- **Building:** `sama-build` now pulls the Pixel files out again whenever our list of files changes, not only when Google's image does.
 
 ### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗
 - **What (owner, 2026-12-19):** put our launcher, apps and feature set on the TCL Flip 2 / Dumbphone 2 (the companion phone in the main + mini setup) without wiping it. A full ROM if possible. Everything must work with the D-pad, because there's no touchscreen.
