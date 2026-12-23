@@ -66,6 +66,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     SamaProtection
 
+# AI (D95): your own AI server or the Anthropic API, for the assistant and for apps you allow, with
+# a list of exactly what was sent. Shown in Settings > System. Off until it's set up.
+PRODUCT_PACKAGES += \
+    SamaAi
+
 # SAM Home: the SAM greeting widget, like the greeting card on SuperAwesomeMagicalLinux's
 # dashboard (D67). A new phone's first home screen starts with it.
 PRODUCT_PACKAGES += \

@@ -99,6 +99,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D92 | Trusted networks: trust follows the saved network, with optional router and home checks; a failed check means the normal Wi-Fi rule | 🏗 |
 | D93 | Homelab profile: one QR code or file, previewed first; updates can come from your own server | 🏗 |
 | D94 | Setup presets: "Just make it work", "Max privacy", "Tinkerer"; every setup page shows "Step 3 of 9" | 🏗 |
+| D95 | AI: one provider for the whole phone, apps ask first, everything sent is listed; a plain chat as the assistant | 🏗 |
 
 ---
 
@@ -748,3 +749,20 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **"Step 3 of 9"** in the corner counts only the pages your phone will really show. Pages from Android's own Settings (Wi-Fi, screen lock) can't show it, but they are counted. The total can change when a SIM is found or after you pick a preset.
 - **How:** the page is in `SamaProtection`; SetupWizard patch 0004 opens it, leaves pages out and counts.
 - **Waiting:** "Do you need Google apps?" isn't asked yet. Google's apps can only be put on the phone from a computer for now (D54), so a "yes" would lead nowhere.
+
+### D95: The AI provider, its permission, its log and the assistant 🏗
+**TL;DR:** you pick one AI in Settings > System > AI. Apps have to ask before they may use it. A list shows exactly what was sent. Off until you set it up (D18).
+
+- **What (2026-12-23, written, not tested on a device yet):** a new app, `SamaAi`, with four parts.
+  1. **The provider.** Your own server (anything "OpenAI-compatible": Ollama, OpenWebUI, LibreChat, LM Studio, vLLM) or the Anthropic API. You give an address and a key, and pick a model from the server's own list. AI turns on only after that.
+  2. **A permission, "ask your AI".** It's a normal Android permission, so Android's own pop-up asks, and Android's own page takes it back.
+  3. **What was sent.** The exact text, the app, the time, the server and the model. It's written *before* sending: if it can't be written, nothing is sent. Kept for 7 days at most, only on the phone. The key is never in it.
+  4. **Ask the AI.** A plain chat that can be the phone's assistant (hold the power button). It can't see the screen or do things on the phone.
+- **We never make it the default assistant or change the power button for you.** Two rows open Android's pages for that.
+- **Plain http:// only at home:** private addresses, names like `ai.lan`, and Tailscale/Headscale numbers. Everywhere else it must be https, because the key and the questions would be readable.
+- **No redirects.** Otherwise a server could send your key and question somewhere else.
+- **If the AI declines a question,** the assistant says so and leaves that question out of the rest of the chat. We don't use Anthropic's option to let another model answer instead: you picked the model, so only that one answers.
+- **Limits:** two questions at a time for each app, and 200,000 letters for each question.
+- **The assistant's standing instructions** ("plain words, short sentences") go along with every question you ask there. You can read and change them.
+- **The key** is in the app's own storage, encrypted until you unlock the phone, and left out of backups.
+- **Later:** phone actions over MCP, local speech, call screening, models on the phone itself, and filling in the AI address from a homelab profile (D93).

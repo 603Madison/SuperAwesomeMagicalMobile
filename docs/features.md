@@ -396,6 +396,20 @@ If any check fails, the network is treated like any other Wi-Fi, so your Wi-Fi r
 - **Off by default.** Nothing is sent anywhere until you configure a provider.
 - **Per-app permission:** apps request access to the system AI service, and a log shows exactly what was sent where.
 - **Default assistant:** register as Android's assistant, so long-pressing power opens *your* AI.
+
+*The first four (without on-device models) were written 2026-12-23 ([D95](DECISIONS.md)), not tested on a device yet.*
+
+**Set it up:**
+
+1. Open Settings > System > AI > AI provider.
+2. Pick your own server or the Anthropic API, and type the address and key.
+3. Pick a model.
+4. Optional: make it the phone's assistant, and turn on "hold power for the assistant". Both rows are on the same page.
+
+**For app developers:** ask for the permission `org.superawesomemagical.permission.USE_AI`, then bind to the action `org.superawesomemagical.ai.SERVICE` in the package `org.superawesomemagical.ai`. The interface is in [`IAiService.aidl`](../rom/vendor/sama/packages/SamaAi/src/org/superawesomemagical/ai/IAiService.aidl). Text only for now.
+
+**Still to come:**
+
 - **Phone actions over MCP:** expose phone actions (with permissions) so an AI like Claude can actually do things on the phone.
 - **Local speech:** speech-to-text (whisper.cpp) and text-to-speech (sherpa-onnx or similar). Without Google, AOSP has no good voice input or output, and this matters for accessibility.
 - **Optional AI call screening** through your own endpoint.

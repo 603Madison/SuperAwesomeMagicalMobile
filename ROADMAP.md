@@ -288,9 +288,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Goal:** an AI layer you control, off by default. Details in [`docs/features.md`](docs/features.md#ai-integration).
 **Done when:** long-pressing power opens an assistant that talks to *your* endpoint.
 
-- [ ] A system-wide **AI provider setting** covering OpenAI-compatible endpoints (LibreChat, OpenWebUI, Ollama, vLLM) and the Anthropic API natively.
-- [ ] Apps ask permission to use the system AI service. A log shows exactly what was sent where.
-- [ ] Register as the default assistant (long-press power).
+- [~] A system-wide **AI provider setting** covering OpenAI-compatible endpoints (LibreChat, OpenWebUI, Ollama, vLLM) and the Anthropic API natively. *Written 2026-12-23 (D95), not tested on a device yet.*
+- [~] Apps ask permission to use the system AI service. A log shows exactly what was sent where. *(D95, same)*
+- [~] Register as the default assistant (long-press power). *(D95, same; you turn it on yourself)*
 - [ ] Phone actions exposed over MCP, behind permissions.
 - [ ] Local speech-to-text and text-to-speech (whisper.cpp, sherpa-onnx), important for accessibility.
 - [ ] Optional AI call screening through your own endpoint, for phone anxiety.

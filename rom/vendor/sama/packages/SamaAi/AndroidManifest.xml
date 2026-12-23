@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.superawesomemagical.ai">
+
+    <!-- What other apps need before they can ask the AI. Android asks the person, and lists it with
+         the other permissions, where it can be taken away again. -->
+    <permission-group
+        android:name="org.superawesomemagical.permission-group.AI"
+        android:icon="@drawable/ic_ai"
+        android:label="@string/permission_group"
+        android:description="@string/permission_group_what" />
+    <permission
+        android:name="org.superawesomemagical.permission.USE_AI"
+        android:permissionGroup="org.superawesomemagical.permission-group.AI"
+        android:protectionLevel="dangerous"
+        android:label="@string/permission_name"
+        android:description="@string/permission_what" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- An AI server at home. Granted at first boot (default-permissions.xml). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Opening Android's own list of which apps may use the AI. -->
+    <uses-permission android:name="android.permission.GRANT_RUNTIME_PERMISSIONS" />
+    <!-- App names in the log. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <!-- usesCleartextTraffic: only for servers at home or on a private VPN (Address.kt). -->
+    <application
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_ai"
+        android:allowBackup="false"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/Theme.SubSettingsBase">
+
+        <!-- Shown in Settings > System. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.system" />
+            <meta-data android:name="com.android.settings.title"
+                android:resource="@string/app_name" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/settings_summary" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_ai" />
+            <meta-data android:name="com.android.settings.order" android:value="-50" />
+        </activity>
+
+        <activity
+            android:name=".LogActivity"
+            android:exported="false"
+            android:label="@string/log_title" />
+
+        <!-- The assistant. This is all Android needs to offer it as "Digital assistant app". -->
+        <activity
+            android:name=".AskActivity"
+            android:exported="true"
+            android:label="@string/ask_name"
+            android:launchMode="singleTask"
+            android:taskAffinity="org.superawesomemagical.ai.ask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- What other apps connect to. See IAiService.aidl. -->
+        <service
+            android:name=".AiService"
+            android:exported="true"
+            android:permission="org.superawesomemagical.permission.USE_AI">
+            <intent-filter>
+                <action android:name="org.superawesomemagical.ai.SERVICE" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
