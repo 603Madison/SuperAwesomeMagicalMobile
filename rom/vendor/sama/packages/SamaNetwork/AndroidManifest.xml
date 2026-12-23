@@ -73,6 +73,12 @@
             android:name=".NetworkActivity"
             android:exported="false" />
 
+        <!-- What a homelab profile would change, before it changes anything (D93). Not exported, so
+             no other app can hand it a profile. -->
+        <activity
+            android:name=".HomelabActivity"
+            android:exported="false" />
+
         <activity
             android:name=".ScanActivity"
             android:exported="false"

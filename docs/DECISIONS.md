@@ -97,6 +97,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D90 | Font picker: the system font service swaps the font, not an overlay | 🏗 |
 | D91 | Wellbeing groups, Focus and Bedtime: the strictest rule wins; phone, texts and alarms are never paused by them | 🏗 |
 | D92 | Trusted networks: trust follows the saved network, with optional router and home checks; a failed check means the normal Wi-Fi rule | 🏗 |
+| D93 | Homelab profile: one QR code or file, previewed first; updates can come from your own server | 🏗 |
 
 ---
 
@@ -645,7 +646,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | Location from Wi-Fi and cell towers | **Off** | BeaconDB, yours, off |
 | GPS help (A-GPS) | Off (Android's own switch) | Shown here, changed in Location settings |
 | GPS satellite forecasts (Pixel) | Broadcom | Shown only |
-| System updates | GitHub and `ota.603norton.org` | Shown only |
+| System updates | GitHub and `ota.603norton.org` | Ours, yours (D93) |
 
 - **Your server is tried before it's saved** (internet check and clock). You can save it anyway.
 - **Clock off** needed a small patch to `NtpTrustedTime`: the word `off` as the server name means "ask nobody". The mobile network can still set the clock.
@@ -717,4 +718,15 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Existing exceptions with "No VPN"** count as trusted, because that's what they were for. Others don't.
 - **Known limit:** when the phone moves to a router that has passed the home check before, trust stays on for the few seconds the check takes to run again. Otherwise the connection would drop in every room of the house.
 - **How:** `TrustLogic.kt` makes the decisions without touching Android, so it has its own tests (`tests/`). The home check looks names up with the network's own DNS, so names like `nas.lan` work.
-- **Later:** a shield in the status bar, blocking local network access on networks you don't trust, and setting up the home check from the homelab QR code.
+- **Later:** a shield in the status bar, and blocking local network access on networks you don't trust.
+- The home check can also come from a homelab profile (D93).
+
+### D93: Homelab profile 🏗
+- **What (2026-12-23, written, not tested on a device yet):** one QR code or file that sets the phone up for your own servers. It's in SAM Network, and [homelab.md](homelab.md) has the format and the how-to.
+- **The phone sets up:** a WireGuard VPN and its rules, your trusted home Wi-Fi with its home check, Private DNS, the network check, clock, location and update servers.
+- **Shown for you to finish:** calendar, push, Headscale, AI, backups and Matrix. Those belong to other apps, or have no setting yet.
+- **A profile is never trusted by itself,** because anyone can print a QR code. You see every change first (now and new), each with its own switch. It can't be opened by another app, and the page can't be in screenshots.
+- **What can't be used is listed, not ignored.** A home check that can't be read drops the whole Wi-Fi part, so a network is never trusted without the check it was meant to have.
+- **Plain JSON, not signed or encrypted.** Easy to make by hand or with `tools/homelab-profile.py`. The price: a profile with a VPN key in it has to be kept private.
+- **Updates from your own server:** a small patch to the Updater reads the address from the global setting `sama_update_server` (https only). Updates still have to carry our signature, so a server can hold them back but can't change them. `tools/mirror-updates.py` keeps the copy.
+- **Later:** a page in the setup wizard, and finding the servers from just your domain.

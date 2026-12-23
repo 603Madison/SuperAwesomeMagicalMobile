@@ -29,7 +29,7 @@ import java.util.concurrent.Executors
 
 /**
  * Scans a WireGuard QR code (the kind `qrencode -t ansiutf8 < wg0.conf` or a VPN server's web
- * page shows). Returns the config text in [EXTRA_TEXT].
+ * page shows) or a homelab profile (D93). Returns the text in [EXTRA_TEXT].
  */
 class ScanActivity : ComponentActivity() {
     private lateinit var textureView: TextureView
@@ -130,7 +130,7 @@ class ScanActivity : ComponentActivity() {
             val source = PlanarYUVLuminanceSource(
                 data, plane.rowStride, it.height, 0, 0, it.width, it.height, false)
             val text = QrCodes.decode(source) ?: return
-            if (Profiles.problem(text) != null) {
+            if (!HomelabProfile.looksLikeOne(text) && Profiles.problem(text) != null) {
                 runOnUiThread { hint.text = getString(R.string.scan_not_wireguard) }
                 return
             }

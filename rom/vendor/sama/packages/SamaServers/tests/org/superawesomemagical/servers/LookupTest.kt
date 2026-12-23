@@ -75,4 +75,15 @@ class LookupTest {
         assertNull(Addresses.locationServer("https://me:pw@l.example.com"))
         assertNull(Addresses.locationServer(""))
     }
+
+    @Test fun updateServers() {
+        assertEquals("https://ota.example.com/{device}.json", Addresses.updateServer("ota.example.com"))
+        assertEquals("https://ota.example.com/a/{device}.json", Addresses.updateServer("https://ota.example.com/a/"))
+        assertEquals("https://ota.example.com/panther.json", Addresses.updateServer("https://ota.example.com/panther.json"))
+        assertEquals("https://ota.example.com/{device}/list.json",
+            Addresses.updateServer("https://ota.example.com/{device}/list.json"))
+        assertNull(Addresses.updateServer("http://ota.example.com"))
+        assertNull(Addresses.updateServer("https://me:pw@ota.example.com"))
+        assertNull(Addresses.updateServer(""))
+    }
 }

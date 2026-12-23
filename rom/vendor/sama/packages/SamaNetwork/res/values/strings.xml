@@ -148,8 +148,8 @@
     <string name="resume_title">Turn the VPN back on now</string>
 
     <!-- QR codes -->
-    <string name="scan_hint">Point the camera at a WireGuard QR code</string>
-    <string name="scan_not_wireguard">That QR code isn\'t a WireGuard config</string>
+    <string name="scan_hint">Point the camera at the QR code</string>
+    <string name="scan_not_wireguard">That isn\'t a WireGuard config or a homelab profile</string>
     <string name="qr_none">There\'s no QR code this phone can read in that picture</string>
 
     <!-- Quick settings tile -->
@@ -198,4 +198,75 @@
     <string name="notice_spot_ok_text">Signed in for you. Your VPN rule for Wi-Fi is on.</string>
     <string name="notice_spot_failed_title">Couldn\'t sign in to %1$s Wi-Fi</string>
     <string name="notice_spot_failed_text">Reason: %1$s. Use Android\'s \"Sign in to network\" notification to sign in yourself.</string>
+    <!-- Homelab profile (D93) -->
+    <string name="homelab_title">Homelab profile</string>
+    <string name="homelab_summary">One QR code or file that sets this phone up for your own servers</string>
+    <string name="homelab_paste">Paste a profile</string>
+    <string name="homelab_file">Open a profile file</string>
+    <string name="homelab_next">Next</string>
+    <string name="homelab_newer">This profile was made for a newer version of the phone\'s software. Update the phone, then try again. Nothing was changed.</string>
+    <string name="homelab_broken">That isn\'t a homelab profile, or part of it is missing. Nothing was changed.</string>
+    <string name="homelab_warning">Nothing has changed yet. Only use a profile from you or someone you trust: its servers can see which sites you visit, and its VPN can carry all your internet traffic.</string>
+    <string name="homelab_nothing">There\'s nothing in this profile that the phone can set up by itself.</string>
+    <string name="homelab_changes">What will change</string>
+    <plurals name="homelab_apply">
+        <item quantity="one">Set up %1$d thing</item>
+        <item quantity="other">Set up %1$d things</item>
+    </plurals>
+    <string name="homelab_apply_summary">Switch off anything you don\'t want first</string>
+    <string name="homelab_now_new">Now: %1$s\nNew: %2$s</string>
+    <string name="homelab_ours">Ours</string>
+    <string name="homelab_off">Off</string>
+    <string name="homelab_automatic">Automatic</string>
+
+    <string name="homelab_vpn">WireGuard profile \"%1$s\"</string>
+    <string name="homelab_vpn_new">New. Connects to %1$s</string>
+    <string name="homelab_vpn_replace">Replaces the profile with the same name. Connects to %1$s</string>
+    <string name="homelab_vpn_wifi">Use this VPN on Wi-Fi</string>
+    <string name="homelab_vpn_mobile">Use this VPN on mobile data</string>
+    <string name="homelab_private_dns">Private DNS</string>
+    <string name="homelab_private_dns_note">If the phone can\'t reach this server, websites and apps won\'t load. To undo it: Settings &gt; Network &amp; internet &gt; Private DNS.</string>
+    <string name="homelab_network_check">Network check server</string>
+    <string name="homelab_time">Clock server</string>
+    <string name="homelab_location">Location server</string>
+    <string name="homelab_location_note">When an app asks where you are, the Wi-Fi and cell towers nearby are sent to this server.</string>
+    <string name="homelab_updates">Phone updates</string>
+    <string name="homelab_updates_note">Updates only install if we signed them. If this server falls behind, the phone misses security fixes.</string>
+    <string name="homelab_wifi">Trust the Wi-Fi network \"%1$s\"</string>
+    <string name="homelab_wifi_trust">No VPN there, unless the network already has its own rule.</string>
+    <string name="homelab_wifi_save">Its password is saved too, so the phone joins it.</string>
+    <string name="homelab_wifi_home_check">Only while %1$s proves it\'s yours.</string>
+    <string name="homelab_wifi_dns">Private DNS there: %1$s</string>
+    <string name="homelab_wifi_dns_off">Private DNS is off there.</string>
+    <string name="homelab_wifi_join_first">This phone doesn\'t know that network yet. Join it, then open the profile again.</string>
+    <string name="homelab_wifi_open">That network has no password, so it can\'t be trusted.</string>
+
+    <string name="homelab_done">Done</string>
+    <string name="homelab_worked">Set up</string>
+    <string name="homelab_failed">Didn\'t work</string>
+    <string name="homelab_close">Close</string>
+
+    <string name="homelab_by_hand">For you to finish</string>
+    <string name="homelab_copied">Address copied</string>
+    <string name="homelab_open">Tap to add this account</string>
+    <string name="homelab_hint_calendar">Install DAVx⁵ from the SAM Store, then open this profile again. Tap to copy the address.</string>
+    <string name="homelab_hint_push">In the ntfy app, set this as the default server. Tap to copy the address.</string>
+    <string name="homelab_hint_tailscale">In the Tailscale app, use this as the custom server. Tap to copy the address.</string>
+    <string name="homelab_hint_backup">In Settings &gt; System &gt; Backup, choose WebDAV and use this. Tap to copy the address.</string>
+    <string name="homelab_hint_matrix">In SAM Messages, sign in with this as your server. Tap to copy the address.</string>
+    <string name="homelab_hint_later">The phone has no setting for this yet. Tap to copy the address.</string>
+
+    <string name="homelab_skipped">Left out</string>
+    <string name="homelab_skipped_problem">%1$s: this part of the profile can\'t be used</string>
+    <string name="homelab_skipped_unknown">\"%1$s\": this phone doesn\'t know what that is</string>
+
+    <string name="homelab_part_vpn">VPN</string>
+    <string name="homelab_part_wifi">Trusted Wi-Fi</string>
+    <string name="homelab_part_home_check">Home check</string>
+    <string name="homelab_part_calendar">Calendar and contacts</string>
+    <string name="homelab_part_push">Push notifications</string>
+    <string name="homelab_part_tailscale">Tailscale (Headscale)</string>
+    <string name="homelab_part_ai">AI server</string>
+    <string name="homelab_part_backup">Backups</string>
+    <string name="homelab_part_matrix">Matrix</string>
 </resources>

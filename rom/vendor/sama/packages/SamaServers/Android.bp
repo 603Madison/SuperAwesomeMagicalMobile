@@ -5,6 +5,22 @@ package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
+// The settings and address rules, also used by SamaNetwork to import a homelab profile (D93).
+filegroup {
+    name: "sama-servers-addresses",
+    srcs: ["src/org/superawesomemagical/servers/Addresses.kt"],
+    visibility: ["//vendor/sama/packages/SamaNetwork"],
+}
+
+filegroup {
+    name: "sama-servers-choices",
+    srcs: [
+        "src/org/superawesomemagical/servers/Addresses.kt",
+        "src/org/superawesomemagical/servers/Choices.kt",
+    ],
+    visibility: ["//vendor/sama/packages/SamaNetwork"],
+}
+
 android_app {
     name: "SamaServers",
     srcs: ["src/**/*.kt"],

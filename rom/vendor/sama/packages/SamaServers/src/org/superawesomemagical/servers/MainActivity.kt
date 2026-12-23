@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.SntpClient
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemProperties
 import android.os.UserManager
 import android.provider.Settings
 import android.text.InputType
@@ -21,6 +22,7 @@ import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import org.json.JSONArray
 
 class MainActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,7 +91,9 @@ class ServersFragment : PreferenceFragmentCompat() {
 
         // The Pixel's GPS chip fetches these files by itself, and Android has no switch for it.
         if (Build.SOC_MANUFACTURER == "Google") row(getString(R.string.chip_title), getString(R.string.chip_what))
-        row(getString(R.string.updates_title), getString(R.string.updates_what))
+        row(getString(R.string.updates_title), getString(R.string.updates_what) + "\n\n" +
+            (Choices.updateServer(ctx)?.let { getString(R.string.yours_now, it.removePrefix("https://")) }
+                ?: getString(R.string.updates_ours)), mayChange, ::chooseUpdates)
     }
 
     private fun row(name: CharSequence?, text: CharSequence, enabled: Boolean = true, open: (() -> Unit)? = null) {
@@ -159,14 +163,30 @@ class ServersFragment : PreferenceFragmentCompat() {
             off = { Choices.setLocation(ctx, null); saved() })
     }
 
+    private fun chooseUpdates() {
+        val ctx = requireContext()
+        choose(R.string.updates_title, R.string.choice_ours, Choices.updates(ctx),
+            ours = { Choices.setUpdateServer(ctx, null); saved() },
+            yours = {
+                type(R.string.updates_title, R.string.updates_type, "https://updates.example.com",
+                    Choices.updateServer(ctx), Addresses::updateServer, ::testUpdates) {
+                    Choices.setUpdateServer(ctx, it)
+                    saved()
+                }
+            },
+            off = null)
+    }
+
+    /** [off] is null when there's no such choice. */
     private fun choose(title: Int, oursName: Int, now: Choices.Kind,
-            ours: () -> Unit, yours: () -> Unit, off: () -> Unit) {
-        val names = arrayOf(getString(oursName), getString(R.string.choice_yours), getString(R.string.choice_off))
+            ours: () -> Unit, yours: () -> Unit, off: (() -> Unit)?) {
+        val names = listOfNotNull(getString(oursName), getString(R.string.choice_yours),
+            off?.let { getString(R.string.choice_off) }).toTypedArray()
         AlertDialog.Builder(requireContext())
             .setTitle(title)
             .setSingleChoiceItems(names, now.ordinal) { dialog, which ->
                 dialog.dismiss()
-                listOf(ours, yours, off)[which]()
+                listOfNotNull(ours, yours, off)[which]()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -259,6 +279,24 @@ class ServersFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** The list has to be there without a redirect, as the Updater reads it. */
+    private fun testUpdates(server: String): Boolean = try {
+        val device = SystemProperties.get("ro.lineage.device")
+        val connection = URL(server.replace(Addresses.DEVICE, device)).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = TRY_MS
+            connection.readTimeout = TRY_MS
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.responseCode == 200 &&
+                JSONArray(connection.inputStream.use { it.readNBytes(MAX_LIST) }.decodeToString()).length() > 0
+        } finally {
+            connection.disconnect()
+        }
+    } catch (_: Exception) {
+        false
+    }
+
     private fun testTime(server: String): Boolean {
         val network = context?.getSystemService(ConnectivityManager::class.java)?.activeNetwork ?: return false
         return SntpClient().requestTime(server, SntpClient.STANDARD_NTP_PORT, TRY_MS, network)
@@ -266,5 +304,6 @@ class ServersFragment : PreferenceFragmentCompat() {
 
     companion object {
         private const val TRY_MS = 5_000
+        private const val MAX_LIST = 256 * 1024
     }
 }

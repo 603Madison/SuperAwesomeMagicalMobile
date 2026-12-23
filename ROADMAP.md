@@ -140,7 +140,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] A progress indicator. Every step is skippable, with no dark patterns.
 
 **Homelab profile** (details in [`docs/features.md`](docs/features.md#homelab-integration))
-- [ ] Import from a QR code or config file. One import sets up:
+- [~] Import from a QR code or config file. *Written 2026-12-23 (D93), not tested on a device yet. The phone sets up the VPN, home network, Private DNS, location and update servers; the other addresses are shown for you to fill in. The setup wizard page comes later.* One import sets up:
   - CalDAV/CardDAV (DAVx⁵)
   - push notifications (ntfy over UnifiedPush)
   - VPN (WireGuard, or Tailscale with Headscale), plus your trusted home network and its home check
@@ -149,7 +149,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
   - the Seedvault backup target
   - the location server
   - an update mirror
-- [ ] Publish docs for self-hosting our update server and F-Droid repo.
+- [x] Publish docs for self-hosting our update server and F-Droid repo: [docs/homelab.md](docs/homelab.md).
 
 **Trusted networks and auto-VPN** (details in [`docs/features.md`](docs/features.md#trusted-networks-and-auto-vpn))
 - [x] A VPN rule for each network: mobile data (and each SIM), Wi-Fi, and Wi-Fi exceptions picked from saved networks (D37; exceptions 2026-12-03).
@@ -158,7 +158,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Built-in WireGuard profiles (paste or file import; QR later), plus switching any VPN app on and off (D37).
 - [~] Untrusted means the VPN goes on and traffic is blocked until it's up. Trusted means the VPN goes off (your choice). *(D92, written 2026-12-23; test on the emulator next)*
 - [~] Settings that follow the trust state: VPN, kill switch, Private DNS, Wi-Fi MAC randomization. *(D92, same)*
-- [~] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check. *(D92, same; setting it up from the homelab QR code comes later)*
+- [~] Smart trust: trust follows the saved network, with optional router pinning and the homelab certificate check. *(D92, same; a homelab profile can set it up, D93)*
 - [x] Handle captive-portal logins: the sign-in page skips the VPN; the kill switch stays on (D37, D51).
 - [~] **Free Wi-Fi spots (D79):** switched-on spots (McDonald's built in; add others such as Hannaford on the spot) join by themselves and accept the sign-in page's terms, to save mobile data. Never types anything; the Wi-Fi VPN rule stays on. *Built 2026-12-06 on branch `claude/free-wifi-spots`; emulator test against a fake sign-in page next. Later: "teach once" recording for pages the automatic way can't handle.*
 - [x] Keep wireless Android Auto out of the tunnel (D51).
@@ -337,7 +337,7 @@ These can start any time, because they don't need a custom ROM to develop or tes
   - SAM Maps: navigation
   - SAM Weather: weather
   - homelab controls (garage, lights, scenes), using the car app "IoT" template
-- **Homelab profile generator:** a small web page or script on your server that makes the QR code.
+- **Homelab profile generator:** a small web page on your server that makes the QR code. *(The script is there: `tools/homelab-profile.py`, D93.)*
 
 ## Backlog / later
 

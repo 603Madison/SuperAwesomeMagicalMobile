@@ -39,6 +39,20 @@ object Addresses {
         return if (path.isNullOrEmpty() || path == "/") address.trimEnd('/') + "/v1/geolocate" else address
     }
 
+    /**
+     * Where the list of phone updates is. "{device}" stands for the phone's model name, and is
+     * added when only a folder is given. Always https.
+     */
+    fun updateServer(typed: String): String? {
+        val text = typed.trim()
+        if (text.startsWith("http://")) return null
+        val full = if (text.startsWith("https://")) text else "https://$text"
+        if (clean(full.replace(DEVICE, "device")) == null) return null
+        return if (full.endsWith(".json")) full else full.trimEnd('/') + "/$DEVICE.json"
+    }
+
+    const val DEVICE = "{device}"
+
     private fun clean(address: String): String? = try {
         val uri = URI(address)
         address.takeIf { !uri.host.isNullOrEmpty() && uri.userInfo == null && uri.fragment == null }

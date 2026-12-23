@@ -75,6 +75,20 @@ object Choices {
         Settings.Global.putString(resolver(context), LOCATION_SERVER, server)
     }
 
+    // ------------------------------------------------------------------ Phone updates
+
+    /** Where the list of updates is, if it isn't ours (Updater patch, D93). */
+    private const val UPDATE_SERVER = "sama_update_server"
+
+    fun updates(context: Context): Kind = if (updateServer(context) == null) Kind.OURS else Kind.YOURS
+
+    fun updateServer(context: Context): String? =
+        Settings.Global.getString(resolver(context), UPDATE_SERVER)?.takeIf { it.startsWith("https://") }
+
+    fun setUpdateServer(context: Context, server: String?) {
+        Settings.Global.putString(resolver(context), UPDATE_SERVER, server)
+    }
+
     // ------------------------------------------------------------------ A-GPS
 
     /** Android's own switch, in Settings > Location. Only shown here, never changed. */

@@ -59,5 +59,7 @@
 
     <!-- Updates -->
     <string name="updates_title">System updates</string>
-    <string name="updates_what">The list of updates comes from GitHub, and the downloads from ota.603norton.org.</string>
+    <string name="updates_what">Where the phone looks for new versions of its software. Updates only install if we signed them, so another server can hold them back but can\'t change them.</string>
+    <string name="updates_ours">Ours: the list comes from GitHub, and the downloads from ota.603norton.org.</string>
+    <string name="updates_type">The address of your copy of our updates. It needs https and a certificate the phone trusts.</string>
 </resources>

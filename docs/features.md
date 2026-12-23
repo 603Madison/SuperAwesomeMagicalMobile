@@ -291,6 +291,8 @@ This is what sets the ROM apart; nobody else owns this niche.
 
 ### Homelab profile (one QR code or config file)
 
+*Written 2026-12-23 (D93), not tested on a device yet. How to make one: [homelab.md](homelab.md).*
+
 Scan once during setup (or later), and the phone is configured for:
 
 | Service | Used by |
@@ -307,11 +309,15 @@ Scan once during setup (or later), and the phone is configured for:
 
 Later, auto-discovery from just your domain (via `.well-known` files or DNS records) could replace the QR code.
 
-### Self-hosting docs to publish
+The calendar, push, Headscale, AI, backup and Matrix addresses are shown for you to fill in. The phone sets up the rest by itself.
+
+### Self-hosting docs
+
+In [homelab.md](homelab.md):
 
 - Running a mirror of our update (OTA) server.
-- Running our F-Droid repo, or adding your own.
-- A homelab profile generator: a small web page or script that makes the QR code.
+- Running your own F-Droid repo.
+- Making a homelab profile (`tools/homelab-profile.py`).
 
 ## Trusted networks and auto-VPN
 
@@ -353,7 +359,7 @@ Our checks, from basic to strongest:
 
 1. **Trust follows the saved network, not just the name.** Android already won't treat an open "HomeWiFi" as your saved, password-protected one, so trust is tied to the name, the security type together, and forgetting the network forgets its trust.
 2. **Optional router pinning:** remember the access point's hardware address (BSSID), and ask if it changes.
-3. **Home check (the strongest):** a network only counts as trusted if a server on it (your router or homelab) answers with the key you confirmed. An impostor network can't fake that. Later, the homelab QR code can set this up.
+3. **Home check (the strongest):** a network only counts as trusted if a server on it (your router or homelab) answers with the key you confirmed. An impostor network can't fake that. The homelab QR code can set this up (D93).
 
 If any check fails, the network is treated like any other Wi-Fi, so your Wi-Fi rule applies.
 

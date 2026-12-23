@@ -40,7 +40,7 @@ class MainFragment : PreferenceFragmentCompat() {
     }
 
     private val scanQr = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringExtra(ScanActivity.EXTRA_TEXT)?.let { askForProfile(null, it) }
+        result.data?.getStringExtra(ScanActivity.EXTRA_TEXT)?.let { received(null, it) }
     }
 
     private val openQrPicture = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -116,7 +116,14 @@ class MainFragment : PreferenceFragmentCompat() {
         profiles.addPreference(Preference(ctx).apply {
             title = getString(R.string.profile_add)
             setIcon(R.drawable.ic_add)
-            setOnPreferenceClickListener { askHowToAdd(); true }
+            setOnPreferenceClickListener { askHowToAdd(false); true }
+        })
+
+        // One code or file for everything on someone's own servers (D93).
+        screen.addPreference(Preference(ctx).apply {
+            title = getString(R.string.homelab_title)
+            summary = getString(R.string.homelab_summary)
+            setOnPreferenceClickListener { askHowToAdd(true); true }
         })
 
         // Rules
@@ -426,21 +433,27 @@ class MainFragment : PreferenceFragmentCompat() {
             }
         }
 
-    private fun askHowToAdd() {
+    /** A homelab profile gets its own page; anything else has to be a WireGuard config. */
+    private fun received(name: String?, text: String) {
+        if (HomelabProfile.looksLikeOne(text)) startActivity(HomelabActivity.intent(requireContext(), text))
+        else askForProfile(name, text)
+    }
+
+    private fun askHowToAdd(homelab: Boolean) {
         val ctx = requireContext()
         val options = arrayOf(
             getString(R.string.profile_add_qr),
             getString(R.string.profile_add_qr_picture),
-            getString(R.string.profile_add_paste),
-            getString(R.string.profile_add_file),
+            getString(if (homelab) R.string.homelab_paste else R.string.profile_add_paste),
+            getString(if (homelab) R.string.homelab_file else R.string.profile_add_file),
         )
         AlertDialog.Builder(ctx)
-            .setTitle(R.string.profile_add)
+            .setTitle(if (homelab) R.string.homelab_title else R.string.profile_add)
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> scanQr.launch(Intent(ctx, ScanActivity::class.java))
                     1 -> openQrPicture.launch("image/*")
-                    2 -> askForProfile(null, "")
+                    2 -> if (homelab) askForHomelab() else askForProfile(null, "")
                     else -> openFile.launch(arrayOf("*/*"))
                 }
             }
@@ -456,8 +469,8 @@ class MainFragment : PreferenceFragmentCompat() {
         }
         when {
             text == null -> toast(getString(R.string.qr_none))
-            Profiles.problem(text) != null -> toast(getString(R.string.scan_not_wireguard))
-            else -> askForProfile(null, text)
+            HomelabProfile.looksLikeOne(text) || Profiles.problem(text) == null -> received(null, text)
+            else -> toast(getString(R.string.scan_not_wireguard))
         }
     }
 
@@ -474,7 +487,26 @@ class MainFragment : PreferenceFragmentCompat() {
         val text = bytes.decodeToString()
         val suggested = (uri.lastPathSegment ?: "").substringAfterLast('/').substringAfterLast(':')
             .removeSuffix(".conf").filter { it.isLetterOrDigit() || it in "_=+.-" }.take(15)
-        askForProfile(suggested, text)
+        received(suggested, text)
+    }
+
+    private fun askForHomelab() {
+        val ctx = requireContext()
+        val field = EditText(ctx).apply {
+            minLines = 6
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.homelab_title)
+            .setView(field)
+            .setPositiveButton(R.string.homelab_next) { _, _ ->
+                val text = field.text.toString()
+                if (HomelabProfile.looksLikeOne(text)) received(null, text)
+                else toast(getString(R.string.homelab_broken))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     /** Asks for a name (and the config text, when pasting), checks both, then saves. */
