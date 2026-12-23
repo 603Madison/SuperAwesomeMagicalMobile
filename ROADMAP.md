@@ -274,6 +274,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Rebrand fully: name, icon, package name. *In progress (D83): apps/SamaMessages fork + build/build-messages; applicationId org.superawesomemagical.messages.*
 - [~] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later". *Written in sama6 and tested on the flip emulator with keys only. Not tried on a real phone yet.*
 - [~] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client. *Works in sama7, end-to-end encrypted and verified by emoji: tested on the flip emulator with Element and a throwaway homeserver, not on a real phone yet. Builds before sama6 had no internet permission, so sync never worked in them. Still missing: picture messages.*
+- [~] Messages in the car: read aloud and answered by voice, and a reply to a group goes to the whole group. *Built in sama8; not tried on a car screen yet.*
 - [ ] **Matrix stage 2:** full Matrix chats in the same inbox, using matrix-rust-sdk.
 - [ ] Push through UnifiedPush and your own ntfy server.
 - [~] Always show the send channel ("Sending as SMS" or "Sending via Matrix"). The app never switches channels silently. *"Sending as SMS" works in sama6; the MMS line isn't tested yet, and Matrix comes with stage 2.*
