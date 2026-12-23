@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="app_name">What\'s running in the background</string>
+    <string name="settings_summary">What uses the battery while the screen is off</string>
+    <string name="loading">Counting…</string>
+    <string name="failed">Android didn\'t share its battery records. Try again in a moment.</string>
+    <string name="no_screen">This phone doesn\'t have that settings screen</string>
+    <string name="under_a_minute">less than a minute</string>
+    <string name="less_than">less than <xliff:g id="amount" example="0.1%">%1$s</xliff:g></string>
+
+    <!-- Main screen -->
+    <string name="lost"><xliff:g id="percent" example="4.2%">%1$s</xliff:g> of the battery used with the screen off</string>
+    <string name="lost_unknown">No battery used with the screen off yet</string>
+    <string name="since_charge">Since your last charge, the screen was off for <xliff:g id="off">%1$s</xliff:g>. The phone was awake for <xliff:g id="awake">%2$s</xliff:g> of that.</string>
+    <string name="apps">Apps</string>
+    <string name="apps_none">No app did anything worth mentioning</string>
+    <plurals name="show_small">
+        <item quantity="one">Show <xliff:g id="count">%1$d</xliff:g> smaller one</item>
+        <item quantity="other">Show <xliff:g id="count">%1$d</xliff:g> smaller ones</item>
+    </plurals>
+    <string name="show_small_summary">They used almost nothing</string>
+    <string name="android_itself">Android itself</string>
+    <string name="parts_none">Nothing worth mentioning</string>
+    <string name="rest">The phone just being on</string>
+    <string name="rest_summary"><xliff:g id="percent">%1$s</xliff:g> battery · memory, radios and anything Android can\'t pin on one app</string>
+    <string name="fact_battery"><xliff:g id="percent">%1$s</xliff:g> battery</string>
+    <string name="fact_awake">kept the phone awake <xliff:g id="time">%1$s</xliff:g></string>
+    <string name="fact_sensor"><xliff:g id="sensor">%1$s</xliff:g> <xliff:g id="time">%2$s</xliff:g></string>
+    <string name="fact_little">Almost nothing</string>
+    <string name="sensors">Sensors</string>
+    <string name="sensors_none">No sensor was used</string>
+    <string name="sensor_user"><xliff:g id="name">%1$s</xliff:g>: <xliff:g id="time">%2$s</xliff:g></string>
+
+    <string name="always_on">Always-on features</string>
+    <string name="feature"><xliff:g id="state">%1$s</xliff:g> · <xliff:g id="explanation">%2$s</xliff:g></string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="wifi_scanning">Wi-Fi scanning</string>
+    <string name="wifi_scanning_summary">looks for networks to find your location, even with Wi-Fi off</string>
+    <string name="bluetooth_scanning">Bluetooth scanning</string>
+    <string name="bluetooth_scanning_summary">looks for devices nearby, even with Bluetooth off</string>
+    <string name="always_on_display">Always-on display</string>
+    <string name="always_on_display_summary">shows the time on the locked screen</string>
+    <string name="lift_to_wake">Lift to check phone</string>
+    <string name="lift_to_wake_summary">a motion sensor notices when you pick it up</string>
+    <string name="adaptive_connectivity">Adaptive connectivity</string>
+    <string name="adaptive_connectivity_summary">picks the best network for you to save battery</string>
+    <string name="location">Location</string>
+    <string name="location_summary">apps you allowed can ask where you are</string>
+
+    <!-- Parts of Android -->
+    <string name="part_core">The core of Android</string>
+    <string name="part_system">Android system</string>
+    <string name="part_phone">Calls, texts and mobile network</string>
+    <string name="part_bluetooth">Bluetooth</string>
+    <string name="part_wifi">Wi-Fi</string>
+    <string name="part_network">Network connections and VPN</string>
+    <string name="part_sound">Sound</string>
+    <string name="part_media">Music and video playback</string>
+    <string name="part_camera">Camera</string>
+    <string name="part_gps">GPS</string>
+    <string name="part_nfc">NFC (tap to pay or share)</string>
+    <string name="part_security">Encryption and keys</string>
+    <string name="part_screen">Drawing the screen</string>
+    <string name="part_logs">Logs and statistics</string>
+    <string name="part_computer">Commands from a computer (adb)</string>
+    <string name="part_other">Another part of Android</string>
+    <string name="removed_app">An app you removed</string>
+
+    <!-- One app -->
+    <string name="counting">Since your last charge</string>
+    <string name="counting_summary">Battery is counted with the screen off. The times below also include when you were using it.</string>
+    <string name="stop">Make it stop</string>
+    <string name="stop_background">Background use</string>
+    <string name="stop_background_summary">Turn off \"Allow background usage\". Its notifications may come late or not at all.</string>
+    <string name="stop_permissions">Permissions, force stop and uninstall</string>
+    <string name="stop_permissions_summary">Take away sensors, location, microphone or network</string>
+    <string name="did">What it did</string>
+    <string name="battery"><xliff:g id="percent">%1$s</xliff:g> of the battery</string>
+    <string name="battery_summary">The processor worked on it for <xliff:g id="time">%1$s</xliff:g></string>
+    <string name="last_used">Last time: <xliff:g id="when" example="5 minutes ago">%1$s</xliff:g></string>
+    <string name="foreground_service">Ran with a notification showing</string>
+    <string name="jobs">Background tasks</string>
+    <string name="syncs">Account syncs</string>
+    <string name="alarms">Woke the phone with a timer</string>
+    <string name="network">Sent and received</string>
+    <string name="wifi_scans">Looked for Wi-Fi networks</string>
+    <string name="bluetooth_scans">Looked for Bluetooth devices</string>
+    <plurals name="times">
+        <item quantity="one"><xliff:g id="count">%1$d</xliff:g> time</item>
+        <item quantity="other"><xliff:g id="count">%1$d</xliff:g> times</item>
+    </plurals>
+    <string name="kept_awake">Why it kept the phone awake</string>
+    <string name="for_tinkerers">For tinkerers</string>
+    <string name="package_names">Package names</string>
+    <string name="raw_names">Android\'s own names</string>
+
+    <string name="private_microphone">Used the microphone in the background</string>
+    <string name="private_sound_trigger">Listened for a sound or a wake word</string>
+    <string name="private_camera">Used the camera in the background</string>
+    <string name="private_location">Checked your location in the background</string>
+    <string name="private_activity">Checked if you were walking, driving or still</string>
+
+    <string name="reason_alarm">Timers it set</string>
+    <string name="reason_job">Background tasks</string>
+    <string name="reason_sync">Syncing an account</string>
+    <string name="reason_push">Waiting for messages or notifications</string>
+    <string name="reason_sound">Playing sound</string>
+    <string name="reason_location">Finding your location</string>
+    <string name="reason_bluetooth">Bluetooth</string>
+    <string name="reason_wifi">Wi-Fi</string>
+    <string name="reason_calls">Calls, texts and mobile network</string>
+    <string name="reason_notification">Showing a notification</string>
+    <string name="reason_update">Installing updates</string>
+    <string name="reason_download">Downloading</string>
+    <string name="reason_screen">The screen</string>
+    <string name="reason_other">Something else</string>
+
+    <string name="gps">GPS</string>
+    <string name="sensor_steps">Step counter (motion sensor)</string>
+    <string name="sensor_motion">Motion sensor</string>
+    <string name="sensor_turning">Turning sensor (gyroscope)</string>
+    <string name="sensor_compass">Compass</string>
+    <string name="sensor_light">Light sensor</string>
+    <string name="sensor_near">Near-your-face sensor</string>
+    <string name="sensor_pressure">Air pressure sensor</string>
+    <string name="sensor_wake_gesture">Lift or tap to wake (motion sensor)</string>
+    <string name="sensor_heart">Heart rate sensor</string>
+    <string name="sensor_temperature">Temperature or humidity sensor</string>
+    <string name="sensor_hinge">Fold sensor</string>
+    <string name="sensor_other">Another sensor</string>
+</resources>

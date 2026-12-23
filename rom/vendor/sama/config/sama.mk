@@ -42,6 +42,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.error.receiver.default=org.superawesomemagical.logs
 
+# What's running in the background (D84): what uses the battery while the screen is off, in plain
+# words. Shown in Settings > Battery. No internet permission.
+PRODUCT_PACKAGES += \
+    SamaBackground
+
 # SAM Home: the SAM greeting widget, like the greeting card on SuperAwesomeMagicalLinux's
 # dashboard (D67). A new phone's first home screen starts with it.
 PRODUCT_PACKAGES += \
