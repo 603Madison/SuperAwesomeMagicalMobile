@@ -21,7 +21,7 @@ A phone sold by a carrier may not let you unlock it. If **OEM unlocking** is gre
 ## Install
 
 1. [ ] Put stock Android **CP3A.261005.005** on the phone with [flash.android.com](https://flash.android.com). Our build is made from exactly that version. (Pixel 7 Pro: **CP3A.261005.002.A1**.)
-2. [ ] Follow the [Pixel 7 guide](pixel7-install.md) from its step 1, using the newest folder for your codename in `~/projects/android/release/`.
+2. [ ] Follow the [Pixel 7 guide](pixel7-install.md) from its step 1, using the newest folder for your codename in `~/projects/android/release/`. These builds aren't published yet. If one is, its files are on the [releases page](https://github.com/603Madison/SuperAwesomeMagicalMobile/releases), marked **UNTESTED**.
 3. [ ] After it starts, check these before anything else:
    - [ ] Calls and texts
    - [ ] Wi-Fi and mobile data

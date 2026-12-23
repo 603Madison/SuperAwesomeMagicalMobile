@@ -53,7 +53,8 @@ These need `sudo`. Fedora Server's installer gives root only 15 GB, so most of t
 | `build/build-devices [codename ...]` | Builds several Pixels one after another (no names: every one marked `builds`). It publishes nothing. Results: `logs/build-devices-latest.txt`. |
 | `SAMA_DEVICE=communicator sama-build start gsi` | The generic image for the Clicks Communicator (`docs/clicks-communicator.md`). Untested. |
 | `build/fetch-factory <codename> <firmware>` | Downloads a Pixel factory image from Google and checks its SHA-256. The builds call it themselves. |
-| `build/publish-ota <release folder>` | Publishes a signed Pixel release: a GitHub release with the OTA zip, and the update list on the repo's `ota` branch that phones' Updater reads. |
+| `build/publish-ota <release folder>` | Publishes a signed Pixel release: a GitHub release with the OTA zip, and the update list on the repo's `ota` branch that phones' Updater reads. Only for phones in its `TESTED_DEVICES` list. |
+| `build/publish-ota --test <release folder>` | For phones nobody has tried our build on (D100): a GitHub pre-release marked UNTESTED, with the files for a first install. No phone is offered it as an update. |
 | `sama-build aare` | Builds our AARE (the car system) from upstream plus `apps/AARE/patches`, in a Gradle container (`aare/Containerfile`). The next `apply`/`emu` puts it in the ROM. |
 
 | Job | What it does |

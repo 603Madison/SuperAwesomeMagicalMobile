@@ -313,7 +313,8 @@ Codenames and status: [`build/devices`](build/devices). Details in [`docs/device
 - [x] Build scripts take any Pixel (`SAMA_DEVICE`), fetch its firmware from Google, and leave out Google's AI apps.
 - [ ] Build the Pixel 8, 8 Pro, 9, 9 Pro, 9 Pro XL, 10, 10 Pro and 10 Pro XL, and pass the verified-boot check on each.
 - [ ] Try each on a real phone: calls, texts, data, Wi-Fi, camera, fingerprint.
-- [ ] ⏳ Owner: publish untested builds for other people, or wait for a tester per phone?
+- [x] A way to publish a build marked UNTESTED that no phone is offered as an update (`build/publish-ota --test`).
+- [ ] ⏳ Owner: put untested builds up that way, or wait for a tester per phone?
 - [ ] Pixel 11 family: once LineageOS has a device tree for it.
 
 ## Companion: flip phone (TCL Flip 2 / Dumbphone 2)
