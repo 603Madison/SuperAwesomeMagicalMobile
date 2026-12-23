@@ -12,6 +12,7 @@ SAMA_VENDOR := vendor/sama
 # The other three (and Roboto) can be picked in Settings > Display > Font (SamaFonts, D90).
 PRODUCT_PACKAGES += \
     Lexend-VF.ttf \
+    Lexend-Product.ttf \
     AtkinsonHyperlegibleNext-VF.ttf \
     OpenDyslexic-Regular.otf \
     OpenDyslexic-Bold.otf \

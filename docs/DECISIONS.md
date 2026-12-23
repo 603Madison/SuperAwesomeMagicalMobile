@@ -694,6 +694,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (2026-12-22, written, not built or tested yet):** Lexend, Atkinson Hyperlegible, OpenDyslexic or Roboto (D6), in our own app `SamaFonts`. It's in Settings > Display > Font, and a page of the setup wizard after the protection level. Each choice is written in its own font.
 - **How:** all four are named families in the system's font list. The system's font service makes the chosen one the default "sans-serif" (`SamaFont.java`). An overlay would miss apps that ask for "sans-serif" by name.
 - **Restart:** apps opened afterwards use the new font right away. Things that are already running, like the lock screen, need a restart. The screen says so and has a "Restart now" button.
+- **Google's font names (2026-12-23, not built yet):** setup, fingerprint, battery and many other pages ask for "google-sans" or "variable-…" by name, so they showed Google Sans. Those names now give Lexend, or the font you picked. The Google Sans file is left out of the image.
 - **Limits:** web pages, and some apps, read Android's font list themselves, so their default stays Lexend.
 - **One font for the whole phone.** Only its main user can change it. Lexend stays the default, and skipping the setup page changes nothing.
 - **Files are unchanged from their makers:** Atkinson Hyperlegible Next 2.001 and OpenDyslexic 0.990, both OFL-1.1.
