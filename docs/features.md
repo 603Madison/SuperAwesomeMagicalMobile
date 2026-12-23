@@ -237,7 +237,14 @@ AOSP already sends double-press power to a camera app, but which app is fixed wh
 4. **Lock screen:** on a locked phone Android asks for a "secure" camera, which many GCam ports don't support. A toggle chooses between "unlock first, then open [app]" and "use the built-in camera on the lock screen".
 5. **Photo requests from other apps:** since Android 11, only *preinstalled* camera apps can answer other apps' "take a photo" requests (`IMAGE_CAPTURE`). The camera-button choice also covers this, so a user-installed camera can answer those too.
 
-**Where it is (2026-12-22):** written, not built or tested yet. The new-app question is a notification, not a pop-up, so it never interrupts. Uninstalling the chosen app brings the built-in camera back. **Not written yet:** falling back when the chosen app crashes.
+**Where it is (2026-12-22):** written, not built or tested yet. The new-app question is a notification, not a pop-up, so it never interrupts. Uninstalling the chosen app brings the built-in camera back.
+
+**If the chosen app crashes (written 2026-12-23, not built or tested yet):**
+
+- **Camera button or lock screen shortcut:** if the app crashes within 10 seconds of opening, the built-in camera opens instead, with a short message saying why. On a locked phone it's the locked-down kind that can't show older photos.
+- **Photo requests from other apps:** Android has already told the other app "no photo", so nothing can be reopened for it. A message says to try again, and the built-in camera answers for the next 5 minutes.
+- Your choice isn't changed. Next time, the button tries your app again.
+- **Not covered:** an app that freezes instead of crashing.
 
 ## Root
 

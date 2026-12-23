@@ -1,0 +1,267 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 07:21:05 -0500
+Subject: [PATCH] Camera button: open the phone's own camera when the chosen
+ app crashes
+
+If the app crashes within 10 seconds of the button or lock screen shortcut
+opening it, the built-in camera opens instead (the secure kind over the
+lock screen). If it crashes on another app's photo request, the built-in
+camera answers those requests for the next 5 minutes.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: Ifa2262b2a8f896b281f487977db19a2ba124e56b
+
+diff --git a/core/java/com/android/internal/util/SamaCameraButton.java b/core/java/com/android/internal/util/SamaCameraButton.java
+index 21ac6abd8..4739dc1d3 100644
+--- a/core/java/com/android/internal/util/SamaCameraButton.java
++++ b/core/java/com/android/internal/util/SamaCameraButton.java
+@@ -50,6 +50,12 @@ public final class SamaCameraButton {
+         return !TextUtils.isEmpty(pkg) && handles(context, pkg, action, userId) ? pkg : null;
+     }
+ 
++    /** Whether {@code action} is what the camera button (or lock screen shortcut) sends. */
++    public static boolean isButtonAction(@Nullable String action) {
++        return MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA.equals(action)
++                || MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE.equals(action);
++    }
++
+     public static boolean isUnlockFirst(@NonNull Context context, @UserIdInt int userId) {
+         return Settings.Secure.getIntForUser(context.getContentResolver(),
+                 SETTING_UNLOCK_FIRST, 0, userId) == 1;
+diff --git a/core/res/res/values/string_ext.xml b/core/res/res/values/string_ext.xml
+index e78741d15..4648a6ada 100644
+--- a/core/res/res/values/string_ext.xml
++++ b/core/res/res/values/string_ext.xml
+@@ -6,4 +6,7 @@
+     <string name="sama_camera_button_title">Use <xliff:g id="app_name" example="Open Camera">%1$s</xliff:g> for the camera button?</string>
+     <string name="sama_camera_button_text">Pressing power twice will open it. You can change this later in Settings → Apps → Default apps → Camera button.</string>
+     <string name="sama_camera_button_use">Use it</string>
++    <!-- SuperAwesomeMagicalMobile: the chosen camera app crashed while opening -->
++    <string name="sama_camera_button_crashed"><xliff:g id="app_name" example="Open Camera">%1$s</xliff:g> stopped working, so the phone\'s own camera opened.</string>
++    <string name="sama_camera_button_crashed_photo"><xliff:g id="app_name" example="Open Camera">%1$s</xliff:g> stopped working. Try again: the phone\'s own camera will open.</string>
+ </resources>
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index 9a2d63d77..1092931ed 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -6639,4 +6639,6 @@
+   <java-symbol type="string" name="sama_camera_button_title" />
+   <java-symbol type="string" name="sama_camera_button_text" />
+   <java-symbol type="string" name="sama_camera_button_use" />
++  <java-symbol type="string" name="sama_camera_button_crashed" />
++  <java-symbol type="string" name="sama_camera_button_crashed_photo" />
+ </resources>
+diff --git a/services/core/java/com/android/server/SamaCameraButtonService.java b/services/core/java/com/android/server/SamaCameraButtonService.java
+index 5c908621e..904d1b0f1 100644
+--- a/services/core/java/com/android/server/SamaCameraButtonService.java
++++ b/services/core/java/com/android/server/SamaCameraButtonService.java
+@@ -5,10 +5,12 @@
+ 
+ package com.android.server;
+ 
++import android.app.KeyguardManager;
+ import android.app.Notification;
+ import android.app.NotificationChannel;
+ import android.app.NotificationManager;
+ import android.app.PendingIntent;
++import android.content.ActivityNotFoundException;
+ import android.content.BroadcastReceiver;
+ import android.content.Context;
+ import android.content.Intent;
+@@ -17,13 +19,16 @@ import android.content.pm.ApplicationInfo;
+ import android.content.pm.PackageManager;
+ import android.net.Uri;
+ import android.os.Handler;
++import android.os.SystemClock;
+ import android.os.UserHandle;
+ import android.os.UserManager;
+ import android.provider.MediaStore;
+ import android.provider.Settings;
+ import android.util.Slog;
++import android.widget.Toast;
+ 
+ import com.android.internal.R;
++import com.android.internal.annotations.GuardedBy;
+ import com.android.internal.os.BackgroundThread;
+ import com.android.internal.util.SamaCameraButton;
+ 
+@@ -31,18 +36,112 @@ import com.android.internal.util.SamaCameraButton;
+  * SuperAwesomeMagicalMobile: when the person installs a camera app, asks once whether the camera
+  * button should open it (decision D8). Ignoring or swiping the question away changes nothing.
+  * Updates never ask again.
++ *
++ * <p>Also opens the phone's own camera if the chosen app crashes while opening, so the button
++ * always does something.
+  */
+ public final class SamaCameraButtonService extends SystemService {
+     private static final String TAG = "SamaCameraButton";
+     private static final String CHANNEL = "sama_camera_button";
+     private static final String ACTION_USE = "org.superawesomemagical.action.USE_CAMERA";
+ 
++    /** A crash this soon after opening counts as "it didn't open". */
++    private static final long OPENING_MS = 10_000;
++    /** After crashing on another app's photo request, how long the phone's own camera answers. */
++    private static final long REST_MS = 5 * 60_000;
++
++    private record Opening(String pkg, int userId, boolean forPhoto, long time) {
++        boolean matches(String otherPkg, int otherUser, long within) {
++            return pkg.equals(otherPkg) && userId == otherUser
++                    && SystemClock.elapsedRealtime() - time < within;
++        }
++    }
++
++    private static final Object sLock = new Object();
++    /** The last camera opened by the button or for a photo request. */
++    @GuardedBy("sLock")
++    private static Opening sOpening;
++    /** The last camera that crashed on a photo request, and when it crashed. */
++    @GuardedBy("sLock")
++    private static Opening sResting;
++
+     public SamaCameraButtonService(Context context) {
+         super(context);
+     }
+ 
+     @Override
+-    public void onStart() {}
++    public void onStart() {
++        LocalServices.addService(SamaCameraButtonService.class, this);
++    }
++
++    /** The button, or another app's photo request, is about to open {@code pkg}. */
++    public static void noteOpening(String pkg, int userId, boolean forPhoto) {
++        synchronized (sLock) {
++            sOpening = new Opening(pkg, userId, forPhoto, SystemClock.elapsedRealtime());
++        }
++    }
++
++    /** Whether {@code pkg} crashed on a photo request in the last few minutes. */
++    public static boolean isResting(String pkg, int userId) {
++        synchronized (sLock) {
++            return sResting != null && sResting.matches(pkg, userId, REST_MS);
++        }
++    }
++
++    /** Called for every app crash, with ActivityManager's lock held: only posts work. */
++    public static void onAppCrashed(String pkg, int userId) {
++        final boolean forPhoto;
++        synchronized (sLock) {
++            if (sOpening == null || !sOpening.matches(pkg, userId, OPENING_MS)) return;
++            forPhoto = sOpening.forPhoto;
++            sOpening = null;
++            if (forPhoto) {
++                sResting = new Opening(pkg, userId, true, SystemClock.elapsedRealtime());
++            }
++        }
++        SamaCameraButtonService service =
++                LocalServices.getService(SamaCameraButtonService.class);
++        if (service == null) return;
++        BackgroundThread.getHandler().post(() -> service.fallBack(pkg, userId, forPhoto));
++    }
++
++    private void fallBack(String pkg, int userId, boolean forPhoto) {
++        Context context = getContext();
++        // Over the lock screen only the "secure" kind may open: it can't show older photos.
++        boolean locked = context.getSystemService(KeyguardManager.class).isKeyguardLocked();
++        String action = forPhoto ? MediaStore.ACTION_IMAGE_CAPTURE
++                : locked ? MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE
++                : MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA;
++        String builtIn = SamaCameraButton.getBuiltIn(context, action, userId);
++        if (builtIn == null || builtIn.equals(pkg)) return;
++
++        // The app that asked for a photo has already been told "no photo", and only it can ask
++        // again. So for those, just say what to do.
++        if (!forPhoto) {
++            Intent intent = new Intent(action).setPackage(builtIn)
++                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++            if (locked) intent.addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
++            try {
++                context.startActivityAsUser(intent, UserHandle.of(userId));
++            } catch (ActivityNotFoundException | SecurityException e) {
++                Slog.w(TAG, "Couldn't open the built-in camera", e);
++                return;
++            }
++        }
++        Slog.i(TAG, "The chosen camera crashed while opening; using the built-in one");
++
++        PackageManager pm = context.getPackageManager();
++        CharSequence label;
++        try {
++            label = pm.getApplicationInfoAsUser(pkg, 0, userId).loadLabel(pm);
++        } catch (PackageManager.NameNotFoundException e) {
++            return;
++        }
++        String text = context.getString(forPhoto ? R.string.sama_camera_button_crashed_photo
++                : R.string.sama_camera_button_crashed, label);
++        UiThread.getHandler().post(
++                () -> Toast.makeText(context, text, Toast.LENGTH_LONG).show());
++    }
+ 
+     @Override
+     public void onBootPhase(int phase) {
+diff --git a/services/core/java/com/android/server/am/AppErrors.java b/services/core/java/com/android/server/am/AppErrors.java
+index 245a64e98..3b7662235 100644
+--- a/services/core/java/com/android/server/am/AppErrors.java
++++ b/services/core/java/com/android/server/am/AppErrors.java
+@@ -68,6 +68,7 @@ import com.android.internal.logging.MetricsLogger;
+ import com.android.internal.logging.nano.MetricsProto;
+ import com.android.server.LocalServices;
+ import com.android.server.PackageWatchdog;
++import com.android.server.SamaCameraButtonService;
+ import com.android.server.pm.UserManagerInternal;
+ import com.android.server.usage.AppStandbyInternal;
+ import com.android.server.wm.WindowProcessController;
+@@ -699,7 +700,15 @@ class AppErrors {
+ 
+             // If we can't identify the process or it's already exceeded its crash quota,
+             // quit right away without showing a crash dialog.
+-            if (r == null || !makeAppCrashingLocked(r, shortMsg, longMsg, stackTrace, data)) {
++            if (r == null) {
++                return;
++            }
++            final boolean showDialog =
++                    makeAppCrashingLocked(r, shortMsg, longMsg, stackTrace, data);
++            // SuperAwesomeMagicalMobile: if that was the camera button's app, open the phone's own
++            // camera instead. Its crashed screen has been closed by now.
++            SamaCameraButtonService.onAppCrashed(r.info.packageName, r.userId);
++            if (!showDialog) {
+                 return;
+             }
+ 
+diff --git a/services/core/java/com/android/server/wm/ActivityStarter.java b/services/core/java/com/android/server/wm/ActivityStarter.java
+index bea96b516..008d6c648 100644
+--- a/services/core/java/com/android/server/wm/ActivityStarter.java
++++ b/services/core/java/com/android/server/wm/ActivityStarter.java
+@@ -144,6 +144,7 @@ import com.android.internal.app.IVoiceInteractor;
+ import com.android.internal.protolog.ProtoLog;
+ import com.android.internal.util.FrameworkStatsLog;
+ import com.android.internal.util.SamaCameraButton;
++import com.android.server.SamaCameraButtonService;
+ import com.android.server.UiThread;
+ import com.android.server.am.ActivityManagerService.IntentCreatorToken;
+ import com.android.server.am.PendingIntentRecord;
+@@ -659,10 +660,22 @@ class ActivityStarter {
+                 try {
+                     final String camera = SamaCameraButton.getChosen(supervisor.mService.mContext,
+                             intent.getAction(), userId);
+-                    if (camera != null) intent.setPackage(camera);
++                    // Just crashed doing this? Then the phone's own camera answers for a while.
++                    if (camera != null && !SamaCameraButtonService.isResting(camera, userId)) {
++                        intent.setPackage(camera);
++                        SamaCameraButtonService.noteOpening(camera, userId, true /* forPhoto */);
++                    }
+                 } finally {
+                     Binder.restoreCallingIdentity(token);
+                 }
++            } else if (intent.getPackage() != null
++                    && SamaCameraButton.isButtonAction(intent.getAction())
++                    && supervisor.mService.mContext.checkPermission(
++                            android.Manifest.permission.STATUS_BAR_SERVICE, realCallingPid,
++                            realCallingUid) == PackageManager.PERMISSION_GRANTED) {
++                // SystemUI is opening the camera button's app. Remembered in case it crashes.
++                SamaCameraButtonService.noteOpening(intent.getPackage(), userId,
++                        false /* forPhoto */);
+             }
+ 
+             // Check if the Intent was redirected
