@@ -272,6 +272,11 @@ class NetworkLocation(private val context: Context) : LocationProviderBase(
             val longitude = place.getDouble("lng")
             val accuracy = json.getDouble("accuracy")
             require(latitude in -90.0..90.0 && longitude in -180.0..180.0 && accuracy > 0) { "not a place" }
+            // "Somewhere in this country" is no use to anyone, and Android drops the vaguest ones.
+            if (accuracy > MAX_ACCURACY_M) {
+                LastAnswer.result = LastAnswer.Result.UNKNOWN_PLACE
+                return null
+            }
             LastAnswer.result = LastAnswer.Result.FOUND
             return Location(LocationManager.NETWORK_PROVIDER).also {
                 it.latitude = latitude
@@ -310,5 +315,6 @@ class NetworkLocation(private val context: Context) : LocationProviderBase(
         private const val PAUSE_MS = 5 * 60_000L
         private const val NETWORK_LIMIT_MS = 10_000
         private const val MAX_ANSWER = 64 * 1024
+        private const val MAX_ACCURACY_M = 100_000.0
     }
 }
