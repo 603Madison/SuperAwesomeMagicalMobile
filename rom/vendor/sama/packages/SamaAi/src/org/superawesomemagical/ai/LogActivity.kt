@@ -125,7 +125,7 @@ class LogFragment : PreferenceFragmentCompat() {
             orientation = LinearLayout.VERTICAL
             setPadding(side, side / 2, side, side / 2)
         }
-        val more = Button(ctx).apply { setText(R.string.log_more) }
+        val more = Button(ctx, null, 0, R.style.PillButton).apply { setText(R.string.log_more) }
         fun next() {
             box.removeView(more)
             val part = whole.substring(shown, minOf(shown + PART, whole.length))

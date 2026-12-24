@@ -74,7 +74,7 @@ class AskActivity : Activity() {
             setPadding(gap, dp(4), gap, dp(4))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        setUp = Button(this).apply {
+        setUp = Button(this, null, 0, R.style.PillButton).apply {
             setText(R.string.ask_set_up)
             isAllCaps = false
             setOnClickListener { startActivity(Intent(this@AskActivity, MainActivity::class.java)) }
@@ -85,7 +85,7 @@ class AskActivity : Activity() {
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
             maxLines = 5
         }
-        send = Button(this).apply {
+        send = Button(this, null, 0, R.style.PillButton).apply {
             isAllCaps = false
             setOnClickListener { if (job == null) ask() else stop() }
         }

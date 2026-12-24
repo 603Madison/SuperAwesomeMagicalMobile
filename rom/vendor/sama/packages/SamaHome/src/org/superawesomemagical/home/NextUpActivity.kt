@@ -12,7 +12,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
@@ -98,7 +97,7 @@ class NextUpActivity : Activity() {
     }
 
     private fun button(label: Int, onClick: () -> Unit) =
-        Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+        Screens.smallButton(this).apply {
             setText(label)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetBottom="4dp"
+    android:insetTop="4dp">
+    <ripple android:color="?android:attr/colorControlHighlight">
+        <item>
+            <shape>
+                <solid android:color="?android:attr/colorAccent" />
+                <corners android:radius="24dp" />
+            </shape>
+        </item>
+    </ripple>
+</inset>

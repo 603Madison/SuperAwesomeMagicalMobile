@@ -9,7 +9,6 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -57,7 +56,7 @@ class RecentChangesActivity : Activity() {
             row.addView(text(RecentChanges.title(change), 17f, bold = true))
             row.addView(text(RecentChanges.describe(this, change), 16f))
             row.addView(text(RecentChanges.detail(this, change), 14f, quiet = true))
-            if (change.canUndo) row.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            if (change.canUndo) row.addView(Screens.smallButton(this).apply {
                 text = getString(R.string.recent_changes_undo)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)

@@ -13,7 +13,6 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -45,7 +44,7 @@ class RemindersActivity : Activity() {
     private fun show() {
         list.removeAllViews()
         list.addView(text(getString(R.string.reminders_intro), 15f, quiet = true))
-        list.addView(Button(this).apply {
+        list.addView(Screens.mainButton(this).apply {
             text = getString(R.string.reminder_add)
             setOnClickListener { addDialog() }
         }, wrap())
@@ -96,7 +95,7 @@ class RemindersActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
         form.addView(what)
-        val timeButton = Button(this, null, android.R.attr.borderlessButtonStyle)
+        val timeButton = Screens.smallButton(this)
         fun showTime() {
             val c = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute) }
             timeButton.text = getString(R.string.reminder_at, DateFormat.getTimeFormat(this).format(c.time))
@@ -136,7 +135,7 @@ class RemindersActivity : Activity() {
     }
 
     private fun button(label: String, onClick: () -> Unit) =
-        Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+        Screens.smallButton(this).apply {
             text = label
             setOnClickListener { onClick() }
         }
