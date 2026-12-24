@@ -8,13 +8,14 @@
     android:orientation="vertical"
     android:gravity="center_vertical"
     android:paddingHorizontal="20dp"
-    android:paddingVertical="10dp"
+    android:paddingVertical="6dp"
     android:background="@drawable/card"
     android:alpha="0.94"
     android:clipToOutline="true">
 
     <TextView
         android:id="@+id/greeting"
+        android:includeFontPadding="false"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:maxLines="1"
@@ -24,6 +25,7 @@
         android:textStyle="bold" />
 
     <LinearLayout
+        android:id="@+id/date_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
@@ -31,6 +33,7 @@
 
         <TextClock
             android:id="@+id/date"
+            android:includeFontPadding="false"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:format12Hour="@string/date_format"
@@ -43,6 +46,7 @@
 
         <TextView
             android:id="@+id/alarm"
+            android:includeFontPadding="false"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
@@ -64,6 +68,7 @@
 
         <TextView
             android:id="@+id/reminder"
+            android:includeFontPadding="false"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -74,6 +79,7 @@
 
         <Chronometer
             android:id="@+id/reminder_countdown"
+            android:includeFontPadding="false"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"

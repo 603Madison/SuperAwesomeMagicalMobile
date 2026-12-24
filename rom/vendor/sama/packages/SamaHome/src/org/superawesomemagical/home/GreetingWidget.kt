@@ -10,6 +10,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.UserManager
 import android.provider.AlarmClock
@@ -62,10 +63,19 @@ class GreetingWidget : AppWidgetProvider() {
             val alarm = nextAlarm(context)
             views.setTextViewText(R.id.alarm, alarm ?: "")
             views.setViewVisibility(R.id.alarm, if (alarm == null) android.view.View.GONE else android.view.View.VISIBLE)
-            showNextReminder(context, views)
+            val reminder = showNextReminder(context, views)
+            // Three lines of a tall font (OpenDyslexic) don't fit: the reminder matters more.
+            views.setViewVisibility(R.id.date_row,
+                if (reminder && isTallFont()) android.view.View.GONE else android.view.View.VISIBLE)
             openAlarmsOnTap(context, views)
             manager.updateAppWidget(ids, views)
             scheduleNextRefresh(context)
+        }
+
+        /** Lexend's lines are 1.25 times the text size, OpenDyslexic's 1.82 times. */
+        private fun isTallFont(): Boolean {
+            val metrics = Paint().apply { textSize = 100f }.fontMetrics
+            return metrics.descent - metrics.ascent > 150f
         }
 
         /** "Good morning, Sam"; just "Good morning" without a name (or with the default "Owner"). */
@@ -103,9 +113,9 @@ class GreetingWidget : AppWidgetProvider() {
 
         /**
          * The next reminder (D72) with a live countdown, for time blindness: "Take meds  in 24:59"
-         * when it's due within 12 hours, or "Now: Take meds" while it's ringing.
+         * when it's due within 12 hours, or "Now: Take meds" while it's ringing. Returns whether there is one to show.
          */
-        private fun showNextReminder(context: Context, views: RemoteViews) {
+        private fun showNextReminder(context: Context, views: RemoteViews): Boolean {
             val now = System.currentTimeMillis()
             val all = Reminders.all(context)
             val ringing = all.firstOrNull { it.nagging }
@@ -126,8 +136,12 @@ class GreetingWidget : AppWidgetProvider() {
                     views.setViewVisibility(R.id.reminder_countdown, android.view.View.VISIBLE)
                     views.setViewVisibility(R.id.reminder_row, android.view.View.VISIBLE)
                 }
-                else -> views.setViewVisibility(R.id.reminder_row, android.view.View.GONE)
+                else -> {
+                    views.setViewVisibility(R.id.reminder_row, android.view.View.GONE)
+                    return false
+                }
             }
+            return true
         }
 
         /** "Next alarm 7:00 AM" when an alarm is set within the next day, else null. */

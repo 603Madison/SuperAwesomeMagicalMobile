@@ -94,7 +94,7 @@ object Screens {
             // Drawn a little smaller than the area that takes the tap, so it has space around it.
             background = InsetDrawable(RippleDrawable(ColorStateList.valueOf(ripple),
                 pill(fill), pill(Color.WHITE)), 0, dp(5), dp(6), dp(5))
-            setPadding(dp(20), 0, dp(26), 0)
+            setPadding(dp(20), dp(10), dp(26), dp(10))
         }
     }
 
