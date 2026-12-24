@@ -30,9 +30,10 @@ These need our own system, which this phone can't run: SAM Wellbeing's app pausi
 - [ ] A USB **data** cable (some cables only charge).
 - [ ] **USB debugging on the phone.** On a TCL flip: Settings → About phone → press **Build number** 7 times, then Settings → System → Developer options → **USB debugging**.
   - Some Dumbphone 2 software hides Developer options. If yours does, this can't be done yet; tell me what you see.
-- [ ] Copy the `prebuilt-flip` folder from the build VM:
+- [ ] Copy the files from the build VM. Do the same to update: it replaces the old ones.
   ```bash
-  scp -r madison@10.151.4.123:projects/android/prebuilt-flip ~/sama-flip
+  mkdir -p ~/sama-flip
+  scp 'madison@10.151.4.123:projects/android/prebuilt-flip/*' ~/sama-flip/
   ```
 
 ## Install
