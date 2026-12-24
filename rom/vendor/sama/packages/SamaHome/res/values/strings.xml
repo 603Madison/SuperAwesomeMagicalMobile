@@ -43,7 +43,7 @@
     <string name="reminders_intro">Reminders that keep coming back until you tap Done. Swiping one away doesn\'t count: it comes back.</string>
     <string name="reminders_none">No reminders yet.</string>
     <string name="reminder_add">Add a reminder</string>
-    <string name="reminder_what">What should I remind you about?</string>
+    <string name="reminder_what">Remind me to…</string>
     <string name="reminder_default_text">Reminder</string>
     <string name="reminder_at">At <xliff:g id="time" example="8:00 PM">%1$s</xliff:g> (tap to change)</string>
     <string name="reminder_nag_question">If you don\'t tap Done, remind you again every:</string>

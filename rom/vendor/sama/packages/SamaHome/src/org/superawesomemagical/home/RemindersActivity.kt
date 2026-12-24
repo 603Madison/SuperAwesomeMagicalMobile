@@ -108,12 +108,14 @@ class RemindersActivity : Activity() {
         }
         form.addView(timeButton, wrap())
         form.addView(text(getString(R.string.reminder_nag_question), 15f))
-        val nag = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        // One under the other: side by side they don't fit.
+        val nag = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         for (m in Reminders.NAG_CHOICES) {
             nag.addView(RadioButton(this).apply {
                 id = m
                 text = getString(R.string.reminder_minutes, m)
-            })
+            }, RadioGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         nag.check(10)
         form.addView(nag)
@@ -122,7 +124,7 @@ class RemindersActivity : Activity() {
 
         AlertDialog.Builder(this)
             .setTitle(R.string.reminder_add)
-            .setView(form)
+            .setView(ScrollView(this).apply { addView(form) })
             .setPositiveButton(R.string.reminder_save) { _, _ ->
                 val label = what.text.toString().trim().ifEmpty { getString(R.string.reminder_default_text) }
                 Reminders.add(this, label, Reminders.nextTime(hour, minute), nag.checkedRadioButtonId,
