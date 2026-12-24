@@ -465,6 +465,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Licences:** no GPL code ships (piper-phonemize is left out; espeak-ng only runs at build time).
 - **No app icon (owner, 2026-11-29):** the meditations play in an app that uses the system voice, so SAM Voice has no icon in the app list. Its voice and pace screen opens from Settings → Text-to-speech output → the engine's gear.
 - **Your own words (2026-12-02):** a list of words and names with how they sound in everyday spelling ("Thich Nhat Hanh" → "tick not hawn"), applied to everything SAM Voice reads, including apps using the system voice. Whole words, any case, longest first. Settings → Text-to-speech output → the engine's gear → *Your own words*, with Listen for each.
+- **Loads in the background, keeps quiet (2026-12-24, 2.0.3-sama4, not built yet):** the voice takes seconds to load, and that used to happen where Android expects an instant answer ("SAM Voice isn't responding" on a busy phone). It now loads on its own thread and reading waits for it. The text being read, and unknown words (often names), are no longer written to the system log.
 
 ### D65: Fossify Clock defaults ✅
 - **What (owner, 2026-11-28):** Clock starts with **notifications allowed** and **battery Unrestricted**, so alarms and timers are reliable. Both stay changeable.
