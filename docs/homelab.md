@@ -104,6 +104,8 @@ It's a JSON file. Only `sama_homelab` is required. It's the version of the forma
 
 You need a web server with https, a certificate the phone trusts (Let's Encrypt is fine), and about 5 GB of space.
 
+> **A certificate you made yourself doesn't work here,** and neither does one from your own certificate authority. The same goes for a `location` server. Use Let's Encrypt or another public one. It can still be a server that's only reachable at home. (The home check is different: there, your own certificate is fine.)
+
 1. Fill a folder that your web server shares:
    ```bash
    tools/mirror-updates.py https://ota.example.com /srv/www/ota

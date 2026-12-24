@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 14:29:20 -0500
+Subject: [PATCH] Updater: reach an update server at home
+
+Apps for Android 17 need ACCESS_LOCAL_NETWORK to talk to addresses on the
+home network. Without it an own update server (sama_update_server) there
+times out. Granted by default, and people can take it away.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/app/default-permissions_org.lineageos.updater.xml b/app/default-permissions_org.lineageos.updater.xml
+index d53347c..bf88e9e 100644
+--- a/app/default-permissions_org.lineageos.updater.xml
++++ b/app/default-permissions_org.lineageos.updater.xml
+@@ -7,5 +7,7 @@
+     <exception package="org.lineageos.updater">
+         <!-- Notifications -->
+         <permission name="android.permission.POST_NOTIFICATIONS" fixed="false"/>
++        <!-- For an update server at home (sama_update_server). -->
++        <permission name="android.permission.ACCESS_LOCAL_NETWORK" fixed="false" />
+     </exception>
+ </exceptions>
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 1cfa4d1..eef2d1f 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -8,6 +8,7 @@
+     android:versionCode="1">
+ 
+     <uses-permission android:name="android.permission.ACCESS_CACHE_FILESYSTEM" />
++    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
