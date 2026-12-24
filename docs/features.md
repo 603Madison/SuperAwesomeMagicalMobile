@@ -86,7 +86,7 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 
 - **Design tokens** (colors, type scale, shapes, spacing, motion) are defined once in this repo. They generate both Android resource overlays (for the OS) and the Compose theme library (for SAM apps).
 - **Font overlay** for Lexend and its width variants. Material Symbols ships as an icon font.
-- **A "Wallpaper & style" page** for wallpaper, colour scheme, font, icon shape and lock screen clock (D98).
+- **A "Wallpaper & style" page** for wallpaper, color scheme, font, icon shape and lock screen clock (D98).
 - **Foundation in Phase 2** (tokens, Lexend, icons in SystemUI and Settings). **The full new look in Phase 6** (launcher, lock screen, picker).
 
 ## Stock apps

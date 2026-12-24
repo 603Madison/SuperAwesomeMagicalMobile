@@ -648,6 +648,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Small known risk:** a few carriers' settings say VoLTE must be switched on by the carrier first. One of them, Mediacom Mobile (US, runs on Verizon), lists no other way to do that. If VoLTE stays off there, this is the first thing to check. Verizon itself doesn't need it.
 - **⏳ Owner question: My Verizon Services.** It's Verizon's own app, so it's junk for everyone else. But it's also where a Verizon customer enters the address used for 911 over Wi-Fi. Removing it could change emergency calling, so it stays until the owner decides.
 - **Building:** `sama-build` now pulls the Pixel files out again whenever our list of files changes, not only when Google's image does.
+- **Other Pixels (2026-12-24, written, not built yet):** the same apps are left out on the 7 Pro, 8, 9 and 10 families (branch `claude/more-devices-omadm`).
 
 ### D88: "Servers this phone uses" 🏗
 - **What (2026-12-22; the location service works on the emulator, using your own update server isn't tested yet):** a screen in Settings > Network & internet that says which servers the phone talks to by itself, and lets you pick **ours, yours or off**. Our own app, `SamaServers`.
