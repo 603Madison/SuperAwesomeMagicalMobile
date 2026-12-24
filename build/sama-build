@@ -702,6 +702,10 @@ job_boot() {
   adb shell getprop ro.lineage.version >"$shots/version.txt" 2>/dev/null || true
   adb shell getprop ro.build.fingerprint >>"$shots/version.txt" 2>/dev/null || true
   adb logcat -d >"$shots/logcat.txt" || true
+  # The Updater can't download anything without its folder, which only shows on a phone that
+  # tries to update. (Only root can look; a user build's shell isn't root.)
+  adb shell '[ "$(id -u)" != 0 ] || [ -d /data/lineageos_updates ]' \
+    || die "the Updater's download folder (/data/lineageos_updates) is missing: phones couldn't download updates"
   log "boot test passed: screenshot $(show "$shots/home.png")"
   cat "$shots/version.txt"
 }

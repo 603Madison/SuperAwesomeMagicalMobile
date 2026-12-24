@@ -45,6 +45,10 @@ PRODUCT_PACKAGES += \
 # It checks on its own schedule and downloads in the background; installing is one tap.
 PRODUCT_PACKAGES += \
     Updater
+# The folder it downloads into (/data/lineageos_updates) is made at boot by this file. Without
+# it every download, and "Install local update", fails with "Download error".
+PRODUCT_COPY_FILES += \
+    vendor/lineage/prebuilt/common/etc/init/init.lineage-updater.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.lineage-updater.rc
 PRODUCT_PRODUCT_PROPERTIES += \
     lineage.updater.uri=https://raw.githubusercontent.com/603Madison/SuperAwesomeMagicalMobile/ota/{device}.json
 
