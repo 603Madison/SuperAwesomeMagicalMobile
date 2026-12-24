@@ -3,4 +3,6 @@
     <color name="card">@android:color/system_surface_container_high_light</color>
     <color name="card_chosen">@android:color/system_secondary_container_light</color>
     <color name="card_edge">@android:color/system_primary_light</color>
+    <!-- The app icon: SAM purple behind a white picture. -->
+    <color name="ic_launcher_background">#5B3FD1</color>
 </resources>

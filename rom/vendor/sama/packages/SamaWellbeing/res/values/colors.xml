@@ -2,4 +2,6 @@
 <resources>
     <!-- The phone's own colour scheme. -->
     <color name="wellbeing_accent">@android:color/system_primary_light</color>
+    <!-- The app icon: SAM purple behind a white picture. -->
+    <color name="ic_launcher_background">#5B3FD1</color>
 </resources>

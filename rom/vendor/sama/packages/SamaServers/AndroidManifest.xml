@@ -25,7 +25,7 @@
          asks over plain http://. Location servers must be https:// (Addresses.kt). -->
     <application
         android:label="@string/app_name"
-        android:icon="@drawable/ic_servers"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
