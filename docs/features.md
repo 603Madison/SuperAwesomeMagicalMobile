@@ -289,13 +289,13 @@ This is what sets the ROM apart; nobody else owns this niche.
 
 - **Predictability:** no surprise UI changes after updates. A plain-language "what changed" screen, and an option to put off visual changes until you're ready.
 - **Settings history with undo:** "You changed the APN at 3:12pm. Revert?" This makes tinkering safe instead of scary.
-- **"What does this do?"** under every toggle, especially advanced ones, in plain language with no jargon. *Written 2026-12-23 ([D99](DECISIONS.md)) as a question mark button on each settings page, not tested on a device yet.*
+- **"What does this do?"** under every toggle, especially advanced ones, in plain language with no jargon. *Written 2026-12-23 ([D99](DECISIONS.md)) as a question mark button on each settings page, tested on the emulator 2026-12-24.*
 - **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration.
 - **Sensory controls:** easy control over haptics, animation speed and notification sounds, with no surprise vibrations.
 - **Notification batching:** non-urgent notifications arrive as a digest at times you pick. Urgent ones (calls, chosen contacts) still come through.
 - **Focus tools that use friction, not hard blocks:** a pause, a breath, a "still want to open this?" prompt. Digital Wellbeing is Google-proprietary and not in AOSP, so this is our own implementation. It has rules per app and per group, Focus and Bedtime (D49, D91).
 - **Help with time blindness:** visible countdown timers, and reminders that keep nagging until done or dismissed.
-- **Setup presets:** *Just make it work* / *Max privacy* / *Tinkerer*. Short, skippable, with a progress indicator and no dark patterns. *Written 2026-12-23 ([D94](DECISIONS.md)), not tested on a device yet.*
+- **Setup presets:** *Just make it work* / *Max privacy* / *Tinkerer*. Short, skippable, with a progress indicator and no dark patterns. *Written 2026-12-23 ([D94](DECISIONS.md)). The presets are tested on the emulator 2026-12-24, the step counter isn't yet.*
 - **Phone anxiety:** optional AI call screening through *your own* AI endpoint ([AI integration](#ai-integration)), plus quick "reply with text" templates.
 - **Messages extras:** templates, scheduled send, an undo-send window, "read later" ([messaging.md](messaging.md)).
 - **Crashes explained in plain language** instead of apps silently vanishing (🔒 GrapheneOS crash reporting).

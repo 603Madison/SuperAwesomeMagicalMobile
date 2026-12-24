@@ -498,7 +498,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (2026-12-02, ROADMAP Phase 6):** *Settings → System → Recent changes* lists the settings changed lately, newest first, in plain words ("Mobile data speed limit: Off → 1 Mbps · 3:12 PM · by Settings"), each with **Undo** (after a confirmation).
 - **What's recorded:** only settings people change on purpose: airplane mode, Wi-Fi, Bluetooth, mobile data and roaming, Private DNS, location, Do Not Disturb, Battery Saver, screen timeout, text size, auto-rotate, colour correction, keyboard, touch sounds and vibration, animation speed, developer options and USB debugging, and our own (speed limit, carrier name, satellite bypass, lock screen greeting). Not volume or brightness (they change all the time), and nothing private. The last 200 changes, kept on the phone.
 - **How:** Android's settings storage (SettingsProvider) notes each change with the app that made it, writing its small file in the background; every failure is caught so settings keep working. SAM Home reads it through a call that needs the protected-settings permission, and Undo writes the old value back.
-- **APNs too (2026-12-23, 🏗 not tested on a device yet):** adding, changing, deleting, choosing or resetting an APN shows up as "APN: <name>", with what changed.
+- **APNs too (2026-12-23, tested on the emulator 2026-12-24):** adding, changing, deleting, choosing or resetting an APN shows up as "APN: <name>", with what changed.
   - **Undo:** the Settings app puts the APN back itself, because only it kept the old one (the last 50 changes). A deleted APN comes back, and so do your own APNs after "Reset to default".
   - **Private:** the list never shows a user name or password, only that it changed. The old values stay in the Settings app's own storage on the phone.
   - **Emergency:** changes to an APN used for emergency calls are listed, but have no Undo button.
@@ -607,18 +607,18 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
     - *Fixed 2026-12-23, not built yet:* the Sensors switch had no effect, because the sensor service never checked it. It does now. Apps installed before the permission existed keep their sensors (one-time step), unless someone said no.
   - Browsers that come with the phone no longer get location without asking.
 - **USB while locked (2026-12-22):** we use LineageOS's own Trust setting and change its default to "only when unlocked". Charging always works, and a connection made while unlocked stays up after locking. **Wired Android Auto:** unlock the phone once when you plug it in. Not tested on a real phone yet.
-- **Second batch (2026-12-22, written, not built or tested yet):**
+- **Second batch (2026-12-22, tested on the emulator 2026-12-24 except the Wipe PIN, which isn't tested yet):**
   - **SAM Logs** (`rom/vendor/sama/packages/SamaLogs`): our own app in Settings > System. It explains crashes and freezes in plain language and shows the system log. Crash pop-ups get a **Show details** button that opens it. It has no internet permission, so nothing leaves the phone unless you share it yourself. We didn't use GrapheneOS's LogViewer because it has no license file.
   - **Notification forwarding:** one user can send a "you have a notification" note to the user currently on screen. **Off by default**, switched on per user.
   - **Wipe PIN** (GrapheneOS calls it a duress PIN): typing it wherever the phone asks for your PIN erases the phone's keys and eSIMs, then powers it off. **It can't be undone.** Off until you set it up. If it ever matches your real PIN, the real PIN wins. We call it "Wipe PIN" so nobody confuses it with emergency calling, which it doesn't touch.
   - **Fingerprint PIN** (GrapheneOS calls it a second factor PIN): the lock screen asks for a short PIN after your fingerprint. **Off** until you set it, in the fingerprint settings. Your normal PIN or password still works by itself, and the Wipe PIN works here too. We left out GrapheneOS's scrambled keypad because LineageOS already has one.
-- **Third batch (2026-12-22, written, not built or tested yet):** ported from GrapheneOS with our own wording, original authors kept in each patch:
+- **Third batch (2026-12-22, tested on the emulator 2026-12-24):** ported from GrapheneOS with our own wording, original authors kept in each patch:
   - **Storage Scopes:** an app thinks it can see all your files, but sees only its own plus the ones you pick. **Off** until you turn it on for an app.
   - **Contact Scopes:** an app thinks it can see your contacts, but sees only the numbers, emails, people or labels you pick, and can never change them. It also gets an empty SIM card phonebook. **Off** until you turn it on for an app.
   - **Folder names:** apps without a storage permission can no longer read the names of folders that aren't theirs. This one is on for every app. If it breaks something: `adb shell settings put global sama_hide_folder_names 0`.
   - **End session:** the user switcher can sign a user out, which locks away that user's files again.
   - **LTE only:** one more choice in Preferred network type, off unless you pick it. Normal calls then need VoLTE. It only sets the preferred network and doesn't touch emergency calling.
-- **Wi-Fi privacy (2026-12-22, written, not built or tested yet):** ported from GrapheneOS, with a different default.
+- **Wi-Fi privacy (2026-12-22, tested on the emulator 2026-12-24):** ported from GrapheneOS, with a different default.
   - **New choice for each network:** "New random address every time you connect". The network can't recognize the phone next time. It also asks for a fresh IP address instead of reusing the old one.
   - **The default stays one random address per network.** GrapheneOS's default is a new one each time, but then hotel and cafe Wi-Fi asks you to log in again on every connection.
   - **The phone no longer tells new networks its name** (the "send device name" switch starts off). Networks you already saved keep their setting.
@@ -649,7 +649,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Building:** `sama-build` now pulls the Pixel files out again whenever our list of files changes, not only when Google's image does.
 
 ### D88: "Servers this phone uses" 🏗
-- **What (2026-12-22, written, not built or tested yet):** a screen in Settings > Network & internet that says which servers the phone talks to by itself, and lets you pick **ours, yours or off**. Our own app, `SamaServers`.
+- **What (2026-12-22; the location service works on the emulator, using your own update server isn't tested yet):** a screen in Settings > Network & internet that says which servers the phone talks to by itself, and lets you pick **ours, yours or off**. Our own app, `SamaServers`.
 
 | Row | Default | Choices |
 |---|---|---|
@@ -684,7 +684,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Status (2026-12-19):** SAM Home (flip) built and tested on the emulator with keys only. SAM Messages installs and becomes the texting app, but needs the focus ring and the Commons fix (see [flip2.md](flip2.md#known-problems)) before it's usable without a touchscreen.
 
 ### D89: "Protection level" 🏗
-- **What (2026-12-22, written, not built or tested yet):** the three levels from D17, as our own app `SamaProtection`. It's in Settings > Security & privacy > More security & privacy, and a page of the setup wizard after the screen lock.
+- **What (2026-12-22, tested on the emulator 2026-12-24):** the three levels from D17, as our own app `SamaProtection`. It's in Settings > Security & privacy > More security & privacy, and a page of the setup wizard after the screen lock.
 - **Levels only change settings that have their own switch elsewhere.** There's no hidden "mode". If your settings match no level, the screen says "Your own mix".
 - **Balanced is exactly what the ROM starts with.** If a default changes, `Levels.kt` has to change too.
 - **Preview and undo:** picking a level lists each old and new value first. Undo puts back only what that level changed.
@@ -693,14 +693,14 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Only the phone's main user** can change the level. Skipping the setup page changes nothing.
 
 ### D90: Font picker 🏗
-- **What (2026-12-22, written, not built or tested yet):** Lexend, Atkinson Hyperlegible, OpenDyslexic or Roboto (D6), in our own app `SamaFonts`. It's in Settings > Display > Font, and a page of the setup wizard after the protection level. Each choice is written in its own font.
+- **What (2026-12-22, tested on the emulator 2026-12-24):** Lexend, Atkinson Hyperlegible, OpenDyslexic or Roboto (D6), in our own app `SamaFonts`. It's in Settings > Display > Font, and a page of the setup wizard after the protection level. Each choice is written in its own font.
 - **How:** all four are named families in the system's font list. The system's font service makes the chosen one the default "sans-serif" (`SamaFont.java`). An overlay would miss apps that ask for "sans-serif" by name.
 - **Restart:** apps opened afterwards use the new font right away. Things that are already running, like the lock screen, need a restart. The screen says so and has a "Restart now" button.
-- **Google's font names (2026-12-23, not built yet):** setup, fingerprint, battery and many other pages ask for "google-sans" or "variable-…" by name, so they showed Google Sans. Those names now give Lexend, or the font you picked. The Google Sans file is left out of the image.
+- **Google's font names (2026-12-23):** setup, fingerprint, battery and many other pages ask for "google-sans" or "variable-…" by name, so they showed Google Sans. Those names now give Lexend, or the font you picked. The Google Sans file is left out of the image.
 - **Limits:** web pages, and some apps, read Android's font list themselves, so their default stays Lexend.
 - **One font for the whole phone.** Only its main user can change it. Lexend stays the default, and skipping the setup page changes nothing.
 - **Files are unchanged from their makers:** Atkinson Hyperlegible Next 2.001 and OpenDyslexic 0.990, both OFL-1.1.
-- **To check on a device:** OpenDyslexic is much taller than Lexend, so look for cut-off text.
+- **Tall fonts:** OpenDyslexic lines are about half again as tall as Lexend's. That cut off the digits on the PIN pad and some buttons and cards. Fixed 2026-12-24 (frameworks/base patch 0147 and our own apps); the fixes still need a full build to confirm.
 
 ### D91: Wellbeing groups, Focus and Bedtime 🏗
 - **What (2026-12-22, tested on the emulator 2026-12-23):** the second slice of D49, in `SamaWellbeing`.
@@ -812,7 +812,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D98: Lock screen clocks, and one page for the look 🏗
 **TL;DR:** pick from four clocks. Everything about how the phone looks is now in Settings > Wallpaper & style.
 
-- **What (2026-12-23, written, not tested yet):** four lock screen clocks.
+- **What (2026-12-23, tested on the emulator 2026-12-24):** four lock screen clocks.
   1. **Two colors** (the default): Lexend, purple hours and green minutes.
   2. **One color:** the same clock in a single colour, for less going on.
   3. **Easy to read:** Atkinson Hyperlegible, where similar digits look clearly different.
@@ -826,7 +826,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D99: "What does this do?" on settings pages 🏗
 **TL;DR:** tap the question mark at the top of a settings page. It says in plain words what each setting there does.
 
-- **What (2026-12-23, written, not tested yet):** 131 settings have a text: network, SIM, security, privacy, notifications, sound, screen, battery, app pages and developer options.
+- **What (2026-12-23, tested on the emulator 2026-12-24):** 131 settings have a text: network, SIM, security, privacy, notifications, sound, screen, battery, app pages and developer options.
 - **Each text says** what the setting does, then when you'd want to change it. No jargon.
 - **One button, not a line under every switch.** Extra text under every switch makes the pages longer and busier. This way the help is there when you want it.
 - **Only settings you can see** on the page are listed. A page with no texts has no button.

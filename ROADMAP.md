@@ -136,8 +136,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Setup wizard**
 - [x] Usage presets: *Just make it work* / *Max privacy* / *Tinkerer* (D94). *Tested on the emulator 2026-12-24: each one sets what it says, and switching puts everything back.*
 - [x] Security presets: Relaxed / **Balanced** / Hardened. *"Protection level" (D89): in Settings and as a setup page. All three levels tested on the emulator 2026-12-24.*
-- [ ] Font picker. *Written 2026-12-22 (D90): Settings > Display > Font, and a setup page. Not tested on a device yet.*
-- [ ] A progress indicator. Every step is skippable, with no dark patterns. *Written 2026-12-23 ("Step 3 of 9", D94). Not tested on a device yet.*
+- [~] Font picker. *Written 2026-12-22 (D90): Settings > Display > Font, and a setup page. Both tested on the emulator 2026-12-24.*
+- [ ] A progress indicator. Every step is skippable, with no dark patterns. *Written 2026-12-23 ("Step 3 of 9", D94). The step counter isn't tested yet: it needs a freshly wiped emulator.*
 
 **Homelab profile** (details in [`docs/features.md`](docs/features.md#homelab-integration))
 - [~] Import from a QR code or config file. *Written 2026-12-23 (D93). Tested on the emulator 2026-12-23 with a profile file: the list, choosing what to set up, and all the settings. Not tested yet: scanning the QR code, and joining a Wi-Fi network from the profile. The phone sets up the VPN, home network, Private DNS, location and update servers; the other addresses are shown for you to fill in. The setup wizard page comes later.* One import sets up:
@@ -167,7 +167,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **🔒 GrapheneOS wave 2: privacy controls**
 - [~] Network permission: apps are allowed by default, with a toggle when installing. *Tested on the emulator 2026-12-24, except installing through SAM Store: the install question has a "Let this app use the network" tick box, on by default. It shows for app stores too, SAM Store included. Updates don't ask again.*
-- [~] Sensors permission: allowed by default, with a toggle per app. *The switch is in App info → Permissions. Testing (2026-12-23) showed that it blocked nothing: the half that enforces it (`frameworks/native`) was never ported, in the published releases too. Ported now, needs a build and a re-test.*
+- [~] Sensors permission: allowed by default, with a toggle per app. *The switch is in App info → Permissions. Testing (2026-12-23) showed that it blocked nothing: the half that enforces it (`frameworks/native`) was never ported, in the published releases too. Ported, and it blocks for real now, tested on the emulator 2026-12-24. Not in a published release yet.*
 - [~] VPN leak blocking. *Written (2026-12-22) on its own branch, `claude/vpn-leaks`; it ships alone. Not built or tested yet.*
 - [x] Quick tiles require unlocking before airplane mode or network toggles change (D42).
 - [x] Optional Wi-Fi/Bluetooth auto-off timers (off by default). *Tested on the emulator 2026-12-23.*
@@ -183,8 +183,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] 🔒 Port GmsCompat (MIT) and its framework changes (Apache-2.0), including the `android.ext` pieces they depend on. **Started 2026-11-19, paused for AARE (D55), restarted 2026-12-03 for RCS through Google Messages.** Builds and runs (2026-12-04): Play services works sandboxed in the emulator, with the per-app switch. Next: the owner's phone (Google Messages and RCS), then Android Auto ([`port/sandboxed-play/`](port/sandboxed-play/README.md)).
 - [x] 🔒 GmsCompatConfig ships in the system image and updates with our own OTAs (no upstream store), 2026-12-03.
 - [x] ART: the compat library gets platform API access (fixes Messages / eSIM manager / Pixel Camera Services crashing with `NoSuchMethodError`), released panther-20261205-2132.
-- [ ] **Network and Sensors permissions need their screens.** The framework port made them per-app permissions, but our permission screens (PermissionController, `packages/modules/Permission`) don't show them, so they can't be changed in Settings. Port GrapheneOS's Network and Sensors permission UI (or add switches to App info).
-- [ ] **Apps installed before panther-20261205-0046 lost Network and Sensors in that upgrade** (the port only grants them at install; it had no carry-over from the old always-on behaviour). The owner's phone is the only one affected; restore with `adb shell pm grant <app> android.permission.INTERNET` (and `OTHER_SENSORS`) once the owner says so. Sensors: such apps get it back once, by themselves, in the build that starts enforcing it (2026-12-23, not built yet). Network still waits for the owner. Lesson: turning an existing permission into a runtime one needs an upgrade step.
+- [x] **Network and Sensors permissions need their screens.** *(Both switches are in App info → Permissions, tested on the emulator 2026-12-24.)* The framework port made them per-app permissions, but our permission screens (PermissionController, `packages/modules/Permission`) don't show them, so they can't be changed in Settings. Port GrapheneOS's Network and Sensors permission UI (or add switches to App info).
+- [ ] **Apps installed before panther-20261205-0046 lost Network and Sensors in that upgrade** (the port only grants them at install; it had no carry-over from the old always-on behaviour). The owner's phone is the only one affected; restore with `adb shell pm grant <app> android.permission.INTERNET` (and `OTHER_SENSORS`) once the owner says so. Sensors: such apps get it back once, by themselves, in the build that starts enforcing it (2026-12-23, works on the emulator, not published yet). Network still waits for the owner. Lesson: turning an existing permission into a runtime one needs an upgrade step.
 
 **Opt-in experience**
 - [ ] Google app source: our mirror, or bring your own. The OS only accepts APKs signed with Google's key.
@@ -225,17 +225,17 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **🔒 GrapheneOS wave 4: hardening**
 - [ ] hardened_malloc and hardened libc, on for the OS and apps by default. *On the backlog (D84): the first Pixel build bootlooped because the default config needs a 48-bit kernel and the Pixel 7's is 39-bit. Fix plan in [hardened-malloc.md](docs/hardened-malloc.md#the-39-bit-problem-and-the-fix).*
-- [~] Plain-language crash reports and a log viewer. *Written (2026-12-22): **SAM Logs**, our own app. Not built or tested yet. The one-tap "compatibility mode for this app" prompt waits for hardened_malloc.*
+- [~] Plain-language crash reports and a log viewer. *Written (2026-12-22): **SAM Logs**, our own app. Tested on the emulator 2026-12-24. The one-tap "compatibility mode for this app" prompt waits for hardened_malloc.*
 - [ ] Block dynamic code loading across the OS. The per-app toggles exist but are *off* by default.
 - [~] Zero freed memory, and clear credential remnants from memory after locking. *Written (2026-12-22): SystemUI and the system server clean up their memory after each lock. Being tested on the emulator. To come: zeroing freed memory.*
 - [ ] Kernel hardening for the Pixel 7.
 - [ ] Anti-downgrade protection and verified (fs-verity) system app updates.
 - [~] Block USB data while locked; charging always works. Wired Android Auto keeps working. *Written (2026-12-22): new USB data connections need the phone unlocked, by default. A cable that was already connected keeps working. **Needs a test on the real Pixel** (the emulator has no USB port).*
 - [~] Duress PIN (opt-in), called **Wipe PIN** in Settings. *Written (2026-12-22), not built or tested yet. It only gets tested on a throwaway emulator.*
-- [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22) and built. Its settings page closed itself after the screen lock PIN; fixed 2026-12-23, needs a new build to test.*
+- [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22) and built. Works on the emulator (2026-12-24) for a phone with a PIN. Not tried yet with a password or pattern, or on a real fingerprint reader.*
 - [x] Profile improvements: "end session", notification forwarding. *Both tested on the emulator 2026-12-23.*
 - [x] Wi-Fi and Bluetooth that turn themselves off when nothing is connected, off by default (wave 2). *Tested on the emulator 2026-12-23.*
-- [~] Network and Sensors permission screens for each app, in App info → Permissions (wave 2). *Written (2026-12-22), being tested on the emulator.*
+- [~] Network and Sensors permission screens for each app, in App info → Permissions (wave 2). *Written (2026-12-22). Both switches work and really block, tested on the emulator 2026-12-24.*
 - [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt. *Looked at 2026-12-22: secure app spawning needs three other GrapheneOS systems first (its SELinux app flags, changes to the native app starter, per-app memory tagging). Parked until the rest of this wave is tested.*
 - [ ] Stretch goal: fork Auditor and AttestationServer with our keys.
 
@@ -252,8 +252,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** everyday use feels calm and predictable, you never wonder "what did I just change?", and the launcher and lock screen feel like one design.
 
 **Behavior**
-- [~] **Settings history with undo:** "You changed the APN at 3:12pm. Revert?" *Done for settings (D70): Settings > System > Recent changes, with Undo. APN changes are written, not tested on a device yet. Carrier setting changes have their own page, "Your changes to this SIM".*
-- [~] **"What does this do?"** in plain language under every toggle, especially the advanced ones. *Written for 131 settings (D99), not tested yet: a question mark button on each page. Our own apps and LineageOS's extra pages don't have it yet.*
+- [~] **Settings history with undo:** "You changed the APN at 3:12pm. Revert?" *Done for settings (D70): Settings > System > Recent changes, with Undo. APN changes too, with Undo, tested on the emulator 2026-12-24. Carrier setting changes have their own page, "Your changes to this SIM".*
+- [~] **"What does this do?"** in plain language under every toggle, especially the advanced ones. *Written for 131 settings (D99), tested on the emulator 2026-12-24: a question mark button on each page. Our own apps and LineageOS's extra pages don't have it yet.*
 - [x] **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration. *Calm mode tile (D69): touch sounds and touch vibration off; ringtones and alarms untouched.*
 - [x] **Notification batching:** non-urgent notifications arrive as a digest at times you choose. *Notification digest (D73).*
 - [~] **Digital Wellbeing** (our own; Google's is proprietary and not in AOSP), D49. Done: per-app schedules, daily limits, a screen-time dashboard, per-app block modes (hard / PIN / wait), "loosening waits", and an off-by-default "take a break" switch. App groups, Focus and Bedtime (D91): tested on the emulator on 2026-12-23, which turned up and fixed limits that ignored the app you were in, first rows hidden behind the title bar, and unlabeled clocks. Not used on a phone yet.
@@ -262,10 +262,10 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **The new look**
 - [~] **Launcher:** fork LineageOS's Trebuchet (Launcher3) rather than starting from scratch, so the recents screen and gesture animations keep working. *Started (D67): green themed icons by default, the SAM greeting widget on a new phone's first screen.*
-- [ ] **Lock screen:** our own clock faces, plus a calm "now and next" glance (next event, running timer, weather) that helps with time blindness. *Done so far: the default clock is Lexend, extra-bold, purple hours and green minutes (D41); the date line and a "Good morning, <name>" greeting like SAM Linux (D67). "You're all caught up" under the date when there are no notifications (2026-12-02). "Next up" with the next event or reminder: "In 25 min: Dentist" (D97, written, not tested yet). Four clock faces: two colours, one colour, Atkinson Hyperlegible, OpenDyslexic (D98, written, not tested yet). To come: weather.*
+- [ ] **Lock screen:** our own clock faces, plus a calm "now and next" glance (next event, running timer, weather) that helps with time blindness. *Done so far: the default clock is Lexend, extra-bold, purple hours and green minutes (D41); the date line and a "Good morning, <name>" greeting like SAM Linux (D67). "You're all caught up" under the date when there are no notifications (2026-12-02). "Next up" with the next event or reminder: "In 25 min: Dentist" (D97, tested on the emulator 2026-12-24). Four clock faces: two colours, one colour, Atkinson Hyperlegible, OpenDyslexic (D98, tested on the emulator 2026-12-24). To come: weather.*
 - [~] **Shade and menus like SAM Linux (D67):** done: the power button and Power off in red, the shade's time and date in blue, "You're all caught up" with a double tick in a soft circle. The volume panel already matches. To come: the home screen.
 - [x] **Wallpapers (D66):** 76 wallpapers (drawn, public domain and CC0), a daily spotlight, and four live wallpapers with an unlock animation.
-- [~] **"Wallpaper and style" picker:** palettes, fonts, icon shapes, clock faces, in one place. *Palettes done: SAM Linux's eight colour schemes in Settings → Display → Colour scheme (D74). Fonts done (D90). Clock faces, and one page for all of it: Settings → Wallpaper & style (D98, written, not tested yet). Icon shapes come with Android's own picker.*
+- [~] **"Wallpaper and style" picker:** palettes, fonts, icon shapes, clock faces, in one place. *Palettes done: SAM Linux's eight colour schemes in Settings → Display → Colour scheme (D74). Fonts done (D90). Clock faces, and one page for all of it: Settings → Wallpaper & style (D98, tested on the emulator 2026-12-24). Icon shapes come with Android's own picker.*
 - [~] **Driving mode:** when Android Auto connects, the phone switches to a calm driving lock screen and batches non-urgent notifications. *Written (D96), not tested yet: AARE turns on a "Driving" mode, and the lock screen says "Quiet while you drive".*
 
 ## Phase 7: SuperAwesomeMagical Messages
