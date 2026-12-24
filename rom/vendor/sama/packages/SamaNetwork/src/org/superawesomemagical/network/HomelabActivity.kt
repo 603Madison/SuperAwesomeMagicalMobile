@@ -369,6 +369,7 @@ class HomelabFragment : PreferenceFragmentCompat() {
         HomelabPart.CALENDAR -> R.string.homelab_hint_calendar
         HomelabPart.PUSH -> R.string.homelab_hint_push
         HomelabPart.TAILSCALE -> R.string.homelab_hint_tailscale
+        HomelabPart.AI -> R.string.homelab_hint_ai
         HomelabPart.BACKUP -> R.string.homelab_hint_backup
         HomelabPart.MATRIX -> R.string.homelab_hint_matrix
         else -> R.string.homelab_hint_later

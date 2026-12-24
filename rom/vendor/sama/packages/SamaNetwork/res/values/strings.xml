@@ -252,6 +252,7 @@
     <string name="homelab_hint_calendar">Install DAVx⁵ from the SAM Store, then open this profile again. Tap to copy the address.</string>
     <string name="homelab_hint_push">In the ntfy app, set this as the default server. Tap to copy the address.</string>
     <string name="homelab_hint_tailscale">In the Tailscale app, use this as the custom server. Tap to copy the address.</string>
+    <string name="homelab_hint_ai">In the AI app, choose “Your own server” and enter this address. Tap to copy the address.</string>
     <string name="homelab_hint_backup">In Settings &gt; System &gt; Backup, choose WebDAV and use this. Tap to copy the address.</string>
     <string name="homelab_hint_matrix">In SAM Messages, sign in with this as your server. Tap to copy the address.</string>
     <string name="homelab_hint_later">The phone has no setting for this yet. Tap to copy the address.</string>

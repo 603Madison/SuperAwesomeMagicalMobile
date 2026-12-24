@@ -19,7 +19,7 @@ enum class HomelabPart(val key: String) {
     TIME("time"),
     LOCATION("location"),
     UPDATES("updates"),
-    // No setting on the phone takes these yet, so they're shown for doing by hand.
+    // These belong to other apps, so they're shown for doing by hand.
     CALENDAR("calendar"),
     PUSH("push"),
     TAILSCALE("tailscale"),
