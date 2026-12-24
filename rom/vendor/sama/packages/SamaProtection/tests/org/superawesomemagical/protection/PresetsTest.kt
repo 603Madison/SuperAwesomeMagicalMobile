@@ -49,6 +49,12 @@ class PresetsTest {
         assertEquals("1", restored[Extra.NOTIFICATIONS])
     }
 
+    @Test fun droppingTinkererTurnsDeveloperOptionsOff() {
+        // Android always says "0" for developer options, even while they're on.
+        val note = Levels.write(Presets.changes(fresh, Preset.TINKERER))
+        assertEquals("0", Presets.restore(fresh, Preset.TINKERER, Levels.read(note))[Extra.DEVELOPER])
+    }
+
     @Test fun namesAreUnique() {
         // The undo note finds settings by name.
         assertEquals(KNOBS.size, KNOBS.map { it.name }.toSet().size)

@@ -134,8 +134,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** a fresh install can scan one QR code and end up synced with your servers, and joining café Wi-Fi brings your VPN up automatically with nothing leaking first.
 
 **Setup wizard**
-- [ ] Usage presets: *Just make it work* / *Max privacy* / *Tinkerer*. *Written 2026-12-23 (D94). Not tested on a device yet.*
-- [ ] Security presets: Relaxed / **Balanced** / Hardened. *Written 2026-12-22 ("Protection level", D89): in Settings and as a setup page. Not tested on a device yet.*
+- [x] Usage presets: *Just make it work* / *Max privacy* / *Tinkerer* (D94). *Tested on the emulator 2026-12-24: each one sets what it says, and switching puts everything back.*
+- [x] Security presets: Relaxed / **Balanced** / Hardened. *"Protection level" (D89): in Settings and as a setup page. All three levels tested on the emulator 2026-12-24.*
 - [ ] Font picker. *Written 2026-12-22 (D90): Settings > Display > Font, and a setup page. Not tested on a device yet.*
 - [ ] A progress indicator. Every step is skippable, with no dark patterns. *Written 2026-12-23 ("Step 3 of 9", D94). Not tested on a device yet.*
 

@@ -16,7 +16,9 @@ enum class Extra(
     /** Whether the lock screen shows what notifications say. */
     NOTIFICATIONS(Place.SECURE, "lock_screen_allow_private_notifications", "1", "0", "1"),
     /** Only shows the Developer options menu. USB debugging has its own switch and stays off. */
-    DEVELOPER(Place.GLOBAL, "development_settings_enabled", "0", "0", "1"),
+    DEVELOPER(Place.GLOBAL, "development_settings_enabled", "0", "0", "1") {
+        override val unreadable get() = true
+    },
     /** LineageOS's "Advanced restart": recovery and bootloader in the power menu. */
     ADVANCED_RESTART(Place.LINEAGE_SECURE, "advanced_reboot", "0", "0", "1"),
 }
@@ -48,7 +50,10 @@ object Presets {
         if (from == to) null else Change(knob, from, to)
     }
 
-    /** What to put back when [preset] is dropped: only settings that are still as it left them. */
+    /**
+     * What to put back when [preset] is dropped: only settings that are still as it left them, or
+     * that we can't check.
+     */
     fun restore(now: Map<Knob, String>, preset: Preset, before: Map<Knob, String>): Map<Knob, String> =
-        before.filter { (knob, _) -> now[knob] == preset.at(knob) }
+        before.filter { (knob, _) -> knob.unreadable || now[knob] == preset.at(knob) }
 }

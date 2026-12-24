@@ -745,7 +745,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Later:** a page in the setup wizard, and finding the servers from just your domain.
 
 ### D94: Setup presets and a step counter 🏗
-- **What (2026-12-23, written, not tested on a device yet):** right after the language, setup asks "How do you want to use this phone?" There are three answers, or Skip.
+- **What (2026-12-23; the presets were tested on the emulator 2026-12-24, the step counter not yet):** right after the language, setup asks "How do you want to use this phone?" There are three answers, or Skip.
 
 | | Protection level | Also changes | Setup pages left out |
 |---|---|---|---|
@@ -757,6 +757,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Changing your mind is safe.** Go back and pick another one: what the first one changed is put back, except settings you changed yourself in between.
 - **Tinkerer doesn't turn on USB debugging.** That stays your own choice, because it lets a computer into the phone.
 - **Max privacy doesn't touch emergency calls or assisted GPS.** It only sets the ordinary location switch, which the location page then shows as off.
+- **Developer options are always turned off again** when you drop Tinkerer. Android 17 tells every app except its own core that they are off, so we can't check whether you changed that one yourself.
 - **"Step 3 of 9"** in the corner counts only the pages your phone will really show. Pages from Android's own Settings (Wi-Fi, screen lock) can't show it, but they are counted. The total can change when a SIM is found or after you pick a preset.
 - **How:** the page is in `SamaProtection`; SetupWizard patch 0004 opens it, leaves pages out and counts.
 - **Waiting:** "Do you need Google apps?" isn't asked yet. Google's apps can only be put on the phone from a computer for now (D54), so a "yes" would lead nowhere.

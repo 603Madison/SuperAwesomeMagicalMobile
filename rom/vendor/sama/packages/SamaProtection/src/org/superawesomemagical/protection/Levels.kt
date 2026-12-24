@@ -14,6 +14,9 @@ sealed interface Knob {
     val place: Place
     val key: String
     val usual: String
+
+    /** Android 17 tells every app except its own core that this is off, whatever it really is. */
+    val unreadable: Boolean get() = false
 }
 
 /**
