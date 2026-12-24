@@ -715,6 +715,8 @@ slim_release() {  # <release folder>
   (cd "$1" && sha256sum ./*.zip ./*.img avb_pkmd.bin > SHA256SUMS)
   rm -rf "${SRC:?}/out/target/product/$PIXEL_DEVICE" "$SRC/vendor/google/$PIXEL_DEVICE" "$BLOBS_STASH/google/$PIXEL_DEVICE"
   rm -f "$SAMA_ROOT/factory/$PIXEL_DEVICE"-*-factory-*.zip
+  # The build system's own notes about this phone: about 9 GB each, and written again by the next build.
+  rm -rf "${SRC:?}/out/soong"/*lineage_"${PIXEL_DEVICE:?}".* "${SRC:?}/out/soong"/*lineage_"${PIXEL_DEVICE:?}"
 }
 
 # Deletes old release folders of this phone: keeps the newest $RELEASE_KEEP and any named in release/.keep
