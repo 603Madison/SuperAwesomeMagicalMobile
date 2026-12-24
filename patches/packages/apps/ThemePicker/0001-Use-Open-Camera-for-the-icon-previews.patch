@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 02:15:06 -0500
+Subject: [PATCH] Use Open Camera for the icon previews
+
+The Icons page shows its styles on the camera app's icon. It looks for
+com.android.camera2, which this system doesn't have, so the previews were
+solid black circles. Name Open Camera instead, and declare it so the
+picker is allowed to see it.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: I4075d756ce5a2d750cda19a5ad071e5496bb2177
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index f39f784..d877757 100755
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -28,6 +28,7 @@
+         <package android:name="com.android.systemui"/>
+         <!-- Package of camera for icon shape -->
+         <package android:name="com.android.camera2" />
++        <package android:name="net.sourceforge.opencamera" />
+         <package android:name="com.google.android.desktop.camera" />
+ 
+         <!-- Specific intents Wallpaper picker query for -->
+diff --git a/res_override/values/override.xml b/res_override/values/override.xml
+index 42959c1..50e8811 100644
+--- a/res_override/values/override.xml
++++ b/res_override/values/override.xml
+@@ -43,5 +43,5 @@
+     </array>
+ 
+     <!-- Package name of the Camera app to be used when previewing icon shape and theme -->
+-    <string name="camera_package" translatable="false">com.android.camera2</string>
++    <string name="camera_package" translatable="false">net.sourceforge.opencamera</string>
+ </resources>
