@@ -108,7 +108,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] Hide mock locations (a GPS-emulator app) from chosen apps.
 
 **Camera**
-- [~] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option. *(Tested on the emulator 2026-12-23. On a locked phone the built-in camera opened behind the lock screen; that fix is written and waits for the next build.)*
+- [~] A "Camera button" default-app picker. Double-press power opens *your* camera, including one installed later such as a GCam port. Falls back to the built-in camera, with a lock-screen option. *(Tested on the emulator 2026-12-23. On a locked phone the built-in camera used to open behind the lock screen; fixed and tested on the emulator 2026-12-24.)*
 
 **🔒 GrapheneOS wave 1: quick wins** (small patches, invisible or nearly so)
 - [x] Auto-reboot after 72h locked (D39). Google's own version ships through Play services, so de-Googled phones need ours.
@@ -207,7 +207,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Test with Google's Desktop Head Unit (DHU) in the VM first, then in your car, wired and wireless.
 
 **🔒 GrapheneOS wave 3**
-- [~] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone. *Tested on the emulator 2026-12-23. One fix (the Storage Scopes link was missing for preinstalled apps) waits for the next build.*
+- [~] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone. *Tested on the emulator 2026-12-23. The Storage Scopes link that was missing for preinstalled apps is back; tested 2026-12-24.*
 - [ ] Secure Paste, once GrapheneOS's version has settled.
 
 **RCS**

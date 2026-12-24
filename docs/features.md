@@ -239,10 +239,10 @@ AOSP already sends double-press power to a camera app, but which app is fixed wh
 
 **Where it is (2026-12-23):** tested on the emulator, not on a real phone yet. The new-app question is a notification, not a pop-up, so it never interrupts. Uninstalling the chosen app brings the built-in camera back.
 
-**The built-in camera on a locked phone (fix written 2026-12-23, waits for the next build):** Open Camera has its own setting, "Show camera when locked", and it starts switched off. So pressing power twice on a locked phone opened the camera *behind* the lock screen, and you only saw the wallpaper.
+**The built-in camera on a locked phone (fixed; tested on the emulator 2026-12-24, not on a real phone yet):** Open Camera has its own setting, "Show camera when locked", and it starts switched off. So pressing power twice on a locked phone opened the camera *behind* the lock screen, and you only saw the wallpaper.
 
 - Our fix switches that setting on the first time Open Camera starts. If you've set it yourself in the app, your choice stays.
-- Your photos stay private: opening the gallery or the camera's settings from a locked phone still asks for your PIN.
+- Your photos stay private: opening the gallery or the camera's settings from a locked phone still needs your PIN. Photos you take while it's locked are saved as normal.
 - **On releases without the fix:** open Open Camera's settings and turn on "Show camera when locked".
 
 **If the chosen app crashes (tested on the emulator 2026-12-23):**
