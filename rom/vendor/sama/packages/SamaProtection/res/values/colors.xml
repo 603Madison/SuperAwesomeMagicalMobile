@@ -5,4 +5,7 @@
     <color name="card_edge">@android:color/system_primary_light</color>
     <!-- The app icon: SAM purple behind a white picture. -->
     <color name="ic_launcher_background">#5B3FD1</color>
+    <!-- The setup page's "Next" button. The setup library looks these up by name. -->
+    <color name="setup_compat_footer_primary_button_bg_color">@android:color/system_primary_light</color>
+    <color name="setup_compat_footer_primary_button_text_color">@android:color/system_on_primary_light</color>
 </resources>
