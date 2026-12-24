@@ -52,7 +52,7 @@ PRODUCT_PACKAGES += \
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.error.receiver.default=org.superawesomemagical.logs
 
-# What's running in the background (D84): what uses the battery while the screen is off, in plain
+# Background activity (D84): what uses the battery while the screen is off, in plain
 # words. Shown in Settings > Battery. No internet permission.
 PRODUCT_PACKAGES += \
     SamaBackground

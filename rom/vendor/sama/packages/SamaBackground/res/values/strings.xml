@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="app_name">What\'s running in the background</string>
+    <string name="app_name">Background activity</string>
     <string name="settings_summary">What uses the battery while the screen is off</string>
     <string name="loading">Counting…</string>
     <string name="failed">Android didn\'t share its battery records. Try again in a moment.</string>
@@ -10,6 +10,7 @@
 
     <!-- Main screen -->
     <string name="lost"><xliff:g id="percent" example="4.2%">%1$s</xliff:g> of the battery used with the screen off</string>
+    <string name="lost_estimated">The battery hasn\'t measured a drop with the screen off yet, so the numbers below are Android\'s estimates</string>
     <string name="lost_unknown">No battery used with the screen off yet</string>
     <string name="since_charge">Since your last charge, the screen was off for <xliff:g id="off">%1$s</xliff:g>. The phone was awake for <xliff:g id="awake">%2$s</xliff:g> of that.</string>
     <string name="apps">Apps</string>

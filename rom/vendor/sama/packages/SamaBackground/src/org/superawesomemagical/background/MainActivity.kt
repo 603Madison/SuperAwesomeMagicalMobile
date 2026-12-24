@@ -100,7 +100,12 @@ class MainFragment : UsageFragment() {
     override fun show(overview: Overview) {
         val ctx = requireContext()
         note(preferenceScreen,
-            overview.lostPercent?.let { getString(R.string.lost, percent(ctx, it)) } ?: getString(R.string.lost_unknown),
+            when {
+                overview.lostPercent != null -> getString(R.string.lost, percent(ctx, overview.lostPercent))
+                // The rows are Android's estimates, which can be there before the battery reports a drop.
+                overview.all.any { it.percent >= 0.1 } -> getString(R.string.lost_estimated)
+                else -> getString(R.string.lost_unknown)
+            },
             getString(R.string.since_charge, time(ctx, overview.screenOffMs), time(ctx, overview.awakeMs)))
 
         val (big, small) = overview.all.partition { it.matters }

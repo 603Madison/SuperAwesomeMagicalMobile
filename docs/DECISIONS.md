@@ -624,7 +624,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **The phone no longer tells new networks its name** (the "send device name" switch starts off). Networks you already saved keep their setting.
   - A custom MAC address you typed in still wins over all of this.
   - Passpoint networks (sign-in by SIM or profile) don't get the new choice, because Android can't save it for them.
-- **What's running in the background (2026-12-22, written, not built or tested yet):** our own app, `SamaBackground`, in Settings > Battery.
+- **Background activity (2026-12-22, was called "What's running in the background", which got cut off; opens and lists apps, parts of Android and sensors on the emulator, real battery numbers need a phone):** our own app, `SamaBackground`, in Settings > Battery.
   - It shows what each app and part of Android did since the last charge: battery with the screen off, time it kept the phone awake, sensors, and background use of the microphone, camera or location.
   - It only reads Android's own records. It has no internet permission and never reads a sensor itself.
   - **Stopping an app happens in Android's own battery page**, one tap away, because that page already knows which apps must not be restricted.

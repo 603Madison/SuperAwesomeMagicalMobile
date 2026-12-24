@@ -121,7 +121,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Full control over emergency alerts. *(Written 2026-12-22, not built or tested yet. Every alert stays on until you turn it off.)*
 
 **Battery** (owner's request, 2026-11-18; for the next release)
-- [ ] **"What's running in the background"** in Settings → Battery: every app, system service and sensor that uses battery or CPU while the screen is off, with how much, and a switch or link to stop each one. Covers what stock Android hides or lumps into "Android System", such as always-on sensors (step counting, activity recognition), always-listening features, wakelocks, alarms, jobs and network use. *(Written 2026-12-22, not built or tested yet.)*
+- [ ] **"Background activity"** in Settings → Battery: every app, system service and sensor that uses battery or CPU while the screen is off, with how much, and a switch or link to stop each one. Covers what stock Android hides or lumps into "Android System", such as always-on sensors (step counting, activity recognition), always-listening features, wakelocks, alarms, jobs and network use. *(Written 2026-12-22. The list and detail pages work on the emulator; real battery numbers need a phone.)*
   - The two examples from the owner's Pixel 9, Now Playing ("listening for music") and step tracking, come from Google apps that this ROM doesn't ship. The screen should still catch anything similar, including from sandboxed Google Play (Phase 4) if it's installed.
   - Plain-language names ("Step counter (motion sensor)", not `com.android.whatever`).
 
