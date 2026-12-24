@@ -304,7 +304,7 @@ This is what sets the ROM apart; nobody else owns this niche.
 
 ### Homelab profile (one QR code or config file)
 
-*Written 2026-12-23 (D93), not tested on a device yet. How to make one: [homelab.md](homelab.md).*
+*Written 2026-12-23 (D93). Tested on the emulator 2026-12-23 with a profile file: the list, choosing what to set up, and all the settings. Not tested yet: scanning the QR code, and joining a Wi-Fi network from the profile. How to make one: [homelab.md](homelab.md).*
 
 Scan once during setup (or later), and the phone is configured for:
 
@@ -334,7 +334,7 @@ In [homelab.md](homelab.md):
 
 ## Trusted networks and auto-VPN
 
-**What it does:** you mark networks as **trusted** (home, work) or **untrusted** (everything else). On an untrusted network your VPN connects automatically, and nothing leaves the phone until it's up. On a trusted network it switches off, or stays on if you prefer. Written 2026-12-23 (D92), not tested on a device yet.
+**What it does:** you mark networks as **trusted** (home, work) or **untrusted** (everything else). On an untrusted network your VPN connects automatically, and nothing leaves the phone until it's up. On a trusted network it switches off, or stays on if you prefer. Written and tested on the emulator 2026-12-23 (D92).
 
 ### How it works for the user
 
@@ -403,7 +403,7 @@ If any check fails, the network is treated like any other Wi-Fi, so your Wi-Fi r
 - **Per-app permission:** apps request access to the system AI service, and a log shows exactly what was sent where.
 - **Default assistant:** register as Android's assistant, so long-pressing power opens *your* AI.
 
-*The first four (without on-device models) were written 2026-12-23 ([D95](DECISIONS.md)), not tested on a device yet.*
+*The first four (without on-device models) were written 2026-12-23 ([D95](DECISIONS.md)). Asking questions, your own server and the assistant button are tested on the emulator; the log page isn't yet.*
 
 **Set it up:**
 

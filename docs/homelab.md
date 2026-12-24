@@ -2,7 +2,7 @@
 
 **TL;DR:** make a homelab profile on your computer, scan its QR code with the phone, check the list, done. You can also run your own copy of our phone updates and your own app repo.
 
-*Written 2026-12-23 (D93). The phone side is not tested on a device yet.*
+*Written 2026-12-23 (D93). Tested on the emulator 2026-12-23 with a profile file: the list, choosing what to set up, and all the settings. Not tested yet: scanning the QR code, and joining a Wi-Fi network from the profile.*
 
 - [Make a homelab profile](#make-a-homelab-profile)
 - [Put it on the phone](#put-it-on-the-phone)

@@ -140,7 +140,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] A progress indicator. Every step is skippable, with no dark patterns. *Written 2026-12-23 ("Step 3 of 9", D94). Not tested on a device yet.*
 
 **Homelab profile** (details in [`docs/features.md`](docs/features.md#homelab-integration))
-- [~] Import from a QR code or config file. *Written 2026-12-23 (D93), not tested on a device yet. The phone sets up the VPN, home network, Private DNS, location and update servers; the other addresses are shown for you to fill in. The setup wizard page comes later.* One import sets up:
+- [~] Import from a QR code or config file. *Written 2026-12-23 (D93). Tested on the emulator 2026-12-23 with a profile file: the list, choosing what to set up, and all the settings. Not tested yet: scanning the QR code, and joining a Wi-Fi network from the profile. The phone sets up the VPN, home network, Private DNS, location and update servers; the other addresses are shown for you to fill in. The setup wizard page comes later.* One import sets up:
   - CalDAV/CardDAV (DAVx⁵)
   - push notifications (ntfy over UnifiedPush)
   - VPN (WireGuard, or Tailscale with Headscale), plus your trusted home network and its home check
@@ -288,9 +288,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Goal:** an AI layer you control, off by default. Details in [`docs/features.md`](docs/features.md#ai-integration).
 **Done when:** long-pressing power opens an assistant that talks to *your* endpoint.
 
-- [~] A system-wide **AI provider setting** covering OpenAI-compatible endpoints (LibreChat, OpenWebUI, Ollama, vLLM) and the Anthropic API natively. *Written 2026-12-23 (D95), not tested on a device yet.*
-- [~] Apps ask permission to use the system AI service. A log shows exactly what was sent where. *(D95, same)*
-- [~] Register as the default assistant (long-press power). *(D95, same; you turn it on yourself)*
+- [~] A system-wide **AI provider setting** covering OpenAI-compatible endpoints (LibreChat, OpenWebUI, Ollama, vLLM) and the Anthropic API natively. *Written 2026-12-23 (D95). Your own server is tested on the emulator; Anthropic's needs a real key.*
+- [~] Apps ask permission to use the system AI service. A log shows exactly what was sent where. *(D95. Written, the log page is not tested yet.)*
+- [~] Register as the default assistant (long-press power). *(D95; you turn it on yourself. Tested on the emulator 2026-12-23.)*
 - [ ] Phone actions exposed over MCP, behind permissions.
 - [ ] Local speech-to-text and text-to-speech (whisper.cpp, sherpa-onnx), important for accessibility.
 - [ ] Optional AI call screening through your own endpoint, for phone anxiety.

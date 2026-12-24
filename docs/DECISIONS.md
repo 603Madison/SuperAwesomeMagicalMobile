@@ -703,7 +703,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **To check on a device:** OpenDyslexic is much taller than Lexend, so look for cut-off text.
 
 ### D91: Wellbeing groups, Focus and Bedtime 🏗
-- **What (2026-12-22, written, not tested on a device yet):** the second slice of D49, in `SamaWellbeing`.
+- **What (2026-12-22, tested on the emulator 2026-12-23):** the second slice of D49, in `SamaWellbeing`.
   - **Groups:** several apps share one time limit, or the same allowed hours.
   - **Focus:** pauses the apps you picked, for 15 minutes to 2 hours or until you end it. It has a quick settings tile.
   - **Bedtime:** pauses the apps you picked during your bedtime hours.
@@ -735,7 +735,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - The home check can also come from a homelab profile (D93).
 
 ### D93: Homelab profile 🏗
-- **What (2026-12-23, written, not tested on a device yet):** one QR code or file that sets the phone up for your own servers. It's in SAM Network, and [homelab.md](homelab.md) has the format and the how-to.
+- **What (2026-12-23, tested on the emulator with a file; not yet: scanning, and joining its Wi-Fi):** one QR code or file that sets the phone up for your own servers. It's in SAM Network, and [homelab.md](homelab.md) has the format and the how-to.
 - **The phone sets up:** a WireGuard VPN and its rules, your trusted home Wi-Fi with its home check, Private DNS, the network check, clock, location and update servers.
 - **Shown for you to finish:** calendar, push, Headscale, AI, backups and Matrix. Those belong to other apps, or have no setting yet.
 - **A profile is never trusted by itself,** because anyone can print a QR code. You see every change first (now and new), each with its own switch. It can't be opened by another app, and the page can't be in screenshots.
@@ -764,7 +764,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D95: The AI provider, its permission, its log and the assistant 🏗
 **TL;DR:** you pick one AI in Settings > System > AI. Apps have to ask before they may use it. A list shows exactly what was sent. Off until you set it up (D18).
 
-- **What (2026-12-23, written, not tested on a device yet):** a new app, `SamaAi`, with four parts.
+- **What (2026-12-23, tested on the emulator with our own server; not yet: the log page and a real Anthropic key):** a new app, `SamaAi`, with four parts.
   1. **The provider.** Your own server (anything "OpenAI-compatible": Ollama, OpenWebUI, LibreChat, LM Studio, vLLM) or the Anthropic API. You give an address and a key, and pick a model from the server's own list. AI turns on only after that.
   2. **A permission, "ask your AI".** It's a normal Android permission, so Android's own pop-up asks, and Android's own page takes it back.
   3. **What was sent.** The exact text, the app, the time, the server and the model. It's written *before* sending: if it can't be written, nothing is sent. Kept for 7 days at most, only on the phone. The key is never in it.
