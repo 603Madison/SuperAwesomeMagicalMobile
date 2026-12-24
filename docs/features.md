@@ -304,7 +304,7 @@ This is what sets the ROM apart; nobody else owns this niche.
 
 ### Homelab profile (one QR code or config file)
 
-*Written 2026-12-23 (D93). Tested on the emulator 2026-12-23 with a profile file: the list, choosing what to set up, and all the settings. Not tested yet: scanning the QR code, and joining a Wi-Fi network from the profile. How to make one: [homelab.md](homelab.md).*
+*Written 2026-12-23 (D93). Tested on the emulator 2026-12-23 and 2026-12-24: the list, choosing what to set up, all the settings, reading the profile from a file, a picture, pasted text and a QR code in front of the camera, and joining a Wi-Fi network from the profile (with the home check and Private DNS that go with it). Not tested yet: scanning with a real phone's camera. How to make one: [homelab.md](homelab.md).*
 
 Scan once during setup (or later), and the phone is configured for:
 

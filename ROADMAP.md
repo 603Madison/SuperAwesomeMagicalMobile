@@ -140,7 +140,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] A progress indicator. Every step is skippable, with no dark patterns. *Written 2026-12-23 ("Step 3 of 9", D94). The step counter isn't tested yet: it needs a freshly wiped emulator.*
 
 **Homelab profile** (details in [`docs/features.md`](docs/features.md#homelab-integration))
-- [~] Import from a QR code or config file. *Written 2026-12-23 (D93). Tested on the emulator 2026-12-23 with a profile file: the list, choosing what to set up, and all the settings. Not tested yet: scanning the QR code, and joining a Wi-Fi network from the profile. The phone sets up the VPN, home network, Private DNS, location and update servers; the other addresses are shown for you to fill in. The setup wizard page comes later.* One import sets up:
+- [~] Import from a QR code or config file. *Written 2026-12-23 (D93). Tested on the emulator 2026-12-23 and 2026-12-24: the list, choosing what to set up, all the settings, reading the profile from a file, a picture, pasted text and a QR code in front of the camera, and joining a Wi-Fi network from the profile (with the home check and Private DNS that go with it). Not tested yet: scanning with a real phone's camera. The phone sets up the VPN, home network, Private DNS, location and update servers; the other addresses are shown for you to fill in. The setup wizard page comes later.* One import sets up:
   - CalDAV/CardDAV (DAVx⁵)
   - push notifications (ntfy over UnifiedPush)
   - VPN (WireGuard, or Tailscale with Headscale), plus your trusted home network and its home check
