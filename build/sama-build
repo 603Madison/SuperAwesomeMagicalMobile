@@ -86,7 +86,7 @@ PIXEL_VARIANT="${PIXEL_VARIANT:-user}"
 # auto-update ran 5 hours and then died writing the release ("No space left on device").
 # A phone other than the Pixel 7 starts from nothing: its output folder and factory image come on top.
 PIXEL_DEVICE="${SAMA_DEVICE:-panther}"
-PIXEL_MIN_FREE_GB="${PIXEL_MIN_FREE_GB:-$([ "$PIXEL_DEVICE" = panther ] && echo 40 || echo 55)}"
+PIXEL_MIN_FREE_GB="${PIXEL_MIN_FREE_GB:-$([ "$PIXEL_DEVICE" = panther ] && echo 40 || echo 60)}"
 # After a good release, keep this many newest release folders (plus any named in release/.keep,
 # e.g. lockable releases installed on the phone's slots) and delete the rest.
 RELEASE_KEEP="${RELEASE_KEEP:-3}"
