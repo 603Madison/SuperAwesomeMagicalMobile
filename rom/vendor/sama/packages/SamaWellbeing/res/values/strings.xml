@@ -24,7 +24,10 @@
     <string name="pin_clear">Remove PIN</string>
 
     <!-- Rule summaries -->
-    <string name="summary_scheduled">%1$d allowed time(s)</string>
+    <plurals name="summary_scheduled">
+        <item quantity="one">%d allowed time</item>
+        <item quantity="other">%d allowed times</item>
+    </plurals>
     <string name="summary_limit">%1$d min/day</string>
     <string name="summary_no_limits">Managed, no limits yet</string>
     <string name="summary_pending">Your change starts %1$s</string>

@@ -203,9 +203,9 @@ object RecentChanges {
         "location_mode" to "Location",
         "lock_screen_show_notifications" to "Notifications on the lock screen",
         "lock_screen_allow_private_notifications" to "Private notifications on the lock screen",
-        "accessibility_display_daltonizer_enabled" to "Colour correction",
-        "accessibility_display_daltonizer" to "Colour correction type",
-        "accessibility_display_inversion_enabled" to "Colour inversion",
+        "accessibility_display_daltonizer_enabled" to "Color correction",
+        "accessibility_display_daltonizer" to "Color correction type",
+        "accessibility_display_inversion_enabled" to "Color inversion",
         "notification_badging" to "App icon badges",
         "default_input_method" to "Keyboard",
         "doze_always_on" to "Always-on display",
@@ -221,6 +221,6 @@ object RecentChanges {
         "dtmf_tone" to "Dial pad tones",
         "lockscreen_sounds_enabled" to "Screen lock sound",
         "vibrate_when_ringing" to "Vibrate for calls",
-        "sama_color_scheme" to "Colour scheme",
+        "sama_color_scheme" to "Color scheme",
     )
 }

@@ -15,7 +15,9 @@
     <string name="greeting_with_name"><xliff:g id="greeting" example="Good evening">%1$s</xliff:g>, <xliff:g id="name" example="Madison">%2$s</xliff:g></string>
     <!-- Date under the greeting, shown in capitals: "SUNDAY • 29 NOV". -->
     <string name="date_format" translatable="false">EEEE • d MMM</string>
+    <string name="date_format_short" translatable="false">EEE d</string>
     <!-- "Next alarm 7:00 AM". -->
+    <string name="next_alarm_short">Alarm <xliff:g id="time" example="7:00 AM">%1$s</xliff:g></string>
     <string name="next_alarm">Next alarm <xliff:g id="time" example="7:00 AM">%1$s</xliff:g></string>
     <!-- Calm mode tile. -->
     <string name="calm_mode">Calm mode</string>
@@ -77,10 +79,10 @@
         <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> notification waiting until <xliff:g id="time" example="1:00 PM">%2$s</xliff:g></item>
         <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> notifications waiting until <xliff:g id="time" example="1:00 PM">%2$s</xliff:g></item>
     </plurals>
-    <!-- Colour scheme (D74). -->
-    <string name="color_scheme">Colour scheme</string>
-    <string name="color_scheme_summary">SuperAwesomeMagicalLinux\'s colours for the whole phone</string>
-    <string name="color_scheme_intro">The colours of SuperAwesomeMagicalLinux\'s schemes, for menus, quick settings, the lock screen and apps that follow the system colours. Changes apply in a moment.</string>
+    <!-- Color scheme (D74). -->
+    <string name="color_scheme">Color scheme</string>
+    <string name="color_scheme_summary">SuperAwesomeMagicalLinux\'s colors for the whole phone</string>
+    <string name="color_scheme_intro">The colors of SuperAwesomeMagicalLinux\'s schemes, for menus, quick settings, the lock screen and apps that follow the system colors. Changes apply in a moment.</string>
     <!-- Next up on the lock screen (D97). -->
     <string name="next_up">Greeting and next up</string>
     <string name="next_up_summary">What the lock screen says under the clock</string>
@@ -101,7 +103,7 @@
     <string name="look_font">Font</string>
     <string name="look_font_summary">The letters everywhere on the phone</string>
     <string name="look_icons">App icons</string>
-    <string name="look_icons_summary">Their shape and colours on the home screen</string>
+    <string name="look_icons_summary">Their shape and colors on the home screen</string>
     <string name="look_dark">Dark theme</string>
     <string name="look_dark_summary">Light text on a dark background</string>
     <string name="look_size">Text and display size</string>

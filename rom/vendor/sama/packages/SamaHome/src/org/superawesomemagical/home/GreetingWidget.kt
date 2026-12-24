@@ -63,6 +63,11 @@ class GreetingWidget : AppWidgetProvider() {
             val alarm = nextAlarm(context)
             views.setTextViewText(R.id.alarm, alarm ?: "")
             views.setViewVisibility(R.id.alarm, if (alarm == null) android.view.View.GONE else android.view.View.VISIBLE)
+            // OpenDyslexic is wide too: a short date leaves room for the alarm's time.
+            val date = context.getString(
+                if (alarm != null && isTallFont()) R.string.date_format_short else R.string.date_format)
+            views.setCharSequence(R.id.date, "setFormat12Hour", date)
+            views.setCharSequence(R.id.date, "setFormat24Hour", date)
             val reminder = showNextReminder(context, views)
             // Three lines of a tall font (OpenDyslexic) don't fit: the reminder matters more.
             views.setViewVisibility(R.id.date_row,
@@ -149,7 +154,8 @@ class GreetingWidget : AppWidgetProvider() {
             val info = context.getSystemService(AlarmManager::class.java)?.nextAlarmClock ?: return null
             if (info.triggerTime - System.currentTimeMillis() > 24 * 60 * 60 * 1000L) return null
             val time = DateFormat.getTimeFormat(context).format(java.util.Date(info.triggerTime))
-            return context.getString(R.string.next_alarm, time)
+            val text = if (isTallFont()) R.string.next_alarm_short else R.string.next_alarm
+            return context.getString(text, time)
         }
 
         private fun openAlarmsOnTap(context: Context, views: RemoteViews) {

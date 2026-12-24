@@ -176,7 +176,8 @@ class MainFragment : PreferenceFragmentCompat() {
         val r = liveRule(pkg) ?: return getString(R.string.summary_no_limits)
         val parts = ArrayList<String>()
         if (r.kind == RuleKind.GROUP) parts.add(getString(R.string.summary_apps, r.members.size))
-        if (r.hasSchedule) parts.add(getString(R.string.summary_scheduled, r.windows.size))
+        if (r.hasSchedule) parts.add(resources.getQuantityString(
+            R.plurals.summary_scheduled, r.windows.size, r.windows.size))
         if (r.hasLimit) parts.add(getString(R.string.summary_limit, r.dailyLimitMinutes))
         if (parts.isEmpty()) parts.add(getString(R.string.summary_no_limits))
         return parts.joinToString(" · ") + (pendingText(pkg)?.let { "\n$it" } ?: "")
