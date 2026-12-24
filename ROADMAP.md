@@ -118,7 +118,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Native debugging (ptrace) blocked for bundled apps. *Checked 2026-12-22: Android 17 already blocks it for every app that is part of the system (platform and privileged apps). Only ordinary apps we pre-install (Music, Weather and so on) could still debug themselves, like any app you install. GrapheneOS's per-app switch needs kernel changes, so it waits.*
 - [x] Location indicator for *all* location access.
 - [~] Wi-Fi MAC randomization options and DHCP state flushing. *(Written 2026-12-22. Wi-Fi addresses tested on the emulator; not on a real phone yet.)*
-- [ ] Full control over emergency alerts. *(Written 2026-12-22, not built or tested yet. Every alert stays on until you turn it off.)*
+- [x] Full control over emergency alerts. *(Tested on the emulator 2026-12-24 with made-up alerts: a type you switch off stays silent, the others still pop up. Every alert stays on until you turn it off.)*
 
 **Battery** (owner's request, 2026-11-18; for the next release)
 - [ ] **"Background activity"** in Settings → Battery: every app, system service and sensor that uses battery or CPU while the screen is off, with how much, and a switch or link to stop each one. Covers what stock Android hides or lumps into "Android System", such as always-on sensors (step counting, activity recognition), always-listening features, wakelocks, alarms, jobs and network use. *(Written 2026-12-22. The list and detail pages work on the emulator; real battery numbers need a phone.)*

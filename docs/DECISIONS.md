@@ -628,7 +628,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - It shows what each app and part of Android did since the last charge: battery with the screen off, time it kept the phone awake, sensors, and background use of the microphone, camera or location.
   - It only reads Android's own records. It has no internet permission and never reads a sensor itself.
   - **Stopping an app happens in Android's own battery page**, one tap away, because that page already knows which apps must not be restricted.
-- **Emergency alerts (2026-12-22, written, not built or tested yet):** ported from GrapheneOS. Every type of alert can be turned off, including presidential alerts. **All of them stay on until you turn them off.** This only covers alerts sent *to* the phone. It doesn't touch emergency calls or satellite SOS.
+- **Emergency alerts (2026-12-22, tested on the emulator 2026-12-24 with made-up alerts):** ported from GrapheneOS. Every type of alert can be turned off, including presidential alerts. **All of them stay on until you turn them off.** This only covers alerts sent *to* the phone. It doesn't touch emergency calls or satellite SOS.
 - **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
 
 ### D86: Carrier config overrides 🏗
