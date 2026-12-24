@@ -670,6 +670,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - Left out: hidden networks, names ending in `_nomap`, and made-up addresses (mostly phone hotspots). One network alone is never sent.
   - Always https, no redirects, and the server is told not to guess from your internet address.
   - **It never answers emergency location requests,** so emergency calls find the phone exactly as before.
+- **GPS fills in when this has no answer** (fixed 2026-12-24, patch 0148). Android uses GPS for "balanced" requests only if the phone has no network location service. Ours is always there but starts switched off, so apps like Fennec waited for a place that never came. Now GPS answers until network location gives a place. Tested on the emulator both ways: off (GPS answers) and on (GPS stops).
 - **BeaconDB's own words (read 2026-12-22):** it doesn't record what's asked, but keeps server logs (internet address, time, app name) for 28 days. The screen says so before you turn it on. We send a plain app name with nothing about the ROM.
 - **A-GPS** is already off by default. When it's on, it asks the carrier's server, or Google's if the carrier has none. Android sends no SIM number with it, except in an emergency.
 - **⏳ Owner question: an A-GPS server of our own.** It would need a server that's always up, and the same setting is used during emergency calls. Not built.
