@@ -95,7 +95,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] **"Satellite" in Preferred network type**: use only a satellite network such as T-Satellite, until restart (D62).
 - [x] 🔒 LTE-only mode: "LTE only (calls need VoLTE)" in Preferred network type. Tested in the emulator (2026-12-23): voice and data stay up, and an emergency call still connects and does not change the setting. The names in the list were wrong and are fixed in Settings 0043 (that fix still needs a build). Real network test on the Pixel 7 to come.
 - [~] 🔒 Strip carrier provisioning and remote-management (OMA-DM) junk. *(Written 2026-12-22, not built or tested yet. The emulator can't show this one, it needs a Pixel build. My Verizon Services stays until the owner decides, D87.)*
-- [~] A per-SIM carrier config override engine (D86). *Written (2026-12-22), not built or tested yet: changes apply right away (also after Undo), and "Your changes to this SIM" lists them and resets them. Only settings that emergency calls never read are allowed.*
+- [~] A per-SIM carrier config override engine (D86). *Tested on the emulator 2026-12-24 with the carrier name; not on a real SIM yet: changes apply right away (also after Undo), and "Your changes to this SIM" lists them and resets them. Only settings that emergency calls never read are allowed.*
 - [ ] ⏳ **Force-enable backup calling and SMS** toggle. *Waiting on the owner: it can change how a 911 call is sent when there's no cell signal (D86).* Experimental, off by default. Real test on the Pixel 7 with both lines active, checking calls, plain SMS and MMS separately.
 - [x] **Satellite as regular LTE** toggle ("Bypass satellite data restrictions"): built and verified in the emulator (status bar flips to LTE, real satellite state kept for emergency/SOS), D48. Experimental, off by default. Real data test still to come on the Pixel 7.
 - [ ] Rule for every override: **emergency calling is never affected.**
@@ -117,7 +117,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Fingerprint limited to 5 attempts; passwords up to 128 characters. *Checked 2026-12-03: Android 17 already allows 64-character passwords (128 would change a public API constant, not worth it); on the Pixel 7 the fingerprint sensor's own firmware enforces lockout, so it's not an Android setting. Revisit with the Communicator.*
 - [~] Native debugging (ptrace) blocked for bundled apps. *Checked 2026-12-22: Android 17 already blocks it for every app that is part of the system (platform and privileged apps). Only ordinary apps we pre-install (Music, Weather and so on) could still debug themselves, like any app you install. GrapheneOS's per-app switch needs kernel changes, so it waits.*
 - [x] Location indicator for *all* location access.
-- [ ] Wi-Fi MAC randomization options and DHCP state flushing. *(Written 2026-12-22, not built or tested yet.)*
+- [~] Wi-Fi MAC randomization options and DHCP state flushing. *(Written 2026-12-22. Wi-Fi addresses tested on the emulator; not on a real phone yet.)*
 - [ ] Full control over emergency alerts. *(Written 2026-12-22, not built or tested yet. Every alert stays on until you turn it off.)*
 
 **Battery** (owner's request, 2026-11-18; for the next release)
@@ -166,7 +166,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [x] A VPN quick settings tile showing the network and VPN (D37). A status bar shield: later.
 
 **🔒 GrapheneOS wave 2: privacy controls**
-- [~] Network permission: apps are allowed by default, with a toggle when installing. *Written (2026-12-23), not built or tested yet: the install question has a "Let this app use the network" tick box, on by default. It shows for app stores too, SAM Store included. Updates don't ask again.*
+- [~] Network permission: apps are allowed by default, with a toggle when installing. *Tested on the emulator 2026-12-24, except installing through SAM Store: the install question has a "Let this app use the network" tick box, on by default. It shows for app stores too, SAM Store included. Updates don't ask again.*
 - [~] Sensors permission: allowed by default, with a toggle per app. *The switch is in App info → Permissions. Testing (2026-12-23) showed that it blocked nothing: the half that enforces it (`frameworks/native`) was never ported, in the published releases too. Ported now, needs a build and a re-test.*
 - [~] VPN leak blocking. *Written (2026-12-22) on its own branch, `claude/vpn-leaks`; it ships alone. Not built or tested yet.*
 - [x] Quick tiles require unlocking before airplane mode or network toggles change (D42).
@@ -289,7 +289,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **Done when:** long-pressing power opens an assistant that talks to *your* endpoint.
 
 - [~] A system-wide **AI provider setting** covering OpenAI-compatible endpoints (LibreChat, OpenWebUI, Ollama, vLLM) and the Anthropic API natively. *Written 2026-12-23 (D95). Your own server is tested on the emulator; Anthropic's needs a real key.*
-- [~] Apps ask permission to use the system AI service. A log shows exactly what was sent where. *(D95. Written, the log page is not tested yet.)*
+- [~] Apps ask permission to use the system AI service. A log shows exactly what was sent where. *(D95. Tested on the emulator 2026-12-24: the list, the exact text of a request, and Clear.)*
 - [~] Register as the default assistant (long-press power). *(D95; you turn it on yourself. Tested on the emulator 2026-12-23.)*
 - [ ] Phone actions exposed over MCP, behind permissions.
 - [ ] Local speech-to-text and text-to-speech (whisper.cpp, sherpa-onnx), important for accessibility.

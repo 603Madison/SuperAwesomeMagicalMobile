@@ -487,7 +487,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 
 ### D68: Carrier name of your choosing ✅
 - **What (owner, 2026-11-28):** each SIM's page gets **Carrier name**: type anything (the owner's example: "Cingular") and it shows as that SIM's carrier on the lock screen, in the shade and on the mobile data tile. "Use carrier's name" goes back.
-- **How:** Settings writes `sama_carrier_name_<subId>`; our CarrierConfigLoader patch applies it as the carrier's display name (`KEY_CARRIER_NAME_OVERRIDE_BOOL`/`KEY_CARRIER_NAME_STRING`) after the carrier's values, then telephony reloads that SIM's settings.
+- **How:** Settings writes `sama_carrier_name_<subId>`; our CarrierConfigLoader patch applies it as the carrier's display name (`KEY_CARRIER_NAME_OVERRIDE_BOOL`/`KEY_CARRIER_NAME_STRING`) after the carrier's values, then telephony reloads that SIM's settings. An opt/telephony patch (0005) shows the new name at once; before, it waited for the phone to reconnect.
 - **Rule:** display only. The network, calls and emergency calling don't change.
 
 ### D69: Calm mode, one-tap low stimulation ✅
@@ -632,7 +632,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
 
 ### D86: Carrier config overrides 🏗
-- **What (2026-12-22, written, not built or tested yet):** a change to a SIM's carrier settings applies right away, also when you press Undo in Recent changes. The SIM's page gets **"Your changes to this SIM"**, which lists what you changed and puts it back.
+- **What (2026-12-22, tested on the emulator 2026-12-24, not on a real SIM yet):** a change to a SIM's carrier settings applies right away, also when you press Undo in Recent changes. The SIM's page gets **"Your changes to this SIM"**, which lists what you changed and puts it back.
 - **A short fixed list, not an open editor.** The phone process only accepts the settings on its own list. Today that's the carrier name. (The satellite bypass, D48, has its own code and is on the same reset.)
 - **Never on the list:** anything emergency calling or satellite SOS reads. That includes the switches that say whether a carrier has VoLTE or Wi-Fi calling.
 - **⏳ Owner question: backup calling (D21).** We planned a switch that forces it on. Android's code shows a catch:
@@ -795,7 +795,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D97: Next up on the lock screen 🏗
 **TL;DR:** the lock screen tells you what's next and how long you have: "In 25 min: Dentist".
 
-- **What (2026-12-23, written, not tested yet):** one calm line under the date, for calendar events and our Reminders app.
+- **What (2026-12-23, tested on the emulator 2026-12-24; the always-on display isn't checked yet):** one calm line under the date, for calendar events and our Reminders app.
 - **What it picks, in this order:**
   1. Something that starts within 30 minutes.
   2. An event that's on now: "Until 3:00 PM: Meeting". Events longer than 4 hours don't count, so a work shift doesn't sit there all day.
