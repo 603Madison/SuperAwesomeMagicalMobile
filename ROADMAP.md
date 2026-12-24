@@ -311,7 +311,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 Codenames and status: [`build/devices`](build/devices). Details in [`docs/devices.md`](docs/devices.md#more-pixels).
 
 - [x] Build scripts take any Pixel (`SAMA_DEVICE`), fetch its firmware from Google, and leave out Google's AI apps.
-- [~] Build the Pixel 8, 8 Pro, 9, 9 Pro, 9 Pro XL, 10, 10 Pro and 10 Pro XL, and pass the verified-boot check on each. *Built and checked 2026-12-23: 8, 8 Pro and 9. Not published, and never started on a real phone.*
+- [~] Build the Pixel 8, 8 Pro, 9, 9 Pro, 9 Pro XL, 10, 10 Pro and 10 Pro XL, and pass the verified-boot check on each. *Built and checked by 2026-12-24: 8, 8 Pro, 9 and 9 Pro. Not published, and never started on a real phone.*
 - [ ] Try each on a real phone: calls, texts, data, Wi-Fi, camera, fingerprint.
 - [x] A way to publish a build marked UNTESTED that no phone is offered as an update (`build/publish-ota --test`).
 - [ ] ⏳ Owner: put untested builds up that way, or wait for a tester per phone?

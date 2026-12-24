@@ -679,6 +679,9 @@ job_pixel() {
   done
   sign_target_files_apks -o -d "$KEYS" "${apex_args[@]}" "${avb[@]}" \
     "$tf_zip" "$out/signed-target_files.zip" || die "signing failed"
+  # Everything below reads the signed copy. The unsigned one is ~16 GB, and the phone's whole out
+  # folder goes away at the end anyway (slim_release), so free it before the big images are made.
+  [ "$PIXEL_DEVICE" = panther ] || rm -rf "${ANDROID_PRODUCT_OUT:?}/obj/PACKAGING"
   log "making the OTA package and the images"
   ota_from_target_files -k "$KEYS/releasekey" "$out/signed-target_files.zip" \
     "$out/SuperAwesomeMagicalMobile-$PIXEL_DEVICE-$stamp-ota.zip" || die "OTA packaging failed"
