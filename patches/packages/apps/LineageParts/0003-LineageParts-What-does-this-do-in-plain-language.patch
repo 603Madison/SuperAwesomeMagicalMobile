@@ -1,0 +1,509 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 14:05:48 -0500
+Subject: [PATCH] LineageParts: "What does this do?" in plain language
+
+A question mark at the top of the status bar, buttons, power menu,
+LiveDisplay, rotation, charging and Trust pages opens a list that says
+in plain words what each setting showing on that page does. Pages
+without texts have no button.
+
+Same approach as in Settings: res/xml/sama_explanations.xml says which
+text belongs to which preference key.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/res/values/ids.xml b/res/values/ids.xml
+index 9d9baf7..d3859a7 100644
+--- a/res/values/ids.xml
++++ b/res/values/ids.xml
+@@ -5,4 +5,5 @@
+ -->
+ <resources>
+     <item type="id" name="preference_highlighted" />
++    <item type="id" name="sama_explain_menu" />
+ </resources>
+diff --git a/res/values/sama_explanations.xml b/res/values/sama_explanations.xml
+new file mode 100644
+index 0000000..c2fe6d0
+--- /dev/null
++++ b/res/values/sama_explanations.xml
+@@ -0,0 +1,104 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  Copyright (C) 2026 SuperAwesomeMagicalMobile
++  SPDX-License-Identifier: Apache-2.0
++-->
++<!-- "What does this do?" texts. Plain words, short sentences: what it does, then when to change it. -->
++<resources>
++    <string name="sama_explain_title">What does this do?</string>
++    <string name="sama_explain_close">Close</string>
++
++    <!-- Status bar -->
++    <string name="sama_explain_qs_quick_pulldown">Pick a top corner. Swipe down from there and you go straight to Quick Settings, skipping your notifications. Off means you swipe twice.</string>
++    <string name="sama_explain_network_traffic_settings">A small counter at the top of the screen that shows how fast data is coming in or going out right now. Handy for finding out if a download is stuck. It moves a lot, so leave it off if that distracts you.</string>
++    <string name="sama_explain_status_bar_icons">Picks which small icons may show at the top of the screen, like Bluetooth or the alarm. Hiding an icon doesn\'t turn the feature off.</string>
++    <string name="sama_explain_status_bar_clock">Where the clock sits at the top of the screen.</string>
++    <string name="sama_explain_clock_seconds">Adds seconds to the clock. It changes every second, which can be distracting and uses a little more battery.</string>
++    <string name="sama_explain_status_bar_clock_auto_hide">Hides the small clock while you\'re on the home screen. Useful if your home screen already has a clock.</string>
++    <string name="sama_explain_status_bar_am_pm">How AM and PM show next to the clock: normal, small or not at all. It only matters if you use a 12-hour clock.</string>
++    <string name="sama_explain_status_bar_battery_style">What the battery icon looks like, or only a number.</string>
++    <string name="sama_explain_status_bar_show_battery_percent">Shows the exact battery level as a number, inside the icon or next to it.</string>
++    <string name="sama_explain_qs_show_brightness_slider">When the brightness slider shows above your Quick Settings tiles: always, only after the second swipe, or never.</string>
++    <string name="sama_explain_qs_brightness_slider_position">Puts the brightness slider above or below the tiles.</string>
++    <string name="sama_explain_qs_show_auto_brightness">Adds a small button next to the slider that turns automatic brightness on or off.</string>
++
++    <!-- Network traffic monitor -->
++    <string name="sama_explain_network_traffic_mode">What the counter shows: data going out (upload), data coming in (download), or both. Disabled removes the counter.</string>
++    <string name="sama_explain_network_traffic_position">Where the counter sits at the top of the screen.</string>
++    <string name="sama_explain_network_traffic_autohide">Shows the counter only while data is moving. It comes and goes, so turn this off if that distracts you.</string>
++    <string name="sama_explain_network_traffic_hide_arrows">Removes the small arrows that show which way the data is going.</string>
++    <string name="sama_explain_network_traffic_units">Bits or bytes. Internet plans are sold in bits. File sizes are in bytes. One byte is 8 bits.</string>
++    <string name="sama_explain_network_traffic_show_units">Shows the unit after the number, like kB/s. Without it you only see the number.</string>
++
++    <!-- Buttons -->
++    <string name="sama_explain_disable_nav_keys">Shows back, home and recents on the screen, and turns off the real buttons below it.</string>
++    <string name="sama_explain_swap_capacitive_keys">Swaps the back and recents buttons. Useful if you\'re used to a phone that has them the other way around.</string>
++    <string name="sama_explain_button_backlight">How bright the lights behind the buttons are, and how long they stay on.</string>
++    <string name="sama_explain_enable_taskbar">Shows a bar with apps at the bottom of the screen, like on a computer.</string>
++    <string name="sama_explain_navigation_back_long_press">What happens when you hold the back button.</string>
++    <string name="sama_explain_navigation_home_long_press">What happens when you hold the home button.</string>
++    <string name="sama_explain_navigation_home_double_tap">What happens when you tap the home button twice quickly.</string>
++    <string name="sama_explain_navigation_app_switch_long_press">What happens when you hold the recents button.</string>
++    <string name="sama_explain_navigation_bar_edge_long_swipe">What happens when you swipe in from the side of the screen and keep going. A short swipe is still back.</string>
++    <string name="sama_explain_power_menu">Picks what shows in the menu for turning the phone off, like screenshot or airplane mode.</string>
++    <string name="sama_explain_power_end_call">Pressing the power button during a call hangs up. Turn it off if you hang up by accident.</string>
++    <string name="sama_explain_torch_long_press_power_gesture">Hold the power button while the screen is off to turn the flashlight on or off.</string>
++    <string name="sama_explain_torch_long_press_power_timeout">Turns the flashlight off by itself after this time, in case it came on in your pocket. It only counts when you used the power button to turn it on.</string>
++    <string name="sama_explain_wake">Pressing this button turns the screen on. Leave it off if the phone wakes up in your pocket or bag.</string>
++    <string name="sama_explain_home_answer_call">Pressing the home button answers a call that\'s ringing.</string>
++    <string name="sama_explain_key_short">What happens when you press this button.</string>
++    <string name="sama_explain_key_long">What happens when you hold this button.</string>
++    <string name="sama_explain_key_double">What happens when you press this button twice quickly.</string>
++    <string name="sama_explain_camera_sleep_on_release">Press the camera button halfway to look at the screen. It turns off again when you let go.</string>
++    <string name="sama_explain_camera_launch">Hold the camera button and let go to open the camera.</string>
++    <string name="sama_explain_volume_answer_call">Pressing a volume button answers a call that\'s ringing. Leave it off if you use those buttons to silence the ringing.</string>
++    <string name="sama_explain_volbtn_music_controls">With the screen off, hold volume up for the next song or volume down for the previous one.</string>
++    <string name="sama_explain_volume_key_cursor_control">While you type, the volume buttons move the cursor one letter left or right. Helpful if tapping the exact spot is hard.</string>
++    <string name="sama_explain_swap_volume_buttons">When you turn the phone sideways, the volume buttons swap, so the one that feels like up is still up.</string>
++    <string name="sama_explain_volume_panel_on_left">Which side of the screen the volume slider shows on.</string>
++    <string name="sama_explain_click_partial_screenshot">Press volume down and power together to pick a part of the screen to save, instead of all of it.</string>
++
++    <!-- Power menu -->
++    <string name="sama_explain_screenshot">Adds a button that saves a picture of your screen.</string>
++    <string name="sama_explain_airplane">Adds a button for airplane mode, which turns the phone\'s radios off.</string>
++    <string name="sama_explain_users">Adds a list for switching to another user on this phone.</string>
++    <string name="sama_explain_bugreport">Adds a button that collects technical details about a problem, for developers. The report can contain private information, so be careful who gets it.</string>
++    <string name="sama_explain_emergency">Adds a button that opens the emergency screen, for emergency calls and your medical information.</string>
++    <string name="sama_explain_devicecontrols">Adds a button for smart home devices, like lights.</string>
++    <string name="sama_explain_advanced_reboot">Lets you restart into recovery or the bootloader. Those are for installing or repairing the system. Most people never need them.</string>
++
++    <!-- LiveDisplay -->
++    <string name="sama_explain_live_display">Changes the screen\'s colors through the day. Automatic makes them warmer (more orange) after sunset, which many people find easier on the eyes. Off leaves the colors alone.</string>
++    <string name="sama_explain_live_display_color_temperature">How warm or cool the screen looks by day and by night. A lower number is more orange. A higher number is more blue.</string>
++    <string name="sama_explain_display_auto_outdoor_mode">Makes the screen brighter and its colors stronger in bright sunlight, so you can still read it. Uses more battery while it does.</string>
++    <string name="sama_explain_display_anti_flicker">Some screens flicker when they\'re dim. Most people can\'t see it, but it can cause headaches or tired eyes. This reduces it. Colors may look a bit off.</string>
++    <string name="sama_explain_display_reading_mode">Makes the screen black, white and gray. Calmer to look at, and apps pull at your attention less.</string>
++    <string name="sama_explain_color_calibration">Changes how much red, green and blue the screen shows. Only needed if white doesn\'t look white to you.</string>
++    <string name="sama_explain_picture_adjustment">Changes the screen\'s color strength and contrast by hand. If it goes wrong, you can reset it.</string>
++    <string name="sama_explain_display_low_power">Lowers the screen\'s light and brightens the picture to make up for it. Saves battery. Pictures may look slightly different.</string>
++    <string name="sama_explain_display_color_enhance">Makes colors in photos and videos look stronger. They\'re less true to life.</string>
++
++    <!-- Rotation -->
++    <string name="sama_explain_accelerometer">The screen turns when you turn the phone. Turn it off if it flips when you don\'t want it to, for example when lying down.</string>
++    <string name="sama_explain_lockscreen_rotation">The lock screen turns with the phone too.</string>
++    <string name="sama_explain_display_rotation">Which ways the screen may turn. 0 is upright, 180 is upside down, 90 and 270 are sideways.</string>
++
++    <!-- Charging -->
++    <string name="sama_explain_charging_control_enabled">Slows down how the battery wears out, by not keeping it full for hours. Your phone may not be at 100% when you unplug it early.</string>
++    <string name="sama_explain_charging_control_mode">Automatic waits, and finishes charging just before your alarm. Custom lets you pick the times. Limit always stops at the level you choose, if your phone can do that.</string>
++    <string name="sama_explain_charging_control_start_time">Charging control only starts if you plug in after this time. Before it, the phone charges normally.</string>
++    <string name="sama_explain_charging_control_target_time">The battery is full by this time. Pick a little before you normally unplug.</string>
++    <string name="sama_explain_charging_control_charging_limit">Charging stops at this level. Around 80% is easier on the battery, but the phone won\'t last as long each day.</string>
++    <string name="sama_explain_charging_sounds_enabled">Plays a sound when you plug the phone in or put it on a charger, so you know it\'s really charging.</string>
++    <string name="sama_explain_charging_vibration_enabled">Vibrates when charging starts. A good choice if you don\'t want a sound.</string>
++    <string name="sama_explain_charging_sounds">The sound for charging with a cable.</string>
++    <string name="sama_explain_wireless_charging_sounds">The sound for charging without a cable.</string>
++
++    <!-- Trust -->
++    <string name="sama_explain_trust_selinux">A guard inside the system that keeps every app in its own space. It should say Enforcing. If it doesn\'t, something is wrong with this phone\'s software.</string>
++    <string name="sama_explain_trust_security_patch">How new the security fixes are. Platform is Android itself. Vendor is the software for the phone\'s parts. Install updates to keep both new.</string>
++    <string name="sama_explain_trust_encryption">Whether your files are scrambled. It only really protects you together with a PIN, pattern or password.</string>
++    <string name="sama_explain_sms_security_check_limit">How many texts an app may send in one minute before the phone asks you. It stops bad apps from sending expensive texts. A low number is safest.</string>
++    <string name="sama_explain_trust_warning_selinux">Warns you if the guard that keeps apps apart is off. Leave this on.</string>
++    <string name="sama_explain_trust_warning_keys">Warns you if this system is signed with keys that everyone has. Then anyone could make a fake update for it. Leave this on.</string>
++</resources>
+diff --git a/res/xml/sama_explanations.xml b/res/xml/sama_explanations.xml
+new file mode 100644
+index 0000000..55ad66d
+--- /dev/null
++++ b/res/xml/sama_explanations.xml
+@@ -0,0 +1,114 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  Copyright (C) 2026 SuperAwesomeMagicalMobile
++  SPDX-License-Identifier: Apache-2.0
++-->
++<!-- Which text explains which setting. "key" is the preference's key on its page. -->
++<explanations>
++
++    <!-- Status bar -->
++    <item key="qs_quick_pulldown" text="@string/sama_explain_qs_quick_pulldown" />
++    <item key="network_traffic_settings" text="@string/sama_explain_network_traffic_settings" />
++    <item key="status_bar_icons" text="@string/sama_explain_status_bar_icons" />
++    <item key="status_bar_clock" text="@string/sama_explain_status_bar_clock" />
++    <item key="clock_seconds" text="@string/sama_explain_clock_seconds" />
++    <item key="status_bar_clock_auto_hide" text="@string/sama_explain_status_bar_clock_auto_hide" />
++    <item key="status_bar_am_pm" text="@string/sama_explain_status_bar_am_pm" />
++    <item key="status_bar_battery_style" text="@string/sama_explain_status_bar_battery_style" />
++    <item key="status_bar_show_battery_percent" text="@string/sama_explain_status_bar_show_battery_percent" />
++    <item key="qs_show_brightness_slider" text="@string/sama_explain_qs_show_brightness_slider" />
++    <item key="qs_brightness_slider_position" text="@string/sama_explain_qs_brightness_slider_position" />
++    <item key="qs_show_auto_brightness" text="@string/sama_explain_qs_show_auto_brightness" />
++
++    <!-- Network traffic monitor -->
++    <item key="network_traffic_mode" text="@string/sama_explain_network_traffic_mode" />
++    <item key="network_traffic_position" text="@string/sama_explain_network_traffic_position" />
++    <item key="network_traffic_autohide" text="@string/sama_explain_network_traffic_autohide" />
++    <item key="network_traffic_hide_arrows" text="@string/sama_explain_network_traffic_hide_arrows" />
++    <item key="network_traffic_units" text="@string/sama_explain_network_traffic_units" />
++    <item key="network_traffic_show_units" text="@string/sama_explain_network_traffic_show_units" />
++
++    <!-- Buttons -->
++    <item key="disable_nav_keys" text="@string/sama_explain_disable_nav_keys" />
++    <item key="swap_capacitive_keys" text="@string/sama_explain_swap_capacitive_keys" />
++    <item key="button_backlight" text="@string/sama_explain_button_backlight" />
++    <item key="enable_taskbar" text="@string/sama_explain_enable_taskbar" />
++    <item key="navigation_back_long_press" text="@string/sama_explain_navigation_back_long_press" />
++    <item key="navigation_home_long_press" text="@string/sama_explain_navigation_home_long_press" />
++    <item key="navigation_home_double_tap" text="@string/sama_explain_navigation_home_double_tap" />
++    <item key="navigation_app_switch_long_press" text="@string/sama_explain_navigation_app_switch_long_press" />
++    <item key="navigation_bar_edge_long_swipe" text="@string/sama_explain_navigation_bar_edge_long_swipe" />
++    <item key="power_menu" text="@string/sama_explain_power_menu" />
++    <item key="power_end_call" text="@string/sama_explain_power_end_call" />
++    <item key="torch_long_press_power_gesture" text="@string/sama_explain_torch_long_press_power_gesture" />
++    <item key="torch_long_press_power_timeout" text="@string/sama_explain_torch_long_press_power_timeout" />
++    <item key="home_wake_screen" text="@string/sama_explain_wake" />
++    <item key="back_wake_screen" text="@string/sama_explain_wake" />
++    <item key="menu_wake_screen" text="@string/sama_explain_wake" />
++    <item key="assist_wake_screen" text="@string/sama_explain_wake" />
++    <item key="app_switch_wake_screen" text="@string/sama_explain_wake" />
++    <item key="camera_wake_screen" text="@string/sama_explain_wake" />
++    <item key="volume_wake_screen" text="@string/sama_explain_wake" />
++    <item key="home_answer_call" text="@string/sama_explain_home_answer_call" />
++    <item key="hardware_keys_menu_press" text="@string/sama_explain_key_short" />
++    <item key="hardware_keys_assist_press" text="@string/sama_explain_key_short" />
++    <item key="hardware_keys_app_switch_press" text="@string/sama_explain_key_short" />
++    <item key="hardware_keys_home_long_press" text="@string/sama_explain_key_long" />
++    <item key="hardware_keys_back_long_press" text="@string/sama_explain_key_long" />
++    <item key="hardware_keys_menu_long_press" text="@string/sama_explain_key_long" />
++    <item key="hardware_keys_assist_long_press" text="@string/sama_explain_key_long" />
++    <item key="hardware_keys_app_switch_long_press" text="@string/sama_explain_key_long" />
++    <item key="hardware_keys_home_double_tap" text="@string/sama_explain_key_double" />
++    <item key="camera_sleep_on_release" text="@string/sama_explain_camera_sleep_on_release" />
++    <item key="camera_launch" text="@string/sama_explain_camera_launch" />
++    <item key="volume_answer_call" text="@string/sama_explain_volume_answer_call" />
++    <item key="volbtn_music_controls" text="@string/sama_explain_volbtn_music_controls" />
++    <item key="volume_key_cursor_control" text="@string/sama_explain_volume_key_cursor_control" />
++    <item key="swap_volume_buttons" text="@string/sama_explain_swap_volume_buttons" />
++    <item key="volume_panel_on_left" text="@string/sama_explain_volume_panel_on_left" />
++    <item key="click_partial_screenshot" text="@string/sama_explain_click_partial_screenshot" />
++
++    <!-- Power menu -->
++    <item key="screenshot" text="@string/sama_explain_screenshot" />
++    <item key="airplane" text="@string/sama_explain_airplane" />
++    <item key="users" text="@string/sama_explain_users" />
++    <item key="bugreport" text="@string/sama_explain_bugreport" />
++    <item key="emergency" text="@string/sama_explain_emergency" />
++    <item key="devicecontrols" text="@string/sama_explain_devicecontrols" />
++    <item key="advanced_reboot" text="@string/sama_explain_advanced_reboot" />
++
++    <!-- LiveDisplay -->
++    <item key="live_display" text="@string/sama_explain_live_display" />
++    <item key="live_display_color_temperature" text="@string/sama_explain_live_display_color_temperature" />
++    <item key="display_auto_outdoor_mode" text="@string/sama_explain_display_auto_outdoor_mode" />
++    <item key="display_anti_flicker" text="@string/sama_explain_display_anti_flicker" />
++    <item key="display_reading_mode" text="@string/sama_explain_display_reading_mode" />
++    <item key="color_calibration" text="@string/sama_explain_color_calibration" />
++    <item key="picture_adjustment" text="@string/sama_explain_picture_adjustment" />
++    <item key="display_low_power" text="@string/sama_explain_display_low_power" />
++    <item key="display_color_enhance" text="@string/sama_explain_display_color_enhance" />
++
++    <!-- Rotation -->
++    <item key="accelerometer" text="@string/sama_explain_accelerometer" />
++    <item key="lockscreen_rotation" text="@string/sama_explain_lockscreen_rotation" />
++    <item key="display_rotation_0" text="@string/sama_explain_display_rotation" />
++
++    <!-- Charging -->
++    <item key="charging_control_enabled" text="@string/sama_explain_charging_control_enabled" />
++    <item key="charging_control_mode" text="@string/sama_explain_charging_control_mode" />
++    <item key="charging_control_start_time" text="@string/sama_explain_charging_control_start_time" />
++    <item key="charging_control_target_time" text="@string/sama_explain_charging_control_target_time" />
++    <item key="charging_control_charging_limit" text="@string/sama_explain_charging_control_charging_limit" />
++    <item key="charging_sounds_enabled" text="@string/sama_explain_charging_sounds_enabled" />
++    <item key="charging_vibration_enabled" text="@string/sama_explain_charging_vibration_enabled" />
++    <item key="charging_sounds" text="@string/sama_explain_charging_sounds" />
++    <item key="wireless_charging_sounds" text="@string/sama_explain_wireless_charging_sounds" />
++
++    <!-- Trust -->
++    <item key="trust_selinux" text="@string/sama_explain_trust_selinux" />
++    <item key="trust_security_patch" text="@string/sama_explain_trust_security_patch" />
++    <item key="trust_encryption" text="@string/sama_explain_trust_encryption" />
++    <item key="sms_security_check_limit" text="@string/sama_explain_sms_security_check_limit" />
++    <item key="trust_warning_selinux" text="@string/sama_explain_trust_warning_selinux" />
++    <item key="trust_warning_keys" text="@string/sama_explain_trust_warning_keys" />
++</explanations>
+diff --git a/src/org/lineageos/lineageparts/SettingExplanations.java b/src/org/lineageos/lineageparts/SettingExplanations.java
+new file mode 100644
+index 0000000..408fbf5
+--- /dev/null
++++ b/src/org/lineageos/lineageparts/SettingExplanations.java
+@@ -0,0 +1,97 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.lineageos.lineageparts;
++
++import android.content.Context;
++import android.content.res.XmlResourceParser;
++import android.util.ArrayMap;
++import android.util.Log;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.annotation.StringRes;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceGroup;
++
++import org.xmlpull.v1.XmlPullParser;
++import org.xmlpull.v1.XmlPullParserException;
++
++import java.io.IOException;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Map;
++
++/** Plain-language texts for "What does this do?", looked up by preference key. */
++final class SettingExplanations {
++    private static final String TAG = "SettingExplanations";
++
++    /** Preference key to string resource. Only used on the main thread. */
++    @Nullable
++    private static Map<String, Integer> sTexts;
++
++    private SettingExplanations() {}
++
++    /** The settings on this page that are showing and have an explanation, top to bottom. */
++    @NonNull
++    static List<Preference> findExplained(@NonNull Context context,
++            @Nullable PreferenceGroup group) {
++        final List<Preference> found = new ArrayList<>();
++        if (group != null) {
++            collect(getTexts(context), group, found);
++        }
++        return found;
++    }
++
++    /** The explanation for a setting, or 0 if there is none. */
++    @StringRes
++    static int getText(@NonNull Context context, @Nullable String key) {
++        final Integer text = key == null ? null : getTexts(context).get(key);
++        return text == null ? 0 : text;
++    }
++
++    private static void collect(Map<String, Integer> texts, PreferenceGroup group,
++            List<Preference> found) {
++        for (int i = 0; i < group.getPreferenceCount(); i++) {
++            final Preference preference = group.getPreference(i);
++            if (!preference.isVisible()) {
++                continue;
++            }
++            if (preference.getKey() != null && texts.containsKey(preference.getKey())
++                    && preference.getTitle() != null) {
++                found.add(preference);
++            }
++            if (preference instanceof PreferenceGroup) {
++                collect(texts, (PreferenceGroup) preference, found);
++            }
++        }
++    }
++
++    private static Map<String, Integer> getTexts(Context context) {
++        if (sTexts != null) {
++            return sTexts;
++        }
++        final Map<String, Integer> texts = new ArrayMap<>();
++        try (XmlResourceParser parser =
++                context.getResources().getXml(R.xml.sama_explanations)) {
++            int type;
++            while ((type = parser.next()) != XmlPullParser.END_DOCUMENT) {
++                if (type != XmlPullParser.START_TAG || !"item".equals(parser.getName())) {
++                    continue;
++                }
++                final String key = parser.getAttributeValue(null, "key");
++                final int text = parser.getAttributeResourceValue(null, "text", 0);
++                if (key != null && text != 0) {
++                    texts.put(key, text);
++                }
++            }
++        } catch (XmlPullParserException | IOException e) {
++            // The page still works without explanations.
++            Log.e(TAG, "Can't read the explanations", e);
++        }
++        sTexts = texts;
++        return texts;
++    }
++}
+diff --git a/src/org/lineageos/lineageparts/SettingExplanationsDialog.java b/src/org/lineageos/lineageparts/SettingExplanationsDialog.java
+new file mode 100644
+index 0000000..187e52a
+--- /dev/null
++++ b/src/org/lineageos/lineageparts/SettingExplanationsDialog.java
+@@ -0,0 +1,81 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.lineageos.lineageparts;
++
++import android.app.Dialog;
++import android.content.Context;
++import android.graphics.Typeface;
++import android.os.Bundle;
++import android.text.SpannableStringBuilder;
++import android.text.Spanned;
++import android.text.style.StyleSpan;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.appcompat.app.AlertDialog;
++import androidx.fragment.app.DialogFragment;
++import androidx.fragment.app.FragmentManager;
++import androidx.preference.Preference;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/** Says in plain words what each setting on a page does. */
++public class SettingExplanationsDialog extends DialogFragment {
++    private static final String TAG = "SettingExplanations";
++    private static final String ARG_TITLES = "titles";
++    private static final String ARG_KEYS = "keys";
++
++    /** Shows the texts for these settings, in this order. */
++    static void show(@NonNull FragmentManager fragmentManager,
++            @NonNull List<Preference> preferences) {
++        if (preferences.isEmpty() || fragmentManager.isStateSaved()
++                || fragmentManager.findFragmentByTag(TAG) != null) {
++            return;
++        }
++        final ArrayList<String> titles = new ArrayList<>();
++        final ArrayList<String> keys = new ArrayList<>();
++        for (Preference preference : preferences) {
++            titles.add(preference.getTitle().toString());
++            keys.add(preference.getKey());
++        }
++        final Bundle args = new Bundle();
++        args.putStringArrayList(ARG_TITLES, titles);
++        args.putStringArrayList(ARG_KEYS, keys);
++        final SettingExplanationsDialog dialog = new SettingExplanationsDialog();
++        dialog.setArguments(args);
++        dialog.show(fragmentManager, TAG);
++    }
++
++    @NonNull
++    @Override
++    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
++        final Bundle args = requireArguments();
++        return new AlertDialog.Builder(requireContext())
++                .setTitle(R.string.sama_explain_title)
++                .setMessage(buildMessage(requireContext(), args.getStringArrayList(ARG_TITLES),
++                        args.getStringArrayList(ARG_KEYS)))
++                .setPositiveButton(R.string.sama_explain_close, null)
++                .create();
++    }
++
++    static CharSequence buildMessage(Context context, List<String> titles, List<String> keys) {
++        final SpannableStringBuilder message = new SpannableStringBuilder();
++        for (int i = 0; i < keys.size(); i++) {
++            final int text = SettingExplanations.getText(context, keys.get(i));
++            if (text == 0) {
++                continue;
++            }
++            if (message.length() > 0) {
++                message.append("\n\n");
++            }
++            message.append(titles.get(i), new StyleSpan(Typeface.BOLD),
++                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
++            message.append("\n").append(context.getText(text));
++        }
++        return message;
++    }
++}
+diff --git a/src/org/lineageos/lineageparts/SettingsPreferenceFragment.java b/src/org/lineageos/lineageparts/SettingsPreferenceFragment.java
+index aa01ff2..267a3b1 100644
+--- a/src/org/lineageos/lineageparts/SettingsPreferenceFragment.java
++++ b/src/org/lineageos/lineageparts/SettingsPreferenceFragment.java
+@@ -19,6 +19,9 @@ import android.os.Bundle;
+ import android.util.ArraySet;
+ import android.util.Log;
+ import android.view.LayoutInflater;
++import android.view.Menu;
++import android.view.MenuInflater;
++import android.view.MenuItem;
+ import android.view.View;
+ import android.view.ViewGroup;
+ import android.widget.Button;
+@@ -134,6 +137,37 @@ public abstract class SettingsPreferenceFragment extends ObservablePreferenceFra
+         if (args != null) {
+             highlightPreferenceIfNeeded();
+         }
++        // Which settings are showing can have changed, see onPrepareOptionsMenu.
++        requireActivity().invalidateOptionsMenu();
++    }
++
++    @Override
++    public void onCreateOptionsMenu(@NonNull Menu menu, @NonNull MenuInflater inflater) {
++        super.onCreateOptionsMenu(menu, inflater);
++        if (menu.findItem(R.id.sama_explain_menu) != null) {
++            return;
++        }
++        menu.add(Menu.NONE, R.id.sama_explain_menu, Menu.NONE, R.string.sama_explain_title)
++                .setIcon(com.android.settingslib.widget.help.R.drawable.ic_help_actionbar)
++                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
++    }
++
++    @Override
++    public void onPrepareOptionsMenu(@NonNull Menu menu) {
++        super.onPrepareOptionsMenu(menu);
++        final MenuItem item = menu.findItem(R.id.sama_explain_menu);
++        final Context context = getContext();
++        if (item == null || context == null) {
++            return;
++        }
++        item.setVisible(!SettingExplanations.findExplained(context, getPreferenceScreen())
++                .isEmpty());
++        // A listener, because some pages don't pass clicks on to their parent class.
++        item.setOnMenuItemClickListener(clicked -> {
++            SettingExplanationsDialog.show(getChildFragmentManager(),
++                    SettingExplanations.findExplained(context, getPreferenceScreen()));
++            return true;
++        });
+     }
+ 
+     @Override
+diff --git a/src/org/lineageos/lineageparts/health/ChargingControlSettings.java b/src/org/lineageos/lineageparts/health/ChargingControlSettings.java
+index 912bc9a..920cc65 100644
+--- a/src/org/lineageos/lineageparts/health/ChargingControlSettings.java
++++ b/src/org/lineageos/lineageparts/health/ChargingControlSettings.java
+@@ -178,6 +178,7 @@ public class ChargingControlSettings extends SettingsPreferenceFragment implemen
+ 
+     @Override
+     public void onCreateOptionsMenu(final Menu menu, final MenuInflater inflater) {
++        super.onCreateOptionsMenu(menu, inflater);
+         menu.add(0, MENU_RESET, 0, R.string.reset)
+                 .setIcon(R.drawable.ic_settings_backup_restore)
+                 .setAlphabeticShortcut('r')

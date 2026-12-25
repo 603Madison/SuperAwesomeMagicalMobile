@@ -289,7 +289,7 @@ This is what sets the ROM apart; nobody else owns this niche.
 
 - **Predictability:** no surprise UI changes after updates. A plain-language "what changed" screen, and an option to put off visual changes until you're ready.
 - **Settings history with undo:** "You changed the APN at 3:12pm. Revert?" This makes tinkering safe instead of scary.
-- **"What does this do?"** under every toggle, especially advanced ones, in plain language with no jargon. *Written 2026-12-23 ([D99](DECISIONS.md)) as a question mark button on each settings page, tested on the emulator 2026-12-24.*
+- **"What does this do?"** under every toggle, especially advanced ones, in plain language with no jargon. *Written 2026-12-23 ([D99](DECISIONS.md)) as a question mark button on each settings page, tested on the emulator 2026-12-24. LineageOS's extra pages got it on 2026-12-25.*
 - **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration.
 - **Sensory controls:** easy control over haptics, animation speed and notification sounds, with no surprise vibrations.
 - **Notification batching:** non-urgent notifications arrive as a digest at times you pick. Urgent ones (calls, chosen contacts) still come through.

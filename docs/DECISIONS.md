@@ -836,8 +836,9 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Each text says** what the setting does, then when you'd want to change it. No jargon.
 - **One button, not a line under every switch.** Extra text under every switch makes the pages longer and busier. This way the help is there when you want it.
 - **Only settings you can see** on the page are listed. A page with no texts has no button.
-- **Not yet:** our own apps (they already explain themselves on the page) and LineageOS's extra pages, such as the status bar.
-- **How:** Settings patch 0038. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+- **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
+- **Left out:** our own apps. They already explain themselves on the page.
+- **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
 
 ### D102: Weather on the lock screen 🏗
 **TL;DR:** when no event or reminder is coming up, the "next up" line shows the weather: "54°. Rain from 3 PM".
