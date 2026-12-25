@@ -61,8 +61,39 @@ What we found by inspecting `GrapheneOS/Messaging` on 2026-11-08:
 **Setting it up**
 
 1. Set up Element on another device with your Matrix account. Element creates your Matrix identity.
-2. In SAM Messages, open Settings → Mirror texts to Matrix, and sign in.
+2. In SAM Messages, open Settings → Mirror texts to Matrix, and sign in (see below).
 3. Press **Verify this phone**, accept in Element, and compare the seven pictures. Nothing is copied before this.
+
+**Signing in** (sama9: the browser, the QR code and verifying with Element passed on the emulators, also with only keys on a 240x320 screen. Not tried on a real phone yet.)
+
+Type your server's address, like `example.org`, and press **Continue**. The app shows only the ways your server offers:
+
+| Way | What you do | Best for |
+|---|---|---|
+| **Browser (SSO)** | Sign in on your server's own page. It brings you back to the app. | A phone with a touchscreen |
+| **QR code** | Scan the code with another phone, sign in there, and press Allow. | The flip phone |
+| **Username and password** | Type them in the app. | Servers without SSO |
+
+On a phone without a touchscreen, the QR code comes first.
+
+**What a Tuwunel server needs**
+
+- **Browser:** an identity provider (`[[global.identity_provider]]`). Nothing extra for this app.
+- **QR code:** the same provider, plus the server's public address. Restart Tuwunel after adding it:
+
+  ```toml
+  [global.well_known]
+  client = "https://matrix.example.org"
+  ```
+
+- Without that address, the app says that the server doesn't offer QR codes.
+- `registration_access_token` must not be set, because Matrix apps can't send one.
+- **Optional:** Tuwunel shows an extra "Continue" page after a browser sign-in. To skip it, add this:
+
+  ```toml
+  [global.authentication.oidc]
+  approved_redirect_hosts = ["org.superawesomemagical.messages:"]
+  ```
 
 **How it works**
 
