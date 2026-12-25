@@ -42,8 +42,17 @@ class NextUpActivity : Activity() {
         column.addView(text(R.string.next_up_greeting_note))
         column.addView(switch(R.string.next_up_switch, NextUp.SETTING))
         column.addView(text(R.string.next_up_note))
-        if (!NextUp.isOn(this, NextUp.SETTING)) return
+        if (NextUp.isOn(this, NextUp.SETTING)) showNextUpHelp()
+        column.addView(switch(R.string.next_up_weather_switch, WeatherGlance.SETTING))
+        column.addView(text(R.string.next_up_weather_note))
+        if (NextUp.isOn(this, WeatherGlance.SETTING)) {
+            packageManager.getLaunchIntentForPackage(WeatherGlance.PACKAGE)?.let { weather ->
+                column.addView(button(R.string.next_up_open_weather) { open(weather) })
+            }
+        }
+    }
 
+    private fun showNextUpHelp() {
         if (!NextUp.mayReadCalendar(this)) {
             column.addView(text(R.string.next_up_no_calendar))
             column.addView(button(R.string.next_up_allow_calendar) { askForCalendar() })

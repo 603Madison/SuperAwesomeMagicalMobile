@@ -30,7 +30,11 @@ object NextUp {
     const val SETTING = "sama_lockscreen_next_up"
     const val GREETING_SETTING = "sama_lockscreen_greeting"
     val URI: Uri = Uri.parse("content://org.superawesomemagical.home.nextup/items")
-    val COLUMNS = arrayOf("title", "start", "end", "reminder")
+    val COLUMNS = arrayOf("title", "start", "end", "kind")
+    // The kinds, as in SystemUI's SamaNextUp.
+    private const val EVENT = 0
+    private const val REMINDER = 1
+    private const val WEATHER = 2
     private const val AHEAD_MS = 24 * 60 * 60_000L
 
     fun isOn(context: Context, setting: String) =
@@ -51,10 +55,20 @@ object NextUp {
     fun rows(context: Context): Cursor {
         val rows = MatrixCursor(COLUMNS)
         val now = System.currentTimeMillis()
+        if (isOn(context, SETTING)) addNext(context, now, rows)
+        if (isOn(context, WeatherGlance.SETTING)) {
+            WeatherGlance.read(context)?.let {
+                rows.addRow(arrayOf<Any>(it.text, now, it.validUntil, WEATHER))
+            }
+        }
+        return rows
+    }
+
+    private fun addNext(context: Context, now: Long, rows: MatrixCursor) {
         // One that has rung already shows as a notification.
         for (r in Reminders.all(context)) {
             if (!r.nagging && r.due > now && r.due <= now + AHEAD_MS) {
-                rows.addRow(arrayOf<Any>(r.text, r.due, r.due, 1))
+                rows.addRow(arrayOf<Any>(r.text, r.due, r.due, REMINDER))
             }
         }
         if (mayReadCalendar(context)) {
@@ -65,7 +79,6 @@ object NextUp {
                 Log.w(TAG, "Could not read the calendar", e)
             }
         }
-        return rows
     }
 
     private fun addEvents(context: Context, now: Long, rows: MatrixCursor) {
@@ -86,7 +99,8 @@ object NextUp {
                 val private = access == Instances.ACCESS_PRIVATE ||
                     access == Instances.ACCESS_CONFIDENTIAL
                 rows.addRow(arrayOf<Any>(
-                    if (private) "" else c.getString(0).orEmpty(), c.getLong(1), c.getLong(2), 0))
+                    if (private) "" else c.getString(0).orEmpty(), c.getLong(1), c.getLong(2),
+                    EVENT))
             }
         }
     }

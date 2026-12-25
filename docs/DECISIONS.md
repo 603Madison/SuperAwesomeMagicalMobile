@@ -104,6 +104,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D97 | Next up on the lock screen: the next event or reminder, with how long until it starts | 🏗 |
 | D98 | Four lock screen clocks, and one "Wallpaper & style" page for everything about the look | 🏗 |
 | D99 | "What does this do?": a question mark button on settings pages, with plain-language texts | 🏗 |
+| D102 | The weather on the lock screen, when nothing is next | 🏗 |
 
 ---
 
@@ -806,12 +807,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   1. Something that starts within 30 minutes.
   2. An event that's on now: "Until 3:00 PM: Meeting". Events longer than 4 hours don't count, so a work shift doesn't sit there all day.
   3. Something that starts within 2 hours.
-  4. Otherwise there's nothing there.
+  4. The weather, if there is any (D102). Otherwise there's nothing there.
 - **Why "in 25 min" and not just the time:** it helps with time blindness. The always-on display shows the start time instead ("2:30 PM: Dentist"), so it stays still.
 - **Left out:** all-day events, events you declined, cancelled events and hidden calendars.
 - **Private:** names show only if you let the lock screen show sensitive notifications. Otherwise it says "In 25 min: calendar event". Events marked private never show their name. Nobody else can read it: only the system may ask SAM Home, and SAM Home has no internet access.
 - **On by default.** Settings > Display > Lock screen > *Greeting and next up* turns it off. The greeting finally has its switch there too.
-- **Timers** already show as a notification, so they aren't repeated. **Weather** can come later.
+- **Timers** already show as a notification, so they aren't repeated. **Weather** came later (D102).
 - **How:** SAM Home (`NextUp.kt`) reads the calendar and reminders; frameworks/base patch 0137 picks one and draws the line.
 
 ### D98: Lock screen clocks, and one page for the look 🏗
@@ -837,3 +838,17 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Only settings you can see** on the page are listed. A page with no texts has no button.
 - **Not yet:** our own apps (they already explain themselves on the page) and LineageOS's extra pages, such as the status bar.
 - **How:** Settings patch 0038. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D102: Weather on the lock screen 🏗
+**TL;DR:** when no event or reminder is coming up, the "next up" line shows the weather: "54°. Rain from 3 PM".
+
+- **What (2026-12-25):** the same single line as D97. Events and reminders always win, so the lock screen never gets busier.
+- **The text** comes from SuperAwesomeMagicalWeather: the temperature now, and its one-sentence summary of what's coming. It's for the place you chose there.
+- **Private:** the place's name is never shown, so the line shows even when notifications are hidden. Only the system may ask the weather app. SAM Home still has no internet access.
+- **It uses some data:** while this is on, the weather app gets a new forecast about once an hour, like its widget does. Without a place set, it does nothing.
+- **Old forecasts disappear** instead of showing wrong weather.
+- **On by default.** Settings > Display > Lock screen > *Greeting and next up* > *Weather when nothing is next* turns it off.
+- **If the weather app is missing, stuck or crashes,** the line is empty, and events and reminders still work.
+- **Tested on the emulator** with a stand-in for the weather app: a new text shows right away, a too-old one goes away, and a stuck app doesn't hold anything up. The always-on display isn't checked yet.
+- **To do:** the weather app's own side (`app.northvane.weather.glance`). Until a version with it is on the phone, nothing shows.
+- **How:** SAM Home (`WeatherGlance.kt`) asks the weather app and adds the text to its list; frameworks/base patch 0149 shows it.
