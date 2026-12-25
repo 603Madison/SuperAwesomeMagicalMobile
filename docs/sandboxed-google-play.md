@@ -39,7 +39,11 @@
 - **"Google box" option:** install Play inside **Private Space** (Android 15+), so Google lives in a separate space you can lock or pause.
 - **No special powers.** Play runs as a normal app, and its permissions are visible and revocable like any other app's.
 - **Clean exit:** uninstalling Play removes every trace.
-- **Location:** Play's location requests go to *our* network location provider (BeaconDB or self-hosted), not Google's, unless the user changes it.
+- **Location:** when an app asks Play services where you are, the request goes to Android instead, not to Google. This is on by default.
+  - Normal requests use Android's combined location: GPS plus *our* network location (BeaconDB or self-hosted).
+  - Low-power requests use our network location if it's on, and GPS if it's off.
+  - The app needs its own location permission. Play services doesn't need one.
+  - If you give Play services "Allow all the time" location before its first request, the reroute starts off. You can change it in the compat layer's settings: "Reroute location requests to the OS".
 - **Honest copy:** setup says plainly that banking apps with strong integrity checks and Wallet tap-to-pay still won't work.
 
 ## RCS path

@@ -49,6 +49,7 @@ The compat layer allows Google's apps from the shell (adb), from a reserved "fir
 
 1. Download **Google Play services** and **Google Play Store** for arm64 (the Pixel 7). They must be Google's own signed APKs; the phone refuses anything else.
 2. Install them over adb: Play services first, then the Play Store. Use `adb install-multiple` if an app comes as several split APKs.
+   On a test build where adb runs as root, run `adb unroot` first: the compat layer only accepts the normal shell user. To get root back afterwards, use Settings → System → Developer options → Rooted debugging.
 3. Open the Play Store and sign in. From then on the Play Store keeps both updated.
 4. Install **Google Messages** from the Play Store and make it the default SMS app. Turn on RCS in its settings.
 
