@@ -43,4 +43,20 @@
     <string name="reply_note">Pick a text. You can still change it, and nothing is sent until you press send.\n\nIf you think it\'s spam, don\'t reply: a reply tells them your number works.</string>
     <string name="reply_own">Write my own</string>
     <string name="reply_no_app">There is no app for texts on this phone.</string>
+
+    <string name="both_title">Calls on both phones</string>
+    <string name="both_summary">Use this phone\'s number from your other phone</string>
+    <string name="both_switch">Share this phone\'s calls</string>
+    <string name="both_what">Your other phone rings too, and can call out with this phone\'s number.</string>
+    <string name="both_cannot">This phone can\'t pass on the sound of its calls, so this can\'t be turned on.</string>
+    <string name="both_setup">Setting it up</string>
+    <string name="both_setup_text">1. Sign in to Matrix in SAM Messages on both phones, and verify both.\n2. Turn this on here.\n3. Turn on \"Calls on both phones\" in SAM Messages, on both phones.</string>
+    <string name="both_open_messages">Open SAM Messages</string>
+    <string name="both_happens_text">• This phone always rings as normal. The first phone to answer gets the call.\n• The sound goes between your phones encrypted. Nobody is recorded.\n• This phone has to be on, charged and online.\n• There is a small delay when you talk.\n• During a call on the other phone, a notification here lets you take it over or hang up.\n• If the connection between your phones breaks, the call ends.</string>
+    <string name="both_emergency">Emergency calls</string>
+    <string name="both_emergency_text">They never go through your other phone. Each phone calls emergency numbers by itself, and if they call back, only the phone you used rings.</string>
+    <string name="both_now_title">This call is on your other phone</string>
+    <string name="both_now_text">This phone\'s microphone and speaker are off.</string>
+    <string name="both_here">Take it here</string>
+    <string name="both_hang_up">Hang up</string>
 </resources>

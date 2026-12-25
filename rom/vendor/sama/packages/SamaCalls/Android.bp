@@ -1,6 +1,11 @@
 // "Quiet unknown callers" (D107): calls from numbers you don't know come in without ringing, and can
 // be answered with a ready-made text. Off by default. Shown in Settings > Notifications and in the
-// Phone app's settings. No internet permission, nobody is recorded, no AI. Our own code.
+// Phone app's settings.
+//
+// "Calls on both phones" (D108): your other phone can answer and place calls with this phone's
+// number. This app works the calls; SAM Messages carries them. Off by default.
+//
+// No internet permission, no microphone permission, nobody is recorded, no AI. Our own code.
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
@@ -34,12 +39,13 @@ prebuilt_etc {
     system_ext_specific: true,
 }
 
-// Checks which calls ring:
+// Checks which calls ring, and which may go to your other phone:
 //   m SamaCallsRingTest, then run it on the build machine (atest --host, or java -jar)
 java_test_host {
     name: "SamaCallsRingTest",
     srcs: [
         "src/org/superawesomemagical/calls/Ring.kt",
+        "src/org/superawesomemagical/calls/Share.kt",
         "tests/**/*.kt",
     ],
     static_libs: ["junit"],
