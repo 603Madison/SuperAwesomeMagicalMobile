@@ -763,8 +763,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Tinkerer doesn't turn on USB debugging.** That stays your own choice, because it lets a computer into the phone.
 - **Max privacy doesn't touch emergency calls or assisted GPS.** It only sets the ordinary location switch, which the location page then shows as off.
 - **Developer options are always turned off again** when you drop Tinkerer. Android 17 tells every app except its own core that they are off, so we can't check whether you changed that one yourself.
-- **"Step 3 of 9"** in the corner counts only the pages your phone will really show. Pages from Android's own Settings (Wi-Fi, screen lock) can't show it, but they are counted. The total can change when a SIM is found or after you pick a preset.
-- **How:** the page is in `SamaProtection`; SetupWizard patch 0004 opens it, leaves pages out and counts.
+- **"Step 3 of 9"** in the corner counts only the pages your phone will really show. Since 2026-12-25 the pages from Android's own Settings (Internet, screen lock) show it too. The total can change when a SIM is found or after you pick a preset.
+- **How:** the page is in `SamaProtection`; SetupWizard patch 0004 opens it, leaves pages out and counts. Patch 0005 passes the step to Settings (Settings patch 0046) and makes Back work between two pages from other apps.
 - **Waiting:** "Do you need Google apps?" isn't asked yet. Google's apps can only be put on the phone from a computer for now (D54), so a "yes" would lead nowhere.
 
 ### D95: The AI provider, its permission, its log and the assistant 🏗
