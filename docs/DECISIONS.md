@@ -105,6 +105,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D98 | Four lock screen clocks, and one "Wallpaper & style" page for everything about the look | 🏗 |
 | D99 | "What does this do?": a question mark button on settings pages, with plain-language texts | 🏗 |
 | D102 | The weather on the lock screen, when nothing is next | 🏗 |
+| D103 | Putting off visual changes: a switch for each new look in What's new, and "Ask me before the look changes" | 🏗 |
 
 ---
 
@@ -509,7 +510,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D71: What's new after an update ✅
 - **What (2026-12-02, ROADMAP Phase 6, predictable updates):** after each update, one quiet notification, "Your phone updated", opens a plain-language list of what changed, with the security patch level. Also in Settings → System → *What's new*. A security-only update says just that. A new phone's first start says nothing.
 - **How:** the notes are `rom/vendor/sama/packages/SamaHome/res/raw/whats_new.txt` (first line `id: <date>`), written for each release with features in plain words. SAM Home compares the build time after each start; automatic security updates reuse the last notes' id, so they only show the patch level.
-- **Rule:** **update `whats_new.txt` (and its id) whenever a release changes something people can see.**
+- **Rule:** **update `whats_new.txt` (and its id) whenever a release changes something people can see.** New looks also need a switch (D103).
 
 ### D72: Reminders that nag until done ✅
 - **What (2026-12-02, ROADMAP Phase 6, help with time blindness):** a *Reminders* app (in SAM Home). Type what, pick a time, choose how often to nag (5, 10, 15 or 30 minutes), optionally every day. At the time it rings with **Done** and **Snooze 10 min**; ignored or swiped away, it comes back every few minutes until Done. Daily ones then move to tomorrow.
@@ -839,6 +840,17 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
 - **Left out:** our own apps. They already explain themselves on the page.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D103: Putting off visual changes 🏗
+**TL;DR:** when an update changes how the phone looks, *What's new* has a switch for each change. Turn on "Ask me before the look changes", and new looks wait until you want them.
+
+- **What (2026-12-25, tested on the emulator with a pretend update; not with a real one yet):** *What's new* ends with "How your phone looks": one switch per new look, so you can undo it right there.
+- **"Ask me before the look changes"** is off by default. When it's on, new looks stay off after an update, and the update notification says they're waiting.
+- **Your choices win.** If you already switched something on or off yourself, an update leaves it alone. A new phone has nothing "new", so it lists nothing.
+- **Never put off:** fixes and security updates.
+- **First two:** the next event or reminder on the lock screen (D97), and the weather there (D102).
+- **Rule:** **a change people see without asking for it needs a Settings.Secure switch and a line in `LookChanges.kt`.** Without that it can't be put off. Changes LineageOS or Android make themselves aren't covered.
+- **How:** SAM Home: `LookPlan.kt` decides (with unit tests), `LookChanges.kt` holds the list, `WhatsNewActivity.kt` shows the switches.
 
 ### D102: Weather on the lock screen 🏗
 **TL;DR:** when no event or reminder is coming up, the "next up" line shows the weather: "54°. Rain from 3 PM".

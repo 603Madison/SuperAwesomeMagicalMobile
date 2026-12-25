@@ -26,3 +26,16 @@ prebuilt_etc {
     sub_dir: "default-permissions",
     system_ext_specific: true,
 }
+
+// Putting off visual changes: what happens to new looks after an update (D103).
+java_test_host {
+    name: "SamaHomeLookPlanTest",
+    srcs: [
+        "src/org/superawesomemagical/home/LookPlan.kt",
+        "tests/**/*.kt",
+    ],
+    static_libs: ["junit"],
+    test_options: {
+        unit_test: true,
+    },
+}

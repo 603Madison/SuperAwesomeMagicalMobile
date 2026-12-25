@@ -39,6 +39,12 @@
     <string name="whats_new_notification_title">Your phone updated</string>
     <string name="whats_new_notification_text">Tap to see what\'s new.</string>
     <string name="whats_new_security_only">A security update (patch level <xliff:g id="date" example="1 November 2026">%1$s</xliff:g>). Nothing else changed.</string>
+    <string name="whats_new_looks_wait">There are new looks. They stay off until you turn them on. Tap to see them.</string>
+    <string name="look_changes">How your phone looks</string>
+    <string name="look_change_next_up">New: your next event or reminder on the lock screen</string>
+    <string name="look_change_weather">New: the weather on the lock screen</string>
+    <string name="look_ask_first">Ask me before the look changes</string>
+    <string name="look_ask_first_note">When an update brings a new look, it stays off until you turn it on here. Fixes and security updates still arrive as usual.</string>
     <string name="whats_new_patch">Security patch level: <xliff:g id="date" example="1 November 2026">%1$s</xliff:g></string>
     <!-- Reminders (D72). -->
     <string name="reminders">Reminders</string>
