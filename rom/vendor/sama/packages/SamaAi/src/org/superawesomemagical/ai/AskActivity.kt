@@ -4,12 +4,14 @@
 package org.superawesomemagical.ai
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Process
+import android.speech.RecognizerIntent
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -40,6 +42,7 @@ class AskActivity : Activity() {
     private lateinit var chat: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
+    private lateinit var speak: Button
     private lateinit var send: Button
     private lateinit var status: TextView
     private lateinit var fresh: Button
@@ -96,6 +99,11 @@ class AskActivity : Activity() {
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
             maxLines = 5
         }
+        speak = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.ask_speak)
+            isAllCaps = false
+            setOnClickListener { listen() }
+        }
         send = Button(this, null, 0, R.style.PillButton).apply {
             isAllCaps = false
             setOnClickListener { if (talk == null) ask() else stop() }
@@ -104,6 +112,7 @@ class AskActivity : Activity() {
             gravity = Gravity.BOTTOM
             setPadding(gap, 0, gap, gap / 2)
             addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(speak)
             addView(send)
         }
         val root = LinearLayout(this).apply {
@@ -157,6 +166,7 @@ class AskActivity : Activity() {
         setUp.visibility = if (ready) View.GONE else View.VISIBLE
         input.visibility = if (ready) View.VISIBLE else View.GONE
         send.visibility = input.visibility
+        speak.visibility = if (ready && talk == null && hears()) View.VISIBLE else View.GONE
         send.setText(if (talk == null) R.string.ask_send else R.string.ask_stop)
         fresh.visibility = if (chat.childCount > 0) View.VISIBLE else View.INVISIBLE
         if (!ready) say(getString(R.string.error_off))
@@ -206,6 +216,29 @@ class AskActivity : Activity() {
         bubble(question, mine = true)
         talk = Talk(question, now).apply { next() }
         refresh()
+    }
+
+    /** The phone's own speech to text (SAM Voice, D106). Other apps' windows might use the internet. */
+    private fun ears() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .setPackage(getString(android.R.string.config_systemSpeechRecognizer))
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+
+    private fun hears() = ears().run { !`package`.isNullOrEmpty() && resolveActivity(packageManager) != null }
+
+    private fun listen() = try {
+        startActivityForResult(ears(), HEARD)
+    } catch (e: ActivityNotFoundException) {
+        refresh()
+    }
+
+    /** What was said lands in the box, so it can be checked before it's sent. */
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        val words = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (request != HEARD || result != RESULT_OK || words.isNullOrBlank()) return
+        val before = input.text.toString().trimEnd()
+        input.setText(if (before.isEmpty()) words else "$before $words")
+        input.setSelection(input.text.length)
     }
 
     private data class Setup(val provider: Provider, val instructions: String, val tools: List<Tool>)
@@ -423,6 +456,7 @@ class AskActivity : Activity() {
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val HEARD = 1
         /** How often the AI may ask for things after one question, and for how many at a time. */
         private const val MAX_ROUNDS = 8
         private const val MAX_CALLS = 5

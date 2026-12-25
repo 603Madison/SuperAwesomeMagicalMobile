@@ -13,6 +13,11 @@
          hunting for the permission. Camera2 is Android's own default. -->
     <string name="config_defaultDndAccessPackages" translatable="false">com.android.camera2:net.prototux.aare</string>
 
+    <!-- Speech to text for apps comes from SAM Voice, on the phone itself (D106). The first line
+         also gives it the Microphone permission (the system speech recognizer role). -->
+    <string name="config_systemSpeechRecognizer" translatable="false">org.superawesomemagical.voice</string>
+    <string name="config_defaultOnDeviceSpeechRecognitionService" translatable="false">org.superawesomemagical.voice/com.k2fsa.sherpa.onnx.tts.engine.ListenService</string>
+
     <!-- Dark by default, like SuperAwesomeMagicalLinux. 2 = MODE_NIGHT_YES. -->
     <integer name="config_defaultNightMode">2</integer>
 

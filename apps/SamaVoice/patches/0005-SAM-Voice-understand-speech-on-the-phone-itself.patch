@@ -1,0 +1,1258 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Fri, 25 Dec 2026 16:01:49 -0500
+Subject: [PATCH] SAM Voice: understand speech, on the phone itself
+
+Apps can now turn speech into text without the internet: SAM Voice answers
+Android's speech recognition service and the "speak now" window. It uses
+NVIDIA's Parakeet TDT 110M (English) and Silero's speech detector through
+sherpa-onnx. Sound is only kept in memory and never logged.
+
+It runs in its own process, loads the model when something listens, and drops
+it a minute later.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../SherpaOnnxTtsEngine/app/build.gradle.kts  |   4 +-
+ .../app/src/main/AndroidManifest.xml          |  39 +++
+ .../com/k2fsa/sherpa/onnx/tts/engine/Ears.kt  |  92 +++++++
+ .../sherpa/onnx/tts/engine/FeatureConfig.kt   |   1 +
+ .../tts/engine/HomophoneReplacerConfig.kt     |   1 +
+ .../sherpa/onnx/tts/engine/ListenActivity.kt  | 225 ++++++++++++++++++
+ .../sherpa/onnx/tts/engine/ListenService.kt   | 151 ++++++++++++
+ .../k2fsa/sherpa/onnx/tts/engine/Listening.kt | 165 +++++++++++++
+ .../onnx/tts/engine/OfflineRecognizer.kt      |   1 +
+ .../sherpa/onnx/tts/engine/OfflineStream.kt   |   1 +
+ .../k2fsa/sherpa/onnx/tts/engine/QnnConfig.kt |   1 +
+ .../k2fsa/sherpa/onnx/tts/engine/Sounds.kt    |  94 ++++++++
+ .../sherpa/onnx/tts/engine/SpeechEnds.kt      |  85 +++++++
+ .../sherpa/onnx/tts/engine/SpeechText.kt      |  43 ++++
+ .../com/k2fsa/sherpa/onnx/tts/engine/Vad.kt   |   1 +
+ .../app/src/main/res/values/themes.xml        |  10 +
+ .../src/main/res/xml/recognition_service.xml  |   2 +
+ .../sherpa/onnx/tts/engine/SpeechEndsTest.kt  | 101 ++++++++
+ .../sherpa/onnx/tts/engine/SpeechTextTest.kt  |  48 ++++
+ 19 files changed, 1063 insertions(+), 2 deletions(-)
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Ears.kt
+ create mode 120000 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/FeatureConfig.kt
+ create mode 120000 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/HomophoneReplacerConfig.kt
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenActivity.kt
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenService.kt
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Listening.kt
+ create mode 120000 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OfflineRecognizer.kt
+ create mode 120000 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OfflineStream.kt
+ create mode 120000 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/QnnConfig.kt
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Sounds.kt
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechEnds.kt
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechText.kt
+ create mode 120000 android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Vad.kt
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/main/res/xml/recognition_service.xml
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechEndsTest.kt
+ create mode 100644 android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechTextTest.kt
+
+diff --git a/android/SherpaOnnxTtsEngine/app/build.gradle.kts b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+index 5978412..e2f9b46 100644
+--- a/android/SherpaOnnxTtsEngine/app/build.gradle.kts
++++ b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+@@ -12,8 +12,8 @@ android {
+         applicationId = "org.superawesomemagical.voice"
+         minSdk = 21
+         targetSdk = 34
+-        versionCode = 20261224
+-        versionName = "2.0.3-sama4"
++        versionCode = 20261225
++        versionName = "2.0.3-sama5"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         ndk {
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml b/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
+index f3b9253..8eadcff 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
++++ b/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
+@@ -3,6 +3,12 @@
+     xmlns:tools="http://schemas.android.com/tools"
+     package="com.k2fsa.sherpa.onnx.tts.engine">
+ 
++    <!-- SuperAwesomeMagicalMobile: for turning speech into text (D106). Still no internet. -->
++    <uses-permission android:name="android.permission.RECORD_AUDIO" />
++    <uses-feature
++        android:name="android.hardware.microphone"
++        android:required="false" />
++
+     <application
+         android:allowBackup="true"
+         android:dataExtractionRules="@xml/data_extraction_rules"
+@@ -75,6 +81,39 @@
+                 android:resource="@xml/tts_engine" />
+         </service>
+ 
++        <!-- SuperAwesomeMagicalMobile: speech to text (D106). In its own process: it needs a lot of
++             memory, and the reading voice must not stop if Android ends it. -->
++        <service
++            android:name=".ListenService"
++            android:exported="true"
++            android:label="@string/app_name"
++            android:process=":listen">
++            <intent-filter>
++                <action android:name="android.speech.RecognitionService" />
++
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++
++            <meta-data
++                android:name="android.speech"
++                android:resource="@xml/recognition_service" />
++        </service>
++
++        <activity
++            android:name=".ListenActivity"
++            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
++            android:excludeFromRecents="true"
++            android:exported="true"
++            android:label="@string/app_name"
++            android:process=":listen"
++            android:theme="@style/Theme.SamaListen">
++            <intent-filter>
++                <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
++
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++        </activity>
++
+         <activity
+             android:name=".MainActivity"
+             android:exported="true"
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Ears.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Ears.kt
+new file mode 100644
+index 0000000..ffb2a41
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Ears.kt
+@@ -0,0 +1,92 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import com.k2fsa.sherpa.onnx.OfflineModelConfig
++import com.k2fsa.sherpa.onnx.OfflineRecognizer
++import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
++import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
++import com.k2fsa.sherpa.onnx.SileroVadModelConfig
++import com.k2fsa.sherpa.onnx.Vad
++import com.k2fsa.sherpa.onnx.VadModelConfig
++import java.io.File
++import java.util.concurrent.Executors
++import java.util.concurrent.ScheduledFuture
++import java.util.concurrent.TimeUnit
++
++/**
++ * SuperAwesomeMagicalMobile: turns speech into text on the phone itself (D106), with NVIDIA's
++ * Parakeet TDT 110M. The model needs a lot of memory, so it's loaded when someone starts talking and
++ * dropped again soon after.
++ */
++object Ears {
++    /** Where the build puts the models (vendor/sama/prebuilt/voice). */
++    @Volatile var modelDir = "/product/usr/share/sama-voice/parakeet-tdt-110m"
++
++    private const val KEEP_SECONDS = 60L
++
++    // The model is only ever touched on this thread.
++    private val worker = Executors.newSingleThreadScheduledExecutor { job ->
++        Thread(job, "sam-voice-listen").apply { isDaemon = true }
++    }
++    private var model: OfflineRecognizer? = null
++    private var drop: ScheduledFuture<*>? = null
++
++    /** Checked first: the native code ends the whole app if a file is missing. */
++    fun installed(): Boolean =
++        listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "silero_vad.int8.onnx")
++            .all { File(modelDir, it).canRead() }
++
++    fun warmUp() = later { load() }
++
++    /** Runs [then] on the listening thread with the text in [samples]. */
++    fun read(samples: FloatArray, then: (Result<String>) -> Unit) = later {
++        then(runCatching {
++            val stream = load().createStream()
++            try {
++                stream.acceptWaveform(samples, SpeechEnds.RATE)
++                load().decode(stream)
++                load().getResult(stream).text.trim()
++            } finally {
++                stream.release()
++            }
++        })
++    }
++
++    /** Runs [job] after everything that's waiting. */
++    fun later(job: () -> Unit) {
++        worker.execute {
++            drop?.cancel(false)
++            try {
++                job()
++            } finally {
++                drop = worker.schedule({
++                    model?.release()
++                    model = null
++                }, KEEP_SECONDS, TimeUnit.SECONDS)
++            }
++        }
++    }
++
++    /** Hears whether someone is talking. Small, so each conversation gets its own. */
++    fun talkDetector() = Vad(null, VadModelConfig(
++        sileroVadModelConfig = SileroVadModelConfig(
++            model = "$modelDir/silero_vad.int8.onnx",
++            windowSize = SpeechEnds.WINDOW,
++        ),
++        sampleRate = SpeechEnds.RATE,
++    ))
++
++    private fun load(): OfflineRecognizer = model ?: OfflineRecognizer(null, OfflineRecognizerConfig(
++        modelConfig = OfflineModelConfig(
++            transducer = OfflineTransducerModelConfig(
++                encoder = "$modelDir/encoder.int8.onnx",
++                decoder = "$modelDir/decoder.int8.onnx",
++                joiner = "$modelDir/joiner.int8.onnx",
++            ),
++            tokens = "$modelDir/tokens.txt",
++            modelType = "nemo_transducer",
++            numThreads = 2,
++        ),
++    )).also { model = it }
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/FeatureConfig.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/FeatureConfig.kt
+new file mode 120000
+index 0000000..10b92b6
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/FeatureConfig.kt
+@@ -0,0 +1 @@
++../../../../../../../../../../../../sherpa-onnx/kotlin-api/FeatureConfig.kt
+\ No newline at end of file
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/HomophoneReplacerConfig.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/HomophoneReplacerConfig.kt
+new file mode 120000
+index 0000000..8fba0c8
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/HomophoneReplacerConfig.kt
+@@ -0,0 +1 @@
++../../../../../../../../../../../../sherpa-onnx/kotlin-api/HomophoneReplacerConfig.kt
+\ No newline at end of file
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenActivity.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenActivity.kt
+new file mode 100644
+index 0000000..431ad2f
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenActivity.kt
+@@ -0,0 +1,225 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import android.Manifest
++import android.app.Activity
++import android.app.PendingIntent
++import android.content.Intent
++import android.content.pm.PackageManager
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.speech.RecognizerIntent
++import androidx.activity.ComponentActivity
++import androidx.activity.compose.setContent
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.annotation.RequiresApi
++import androidx.compose.foundation.background
++import androidx.compose.foundation.isSystemInDarkTheme
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.navigationBarsPadding
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.Button
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.dynamicDarkColorScheme
++import androidx.compose.material3.dynamicLightColorScheme
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.semantics.LiveRegionMode
++import androidx.compose.ui.semantics.liveRegion
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.unit.dp
++
++/**
++ * SuperAwesomeMagicalMobile: the "Listening" card (D106), for apps that ask Android to listen for
++ * them. Says which app gets the words. Stops as soon as it's off the screen.
++ */
++@RequiresApi(33)
++class ListenActivity : ComponentActivity() {
++    private enum class Step { LISTENING, WORKING, TROUBLE }
++
++    private val main = Handler(Looper.getMainLooper())
++    private var listening: Listening? = null
++    private var asking = false
++
++    private var step by mutableStateOf(Step.LISTENING)
++    private var heard by mutableStateOf("")
++    private var trouble by mutableStateOf("")
++    private var loudness by mutableFloatStateOf(0f)
++    private lateinit var ask: Ask
++
++    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
++        asking = false
++        if (allowed) listen() else fail("SAM Voice needs the Microphone permission to hear you.")
++    }
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        setResult(Activity.RESULT_CANCELED)
++        ask = runCatching { Ask(intent) }.getOrNull() ?: return finish()
++        ask.sound?.close() // Only for the service.
++        val app = appName()
++        setContent {
++            val context = LocalContext.current
++            MaterialTheme(
++                if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
++            ) { Card(app) }
++        }
++    }
++
++    @androidx.compose.runtime.Composable
++    private fun Card(app: String?) = Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp)) {
++        Surface(
++            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth(),
++            shape = RoundedCornerShape(28.dp),
++            tonalElevation = 6.dp,
++        ) {
++            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
++                Text(
++                    when (step) {
++                        Step.LISTENING -> ask.prompt ?: "Listening…"
++                        Step.WORKING -> "One moment…"
++                        Step.TROUBLE -> trouble
++                    },
++                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
++                    style = MaterialTheme.typography.titleLarge,
++                )
++                if (step != Step.TROUBLE) {
++                    // Moves with the voice, so it's clear that the phone hears something.
++                    Box(Modifier.fillMaxWidth().height(8.dp)
++                        .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)) {
++                        Box(Modifier.fillMaxWidth(if (step == Step.LISTENING) loudness else 0f).height(8.dp)
++                            .background(MaterialTheme.colorScheme.primary, CircleShape))
++                    }
++                }
++                if (heard.isNotEmpty()) {
++                    val scroll = rememberScrollState()
++                    LaunchedEffect(heard, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
++                    Text(
++                        heard,
++                        Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(scroll),
++                        style = MaterialTheme.typography.bodyLarge,
++                    )
++                }
++                Text(
++                    (if (app != null) "Your words go to $app. " else "") + "They're understood on this phone. English only.",
++                    style = MaterialTheme.typography.bodyMedium,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                )
++                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                    TextButton(onClick = { finish() }) { Text("Cancel") }
++                    when (step) {
++                        Step.LISTENING -> Button(onClick = { listening?.stop() }) { Text("Done") }
++                        Step.WORKING -> Button(onClick = {}, enabled = false) { Text("Done") }
++                        Step.TROUBLE -> Button(onClick = { listen() }) { Text("Try again") }
++                    }
++                }
++            }
++        }
++    }
++
++    override fun onStart() {
++        super.onStart()
++        if (!isFinishing && listening == null && !asking && step == Step.LISTENING) listen()
++    }
++
++    // Never listens while nobody can see it.
++    override fun onStop() {
++        super.onStop()
++        listening?.cancel()
++        listening = null
++        if (!asking) finish()
++    }
++
++    private fun listen() {
++        listening?.cancel()
++        listening = null
++        heard = ""
++        loudness = 0f
++        step = Step.LISTENING
++        if (!SpeechText.understands(ask.language)) return fail("SAM Voice only understands English so far.")
++        if (!Ears.installed()) return fail("The files for understanding speech are missing.")
++        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
++            asking = true
++            return permission.launch(Manifest.permission.RECORD_AUDIO)
++        }
++        val microphone = try {
++            Microphone(this)
++        } catch (e: Exception) {
++            return fail("The microphone didn't start. Another app may be using it.")
++        }
++        listening = Listening(microphone, ask.ends(), object : Listening.Out {
++            override fun loudness(level: Float) {
++                loudness = ((level + 2) / 12).coerceIn(0f, 1f)
++            }
++            override fun started() = Unit
++            override fun soFar(text: String) {
++                heard = text
++            }
++            override fun ended() {
++                step = Step.WORKING
++            }
++            override fun text(text: String) = give(ask.answers(text))
++            override fun failed(why: Listening.Trouble) = fail(when (why) {
++                Listening.Trouble.NOBODY -> "I didn't hear anything."
++                Listening.Trouble.NO_WORDS -> "I didn't catch any words."
++                Listening.Trouble.SOUND -> "The microphone stopped."
++                Listening.Trouble.MODEL -> "Understanding the words didn't work."
++            })
++        }) { main.post(it) }.also { it.start() }
++    }
++
++    private fun fail(why: String) {
++        listening = null
++        trouble = why
++        step = Step.TROUBLE
++    }
++
++    private fun give(texts: List<String>) {
++        listening = null
++        val answer = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, ArrayList(texts))
++        val next = next()
++        if (next == null) {
++            setResult(Activity.RESULT_OK, answer)
++        } else {
++            // Some apps want the words sent on instead of handed back.
++            intent.getBundleExtra(RecognizerIntent.EXTRA_RESULTS_PENDINGINTENT_BUNDLE)?.let { answer.putExtras(it) }
++            runCatching { next.send(this, Activity.RESULT_OK, answer) }
++        }
++        finish()
++    }
++
++    private fun next(): PendingIntent? = runCatching {
++        intent.getParcelableExtra(RecognizerIntent.EXTRA_RESULTS_PENDINGINTENT, PendingIntent::class.java)
++    }.getOrNull()
++
++    /** Who gets the words. From Android, not from what the app says about itself. */
++    private fun appName(): String? {
++        val name = next()?.creatorPackage ?: callingPackage ?: return null
++        return runCatching {
++            packageManager.getApplicationLabel(packageManager.getApplicationInfo(name, 0)).toString()
++        }.getOrDefault(name)
++    }
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenService.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenService.kt
+new file mode 100644
+index 0000000..f77872e
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenService.kt
+@@ -0,0 +1,151 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import android.content.ContextParams
++import android.content.Intent
++import android.media.AudioFormat
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.os.ParcelFileDescriptor
++import android.os.RemoteException
++import android.speech.RecognitionService
++import android.speech.RecognitionSupport
++import android.speech.RecognitionSupportCallback
++import android.speech.RecognizerIntent
++import android.speech.SpeechRecognizer
++import androidx.annotation.RequiresApi
++
++/**
++ * SuperAwesomeMagicalMobile: speech to text for the microphone buttons inside apps (D106). Works
++ * without internet: this app isn't allowed any. Android checks that the asking app may use the
++ * microphone.
++ */
++@RequiresApi(33)
++class ListenService : RecognitionService() {
++    private val main = Handler(Looper.getMainLooper())
++    private var listening: Listening? = null
++
++    override fun onStartListening(intent: Intent, callback: Callback) {
++        listening?.cancel()
++        listening = null
++        val ask = runCatching { Ask(intent) }.getOrNull()
++            ?: return callback.tell { error(SpeechRecognizer.ERROR_CLIENT) }
++        val trouble = when {
++            !SpeechText.understands(ask.language) -> SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
++            !Ears.installed() -> SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
++            !ask.soundFits -> SpeechRecognizer.ERROR_AUDIO
++            else -> null
++        }
++        if (trouble != null) {
++            ask.sound?.close()
++            return callback.tell { error(trouble) }
++        }
++        val sound = try {
++            // The microphone is opened in the name of the app that asked.
++            ask.sound?.let { HandedOver(it) } ?: Microphone(createContext(
++                ContextParams.Builder().setNextAttributionSource(callback.callingAttributionSource).build()
++            ))
++        } catch (e: Exception) {
++            return callback.tell { error(SpeechRecognizer.ERROR_AUDIO) }
++        }
++        listening = Listening(sound, ask.ends(), Answers(ask, callback)) { main.post(it) }.also { it.start() }
++        callback.tell { readyForSpeech(Bundle()) }
++    }
++
++    override fun onStopListening(callback: Callback) {
++        listening?.stop()
++    }
++
++    override fun onCancel(callback: Callback) {
++        listening?.cancel()
++        listening = null
++    }
++
++    override fun onDestroy() {
++        listening?.cancel()
++        super.onDestroy()
++    }
++
++    override fun onCheckRecognitionSupport(intent: Intent, callback: SupportCallback) {
++        if (!SpeechText.understands(intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))) {
++            return callback.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
++        }
++        val support = RecognitionSupport.Builder()
++        if (Ears.installed()) support.addInstalledOnDeviceLanguage("en-US")
++        callback.onSupportResult(support.build())
++    }
++
++    private inner class Answers(private val ask: Ask, private val callback: Callback) : Listening.Out {
++        override fun loudness(level: Float) = callback.tell { rmsChanged(level) }
++        override fun started() = callback.tell { beginningOfSpeech() }
++        override fun ended() = callback.tell { endOfSpeech() }
++
++        override fun soFar(text: String) {
++            if (ask.wantsSoFar) callback.tell { partialResults(found(listOf(text))) }
++        }
++
++        override fun text(text: String) {
++            listening = null
++            callback.tell { results(found(ask.answers(text))) }
++        }
++
++        override fun failed(why: Listening.Trouble) {
++            listening = null
++            callback.tell {
++                error(when (why) {
++                    Listening.Trouble.NOBODY -> SpeechRecognizer.ERROR_SPEECH_TIMEOUT
++                    Listening.Trouble.NO_WORDS -> SpeechRecognizer.ERROR_NO_MATCH
++                    Listening.Trouble.SOUND -> SpeechRecognizer.ERROR_AUDIO
++                    Listening.Trouble.MODEL -> SpeechRecognizer.ERROR_SERVER
++                })
++            }
++        }
++
++        private fun found(texts: List<String>) = Bundle().apply {
++            putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, ArrayList(texts))
++        }
++    }
++
++    /** The app may be gone by now. */
++    private fun Callback.tell(what: Callback.() -> Unit) {
++        try {
++            what()
++        } catch (e: RemoteException) {
++            listening?.cancel()
++            listening = null
++        }
++    }
++}
++
++/** SuperAwesomeMagicalMobile: what an app asked for. */
++@RequiresApi(33)
++class Ask(intent: Intent) {
++    val language: String? = intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE)
++    val prompt: String? = intent.getStringExtra(RecognizerIntent.EXTRA_PROMPT)?.trim()?.take(200)?.ifEmpty { null }
++    val wantsSoFar = intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
++    val sound: ParcelFileDescriptor? =
++        intent.getParcelableExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, ParcelFileDescriptor::class.java)
++    val soundFits = sound == null || (
++        intent.getIntExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1) == 1 &&
++            intent.getIntExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SpeechEnds.RATE) == SpeechEnds.RATE &&
++            intent.getIntExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT) ==
++            AudioFormat.ENCODING_PCM_16BIT
++        )
++    private val search = RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH ==
++        intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL)
++    private val most = intent.getIntExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 0)
++
++    // Apps send these as Int or as Long.
++    @Suppress("DEPRECATION")
++    private val done = intent.extras
++        ?.get(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS) as? Number
++    @Suppress("DEPRECATION")
++    private val least = intent.extras?.get(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS) as? Number
++
++    fun ends() = SpeechEnds(SpeechEnds.doneAfter(done), SpeechEnds.atLeast(least))
++
++    fun answers(text: String): List<String> =
++        SpeechText.choices(text, search).let { if (most > 0) it.take(most) else it }
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Listening.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Listening.kt
+new file mode 100644
+index 0000000..ce85f62
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Listening.kt
+@@ -0,0 +1,165 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import java.io.Closeable
++import java.util.concurrent.atomic.AtomicBoolean
++import kotlin.concurrent.thread
++
++/** Where the sound comes from: the microphone, or something an app hands over. */
++interface Sound : Closeable {
++    /** Fills [into], waiting for sound if needed. False when there's no more. */
++    fun read(into: ShortArray): Boolean
++
++    /** Makes a waiting [read] return false soon. */
++    fun wake() {}
++}
++
++/**
++ * SuperAwesomeMagicalMobile: listens once, until the person is finished (D106). The sound stays in
++ * memory only while it's being read, and neither it nor the text is ever logged or stored.
++ *
++ * Everything in [out] is called through [post], in order, and nothing after [cancel].
++ */
++class Listening(
++    private val sound: Sound,
++    private val ends: SpeechEnds,
++    private val out: Out,
++    private val post: (() -> Unit) -> Unit,
++) {
++    enum class Trouble { NOBODY, NO_WORDS, SOUND, MODEL }
++
++    interface Out {
++        fun loudness(level: Float)
++        fun started()
++        /** The text so far. It can still change. */
++        fun soFar(text: String)
++        /** The person is finished; the text comes in a moment. */
++        fun ended()
++        fun text(text: String)
++        fun failed(why: Trouble)
++    }
++
++    @Volatile private var stopped = false
++    @Volatile private var cancelled = false
++    private val closed = AtomicBoolean(false)
++    private val reading = AtomicBoolean(false)
++
++    // Only touched on the listening thread of Ears.
++    private val pieces = mutableListOf<String>()
++    private var broken = false
++
++    fun start() {
++        Ears.warmUp()
++        thread(name = "sam-voice-sound", isDaemon = true) {
++            try {
++                run()
++            } catch (e: Exception) {
++                tell { out.failed(Trouble.SOUND) }
++            } finally {
++                close()
++            }
++        }
++    }
++
++    /** Finished talking: the text comes next. */
++    fun stop() {
++        stopped = true
++        sound.wake()
++    }
++
++    /** Never mind: nothing comes any more. */
++    fun cancel() {
++        cancelled = true
++        sound.wake()
++    }
++
++    private fun run() {
++        val detector = Ears.talkDetector()
++        try {
++            listen(detector::compute)
++        } finally {
++            detector.release()
++        }
++    }
++
++    private fun listen(talking: (FloatArray) -> Float) {
++        val window = ShortArray(SpeechEnds.WINDOW)
++        // The last bit before the first word is kept, or its beginning would be missing.
++        val phrase = ArrayDeque<FloatArray>()
++        var sinceRead = 0
++        while (!cancelled) {
++            if (stopped || !sound.read(window)) break
++            val samples = FloatArray(window.size) { window[it] / 32768f }
++            phrase.addLast(samples)
++            if (++sinceRead % LOUDNESS_EVERY == 0) SpeechText.loudness(samples).let { tell { out.loudness(it) } }
++            when (ends.window(talking(samples))) {
++                SpeechEnds.Event.NOTHING -> Unit
++                SpeechEnds.Event.STARTED -> tell { out.started() }
++                SpeechEnds.Event.CUT -> {
++                    keep(phrase.together())
++                    phrase.clear()
++                    sinceRead = 0
++                }
++                SpeechEnds.Event.DONE -> break
++                SpeechEnds.Event.NOBODY -> return tell { out.failed(Trouble.NOBODY) }
++            }
++            if (!ends.talking) {
++                while (phrase.size > BEFORE) phrase.removeFirst()
++            } else if (sinceRead >= SO_FAR_EVERY && phrase.isNotEmpty() && reading.compareAndSet(false, true)) {
++                sinceRead = 0
++                peek(phrase.together())
++            }
++        }
++        // The microphone goes off before the text is ready.
++        close()
++        if (cancelled) return
++        if (!ends.talking) return tell { out.failed(Trouble.NOBODY) }
++        tell { out.ended() }
++        if (phrase.isNotEmpty()) keep(phrase.together())
++        Ears.later {
++            val text = SpeechText.join(pieces)
++            tell {
++                when {
++                    broken -> out.failed(Trouble.MODEL)
++                    text.none { it.isLetterOrDigit() } -> out.failed(Trouble.NO_WORDS)
++                    else -> out.text(text)
++                }
++            }
++        }
++    }
++
++    private fun keep(samples: FloatArray) {
++        if (!cancelled) Ears.read(samples) { read -> read.onSuccess { pieces += it }.onFailure { broken = true } }
++    }
++
++    private fun peek(samples: FloatArray) = Ears.read(samples) { read ->
++        reading.set(false)
++        val text = SpeechText.join(pieces + read.getOrDefault(""))
++        if (text.isNotEmpty()) tell { out.soFar(text) }
++    }
++
++    private fun tell(what: () -> Unit) {
++        if (!cancelled) post { if (!cancelled) what() }
++    }
++
++    private fun close() {
++        if (closed.compareAndSet(false, true)) sound.close()
++    }
++
++    private fun Collection<FloatArray>.together(): FloatArray {
++        val all = FloatArray(sumOf { it.size })
++        var at = 0
++        for (part in this) {
++            part.copyInto(all, at)
++            at += part.size
++        }
++        return all
++    }
++
++    private companion object {
++        const val BEFORE = 16 // about half a second
++        const val LOUDNESS_EVERY = 3
++        const val SO_FAR_EVERY = 22 // about 0.7 seconds
++    }
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OfflineRecognizer.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OfflineRecognizer.kt
+new file mode 120000
+index 0000000..d27356e
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OfflineRecognizer.kt
+@@ -0,0 +1 @@
++../../../../../../../../../../../../sherpa-onnx/kotlin-api/OfflineRecognizer.kt
+\ No newline at end of file
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OfflineStream.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OfflineStream.kt
+new file mode 120000
+index 0000000..f3faa5b
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/OfflineStream.kt
+@@ -0,0 +1 @@
++../../../../../../../../../../../../sherpa-onnx/kotlin-api/OfflineStream.kt
+\ No newline at end of file
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/QnnConfig.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/QnnConfig.kt
+new file mode 120000
+index 0000000..9504eb4
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/QnnConfig.kt
+@@ -0,0 +1 @@
++../../../../../../../../../../../../sherpa-onnx/kotlin-api/QnnConfig.kt
+\ No newline at end of file
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Sounds.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Sounds.kt
+new file mode 100644
+index 0000000..a1d96d5
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Sounds.kt
+@@ -0,0 +1,94 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.media.AudioFormat
++import android.media.AudioRecord
++import android.media.MediaRecorder
++import android.os.ParcelFileDescriptor
++import android.system.Os
++import android.system.OsConstants
++import android.system.StructPollfd
++import androidx.annotation.RequiresApi
++import java.io.FileInputStream
++import java.io.IOException
++
++/**
++ * SuperAwesomeMagicalMobile: the microphone (D106). [context] says who it's opened for, so Android
++ * checks that app's permission too and shows it in the privacy dashboard.
++ */
++@RequiresApi(31)
++class Microphone(context: Context) : Sound {
++    @SuppressLint("MissingPermission") // Without it, building fails and the caller says so.
++    private val record = AudioRecord.Builder()
++        .setContext(context)
++        .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
++        .setAudioFormat(AudioFormat.Builder()
++            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
++            .setSampleRate(SpeechEnds.RATE)
++            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
++            .build())
++        .setBufferSizeInBytes(2 * 2 * SpeechEnds.RATE) // Two seconds, for a busy phone.
++        .build()
++
++    init {
++        record.startRecording()
++        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
++            record.release()
++            throw IOException("The microphone didn't start")
++        }
++    }
++
++    override fun read(into: ShortArray): Boolean {
++        var at = 0
++        while (at < into.size) {
++            val got = record.read(into, at, into.size - at)
++            if (got <= 0) throw IOException("The microphone stopped: $got")
++            at += got
++        }
++        return true
++    }
++
++    override fun close() = record.release()
++}
++
++/** SuperAwesomeMagicalMobile: sound that an app hands over, 16-bit numbers at 16,000 a second. */
++class HandedOver(private val file: ParcelFileDescriptor) : Sound {
++    private val stream = FileInputStream(file.fileDescriptor)
++    @Volatile private var woken = false
++
++    override fun read(into: ShortArray): Boolean {
++        val bytes = ByteArray(into.size * 2)
++        var at = 0
++        while (at < bytes.size) {
++            if (!ready()) return false
++            val got = stream.read(bytes, at, bytes.size - at)
++            if (got < 0) break
++            at += got
++        }
++        if (at < 2) return false
++        // The last bit is filled up with quiet.
++        for (i in into.indices) {
++            into[i] = ((bytes[2 * i].toInt() and 0xff) or (bytes[2 * i + 1].toInt() shl 8)).toShort()
++        }
++        return true
++    }
++
++    /** The app may keep us waiting, but not after [wake]. */
++    private fun ready(): Boolean {
++        val waiting = StructPollfd().apply {
++            fd = file.fileDescriptor
++            events = OsConstants.POLLIN.toShort()
++        }
++        while (!woken) if (Os.poll(arrayOf(waiting), 200) > 0) return true
++        return false
++    }
++
++    override fun wake() {
++        woken = true
++    }
++
++    override fun close() = file.close()
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechEnds.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechEnds.kt
+new file mode 100644
+index 0000000..d64e6a8
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechEnds.kt
+@@ -0,0 +1,85 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++/**
++ * SuperAwesomeMagicalMobile: decides when someone started talking, when there's a good spot to cut a
++ * long text, and when they're finished (D106). Gets one number for each [WINDOW_MS] of sound: how
++ * likely it is that someone is talking.
++ */
++class SpeechEnds(
++    /** This much quiet means "finished". On the long side: pausing to think is fine. */
++    private val doneAfterMs: Int = DONE_AFTER_MS,
++    /** Never finished before this. */
++    private val atLeastMs: Int = 0,
++) {
++    enum class Event {
++        NOTHING,
++        /** Someone started talking. */
++        STARTED,
++        /** A short pause in a long text: what was said so far can be read now. */
++        CUT,
++        /** Finished talking. */
++        DONE,
++        /** Nobody said anything. */
++        NOBODY,
++    }
++
++    var talking = false
++        private set
++    private var windows = 0
++    private var loud = 0
++    private var quiet = 0
++    private var sinceCut = 0
++
++    fun window(probability: Float): Event {
++        windows++
++        val ms = windows * WINDOW_MS
++        if (!talking) {
++            loud = if (probability >= LOUD) loud + 1 else 0
++            if (loud >= START_WINDOWS) {
++                talking = true
++                return Event.STARTED
++            }
++            return if (ms >= maxOf(NOBODY_AFTER_MS, atLeastMs)) Event.NOBODY else Event.NOTHING
++        }
++        // In between, it could be either: then nothing changes.
++        if (probability >= LOUD) quiet = 0 else if (probability < QUIET || quiet > 0) quiet++
++        sinceCut++
++        val quietMs = quiet * WINDOW_MS
++        val cutMs = sinceCut * WINDOW_MS
++        return when {
++            ms >= LONGEST_MS || (quietMs >= doneAfterMs && ms >= atLeastMs) -> Event.DONE
++            (cutMs >= CUT_FROM_MS && quietMs >= CUT_QUIET_MS && quiet < sinceCut) || cutMs >= CUT_ALWAYS_MS -> {
++                sinceCut = 0
++                Event.CUT
++            }
++            else -> Event.NOTHING
++        }
++    }
++
++    companion object {
++        /** 512 samples at 16,000 a second. */
++        const val WINDOW = 512
++        const val RATE = 16_000
++        const val WINDOW_MS = WINDOW * 1000 / RATE
++
++        const val DONE_AFTER_MS = 1_600
++        const val NOBODY_AFTER_MS = 8_000
++        const val LONGEST_MS = 180_000
++        private const val CUT_FROM_MS = 12_000
++        private const val CUT_QUIET_MS = 400
++        private const val CUT_ALWAYS_MS = 25_000
++        private const val LOUD = 0.5f
++        private const val QUIET = 0.35f
++        private const val START_WINDOWS = 3
++
++        /** The quiet an app asks for, within reason. */
++        fun doneAfter(asked: Number?): Int {
++            val ms = asked?.toLong() ?: return DONE_AFTER_MS
++            return if (ms <= 0) DONE_AFTER_MS else ms.coerceIn(500, 10_000).toInt()
++        }
++
++        fun atLeast(asked: Number?): Int = (asked?.toLong() ?: 0).coerceIn(0, 60_000).toInt()
++    }
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechText.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechText.kt
+new file mode 100644
+index 0000000..4649637
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechText.kt
+@@ -0,0 +1,43 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import java.util.Locale
++import kotlin.math.log10
++import kotlin.math.sqrt
++
++/** SuperAwesomeMagicalMobile: the small text rules of listening (D106). */
++object SpeechText {
++    /** English only. Nothing asked for is fine, too. */
++    fun understands(language: String?): Boolean {
++        val asked = language?.trim().orEmpty()
++        if (asked.isEmpty()) return true
++        val first = asked.split('-', '_').first().lowercase(Locale.ROOT)
++        return first == "en" || first == "eng"
++    }
++
++    fun join(pieces: List<String>): String = pieces.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
++
++    /**
++     * What apps get, best first: the text as written, and the same words bare, for apps that compare
++     * them with a command ("yes"). For a search, the bare words come first.
++     */
++    fun choices(text: String, search: Boolean): List<String> {
++        val written = text.trim()
++        if (written.isEmpty()) return emptyList()
++        val bare = written.lowercase(Locale.ROOT)
++            .replace(Regex("[.,?!;:]+(?=\\s|$)"), "")
++            .replace(Regex("\\s+"), " ").trim()
++        val both = if (search) listOf(bare, written) else listOf(written, bare)
++        return both.filter { it.isNotEmpty() }.distinct()
++    }
++
++    /** How loud it is, in the -2 to 10 that Android's own voice input uses for its moving bars. */
++    fun loudness(samples: FloatArray): Float {
++        if (samples.isEmpty()) return -2f
++        var sum = 0.0
++        for (s in samples) sum += s * s
++        val db = 20 * log10(sqrt(sum / samples.size) + 1e-6) // -120 (nothing) to 0 (as loud as it gets)
++        return (-2 + (db + 60) / 50 * 12).coerceIn(-2.0, 10.0).toFloat()
++    }
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Vad.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Vad.kt
+new file mode 120000
+index 0000000..91bebc7
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/Vad.kt
+@@ -0,0 +1 @@
++../../../../../../../../../../../../sherpa-onnx/kotlin-api/Vad.kt
+\ No newline at end of file
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/res/values/themes.xml b/android/SherpaOnnxTtsEngine/app/src/main/res/values/themes.xml
+index 012ac97..f960458 100755
+--- a/android/SherpaOnnxTtsEngine/app/src/main/res/values/themes.xml
++++ b/android/SherpaOnnxTtsEngine/app/src/main/res/values/themes.xml
+@@ -2,4 +2,14 @@
+ <resources>
+ 
+     <style name="Theme.SherpaOnnxTtsEngine" parent="android:Theme.Material.Light.NoActionBar" />
++
++    <!-- SuperAwesomeMagicalMobile: the "Listening" card, over the app that asked. -->
++    <style name="Theme.SamaListen" parent="android:Theme.Material.Light.NoActionBar">
++        <item name="android:windowIsTranslucent">true</item>
++        <item name="android:windowBackground">@android:color/transparent</item>
++        <item name="android:backgroundDimEnabled">true</item>
++        <item name="android:backgroundDimAmount">0.5</item>
++        <item name="android:statusBarColor">@android:color/transparent</item>
++        <item name="android:navigationBarColor">@android:color/transparent</item>
++    </style>
+ </resources>
+\ No newline at end of file
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/res/xml/recognition_service.xml b/android/SherpaOnnxTtsEngine/app/src/main/res/xml/recognition_service.xml
+new file mode 100644
+index 0000000..6ce891f
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/main/res/xml/recognition_service.xml
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<recognition-service xmlns:android="http://schemas.android.com/apk/res/android" />
+diff --git a/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechEndsTest.kt b/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechEndsTest.kt
+new file mode 100644
+index 0000000..ed0d81e
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechEndsTest.kt
+@@ -0,0 +1,101 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import com.k2fsa.sherpa.onnx.tts.engine.SpeechEnds.Event
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class SpeechEndsTest {
++    /** Feeds [ms] of the same sound; returns what happened and when (in ms from the start of it). */
++    private fun SpeechEnds.hear(ms: Int, probability: Float): List<Pair<Event, Int>> {
++        val events = mutableListOf<Pair<Event, Int>>()
++        for (i in 1..ms / SpeechEnds.WINDOW_MS) {
++            val event = window(probability)
++            if (event != Event.NOTHING) events += event to i * SpeechEnds.WINDOW_MS
++            if (event == Event.DONE || event == Event.NOBODY) break
++        }
++        return events
++    }
++
++    private fun List<Pair<Event, Int>>.names() = map { it.first }
++
++    @Test
++    fun nobodySaysAnything() {
++        assertEquals(listOf(Event.NOBODY to SpeechEnds.NOBODY_AFTER_MS), SpeechEnds().hear(20_000, 0.1f))
++    }
++
++    @Test
++    fun aClickIsNotSpeech() {
++        val ends = SpeechEnds()
++        ends.hear(320, 0f)
++        ends.hear(64, 0.9f)
++        assertFalse(ends.talking)
++        assertEquals(listOf(Event.NOBODY), ends.hear(20_000, 0f).names())
++    }
++
++    @Test
++    fun finishedAfterAPause() {
++        val ends = SpeechEnds()
++        assertEquals(listOf(Event.STARTED), ends.hear(2_000, 0.9f).names())
++        assertEquals(listOf(Event.DONE to SpeechEnds.DONE_AFTER_MS), ends.hear(5_000, 0.05f))
++    }
++
++    @Test
++    fun pausingToThinkIsFine() {
++        val ends = SpeechEnds()
++        ends.hear(2_000, 0.9f)
++        assertTrue(ends.hear(1_300, 0.05f).isEmpty())
++        assertTrue(ends.hear(1_000, 0.9f).isEmpty())
++        assertTrue(ends.hear(1_300, 0.05f).isEmpty())
++    }
++
++    @Test
++    fun unclearSoundIsNotAPause() {
++        val ends = SpeechEnds()
++        ends.hear(2_000, 0.9f)
++        assertTrue(ends.hear(5_000, 0.42f).isEmpty())
++    }
++
++    @Test
++    fun longTextIsCutAtAPause() {
++        val ends = SpeechEnds()
++        assertEquals(listOf(Event.STARTED), ends.hear(14_000, 0.9f).names())
++        assertEquals(listOf(Event.CUT), ends.hear(600, 0.05f).names())
++        // And not again and again in the same pause, which can still end it.
++        assertEquals(listOf(Event.DONE), ends.hear(5_000, 0.05f).names())
++    }
++
++    @Test
++    fun talkingWithoutAPauseIsCutToo() {
++        val events = SpeechEnds().hear(60_000, 0.9f).names()
++        assertEquals(listOf(Event.STARTED, Event.CUT, Event.CUT), events)
++    }
++
++    @Test
++    fun itEndsAtSomePoint() {
++        val last = SpeechEnds().hear(400_000, 0.9f).last()
++        assertEquals(Event.DONE, last.first)
++        assertEquals(SpeechEnds.LONGEST_MS.toFloat(), last.second.toFloat(), 32f)
++    }
++
++    @Test
++    fun appsCanAskForMoreTime() {
++        val ends = SpeechEnds(doneAfterMs = SpeechEnds.doneAfter(4_000L), atLeastMs = SpeechEnds.atLeast(10_000))
++        ends.hear(1_000, 0.9f)
++        assertTrue(ends.hear(8_000, 0f).isEmpty())
++        assertEquals(listOf(Event.DONE), ends.hear(3_000, 0f).names())
++    }
++
++    @Test
++    fun oddWishesAreKeptWithinReason() {
++        assertEquals(SpeechEnds.DONE_AFTER_MS, SpeechEnds.doneAfter(null))
++        assertEquals(SpeechEnds.DONE_AFTER_MS, SpeechEnds.doneAfter(-5))
++        assertEquals(500, SpeechEnds.doneAfter(1))
++        assertEquals(10_000, SpeechEnds.doneAfter(Long.MAX_VALUE))
++        assertEquals(0, SpeechEnds.atLeast(-1))
++        assertEquals(60_000, SpeechEnds.atLeast(Long.MAX_VALUE))
++    }
++}
+diff --git a/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechTextTest.kt b/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechTextTest.kt
+new file mode 100644
+index 0000000..98be9e3
+--- /dev/null
++++ b/android/SherpaOnnxTtsEngine/app/src/test/java/com/k2fsa/sherpa/onnx/tts/engine/SpeechTextTest.kt
+@@ -0,0 +1,48 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.k2fsa.sherpa.onnx.tts.engine
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class SpeechTextTest {
++    @Test
++    fun englishOnly() {
++        for (yes in listOf(null, "", "en", "en-US", "en_GB", "EN-au", "eng-USA")) assertTrue("$yes", SpeechText.understands(yes))
++        for (no in listOf("de", "es-US", "enm", "fr-CA")) assertFalse(no, SpeechText.understands(no))
++    }
++
++    @Test
++    fun twoWaysToWriteIt() {
++        assertEquals(listOf("Yes, please.", "yes please"), SpeechText.choices(" Yes, please. ", false))
++        assertEquals(listOf("pizza near me", "Pizza near me?"), SpeechText.choices("Pizza near me?", true))
++        assertEquals(listOf("yes"), SpeechText.choices("yes", false))
++        assertEquals(emptyList<String>(), SpeechText.choices("  ", false))
++    }
++
++    @Test
++    fun pointsInsideNumbersAndTimesStay() {
++        assertEquals("it's 7:30 and 3.5 degrees", SpeechText.choices("It's 7:30 and 3.5 degrees.", true).first())
++    }
++
++    @Test
++    fun onlyPunctuation() {
++        assertEquals(listOf("."), SpeechText.choices(".", false))
++    }
++
++    @Test
++    fun piecesAreJoined() {
++        assertEquals("One. Two.", SpeechText.join(listOf(" One.", "", "Two. ")))
++    }
++
++    @Test
++    fun loudnessStaysInAndroidsRange() {
++        assertEquals(-2f, SpeechText.loudness(FloatArray(0)), 0f)
++        assertEquals(-2f, SpeechText.loudness(FloatArray(512)), 0.01f)
++        assertEquals(10f, SpeechText.loudness(FloatArray(512) { 1f }), 0.01f)
++        val talking = SpeechText.loudness(FloatArray(512) { if (it % 2 == 0) 0.05f else -0.05f })
++        assertTrue("$talking", talking in 4f..9f)
++    }
++}

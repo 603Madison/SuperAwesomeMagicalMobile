@@ -21,6 +21,12 @@ Third-party work this project includes or adapts:
   the full license text is apps/AARE/LICENSE). Not affiliated with the AARE
   project. Android Auto is a trademark of Google LLC.
 
+- SAM Voice: sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx, Apache-2.0) with
+  our patches in apps/SamaVoice, Kokoro v1.0 (Apache-2.0) for reading aloud,
+  Parakeet TDT 110M by NVIDIA (CC BY 4.0; converted to ONNX and int8 by the
+  sherpa-onnx project) and Silero VAD (MIT) for understanding speech. The full
+  credits are in apps/SamaVoice/LISTEN-CREDITS and on the phone.
+
 - WireGuard tunnel library (Apache-2.0), used by SAM Network.
 
 - FUTO Keyboard (FUTO Source First License 1.1), shipped unmodified as a

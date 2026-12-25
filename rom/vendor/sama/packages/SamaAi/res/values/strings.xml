@@ -64,6 +64,7 @@
     <string name="ask_new">New chat</string>
     <string name="ask_hint">Your question</string>
     <string name="ask_send">Send</string>
+    <string name="ask_speak">Speak</string>
     <string name="ask_stop">Stop</string>
     <string name="ask_set_up">Set up AI</string>
     <string name="ask_goes_to">Your question goes to %1$s</string>

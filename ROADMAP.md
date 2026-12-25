@@ -292,7 +292,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Apps ask permission to use the system AI service. A log shows exactly what was sent where. *(D95. Tested on the emulator 2026-12-24: the list, the exact text of a request, and Clear.)*
 - [~] Register as the default assistant (long-press power). *(D95; you turn it on yourself. Tested on the emulator 2026-12-23.)*
 - [~] Phone actions exposed over MCP, behind permissions. *(D105, written 2026-12-25: our own assistant can do eight things, and asks before each one. Tested on the emulator with a stand-in AI server. Opening them to other computers over MCP needs an owner decision.)*
-- [ ] Local speech-to-text and text-to-speech (whisper.cpp, sherpa-onnx), important for accessibility.
+- [~] Local speech-to-text and text-to-speech (sherpa-onnx), important for accessibility. *Reading aloud: SAM Voice (D64). Typing by voice: the keyboard (D50). Microphone buttons in apps and in our assistant: written 2026-12-25 (D106), not built yet.*
 - [ ] Optional AI call screening through your own endpoint, for phone anxiety.
 
 ## Phase 9: Clicks Communicator

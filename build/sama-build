@@ -11,7 +11,7 @@
 #   sama-build <job>            run a job in the foreground (not 'view')
 #   sama-build apps             download our apps' newest APKs (needs gh, logged in)
 #   sama-build aare             build our AARE (car system, D55) from upstream + apps/AARE/patches
-#   sama-build voice            build SAM Voice (text-to-speech, D64) from upstream + apps/SamaVoice
+#   sama-build voice            build SAM Voice (speech, D64, D106) from upstream + apps/SamaVoice
 #   sama-build wallpapers       build SAM Wallpapers (the pack and daily spotlight, D66)
 #   sama-build gmscompat        stage the sandboxed Google Play compat app (D53) from apps/GmsCompat
 #   sama-build store            build SAM Store (D75) from the F-Droid client + apps/SamaStore

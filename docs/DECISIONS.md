@@ -107,6 +107,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D102 | The weather on the lock screen, when nothing is next | 🏗 |
 | D103 | Putting off visual changes: a switch for each new look in What's new, and "Ask me before the look changes" | 🏗 |
 | D105 | The assistant can do things on the phone: eight things, asks before each one, off by default | 🏗 |
+| D106 | Speech to text on the phone itself, for the microphone buttons in apps and for our assistant (Parakeet, English) | 🏗 |
 
 ---
 
@@ -785,7 +786,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Limits:** two questions at a time for each app, and 200,000 letters for each question.
 - **The assistant's standing instructions** ("plain words, short sentences") go along with every question you ask there. You can read and change them.
 - **The key** is in the app's own storage, encrypted until you unlock the phone, and left out of backups.
-- **Later:** local speech, call screening, models on the phone itself, and filling in the AI address from a homelab profile (D93).
+- **Later:** call screening, models on the phone itself, and filling in the AI address from a homelab profile (D93).
 
 ### D96: Driving mode 🏗
 **TL;DR:** when the car connects, the phone goes quiet and dim. What isn't urgent waits out of sight and shows up when you arrive.
@@ -841,6 +842,20 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
 - **Left out:** our own apps. They already explain themselves on the page.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D106: Speech to text on the phone itself 🏗
+**TL;DR:** tap the microphone in an app, talk, and the words appear. It all happens on the phone. English only for now.
+
+- **The gap:** the keyboard could already type what you say (D50). But the microphone buttons *inside* apps had nothing to talk to, because on other phones Google does that part.
+- **What (2026-12-25, written; not built or tried on a phone yet):** SAM Voice (D64) can now listen, too. Apps can use it in two ways: with their own microphone button, or with a "Listening…" card from us that says which app gets the words.
+- **Private:** SAM Voice has no internet permission. The sound is only kept in memory while you talk. Neither sound nor words are saved or logged.
+- **Apps still need the Microphone permission** to use their own button. With our card they don't, because you see the card and it only gives them the words.
+- **It waits for slow talkers:** it stops after 1.6 quiet seconds, not 1. In a test with 150 recordings, 1 second cut off up to 3 of them, and 1.6 seconds cut off none. Apps can ask for a different wait. You can talk for up to 3 minutes.
+- **The assistant** has a "Speak" button. Your words land in the question box, so you can check them before you send them.
+- **The model:** NVIDIA's Parakeet TDT 110M (CC BY 4.0, so we credit it in `NOTICE` and on the phone). It got 2.6% of the words wrong in 200 recordings of people reading aloud, and 3.1% with noise added. Moonshine base got 3.4% and 4.1%. It also stays silent when nobody talks, while the smallest Moonshine made up words from hiss. This was measured on the build computer, not on a phone.
+- **What it costs:** 137 MB of storage. While it listens it can use up to about 700 MB of memory (measured on the build computer), so it runs in its own process and lets go of the memory a minute later.
+- **Not included:** other languages, and reading commands like "new line".
+- **How:** `apps/SamaVoice/patches/0005`, with the rules for when someone is done talking in `SpeechEnds.kt` (unit-tested). Two values in `SamaFrameworkOverlay` make SAM Voice the phone's speech recognizer, which also gives it the Microphone permission.
 
 ### D105: The assistant can do things on the phone 🏗
 **TL;DR:** ask the assistant for a timer, an app or the flashlight, and it does it. It asks you before each thing. Off until you turn it on.
