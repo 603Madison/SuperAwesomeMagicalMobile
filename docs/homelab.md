@@ -12,7 +12,14 @@
 
 ## Make a homelab profile
 
-On your computer, from this repo:
+**The easy way:** open [`tools/homelab-profile.html`](../tools/homelab-profile.html) in a browser on your computer and fill in what you have. It shows the QR code and tells you what needs fixing.
+
+- **It's one file, and nothing has to be installed.** Open it from your disk, or put it on your own web server.
+- **It doesn't send or save anything.** The page tells the browser to block all connections from it. Closing it clears what you typed.
+- **On a web server, use https.** Otherwise someone on your network could swap the page for one that does send your keys away.
+- It can't ask your server for its key, so for the home check it shows you a command to run.
+
+**From a terminal,** in this repo:
 
 ```bash
 tools/homelab-profile.py --name Home \
@@ -25,11 +32,11 @@ tools/homelab-profile.py --name Home \
 Leave out what you don't have. `tools/homelab-profile.py --help` lists everything.
 
 - [ ] Make a **new WireGuard config for each phone**. Two phones can't share one.
-- [ ] Run it **at home** if you use `--home-check`, because it asks your server for its key.
+- [ ] Do this **at home** if you use `--home-check`, because the key comes from your server.
 - [ ] **Keep the profile private.** With a VPN or a Wi-Fi password in it, it's as secret as those are.
 - [ ] **Delete it** once the phone is set up.
 
-A QR code needs `qrencode`, or Python's `qrcode` or `segno` package. It holds up to 2,953 bytes. A bigger profile has to go over as a file.
+In the terminal, a QR code needs `qrencode`, or Python's `qrcode` or `segno` package. It holds up to 2,953 bytes. A bigger profile has to go over as a file.
 
 ## Put it on the phone
 

@@ -748,9 +748,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Shown for you to finish:** calendar, push, Headscale, AI, backups and Matrix. Those belong to other apps, or have no setting yet.
 - **A profile is never trusted by itself,** because anyone can print a QR code. You see every change first (now and new), each with its own switch. It can't be opened by another app, and the page can't be in screenshots.
 - **What can't be used is listed, not ignored.** A home check that can't be read drops the whole Wi-Fi part, so a network is never trusted without the check it was meant to have.
-- **Plain JSON, not signed or encrypted.** Easy to make by hand or with `tools/homelab-profile.py`. The price: a profile with a VPN key in it has to be kept private.
+- **Plain JSON, not signed or encrypted.** Easy to make by hand, with `tools/homelab-profile.py`, or in a browser with `tools/homelab-profile.html`. The price: a profile with a VPN key in it has to be kept private.
 - **Updates from your own server:** a small patch to the Updater reads the address from the global setting `sama_update_server` (https only). Updates still have to carry our signature, so a server can hold them back but can't change them. `tools/mirror-updates.py` keeps the copy.
   - *Tested on the emulator 2026-12-24* with a made-up https server: the list loads, a signed update downloads and verifies, an unsigned one is refused and deleted. It found two bugs, both fixed: the Updater wasn't allowed to reach the home network (Updater patch 0002), and its download folder was missing (D60). Not in a full build yet. The test certificate needed Android's certificate-transparency check turned off, which a public certificate doesn't.
+- **The web page (2026-12-25)** is one file without a server part, so your VPN key never leaves your browser. It makes the QR code itself. Tested in Chromium: its codes match those of a second QR program in all 40 sizes, and the phone's own code reads its profiles. *Not tested yet: scanning it with a real phone, and other browsers.*
 - **Later:** a page in the setup wizard, and finding the servers from just your domain.
 
 ### D94: Setup presets and a step counter 🏗

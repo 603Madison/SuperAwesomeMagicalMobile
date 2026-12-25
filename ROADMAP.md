@@ -337,7 +337,7 @@ These can start any time, because they don't need a custom ROM to develop or tes
   - SAM Maps: navigation
   - SAM Weather: weather
   - homelab controls (garage, lights, scenes), using the car app "IoT" template
-- **Homelab profile generator:** a small web page on your server that makes the QR code. *(The script is there: `tools/homelab-profile.py`, D93.)*
+- **Homelab profile generator:** a small web page on your server that makes the QR code. *Done 2026-12-25: `tools/homelab-profile.html`, next to the script `tools/homelab-profile.py` (D93).*
 
 ## Backlog / later
 
