@@ -52,6 +52,23 @@ object Store {
         .remove("model").remove("model_name").remove("model_max").remove("on")
         .apply()
 
+    /** May the assistant do things on the phone at all? */
+    fun actionsOn(ctx: Context) = prefs(ctx).getBoolean("actions", false)
+
+    fun setActionsOn(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("actions", on).apply()
+
+    /** What was picked for one action, also while everything is off. */
+    fun picked(ctx: Context, action: Action): Mode {
+        val name = prefs(ctx).getString("action_" + action.id, null)
+        return Mode.entries.firstOrNull { it.name == name } ?: Mode.ASK
+    }
+
+    fun pick(ctx: Context, action: Action, mode: Mode) =
+        prefs(ctx).edit().putString("action_" + action.id, mode.name).apply()
+
+    /** What goes for one action now. */
+    fun mode(ctx: Context, action: Action) = if (actionsOn(ctx)) picked(ctx, action) else Mode.OFF
+
     /** How the assistant should answer. Goes along with every question asked in it. */
     fun instructions(ctx: Context): String =
         prefs(ctx).getString("instructions", null) ?: ctx.getString(R.string.instructions_default)

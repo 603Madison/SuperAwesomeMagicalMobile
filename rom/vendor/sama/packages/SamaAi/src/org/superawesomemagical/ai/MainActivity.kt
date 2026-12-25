@@ -72,6 +72,11 @@ class AiFragment : PreferenceFragmentCompat() {
         row(R.string.ask_title, getString(R.string.ask_what)) {
             startActivity(Intent(ctx, AskActivity::class.java))
         }
+        val on = Action.entries.count { Store.mode(ctx, it) != Mode.OFF }
+        row(R.string.actions_title, getString(R.string.actions_what) + "\n\n" +
+            if (on == 0) getString(R.string.actions_off) else getString(R.string.actions_on, on, Action.entries.size)) {
+            startActivity(Intent(ctx, ActionsActivity::class.java))
+        }
         row(R.string.default_title, getString(R.string.default_what)) {
             open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
         }

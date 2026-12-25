@@ -39,11 +39,12 @@ prebuilt_etc {
     system_ext_specific: true,
 }
 
-// Checks what gets sent, how answers are read, and which addresses are allowed:
+// Checks what gets sent, how answers are read, what the AI may ask for, and which addresses are allowed:
 //   m SamaAiWireTest, then run it on the build machine (atest --host, or java -jar)
 java_test_host {
     name: "SamaAiWireTest",
     srcs: [
+        "src/org/superawesomemagical/ai/ActionList.kt",
         "src/org/superawesomemagical/ai/Address.kt",
         "src/org/superawesomemagical/ai/Wire.kt",
         "tests/**/*.kt",

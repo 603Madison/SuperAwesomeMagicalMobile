@@ -106,6 +106,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D99 | "What does this do?": a question mark button on settings pages, with plain-language texts | 🏗 |
 | D102 | The weather on the lock screen, when nothing is next | 🏗 |
 | D103 | Putting off visual changes: a switch for each new look in What's new, and "Ask me before the look changes" | 🏗 |
+| D105 | The assistant can do things on the phone: eight things, asks before each one, off by default | 🏗 |
 
 ---
 
@@ -776,7 +777,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   1. **The provider.** Your own server (anything "OpenAI-compatible": Ollama, OpenWebUI, LibreChat, LM Studio, vLLM) or the Anthropic API. You give an address and a key, and pick a model from the server's own list. AI turns on only after that.
   2. **A permission, "ask your AI".** It's a normal Android permission, so Android's own pop-up asks, and Android's own page takes it back.
   3. **What was sent.** The exact text, the app, the time, the server and the model. It's written *before* sending: if it can't be written, nothing is sent. Kept for 7 days at most, only on the phone. The key is never in it.
-  4. **Ask the AI.** A plain chat that can be the phone's assistant (hold the power button). It can't see the screen or do things on the phone.
+  4. **Ask the AI.** A plain chat that can be the phone's assistant (hold the power button). It can't see the screen. It can do a few things on the phone if you turn that on (D105).
 - **We never make it the default assistant or change the power button for you.** Two rows open Android's pages for that.
 - **Plain http:// only at home:** private addresses, names like `ai.lan`, and Tailscale/Headscale numbers. Everywhere else it must be https, because the key and the questions would be readable.
 - **No redirects.** Otherwise a server could send your key and question somewhere else.
@@ -784,7 +785,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Limits:** two questions at a time for each app, and 200,000 letters for each question.
 - **The assistant's standing instructions** ("plain words, short sentences") go along with every question you ask there. You can read and change them.
 - **The key** is in the app's own storage, encrypted until you unlock the phone, and left out of backups.
-- **Later:** phone actions over MCP, local speech, call screening, models on the phone itself, and filling in the AI address from a homelab profile (D93).
+- **Later:** local speech, call screening, models on the phone itself, and filling in the AI address from a homelab profile (D93).
 
 ### D96: Driving mode 🏗
 **TL;DR:** when the car connects, the phone goes quiet and dim. What isn't urgent waits out of sight and shows up when you arrive.
@@ -840,6 +841,22 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
 - **Left out:** our own apps. They already explain themselves on the page.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D105: The assistant can do things on the phone 🏗
+**TL;DR:** ask the assistant for a timer, an app or the flashlight, and it does it. It asks you before each thing. Off until you turn it on.
+
+- **What (2026-12-25, tested on the emulator with a stand-in AI server; not yet: a full build, a real AI model, a real phone):** eight things: flashlight, timer, alarm, open an app, open a settings page, write a text message, media volume, and the phone's status (date and time, battery, silent or not).
+- **It asks each time.** A card says what will happen, with "Don't" and "Do it". For each thing you can pick "Ask me every time", "Do it without asking" or "Never".
+- **"Without asking" only counts while you're looking at the chat.** If you switched to something else, it waits and asks.
+- **What it can never do:** call anyone, send a message, pay, delete or install things, or change security settings. It can't read your messages, contacts, notifications or screen. For a text message it only opens the messages app with the text filled in. You send it.
+- **What the AI finds out:** whether each thing worked. That goes to your AI's server like everything else, so it's in the list of what was sent. It never gets the list of your apps: it says a name, and the phone looks for it.
+- **Only our own chat.** Other apps that ask the AI can't do any of this.
+- **Limits:** five things at a time, and eight rounds for each question. After that it stops by itself.
+- **No accidental taps:** the card closes the keyboard, and its buttons work only after a moment. They don't work while another app covers them.
+- **Not every AI model can do this.** The error says so, and what to do about it.
+- **About MCP:** the eight things have a name, a description and a list of inputs, the same three parts as a tool in MCP. But today only our own assistant can use them.
+- **⏳ Owner decision:** should the phone also be an MCP server, so an AI on your computer or homelab can use it? That means the phone listens for connections on the network, so it isn't built.
+- **How:** `SamaAi`: `ActionList.kt` is the list and its checks (with unit tests), `Phone.kt` does the things, `AskActivity.kt` asks you, `ActionsActivity.kt` is the settings page.
 
 ### D103: Putting off visual changes 🏗
 **TL;DR:** when an update changes how the phone looks, *What's new* has a switch for each change. Turn on "Ask me before the look changes", and new looks wait until you want them.

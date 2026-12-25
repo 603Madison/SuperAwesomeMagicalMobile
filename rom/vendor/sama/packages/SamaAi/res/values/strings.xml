@@ -51,7 +51,7 @@
     <!-- The assistant -->
     <string name="group_assistant">Assistant</string>
     <string name="ask_title">Ask the AI</string>
-    <string name="ask_what">A simple chat. It can\'t see your screen or do things on the phone.</string>
+    <string name="ask_what">A simple chat. It can\'t see your screen.</string>
     <string name="default_title">Make it the phone\'s assistant</string>
     <string name="default_what">On the next page, tap \"Digital assistant app\" and pick AI.</string>
     <string name="power_title">Hold the power button to ask</string>
@@ -73,6 +73,85 @@
     <string name="ask_cut_off">The answer got too long and was cut off.</string>
     <string name="waiting">Waiting for the answer…</string>
     <string name="thinking">Thinking…</string>
+
+    <!-- What the assistant may do on the phone -->
+    <string name="actions_title">Do things on the phone</string>
+    <string name="actions_what">Let the assistant set a timer, open an app, turn on the flashlight, and a few other things.</string>
+    <string name="actions_off">Now: off</string>
+    <string name="actions_on">Now: %1$d of %2$d things allowed</string>
+    <string name="actions_switch">Let the assistant do things</string>
+    <string name="actions_switch_what">Only when you ask it something in the chat. It asks you before each thing, unless you change that below.</string>
+    <string name="actions_each">What it may do</string>
+    <string name="actions_now">Now: %1$s</string>
+    <string name="mode_off">Never</string>
+    <string name="mode_ask">Ask me every time</string>
+    <string name="mode_go">Do it without asking</string>
+    <string name="actions_good">Good to know</string>
+    <string name="actions_never">What it can never do</string>
+    <string name="actions_never_what">Call anyone, send a message, pay, delete or install things, or change your security settings. It can\'t read your messages, contacts, notifications or screen.</string>
+    <string name="actions_told">What the AI finds out</string>
+    <string name="actions_told_what">Whether each thing worked, and what you allowed here. That\'s in the list of what was sent, too. Other apps that ask the AI can\'t do any of this.</string>
+    <string name="actions_model">Not every AI model can do this</string>
+    <string name="actions_model_what">If you only get errors after turning this on, pick another model, or turn this off again.</string>
+    <string name="light_name">Flashlight</string>
+    <string name="light_what">Turn it on or off.</string>
+    <string name="timer_name">Timer</string>
+    <string name="timer_what">Start one in the clock app.</string>
+    <string name="alarm_name">Alarm</string>
+    <string name="alarm_what">Set one in the clock app. It can\'t delete or change alarms.</string>
+    <string name="app_open_name">Open an app</string>
+    <string name="app_open_what">The AI doesn\'t get a list of your apps. It finds out whether the one it names is there.</string>
+    <string name="settings_name">Open a settings page</string>
+    <string name="settings_what">It opens the page. You make the change yourself.</string>
+    <string name="message_name">Write a text message</string>
+    <string name="message_what">It fills in the text. You check it and send it yourself, or not.</string>
+    <string name="volume_name">Volume</string>
+    <string name="volume_what">For music and videos. Not for the ringtone or alarms.</string>
+    <string name="status_name">Look at the phone\'s status</string>
+    <string name="status_what">Tells the AI the date and time, the battery level, and whether the phone is on silent.</string>
+
+    <!-- The question before each thing, and the line in the chat after it -->
+    <string name="act_waits">The AI is waiting for you</string>
+    <string name="act_yes">Do it</string>
+    <string name="act_no">Don\'t</string>
+    <string name="act_refused">You said no. Nothing was done.</string>
+    <string name="act_no_app">No app on this phone can do this</string>
+    <string name="ask_too_many">Stopped, because the AI kept asking for more things.</string>
+    <string name="named">Name: %1$s</string>
+    <string name="opened">Opened: %1$s</string>
+    <string name="light_on_ask">Turn on the flashlight?</string>
+    <string name="light_off_ask">Turn off the flashlight?</string>
+    <string name="light_on_done">Flashlight turned on</string>
+    <string name="light_off_done">Flashlight turned off</string>
+    <string name="light_none">This phone has no flashlight</string>
+    <string name="light_busy">The camera is being used, so the flashlight can\'t change</string>
+    <string name="timer_ask">Start a timer for %1$s?</string>
+    <string name="timer_done">Timer: %1$s</string>
+    <string name="alarm_ask">Set an alarm for %1$s?</string>
+    <string name="alarm_done">Alarm: %1$s</string>
+    <string name="app_ask">Open %1$s?</string>
+    <string name="settings_ask">Open this settings page: %1$s?</string>
+    <string name="message_ask">Open the messages app with this text? You send it yourself.\n\n%1$s</string>
+    <string name="message_to_ask">Open the messages app with this text to %1$s? You send it yourself.\n\n%2$s</string>
+    <string name="message_done">Message written, not sent</string>
+    <string name="volume_ask">Set the volume for music and videos to %1$d%%?</string>
+    <string name="volume_done">Volume: %1$d%%</string>
+    <string name="status_ask">Tell the AI the date and time, the battery level, and whether the phone is on silent?</string>
+    <string name="status_done">Told the AI the phone\'s status</string>
+    <string name="page_main">Settings</string>
+    <string name="page_wifi">Wi-Fi</string>
+    <string name="page_bluetooth">Bluetooth</string>
+    <string name="page_mobile">Mobile network</string>
+    <string name="page_display">Display</string>
+    <string name="page_sound">Sound</string>
+    <string name="page_dnd">Do Not Disturb</string>
+    <string name="page_battery">Battery</string>
+    <string name="page_apps">Apps</string>
+    <string name="page_notifications">Notifications</string>
+    <string name="page_location">Location</string>
+    <string name="page_accessibility">Accessibility</string>
+    <string name="page_date">Date and time</string>
+    <string name="page_storage">Storage</string>
 
     <!-- Apps and the log -->
     <string name="group_apps">Apps and privacy</string>
@@ -103,12 +182,14 @@
 
     <!-- What went wrong. Apps get these too. -->
     <string name="error_off">AI is off on this phone.</string>
+    <string name="error_changed">You picked another AI meanwhile. Ask again.</string>
     <string name="error_busy">This app is already waiting for two answers.</string>
     <string name="error_bad_request">This is empty or too long to send. Start a new chat, or make it shorter.</string>
     <string name="error_no_log">Not sent, because it couldn\'t be written in the list of what was sent. The phone\'s storage may be full.</string>
     <string name="error_key">%1$s didn\'t accept the key. It said: %2$s</string>
     <string name="error_later">%1$s is too busy, or you\'ve reached a limit. Try again later. It said: %2$s</string>
     <string name="error_server">%1$s couldn\'t answer. It said: %2$s</string>
+    <string name="error_no_tools">This AI can\'t do things on the phone. Pick another model, or turn off “Do things on the phone”. %1$s said: %2$s</string>
     <string name="error_code">error %1$d</string>
     <string name="error_unknown">unknown error</string>
     <string name="error_empty">%1$s sent an empty answer.</string>

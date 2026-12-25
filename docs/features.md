@@ -412,11 +412,13 @@ If any check fails, the network is treated like any other Wi-Fi, so your Wi-Fi r
 3. Pick a model.
 4. Optional: make it the phone's assistant, and turn on "hold power for the assistant". Both rows are on the same page.
 
+**Let the assistant do things (D105):** on the same page, open "Do things on the phone" and turn it on. Then you can ask for a timer, an alarm, the flashlight, an app, a settings page, a text message to send yourself, or another volume. It asks you before each thing, unless you change that. It can never call, send, pay, delete or install.
+
 **For app developers:** ask for the permission `org.superawesomemagical.permission.USE_AI`, then bind to the action `org.superawesomemagical.ai.SERVICE` in the package `org.superawesomemagical.ai`. The interface is in [`IAiService.aidl`](../rom/vendor/sama/packages/SamaAi/src/org/superawesomemagical/ai/IAiService.aidl). Text only for now.
 
 **Still to come:**
 
-- **Phone actions over MCP:** expose phone actions (with permissions) so an AI like Claude can actually do things on the phone.
+- **The phone as an MCP server:** so an AI on your computer can use the phone's actions, too. This needs a decision first (D105).
 - **Local speech:** speech-to-text (whisper.cpp) and text-to-speech (sherpa-onnx or similar). Without Google, AOSP has no good voice input or output, and this matters for accessibility.
 - **Optional AI call screening** through your own endpoint.
 

@@ -15,6 +15,11 @@ object Engine {
         fun thinking() {}
         fun text(piece: String)
         fun done(how: Int)
+        /**
+         * Called instead of [done] by default. [message] is the whole answer as the server wants it back
+         * in [Turn.steps], and [calls] is what the AI wants done. Both only come if it was given tools.
+         */
+        fun ended(how: Int, message: String?, calls: List<Call>) = done(how)
         fun failed(kind: Int, message: String)
     }
 
@@ -38,8 +43,12 @@ object Engine {
     private val pool = Executors.newCachedThreadPool()
     private val running = HashMap<Int, Int>()
 
-    /** [uid] and [app] are who asks. */
-    fun ask(context: Context, uid: Int, app: String, instructions: String?, turns: List<Turn>, sink: Sink): Running {
+    /**
+     * [uid] and [app] are who asks. [tools] is for our own assistant only: other apps never get any.
+     * With [only], nothing is sent if another AI was picked meanwhile.
+     */
+    fun ask(context: Context, uid: Int, app: String, instructions: String?, turns: List<Turn>, sink: Sink,
+        tools: List<Tool> = emptyList(), only: Provider? = null): Running {
         val ctx = context.applicationContext
         val job = Running()
         val free = synchronized(running) {
@@ -49,7 +58,7 @@ object Engine {
         pool.execute {
             try {
                 if (!free) sink.failed(IAiListener.ERROR_BUSY, ctx.getString(R.string.error_busy))
-                else run(ctx, app, instructions, turns, sink, job)
+                else run(ctx, app, instructions, turns, sink, job, tools, only)
             } finally {
                 if (free) synchronized(running) {
                     val left = (running[uid] ?: 1) - 1
@@ -60,23 +69,26 @@ object Engine {
         return job
     }
 
-    private fun run(ctx: Context, app: String, instructions: String?, turns: List<Turn>, sink: Sink, job: Running) {
+    private fun run(ctx: Context, app: String, instructions: String?, turns: List<Turn>, sink: Sink, job: Running,
+        tools: List<Tool>, only: Provider?) {
         fun fail(kind: Int, text: Int, vararg args: Any) {
             if (!job.stopped) sink.failed(kind, ctx.getString(text, *args))
         }
         val provider = Store.active(ctx) ?: return fail(IAiListener.ERROR_OFF, R.string.error_off)
+        if (only != null && only != provider) return fail(IAiListener.ERROR_OFF, R.string.error_changed)
         if (!Wire.isValid(instructions, turns)) {
             return fail(IAiListener.ERROR_BAD_REQUEST, R.string.error_bad_request)
         }
         if (job.stopped) return
         val server = Address.shown(provider.base)
-        val body = Wire.body(provider.kind, provider.model, instructions, turns)
+        val body = Wire.body(provider.kind, provider.model, instructions, turns, tools)
         val entry = try {
             SentLog.start(ctx, app, server, provider.model.id, body)
         } catch (_: Exception) {
             return fail(IAiListener.ERROR_BAD_REQUEST, R.string.error_no_log)
         }
 
+        val whole = if (tools.isEmpty()) null else Whole(provider.kind)
         var letters = 0
         var how: Int? = null
         var failed: Piece.Failed? = null
@@ -97,10 +109,13 @@ object Engine {
                 return when (code) {
                     401, 403 -> fail(IAiListener.ERROR_KEY, R.string.error_key, server, said)
                     429, 503, 529 -> fail(IAiListener.ERROR_TRY_LATER, R.string.error_later, server, said)
-                    else -> fail(IAiListener.ERROR_SERVER, R.string.error_server, server, said)
+                    // Not every AI can be given things to do, and servers say so in their own words.
+                    else -> fail(IAiListener.ERROR_SERVER,
+                        if (tools.isNotEmpty() && !turns.last().fromAi && said.contains("tool", true)) R.string.error_no_tools
+                        else R.string.error_server, server, said)
                 }
             }
-            Client.read(connection, provider.kind) { piece ->
+            Client.read(connection, provider.kind, whole) { piece ->
                 when (piece) {
                     is Piece.Text -> { letters += piece.text.length; if (!job.stopped) sink.text(piece.text) }
                     is Piece.Thinking -> if (!job.stopped) sink.thinking()
@@ -110,6 +125,9 @@ object Engine {
                 !job.stopped && failed == null
             }
             val error = failed
+            // An answer that broke off may have asked for only half of something.
+            val calls = if (how == Wire.DONE) whole?.calls().orEmpty() else emptyList()
+            val goesOn = turns.last().fromAi // Then it may have nothing left to say.
             when {
                 job.stopped -> {}
                 error != null -> fail(
@@ -117,10 +135,10 @@ object Engine {
                     if (error.later) R.string.error_later else R.string.error_server,
                     server, error.message.ifEmpty { ctx.getString(R.string.error_unknown) })
                 how == null -> fail(IAiListener.ERROR_NO_CONNECTION, R.string.error_broke_off, server)
-                letters == 0 && how == Wire.DONE -> fail(IAiListener.ERROR_SERVER, R.string.error_empty, server)
+                letters == 0 && how == Wire.DONE && calls.isEmpty() && !goesOn -> fail(IAiListener.ERROR_SERVER, R.string.error_empty, server)
                 else -> {
                     outcome = SentLog.Outcome.ANSWERED
-                    sink.done(how!!)
+                    sink.ended(how!!, whole?.message(how == Wire.DONE), calls)
                 }
             }
         } catch (_: Exception) {

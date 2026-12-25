@@ -18,6 +18,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.Window
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -27,11 +28,14 @@ import android.widget.TextView
 /**
  * The assistant: a plain chat with the AI from Settings. Opened by holding the power button once
  * it's picked as the default assistant. It doesn't look at the screen, and closing it forgets the
- * chat (what was sent stays in the log).
+ * chat (what was sent stays in the log). If someone turned that on, the AI can ask for the few things
+ * in ActionList.kt, and this page asks the person before Phone.kt does them.
  */
 class AskActivity : Activity() {
     private val turns = mutableListOf<Turn>()
-    private var job: Engine.Running? = null
+    private var talk: Talk? = null
+    /** What the chat so far was made with. */
+    private var setup: Setup? = null
 
     private lateinit var chat: LinearLayout
     private lateinit var scroll: ScrollView
@@ -68,7 +72,14 @@ class AskActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(gap, 0, gap, gap)
         }
-        scroll = ScrollView(this).apply { addView(chat) }
+        scroll = ScrollView(this).apply {
+            addView(chat)
+            // The end stays in sight when the keyboard opens or the phone is turned.
+            addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                val before = oldBottom - oldTop
+                if (bottom - top != before && (talk != null || scrollY + before >= chat.height)) follow(always = true)
+            }
+        }
         status = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setPadding(gap, dp(4), gap, dp(4))
@@ -87,7 +98,7 @@ class AskActivity : Activity() {
         }
         send = Button(this, null, 0, R.style.PillButton).apply {
             isAllCaps = false
-            setOnClickListener { if (job == null) ask() else stop() }
+            setOnClickListener { if (talk == null) ask() else stop() }
         }
         val bottom = LinearLayout(this).apply {
             gravity = Gravity.BOTTOM
@@ -113,7 +124,20 @@ class AskActivity : Activity() {
             }
         }
         setContentView(root)
+        darkIcons()
         startOver()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        darkIcons()
+    }
+
+    /** The status bar's icons must be readable on a light page, too. */
+    private fun darkIcons() {
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (night) 0 else light, light)
     }
 
     override fun onResume() {
@@ -122,7 +146,8 @@ class AskActivity : Activity() {
     }
 
     override fun onDestroy() {
-        job?.stop()
+        talk?.drop()
+        talk = null
         super.onDestroy()
     }
 
@@ -132,7 +157,7 @@ class AskActivity : Activity() {
         setUp.visibility = if (ready) View.GONE else View.VISIBLE
         input.visibility = if (ready) View.VISIBLE else View.GONE
         send.visibility = input.visibility
-        send.setText(if (job == null) R.string.ask_send else R.string.ask_stop)
+        send.setText(if (talk == null) R.string.ask_send else R.string.ask_stop)
         fresh.visibility = if (chat.childCount > 0) View.VISIBLE else View.INVISIBLE
         if (!ready) say(getString(R.string.error_off))
         else if (chat.childCount == 0) {
@@ -150,8 +175,8 @@ class AskActivity : Activity() {
     }
 
     private fun startOver() {
-        job?.stop()
-        job = null
+        talk?.drop()
+        talk = null
         turns.clear()
         chat.removeAllViews()
         refresh()
@@ -159,71 +184,215 @@ class AskActivity : Activity() {
 
     /** Stops the answer. What's there stays on the screen, but isn't part of the chat any more. */
     private fun stop() {
-        job?.stop()
-        job = null
-        turns.removeAt(turns.lastIndex)
-        say(getString(R.string.ask_stopped))
-        refresh()
+        talk?.run {
+            drop()
+            end(getString(R.string.ask_stopped), keep = false)
+        }
     }
 
     private fun ask() {
         val question = input.text.toString().trim()
-        if (question.isEmpty()) return
+        val provider = Store.active(this)
+        if (question.isEmpty() || provider == null) return
         input.text.clear()
+        val tools = Action.entries.filter { Store.mode(this, it) != Mode.OFF }.map { it.tool }
+        val now = Setup(provider, Store.instructions(this), tools)
+        if (now != setup) {
+            // What the last AI thought and asked for only makes sense to that AI, with those tools.
+            turns.replaceAll { it.plain() }
+            setup = now
+        }
         turns += Turn(false, question)
         bubble(question, mine = true)
-        val answer = bubble("", mine = false).apply { visibility = View.GONE }
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-        say(getString(R.string.waiting))
-
-        val whole = StringBuilder()
-        lateinit var mine: Engine.Running
-        // Answers to a question that was stopped are dropped.
-        fun onScreen(change: () -> Unit) = runOnUiThread { if (job === mine) change() }
-        fun end(note: String?, keep: Boolean) {
-            job = null
-            if (keep) turns += Turn(true, whole.toString())
-            else turns.removeAt(turns.lastIndex)
-            say(note)
-            refresh()
-        }
-        mine = Engine.ask(this, Process.myUid(), packageName, Store.instructions(this), turns.toList(),
-            object : Engine.Sink {
-                override fun thinking() = onScreen { if (whole.isEmpty()) say(getString(R.string.thinking)) }
-
-                override fun text(piece: String) = onScreen {
-                    val atEnd = !scroll.canScrollVertically(1)
-                    whole.append(piece)
-                    answer.visibility = View.VISIBLE
-                    answer.text = whole
-                    // Follow along, unless someone scrolled up to read.
-                    if (atEnd) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-                }
-
-                override fun done(how: Int) = onScreen {
-                    when (how) {
-                        // The AI declined: this question would make it decline the next ones too.
-                        Wire.DECLINED -> end(getString(R.string.ask_declined), keep = false)
-                        Wire.CUT_OFF -> end(getString(R.string.ask_cut_off), keep = whole.isNotBlank())
-                        else -> end(getString(R.string.ask_done), keep = whole.isNotBlank())
-                    }
-                }
-
-                override fun failed(kind: Int, message: String) = onScreen {
-                    end(message, keep = false)
-                    // Give the question back, so it needn't be typed again.
-                    if (whole.isEmpty() && input.text.isEmpty()) {
-                        input.setText(question)
-                        input.setSelection(question.length)
-                    }
-                }
-            })
-        job = mine
+        talk = Talk(question, now).apply { next() }
         refresh()
     }
 
+    private data class Setup(val provider: Provider, val instructions: String, val tools: List<Tool>)
+
+    /** One question, until its answer is finished. In between, the AI may want things done. */
+    private inner class Talk(private val question: String, private val setup: Setup) {
+        private var job: Engine.Running? = null
+        private val said = StringBuilder()
+        private val steps = mutableListOf<String>()
+        /** What was done, in the person's language. */
+        private val did = mutableListOf<String>()
+        private var rounds = 0
+        private var choice: View? = null
+
+        /** Nothing more comes from the server after this. */
+        fun drop() {
+            job?.stop()
+            choice?.let(chat::removeView)
+            choice = null
+        }
+
+        /** Sends the question, or what came of the things the AI wanted done. */
+        fun next() {
+            val answer = bubble("", mine = false).apply { visibility = View.GONE }
+            follow(always = true)
+            say(getString(R.string.waiting))
+            val now = StringBuilder()
+            lateinit var mine: Engine.Running
+            // Answers to a question that was stopped are dropped.
+            fun onScreen(change: () -> Unit) = runOnUiThread { if (talk === this && job === mine) change() }
+            val sofar = if (steps.isEmpty()) turns.toList() else turns + Turn(true, said.toString(), steps.toList())
+            mine = Engine.ask(this@AskActivity, Process.myUid(), packageName, setup.instructions, sofar,
+                object : Engine.Sink {
+                    override fun thinking() = onScreen { if (now.isEmpty()) say(getString(R.string.thinking)) }
+
+                    override fun text(piece: String) = onScreen {
+                        if (now.isEmpty() && said.isNotEmpty()) said.append("\n\n")
+                        now.append(piece)
+                        said.append(piece)
+                        answer.visibility = View.VISIBLE
+                        answer.text = now
+                        follow(always = false)
+                    }
+
+                    override fun done(how: Int) = Unit
+
+                    override fun ended(how: Int, message: String?, calls: List<Call>) = onScreen {
+                        if (message != null) steps += message
+                        when {
+                            // The AI declined: this question would make it decline the next ones too.
+                            how == Wire.DECLINED -> end(getString(R.string.ask_declined), keep = false)
+                            calls.isNotEmpty() -> {
+                                rounds++
+                                doNext(calls, emptyList())
+                            }
+                            how == Wire.CUT_OFF -> end(getString(R.string.ask_cut_off), message != null)
+                            else -> end(getString(R.string.ask_done), message != null)
+                        }
+                    }
+
+                    override fun failed(kind: Int, message: String) = onScreen {
+                        end(message, keep = false)
+                        // Give the question back, so it needn't be typed again.
+                        if (said.isEmpty() && did.isEmpty() && input.text.isEmpty()) {
+                            input.setText(question)
+                            input.setSelection(question.length)
+                        }
+                    }
+                }, setup.tools, setup.provider)
+            job = mine
+        }
+
+        /** [keep] is whether the answer is finished, so that it can go back to the server as it was. */
+        fun end(note: String, keep: Boolean) {
+            val words = said.toString().trim()
+            when {
+                keep && steps.isNotEmpty() -> turns += Turn(true, (listOf(words) + did).joinToString("\n").trim(), steps)
+                keep && words.isNotEmpty() -> turns += Turn(true, words)
+                // The AI should still know what it did, or it might do it again.
+                did.isNotEmpty() -> turns += Turn(true, (listOf(words) + did).joinToString("\n").trim())
+                else -> turns.removeAt(turns.lastIndex)
+            }
+            talk = null
+            say(note)
+            refresh()
+        }
+
+        /** Does the first of [calls] that has no outcome yet, and so on until all have one. */
+        private fun doNext(calls: List<Call>, outcomes: List<Outcome>) {
+            if (outcomes.size == calls.size) {
+                steps += Wire.outcomes(setup.provider.kind, calls.zip(outcomes))
+                if (rounds < MAX_ROUNDS) next() else end(getString(R.string.ask_too_many), keep = false)
+                return
+            }
+            fun after(outcome: Outcome) = doNext(calls, outcomes + outcome)
+            val call = calls[outcomes.size]
+            val action = Action.of(call.name)
+            val mode = action?.let { Store.mode(this@AskActivity, it) } ?: Mode.OFF
+            if (action == null || mode == Mode.OFF) return after(Outcome("This isn't turned on.", true))
+            if (outcomes.size >= MAX_CALLS) return after(Outcome("Too many at once. Do the rest later.", true))
+            val plan = try {
+                Phone.plan(this@AskActivity, action.check(call.input ?: throw BadWish("This isn't valid JSON.")))
+            } catch (e: BadWish) {
+                return after(Outcome(e.message.orEmpty(), true))
+            }
+            fun go() {
+                val result = plan.run()
+                note(result.shown)
+                if (!result.outcome.failed) did += result.shown
+                after(result.outcome)
+            }
+            // Nothing happens by itself while someone is doing something else.
+            if (mode == Mode.GO && isResumed) return go()
+            say(getString(R.string.act_waits))
+            choice = choice(plan.question, yes = {
+                choice = null
+                go()
+            }, no = {
+                choice = null
+                note(getString(R.string.act_refused))
+                after(Outcome("The person said no. Don't try it again unless they ask for it.", true))
+            })
+            follow(always = true)
+        }
+    }
+
+    /** Asks about one thing the AI wants to do. It goes away once it's answered. */
+    private fun choice(question: String, yes: () -> Unit, no: () -> Unit): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun button(name: Int, then: () -> Unit) = Button(this, null, 0, R.style.PillButton).apply {
+            setText(name)
+            isAllCaps = false
+            // A tap that was meant for the keyboard must not land here.
+            isEnabled = false
+            postDelayed({ isEnabled = true }, CARD_DELAY)
+            // Not if another app covers the question.
+            filterTouchesWhenObscured = true
+            setOnClickListener {
+                // A second tap while it goes away must not do it twice.
+                if (box.parent == null) return@setOnClickListener
+                chat.removeView(box)
+                then()
+            }
+        }
+        box.addView(TextView(this).apply {
+            text = question
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setLineSpacing(0f, 1.25f)
+            setTextColor(getColor(
+                if (night) android.R.color.system_on_surface_dark else android.R.color.system_on_surface_light))
+        })
+        box.addView(LinearLayout(this).apply {
+            setPadding(0, dp(12), 0, 0)
+            addView(button(R.string.act_no, no))
+            addView(button(R.string.act_yes, yes), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginStart = dp(12)
+            })
+        })
+        box.setPadding(dp(16), dp(16), dp(16), dp(16))
+        box.background = GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setStroke(dp(2), getColor(android.R.color.system_outline_light))
+        }
+        chat.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+        // With the phone turned sideways, the keyboard leaves no room for the question.
+        window.insetsController?.hide(WindowInsets.Type.ime())
+        return box
+    }
+
+    /** A small line in the chat about something that was done, or wasn't. */
+    private fun note(words: String) {
+        chat.addView(TextView(this).apply {
+            text = words
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setPadding(dp(16), dp(12), dp(16), 0)
+        })
+    }
+
+    /** Scrolls along, unless someone scrolled up to read. */
+    private fun follow(always: Boolean) {
+        if (always || !scroll.canScrollVertically(1)) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private val night
+        get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
     private fun bubble(words: String, mine: Boolean): TextView = TextView(this).also { view ->
-        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         view.text = words
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         view.setLineSpacing(0f, 1.25f)
@@ -252,4 +421,12 @@ class AskActivity : Activity() {
     }
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
+    companion object {
+        /** How often the AI may ask for things after one question, and for how many at a time. */
+        private const val MAX_ROUNDS = 8
+        private const val MAX_CALLS = 5
+        /** How long the buttons of a question can't be tapped, in milliseconds. */
+        private const val CARD_DELAY = 700L
+    }
 }

@@ -57,17 +57,20 @@ object Client {
             setRequestProperty("Accept", "text/event-stream")
         }
 
-    /** Reads an answer piece by piece until [use] returns false or it ends. */
-    fun read(connection: HttpURLConnection, kind: Kind, use: (Piece) -> Boolean) {
+    /** Reads an answer piece by piece until [use] returns false or it ends. [whole] gets all of it. */
+    fun read(connection: HttpURLConnection, kind: Kind, whole: Whole?, use: (Piece) -> Boolean) {
         val lines = Capped(connection.inputStream, MAX_ANSWER).bufferedReader()
         if (connection.contentType.orEmpty().startsWith("application/json")) {
-            Wire.event(kind, lines.readText()).all(use)
+            val data = lines.readText()
+            whole?.take(data)
+            Wire.event(kind, data).all(use)
             return
         }
         val events = Events()
         while (true) {
             val line = lines.readLine()
             val data = if (line == null) events.end() else events.line(line)
+            if (data != null) whole?.take(data)
             if (data != null && !Wire.event(kind, data).all(use)) return
             if (line == null || data == "[DONE]") return
         }
