@@ -108,6 +108,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D103 | Putting off visual changes: a switch for each new look in What's new, and "Ask me before the look changes" | 🏗 |
 | D105 | The assistant can do things on the phone: eight things, asks before each one, off by default | 🏗 |
 | D106 | Speech to text on the phone itself, for the microphone buttons in apps and for our assistant (Parakeet, English) | 🏗 |
+| D107 | Quiet unknown callers: no ringing, a calm notification with "Reply with a text"; no AI, off by default | 🏗 |
 
 ---
 
@@ -787,7 +788,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Limits:** two questions at a time for each app, and 200,000 letters for each question.
 - **The assistant's standing instructions** ("plain words, short sentences") go along with every question you ask there. You can read and change them.
 - **The key** is in the app's own storage, encrypted until you unlock the phone, and left out of backups.
-- **Later:** call screening, models on the phone itself, and filling in the AI address from a homelab profile (D93).
+- **Later:** models on the phone itself, and filling in the AI address from a homelab profile (D93).
 
 ### D96: Driving mode 🏗
 **TL;DR:** when the car connects, the phone goes quiet and dim. What isn't urgent waits out of sight and shows up when you arrive.
@@ -843,6 +844,21 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
 - **Left out:** our own apps. They already explain themselves on the page.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D107: Quiet unknown callers 🏗
+**TL;DR:** when someone who isn't in your contacts calls, the phone stays quiet. You get a calm notification with "Reply with a text" and "Call back". Off until you turn it on.
+
+- **What (2026-12-25, owner's choice; tested on the emulator with hand-built apps and pretend calls; not yet: a full build, a real phone):** no ringing, no buzzing, and the screen stays off. The caller hears normal ringing, then voicemail.
+- **No AI.** Nobody is recorded, and nothing leaves the phone. The other option was an AI that answers and talks. The owner picked the quiet one.
+- **You're still in charge.** You can answer from the notification while it rings.
+- **"Reply with a text"** offers four texts you can change. It opens the messages app with the text filled in. You send it.
+- **These still ring:** your contacts, numbers you called in the last 30 days (can be turned off), and, if you want, anyone who calls twice within 15 minutes.
+- **Emergency calls aren't touched.** Android doesn't screen emergency callbacks it knows about. On top of that, we let every call ring for 24 hours after a call to an emergency number, and while Android's own pause on blocking lasts.
+- **When in doubt, it rings:** no permission, no answer in time, a crash, or a phone that hasn't been unlocked since it started.
+- **No beep during another call** either: Android skipped the ringtone for a silent call but not the call waiting tone. (Compiled only: the emulator can't do two calls at once.)
+- **Where:** Phone app > Settings > *Quiet unknown callers*, and Settings > Notifications (not checked yet: only a built-in app shows up there).
+- **Later:** numbers you texted could ring too. That needs permission to read messages.
+- **How:** new app `SamaCalls` (`Ring.kt` is the rule, with unit tests), Dialer patch 0001 for the notifications, Telecomm patch 0001 for the tone.
 
 ### D106: Speech to text on the phone itself 🏗
 **TL;DR:** tap the microphone in an app, talk, and the words appear. It all happens on the phone. English only for now.

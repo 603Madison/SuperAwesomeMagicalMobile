@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="app_name">Quiet unknown callers</string>
+    <string name="settings_summary">Numbers you don\'t know don\'t ring</string>
+
+    <string name="switch_title">Keep unknown callers quiet</string>
+    <string name="switch_what">When someone who isn\'t in your contacts calls, the phone doesn\'t ring, buzz or light up. You get a calm notification instead.</string>
+    <string name="other_app">%1$s does this job now. Turning this on takes over from it.</string>
+    <string name="take_over_title">Take over from %1$s?</string>
+    <string name="take_over_text">Only one app can look at incoming calls. %1$s stops doing it.</string>
+    <string name="take_over">Take over</string>
+    <string name="switch_failed">That didn\'t work. Nothing was changed.</string>
+    <string name="main_person_only">Only the phone\'s main person can use this.</string>
+
+    <string name="no_permission_title">Everything rings right now</string>
+    <string name="no_permission_text">This needs Contacts and Call logs to tell who is unknown. Tap to open its permissions.</string>
+
+    <string name="happens">What happens</string>
+    <string name="happens_text">• The caller hears normal ringing, then your voicemail. They aren\'t told.\n• You can still answer from the notification.\n• A missed call offers \"Reply with a text\" and \"Call back\".\n• Nobody is recorded, and nothing leaves your phone.</string>
+
+    <string name="rings">These still ring</string>
+    <string name="rings_text">• Everyone in your contacts.\n• Emergency numbers.\n• Every call for a while after you call an emergency number, so they can call you back.\n• Every call after a restart, until you unlock the phone once.\n• Every call, if the phone can\'t check who it is.</string>
+    <string name="called_title">Numbers you called</string>
+    <string name="called_text">If you called a number in the last 30 days, it rings. Good for a doctor or a shop calling you back.</string>
+    <string name="twice_title">Someone who calls twice</string>
+    <string name="twice_text">If the same number calls again within 15 minutes, it rings. Some spam callers do this too.</string>
+
+    <string name="texts">Your texts</string>
+    <string name="texts_note">\"Reply with a text\" offers these. Tap one to change it.</string>
+    <string name="text_edit_title">Change this text</string>
+    <string name="text_edit_note">Leave it empty to get the original back.</string>
+    <string name="save">Save</string>
+    <string-array name="replies">
+        <item>Hi, I missed your call. Could you text me instead?</item>
+        <item>Hi, who is this? I don\'t answer numbers I don\'t know.</item>
+        <item>I can\'t talk on the phone right now. What is it about?</item>
+        <item>I\'ll call you back later.</item>
+    </string-array>
+
+    <string name="reply_title">Reply with a text</string>
+    <string name="reply_to">To %1$s</string>
+    <string name="reply_note">Pick a text. You can still change it, and nothing is sent until you press send.\n\nIf you think it\'s spam, don\'t reply: a reply tells them your number works.</string>
+    <string name="reply_own">Write my own</string>
+    <string name="reply_no_app">There is no app for texts on this phone.</string>
+</resources>

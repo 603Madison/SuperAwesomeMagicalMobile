@@ -72,6 +72,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     SamaAi
 
+# Quiet unknown callers (D107): numbers you don't know don't ring, and a missed one can be answered
+# with a ready-made text. Shown in Settings > Notifications. Off until it's turned on.
+PRODUCT_PACKAGES += \
+    SamaCalls
+
 # SAM Home: the SAM greeting widget, like the greeting card on SuperAwesomeMagicalLinux's
 # dashboard (D67). A new phone's first home screen starts with it.
 PRODUCT_PACKAGES += \

@@ -296,7 +296,7 @@ This is what sets the ROM apart; nobody else owns this niche.
 - **Focus tools that use friction, not hard blocks:** a pause, a breath, a "still want to open this?" prompt. Digital Wellbeing is Google-proprietary and not in AOSP, so this is our own implementation. It has rules per app and per group, Focus and Bedtime (D49, D91).
 - **Help with time blindness:** visible countdown timers, and reminders that keep nagging until done or dismissed.
 - **Setup presets:** *Just make it work* / *Max privacy* / *Tinkerer*. Short, skippable, with a progress indicator and no dark patterns. *Written 2026-12-23 ([D94](DECISIONS.md)). The presets are tested on the emulator 2026-12-24, the step counter isn't yet.*
-- **Phone anxiety:** optional AI call screening through *your own* AI endpoint ([AI integration](#ai-integration)), plus quick "reply with text" templates.
+- **Phone anxiety:** unknown callers can stay quiet, with quick "reply with a text" answers (D107).
 - **Messages extras:** templates, scheduled send, an undo-send window, "read later" ([messaging.md](messaging.md)).
 - **Crashes explained in plain language** instead of apps silently vanishing (🔒 GrapheneOS crash reporting).
 
@@ -421,7 +421,6 @@ If any check fails, the network is treated like any other Wi-Fi, so your Wi-Fi r
 **Still to come:**
 
 - **The phone as an MCP server:** so an AI on your computer can use the phone's actions, too. This needs a decision first (D105).
-- **Optional AI call screening** through your own endpoint.
 
 ## Clicks Communicator extras
 

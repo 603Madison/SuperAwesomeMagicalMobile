@@ -1,0 +1,49 @@
+// "Quiet unknown callers" (D107): calls from numbers you don't know come in without ringing, and can
+// be answered with a ready-made text. Off by default. Shown in Settings > Notifications and in the
+// Phone app's settings. No internet permission, nobody is recorded, no AI. Our own code.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "SamaCalls",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    static_libs: [
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+        "androidx.preference_preference",
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibSettingsTheme",
+    ],
+    optimize: {
+        enabled: false,
+    },
+    required: ["sama-calls-default-permissions.xml"],
+}
+
+// Contacts and call history, granted at first boot: without them it can't tell who is unknown.
+// They can be taken away; then every call rings.
+prebuilt_etc {
+    name: "sama-calls-default-permissions.xml",
+    src: "default-permissions.xml",
+    sub_dir: "default-permissions",
+    system_ext_specific: true,
+}
+
+// Checks which calls ring:
+//   m SamaCallsRingTest, then run it on the build machine (atest --host, or java -jar)
+java_test_host {
+    name: "SamaCallsRingTest",
+    srcs: [
+        "src/org/superawesomemagical/calls/Ring.kt",
+        "tests/**/*.kt",
+    ],
+    static_libs: ["junit"],
+    test_options: {
+        unit_test: true,
+    },
+}
