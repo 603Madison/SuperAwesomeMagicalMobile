@@ -106,6 +106,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D99 | "What does this do?": a question mark button on settings pages, with plain-language texts | 🏗 |
 | D102 | The weather on the lock screen, when nothing is next | 🏗 |
 | D103 | Putting off visual changes: a switch for each new look in What's new, and "Ask me before the look changes" | 🏗 |
+| D104 | Updates of built-in apps are checked at every start, and can't be older than the built-in version | 🏗 |
 | D105 | The assistant can do things on the phone: eight things, asks before each one, off by default | 🏗 |
 | D106 | Speech to text on the phone itself, for the microphone buttons in apps and for our assistant (Parakeet, English) | 🏗 |
 | D107 | Quiet unknown callers: no ringing, a calm notification with "Reply with a text"; no AI, off by default | 🏗 |
@@ -907,6 +908,24 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **About MCP:** the eight things have a name, a description and a list of inputs, the same three parts as a tool in MCP. But today only our own assistant can use them.
 - **⏳ Owner decision:** should the phone also be an MCP server, so an AI on your computer or homelab can use it? That means the phone listens for connections on the network, so it isn't built.
 - **How:** `SamaAi`: `ActionList.kt` is the list and its checks (with unit tests), `Phone.kt` does the things, `AskActivity.kt` asks you, `ActionsActivity.kt` is the settings page.
+
+### D104: Checking updates of built-in apps 🏗
+**TL;DR:** apps that come with the phone can get updates from a store. The phone now checks those updates every time it starts. If something is wrong with one, it uses the built-in version instead.
+
+- **Why:** the built-in apps are protected by verified boot. Their updates are stored in a different place, which isn't. This closes that gap.
+- **What it checks (2026-12-25), ported from GrapheneOS:**
+  - The update is **newer** than the built-in version. The same version or an older one isn't used.
+  - The update is **complete and signed** by the same maker as the built-in app.
+  - The update file is **locked with fs-verity**: the phone refuses to change it, and notices if it was changed.
+- **What we do differently:** GrapheneOS refuses updates that don't bring their own fs-verity signature. F-Droid doesn't send one, so its updates would all fail. We lock the file ourselves instead.
+- **We also left out** GrapheneOS's rule that only its own store may update built-in apps. F-Droid and the SAM Store need to do that.
+- **It can't stop the phone from starting:** if the check itself fails, the phone uses the built-in app.
+- **You may notice:** when a new release already has the version you got from the store, the phone goes back to the built-in copy. Your data stays.
+- **For our own testing:** a test version of a built-in app needs a **higher versionCode**, or it won't install. On test builds only, `setprop persist.disable_same_versionCode_sys_pkg_update_check true` turns the version check off.
+- **No switch in Settings.** On in every preset, like verified boot itself.
+- **Tested on the emulator** with the changed system service swapped in: an update installs and gets locked; the same version is refused; a damaged file and one signed with another key are thrown away at the next start, and the built-in app is back; an update from before this change gets locked at the next start.
+- **Not tested yet:** a full build, a real phone, apps that come in several parts (split APKs), and a crash inside the check.
+- **How:** frameworks/base patches 0150-0152 (GrapheneOS, original author kept) and 0153 (our changes). **Ships alone** (D84).
 
 ### D103: Putting off visual changes 🏗
 **TL;DR:** when an update changes how the phone looks, *What's new* has a switch for each change. Turn on "Ask me before the look changes", and new looks wait until you want them.
