@@ -1,6 +1,6 @@
 # Calls on both phones
 
-> **TL;DR:** your main phone's calls also ring on your other phone, and your other phone can call from the main number. **Written, not tried on real phones yet (D108).**
+> **TL;DR:** your main phone's calls also ring on your other phone, and your other phone can call from the main number. **Works between two emulators through a relay. Not tried on real phones yet (D108).**
 >
 > Same Wi-Fi: no server setup. Away from home: you need a [relay](#away-from-home-a-relay-server).
 
@@ -31,7 +31,7 @@
 
 On the same Wi-Fi, your phones talk directly. On mobile data they often can't reach each other. Then the sound needs a relay, called a **TURN server**. It only passes on encrypted sound. It can't listen.
 
-[coturn](https://github.com/coturn/coturn) is a common one. These steps are from Tuwunel's and coturn's guides. We haven't tried them on a server yet.
+[coturn](https://github.com/coturn/coturn) is a common one. These steps are from Tuwunel's and coturn's guides. We tested with coturn on a test network, not on a real server yet.
 
 1. **Make a secret:**
    ```bash
