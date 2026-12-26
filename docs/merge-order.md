@@ -6,7 +6,7 @@
 
 - All the open work fits together. I merged everything in a throwaway copy. **No code clashes, only text in the docs.**
 - **Release 1:** the automatic-build fix, SAM Messages, and the big Pixel 7 pull request (#15).
-- **Release 2:** finding places without Google, and Google in its own space.
+- **Release 2:** finding places without Google, Google in its own space, and a nicer home screen.
 - **After that:** one security feature per release, the riskiest ones last (D84).
 - You don't have to click through this. **Say "go ahead with release 1"** and Claude does the merging, the build and the tests.
 
@@ -46,16 +46,18 @@ On your phone afterwards:
 - [ ] Speech to text with the real microphone
 - [ ] Updating from the phone itself (at the next release)
 
-## Release 2: two useful things that aren't risky
+## Release 2: useful things that aren't risky
 
 - [ ] **#16** Find towns and ZIP codes without Google
 - [ ] **#25** Google in its own private space
+- [ ] **#29** Home screen: a panel behind the bottom icons, and a purple search icon. Only looks, with a switch. It can also wait
 
 Before merging:
 
 - [ ] Move #25. It sits on top of the security features, so merging it as it is would bring them all along. I checked that its patches also apply without them.
-- [ ] A full build with both, boot test and privacy check
+- [ ] A full build with all three, boot test and privacy check
 - [ ] Look at the new setup texts, and try the Play Store in the private space
+- [ ] For #29: look at the home screen in light and dark mode, try folders and dragging icons, and add a line to What's new
 
 ## Releases 3 to 8: one security feature each
 
@@ -80,7 +82,7 @@ Each one needs a full build, the boot test and the privacy check, and then a few
 ## How to merge (for whoever does it)
 
 - **Use "Create a merge commit".** Not squash and not rebase: the pull requests are stacked, and those two would break the ones on top.
-- **Change the base to `main` before merging the next one in a stack.** #10, #14, #17, #19 and #28 each point at the branch below them. Merged as they are, they go into that branch, not into `main`.
+- **Change the base to `main` before merging the next one in a stack.** #10, #14, #17, #19, #28 and #29 each point at the branch below them. Merged as they are, they go into that branch, not into `main`.
 - **Text clashes to expect,** all in docs:
 
 | When | File | What to do |
@@ -92,7 +94,7 @@ Each one needs a full build, the boot test and the privacy check, and then a few
 
 ## What I checked
 
-- [x] Merged all the open branches above in this order in a throwaway copy, without #12
+- [x] Merged all the open branches above in this order in a throwaway copy, without #12. #28 and #29 came later and weren't in that copy
 - [x] Every patch applies to a clean copy of the Android source: with everything merged, after the Messages pull requests, after #15, and with each later feature on top of #15 (#20 together with #18)
 - [x] The patches for SAM Messages, SAM Voice, SAM Store, Android Auto and GmsCompat apply to their own sources
 - [x] No patch number or decision number is used twice. The VPN branch had two clashes, and its patches have new numbers now
