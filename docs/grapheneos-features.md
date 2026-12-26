@@ -64,7 +64,7 @@ Small patches that are invisible or nearly so. Cheap to carry forward.
 | Per-app restrictions on dynamic code (memory, storage) and WebView JIT | Off | On | Off by default because it breaks some apps. |
 | Zero freed memory; full GC after locking to clear credential remnants | On | On | |
 | Hardened kernel config and patches | On | On | Doable on the Pixel 7. The Communicator depends on its vendor kernel. |
-| Anti-downgrade protection and fs-verity for system app updates | On | On | |
+| Anti-downgrade protection and fs-verity for system app updates | On | On | Updates from F-Droid and other stores keep working (D104). |
 | USB data blocked while locked (charging always works) | On | "Off" mode available | Needs kernel/HAL work per device. LineageOS's "Trust" has a version on some phones. Must not break wired Android Auto. |
 | Duress PIN/password (entering it wipes the phone) | Off | Suggested during setup | The wipe can't be undone, so the setup screens must be very clear. |
 | Two-factor fingerprint (fingerprint + PIN) | Off | Suggested during setup | |
