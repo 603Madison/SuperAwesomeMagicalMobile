@@ -116,6 +116,14 @@ On a phone without a touchscreen, the QR code comes first.
 
 **Not yet:** picture messages (MMS) aren't copied, only texts. Signing out and in again makes new rooms. Push through ntfy.
 
+#### Calls on both phones (D108)
+
+> **TL;DR:** a call to your main phone also rings on your other phone, and your other phone can call from the main one's number. Written in 1.10.3-sama10. Tested between two emulators through a relay: ringing, answering, sound both ways, hanging up from either end, declining, answering on the main phone, calling out, and 911 staying on the phone you dial it on. **Not tried on real phones or with a real call yet.** Off until you turn it on.
+
+It uses the same Matrix sign-in as the text sync, on the same account, and only between devices you verified. The main phone has to run our ROM. The other phone only needs SAM Messages.
+
+Setting it up, the relay server, and what can go wrong: `docs/calls-on-both-phones.md` (it comes with the ROM side of D108).
+
 ### Stage 2: full Matrix chats in the same inbox
 
 - Matrix rooms show up next to SMS threads, with a clear icon on each conversation and filters.
