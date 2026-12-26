@@ -114,7 +114,7 @@ On a phone without a touchscreen, the QR code comes first.
 
 **What the homeserver can still see:** the phone number in each room's name, and when messages were sent. Not what they say.
 
-**Not yet:** picture messages (MMS) aren't copied, only texts. Signing out and in again makes new rooms. Push through ntfy.
+**Not yet:** picture messages (MMS) aren't copied, only texts. Signing out and in again makes new rooms. Push through ntfy can't replace the open connection yet (D110).
 
 #### Calls on both phones (D108)
 
@@ -133,7 +133,7 @@ Setting it up, the relay server, and what can go wrong: `docs/calls-on-both-phon
 
 - **The send channel is always visible:** "Sending as SMS" or "Sending via Matrix". **The app never switches channels silently.**
 - **The Matrix part stays completely off until you sign in,** so network-connected code only runs if you choose it.
-- **Push** goes through UnifiedPush and your own ntfy server, tying into the homelab profile.
+- **Push** (with stage 2) goes through UnifiedPush and your own ntfy server, tying into the homelab profile. It works for messages from other people, not for your own account's (D110).
 - Keep the sync backend pluggable, so XMPP can be added later (backlog).
 
 ## Extras for autistic and ADHD users

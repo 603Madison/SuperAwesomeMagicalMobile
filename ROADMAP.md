@@ -275,12 +275,11 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later". *Written in sama6 and tested on the flip emulator with keys only. Not tried on a real phone yet.*
 - [~] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client. *Works in sama7, end-to-end encrypted and verified by emoji: tested on the flip emulator with Element and a throwaway homeserver, not on a real phone yet. Builds before sama6 had no internet permission, so sync never worked in them. Still missing: picture messages.*
 - [~] Matrix sign-in with SSO in the browser, or by scanning a QR code (D101). *In sama9. The browser way, pairing by QR code, token renewal, signing out and verifying with Element passed on the emulators (also flip-sized, keys only) against a test Tuwunel 2.1.1. Left: a real phone with the owner's server.*
-- [~] Messages in the car: read aloud and answered by voice, and a reply to a group goes to the whole group. *Built in sama8; not tried on a car screen yet.*
+- [~] Messages in the car: read aloud and answered by voice, and a reply to a group goes to the whole group. *Built in sama8; not tried on a car screen yet (see [`docs/android-auto.md`](docs/android-auto.md)).*
 - [ ] **Matrix stage 2:** full Matrix chats in the same inbox, using matrix-rust-sdk.
-- [ ] Push through UnifiedPush and your own ntfy server.
+- [ ] ⏳ Push through UnifiedPush and your own ntfy server. *Waiting on the owner (D110): a homeserver never sends a push for your own account's messages, so push can't replace the open connection yet. It fits stage 2.*
 - [~] Always show the send channel ("Sending as SMS" or "Sending via Matrix"). The app never switches channels silently. *"Sending as SMS" works in sama6; the MMS line isn't tested yet, and Matrix comes with stage 2.*
 - [x] The Matrix part stays completely off until you sign in. *Confirmed on the emulator: signed out, nothing is copied and nothing runs in the background.*
-- [ ] Android Auto support: messages read aloud and quick replies in the car (see [`docs/android-auto.md`](docs/android-auto.md)).
 
 ## Phase 8: AI integration
 
