@@ -607,3 +607,17 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Tuwunel 2.1.1:** it refuses to register an app that can only pair. So the app also lists a return address on the phone itself (`http://127.0.0.1/`), which pairing never uses.
 - **Tokens:** sign-ins made by QR code run out and are renewed by the app, one at a time, because a server may treat an old renewal token as stolen and sign the phone out. Signing out also ends the sign-in on the server.
 - **Accepted risk:** another app on the phone could claim the browser's return link and catch the one-time code in it. The code works once, for two minutes, and a random value makes sure we only accept a sign-in we started. A thief would still get no texts, because an unverified device is never sent keys.
+
+### D110: Push for SAM Messages ⏳
+**TL;DR:** push through ntfy can't replace the open connection for what SAM Messages does today. The app stays as it is until you choose.
+
+- **The idea:** instead of SAM Messages keeping its own connection open, the homeserver would wake it through your ntfy server.
+- **Why it doesn't work:** a homeserver never sends a push for something your own account did. Your replies from Element, and both ends of a call between your phones, are all your own account. Call signals never cause a push at all.
+- **Checked (2026-12-26)** on Tuwunel 2.1.1 with a stand-in for ntfy, and in Tuwunel's code: a message from *another* account sent a push. One from your own account, and a call signal, didn't. Turning on Tuwunel's "push everything" setting changed nothing. (Tuwunel sometimes sends a bare unread count after your own message, but not every time, so it can't be used.)
+- **Battery:** the ntfy app keeps a connection open too. Push only saves battery if other apps on the phone also use ntfy.
+- **What a push shows:** the room, the message's ID, the unread count and the time, but not the text. The ntfy server sees that.
+- **⏳ Question for the owner:**
+  1. **Leave it (recommended).** Add push together with stage 2, where messages come from other people and push does work.
+  2. **Give the phone its own Matrix account.** Your Element replies would then cause a push. It needs a second account on your server and new rooms, and that account can read your texts. Calls still need the open connection.
+  3. **Let the phones wake each other for calls:** the phone that starts the call pings your ntfy server itself. It does nothing for replies from Element.
+- **If push is added later:** by default Tuwunel refuses to send pushes to a private address like 192.168.x.x. An ntfy server at home needs an exception in Tuwunel's `ip_range_denylist`.
