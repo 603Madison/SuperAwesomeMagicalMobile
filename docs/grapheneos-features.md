@@ -52,7 +52,7 @@ Small patches that are invisible or nearly so. Cheap to carry forward.
 | Play location requests rerouted to our network location | On, when Play is installed | |
 | Storage Scopes | Available | Most valuable once proprietary apps are on the phone. Medium–high effort (touches the media provider). |
 | Contact Scopes | Available | Same reasoning. |
-| Secure Paste (apps can't read clipboard content copied from other apps) | On | GrapheneOS's version is new, so we wait for it to settle. |
+| Secure Paste (apps can't read clipboard content copied from other apps) | Off (D111) | Our own version, called *Wait until I press Paste*. For all apps or one app. Off, because some apps' own Paste buttons stop working with it. |
 
 ### Wave 4: hardening (Phase 5)
 

@@ -110,6 +110,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D106 | Speech to text on the phone itself, for the microphone buttons in apps and for our assistant (Parakeet, English) | 🏗 |
 | D107 | Quiet unknown callers: no ringing, a calm notification with "Reply with a text"; no AI, off by default | 🏗 |
 | D108 | Calls on both phones: the main phone carries calls for your other phone, over your own Matrix account | 🏗 |
+| D111 | Wait until I press Paste: apps can't see what you copied until you paste; off by default, with a switch per app | 🏗 |
 
 ---
 
@@ -845,6 +846,26 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
 - **Left out:** our own apps. They already explain themselves on the page.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D111: Wait until I press Paste 🏗
+**TL;DR:** normally, any app you open can see what you copied last, even a password. With this on, an app only gets it when you press Paste. Off until you turn it on.
+
+- **Where:** Settings > Security & privacy > Privacy controls > *Wait until I press Paste*. One app can be different: App info > *Wait until I press Paste*.
+- **What counts as Paste:** Paste in the menu over the text, Paste on the keyboard, Ctrl+V on a real keyboard, or an accessibility service that pastes for you.
+- **After you press Paste,** the app can read what you copied for 5 seconds, or until you copy something new.
+- **Before that,** the app only learns that something is there, and whether it's text or a picture. It needs that to show its Paste button.
+- **You see why:** "Maps can't see what you copied until you press Paste". At most once every 10 seconds per app. *Show clipboard access* turns this message off too.
+- **Never affected:** apps that came with the phone, your keyboard, and what an app copied itself.
+- **Off by default (D17),** because an app's own Paste button can stop working. Use Paste on the keyboard, or press and hold in the text box.
+- **What it doesn't stop:**
+  - An app can still ask you to press Paste, and then it gets everything you copied.
+  - Two apps from the same maker that share one identity count as one app.
+- **Also blocked, on purpose:** Paste keys sent by a computer over adb, for example with scrcpy.
+- **Status (2026-12-26):** written.
+  - **Works on the emulator,** with only the system service swapped in: the block, the message, the menu, Ctrl+V, accessibility, one app being different, and the 5 seconds.
+  - **Not tested yet, needs a full build:** Paste on the keyboard, Paste in browsers and other apps with their own text boxes, and the settings pages.
+- **The idea is from GrapheneOS** (September 2026). The code is our own.
+- **How:** frameworks/base patch 0154 (`ClipboardService` decides) and Settings patch 0047.
 
 ### D108: Calls on both phones 🏗
 **TL;DR:** a call to your main phone also rings on your other phone. Calls you make on the other phone come from the main phone's number. Off until you turn it on.

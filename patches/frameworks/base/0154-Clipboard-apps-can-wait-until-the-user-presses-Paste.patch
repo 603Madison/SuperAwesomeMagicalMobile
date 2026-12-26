@@ -1,0 +1,681 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 11:35:54 -0500
+Subject: [PATCH] Clipboard: apps can wait until the user presses Paste (D111)
+
+With the switch on, an app gets nothing from getPrimaryClip() when another
+app copied it, and only the kind of data from the description. Pressing
+Paste gives access for 5 seconds, or until something new is copied. That
+can be the system's text toolbar, the keyboard, a real key or an
+accessibility service. Keys injected by adb don't count.
+
+Off by default (Settings.Secure sama_secure_paste), with a choice per app
+in GosPackageState. System apps, the default keyboard, content capture and
+augmented autofill are never affected.
+
+The idea comes from GrapheneOS. The code is our own.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/core/java/android/content/pm/GosPackageStateFlag.java b/core/java/android/content/pm/GosPackageStateFlag.java
+index 2aa45d8a9..a5e84ca6d 100644
+--- a/core/java/android/content/pm/GosPackageStateFlag.java
++++ b/core/java/android/content/pm/GosPackageStateFlag.java
+@@ -40,6 +40,9 @@ public interface GosPackageStateFlag {
+     /** @hide */ int USE_EXEC_SPAWNING = 30;
+     // SuperAwesomeMagicalMobile (D76): numbered from the top, so upstream's next flags don't clash.
+     /** @hide */ int SAMA_ALLOW_GOOGLE_PLAY = 62;
++    // SuperAwesomeMagicalMobile (D111)
++    /** @hide */ int SAMA_SECURE_PASTE_NON_DEFAULT = 61;
++    /** @hide */ int SAMA_SECURE_PASTE = 60;
+ 
+     /** @hide */
+     @IntDef(value = {
+@@ -71,6 +74,8 @@ public interface GosPackageStateFlag {
+             USE_EXEC_SPAWNING_NON_DEFAULT,
+             USE_EXEC_SPAWNING,
+             SAMA_ALLOW_GOOGLE_PLAY,
++            SAMA_SECURE_PASTE_NON_DEFAULT,
++            SAMA_SECURE_PASTE,
+     })
+     @Retention(RetentionPolicy.SOURCE)
+     @interface Enum {}
+diff --git a/core/java/android/ext/settings/ExtSettings.java b/core/java/android/ext/settings/ExtSettings.java
+index 35014d94e..b7bcc2630 100644
+--- a/core/java/android/ext/settings/ExtSettings.java
++++ b/core/java/android/ext/settings/ExtSettings.java
+@@ -47,6 +47,11 @@ public class ExtSettings {
+             Setting.Scope.GLOBAL, Settings.Global.ALLOW_DISABLING_HARDENING_VIA_APP_COMPAT_CONFIG,
+             defaultBool(R.bool.setting_default_allow_disabling_hardening_via_app_compat_config));
+ 
++    // SuperAwesomeMagicalMobile (D111): apps can read what another app copied only right after the
++    // user pressed Paste. The default for apps without their own choice in App info.
++    public static final BoolSetting SAMA_SECURE_PASTE = new BoolSetting(
++            Setting.Scope.PER_USER, "sama_secure_paste", false);
++
+     private ExtSettings() {}
+ 
+     public static Function<Context, Boolean> defaultBool(@BoolRes int res) {
+diff --git a/core/java/android/ext/settings/app/AswSecurePaste.java b/core/java/android/ext/settings/app/AswSecurePaste.java
+new file mode 100644
+index 000000000..c1b1ed419
+--- /dev/null
++++ b/core/java/android/ext/settings/app/AswSecurePaste.java
+@@ -0,0 +1,40 @@
++package android.ext.settings.app;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++import android.ext.settings.ExtSettings;
++
++/**
++ * SuperAwesomeMagicalMobile (D111): App info > Wait until I press Paste. When it's on, the app can read
++ * what another app copied only right after the user pressed Paste. The switch for all apps is in
++ * Privacy controls, off by default. System apps are never affected.
++ *
++ * @hide
++ */
++public class AswSecurePaste extends AppSwitch {
++    public static final AswSecurePaste I = new AswSecurePaste();
++
++    private AswSecurePaste() {
++        gosPsFlagNonDefault = GosPackageStateFlag.SAMA_SECURE_PASTE_NON_DEFAULT;
++        gosPsFlag = GosPackageStateFlag.SAMA_SECURE_PASTE;
++    }
++
++    @Override
++    public Boolean getImmutableValue(Context ctx, int userId, ApplicationInfo appInfo,
++            GosPackageState ps, StateInfo si) {
++        if (appInfo.isSystemApp()) {
++            si.immutabilityReason = IR_IS_SYSTEM_APP;
++            return false;
++        }
++        return null;
++    }
++
++    @Override
++    protected boolean getDefaultValueInner(Context ctx, int userId, ApplicationInfo appInfo,
++            GosPackageState ps, StateInfo si) {
++        si.defaultValueReason = DVR_DEFAULT_SETTING;
++        return ExtSettings.SAMA_SECURE_PASTE.get(ctx, userId);
++    }
++}
+diff --git a/core/java/android/inputmethodservice/InputMethodService.java b/core/java/android/inputmethodservice/InputMethodService.java
+index 748be8e50..899f657b7 100644
+--- a/core/java/android/inputmethodservice/InputMethodService.java
++++ b/core/java/android/inputmethodservice/InputMethodService.java
+@@ -4494,6 +4494,14 @@ public class InputMethodService extends AbstractInputMethodService {
+                 }
+             }
+ 
++            /**
++             * {@inheritDoc}
++             */
++            @Override
++            public void notifyUserPaste() {
++                mPrivOps.notifyUserPaste();
++            }
++
+             /**
+              * Allow the receiver of {@link InputContentInfo} to obtain a temporary read-only access
+              * permission to the content.
+diff --git a/core/java/android/inputmethodservice/InputMethodServiceInternal.java b/core/java/android/inputmethodservice/InputMethodServiceInternal.java
+index c6612f6e5..8b2accbc5 100644
+--- a/core/java/android/inputmethodservice/InputMethodServiceInternal.java
++++ b/core/java/android/inputmethodservice/InputMethodServiceInternal.java
+@@ -61,6 +61,12 @@ interface InputMethodServiceInternal {
+     default void notifyUserActionIfNecessary() {
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile (D111): called just before the keyboard pastes into the app.
++     */
++    default void notifyUserPaste() {
++    }
++
+     /**
+      * Called when the system is asking the IME to dump its information for debugging.
+      *
+diff --git a/core/java/android/inputmethodservice/RemoteInputConnection.java b/core/java/android/inputmethodservice/RemoteInputConnection.java
+index 56e69bf41..f4a84aecf 100644
+--- a/core/java/android/inputmethodservice/RemoteInputConnection.java
++++ b/core/java/android/inputmethodservice/RemoteInputConnection.java
+@@ -44,6 +44,7 @@ import com.android.internal.inputmethod.CompletableFutureUtil;
+ import com.android.internal.inputmethod.IRemoteInputConnection;
+ import com.android.internal.inputmethod.ImeTracing;
+ import com.android.internal.inputmethod.InputConnectionProtoDumper;
++import com.android.internal.inputmethod.PasteKeys;
+ 
+ import java.lang.ref.WeakReference;
+ import java.util.concurrent.CompletableFuture;
+@@ -301,6 +302,15 @@ final class RemoteInputConnection implements InputConnection {
+         return handled;
+     }
+ 
++    /** SuperAwesomeMagicalMobile (D111): lets the app read the clipboard for this paste. */
++    @AnyThread
++    private void notifyUserPaste() {
++        final InputMethodServiceInternal imsInternal = mImsInternal.getAndWarnIfNull();
++        if (imsInternal != null) {
++            imsInternal.notifyUserPaste();
++        }
++    }
++
+     @AnyThread
+     private void notifyUserActionIfNecessary() {
+         final InputMethodServiceInternal imsInternal = mImsInternal.getAndWarnIfNull();
+@@ -332,6 +342,9 @@ final class RemoteInputConnection implements InputConnection {
+ 
+     @AnyThread
+     public boolean performContextMenuAction(int id) {
++        if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
++            notifyUserPaste();
++        }
+         return mInvoker.performContextMenuAction(id);
+     }
+ 
+@@ -381,6 +394,9 @@ final class RemoteInputConnection implements InputConnection {
+ 
+     @AnyThread
+     public boolean sendKeyEvent(KeyEvent event) {
++        if (PasteKeys.isPaste(event)) {
++            notifyUserPaste();
++        }
+         final boolean handled = mInvoker.sendKeyEvent(event);
+         if (handled) {
+             notifyUserActionIfNecessary();
+diff --git a/core/java/com/android/internal/inputmethod/IInputMethodPrivilegedOperations.aidl b/core/java/com/android/internal/inputmethod/IInputMethodPrivilegedOperations.aidl
+index b29ed44c5..395a60874 100644
+--- a/core/java/com/android/internal/inputmethod/IInputMethodPrivilegedOperations.aidl
++++ b/core/java/com/android/internal/inputmethod/IInputMethodPrivilegedOperations.aidl
+@@ -49,4 +49,6 @@ oneway interface IInputMethodPrivilegedOperations {
+     void switchKeyboardLayoutAsync(int direction);
+     void setHandwritingSurfaceNotTouchable(boolean notTouchable);
+     void setHandwritingTouchableRegion(in Region region);
++    // SuperAwesomeMagicalMobile (D111)
++    void notifyUserPaste(in AndroidFuture future /* T=Void */);
+ }
+diff --git a/core/java/com/android/internal/inputmethod/InputMethodPrivilegedOperations.java b/core/java/com/android/internal/inputmethod/InputMethodPrivilegedOperations.java
+index 274ac66c7..dbd05d553 100644
+--- a/core/java/com/android/internal/inputmethod/InputMethodPrivilegedOperations.java
++++ b/core/java/com/android/internal/inputmethod/InputMethodPrivilegedOperations.java
+@@ -178,6 +178,25 @@ public final class InputMethodPrivilegedOperations {
+         }
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile (D111): the keyboard is about to paste into the current app. Waits
++     * until the system knows, so that the app can read the clipboard when the paste arrives.
++     */
++    @AnyThread
++    public void notifyUserPaste() {
++        final IInputMethodPrivilegedOperations ops = mOps.getAndWarnIfNull();
++        if (ops == null) {
++            return;
++        }
++        try {
++            final AndroidFuture<Void> future = new AndroidFuture<>();
++            ops.notifyUserPaste(future);
++            CompletableFutureUtil.getResult(future);
++        } catch (RemoteException e) {
++            throw e.rethrowFromSystemServer();
++        }
++    }
++
+     /**
+      * Calls {@link IInputMethodPrivilegedOperations#createInputContentUriToken(Uri, String,
+      * AndroidFuture)}.
+diff --git a/core/java/com/android/internal/inputmethod/PasteKeys.java b/core/java/com/android/internal/inputmethod/PasteKeys.java
+new file mode 100644
+index 000000000..3fe505911
+--- /dev/null
++++ b/core/java/com/android/internal/inputmethod/PasteKeys.java
+@@ -0,0 +1,39 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.internal.inputmethod;
++
++import android.view.KeyEvent;
++
++/**
++ * SuperAwesomeMagicalMobile (D111): the keys that paste in a text box, for "Wait until I press
++ * Paste".
++ *
++ * @hide
++ */
++public final class PasteKeys {
++    private PasteKeys() {}
++
++    /** Whether pressing this key pastes: Ctrl+V, Ctrl+Shift+V, Shift+Insert or a Paste key. */
++    public static boolean isPaste(KeyEvent event) {
++        if (event == null || event.getAction() != KeyEvent.ACTION_DOWN) {
++            return false;
++        }
++        return isPaste(event.getKeyCode(), event.isCtrlPressed(), event.isShiftPressed(),
++                event.isAltPressed() || event.isMetaPressed());
++    }
++
++    static boolean isPaste(int keyCode, boolean ctrl, boolean shift, boolean altOrMeta) {
++        if (altOrMeta) {
++            return false;
++        }
++        return switch (keyCode) {
++            case KeyEvent.KEYCODE_PASTE -> true;
++            case KeyEvent.KEYCODE_V -> ctrl;
++            case KeyEvent.KEYCODE_INSERT -> shift && !ctrl;
++            default -> false;
++        };
++    }
++}
+diff --git a/core/res/res/values/string_ext.xml b/core/res/res/values/string_ext.xml
+index 4648a6ada..64f3fdebb 100644
+--- a/core/res/res/values/string_ext.xml
++++ b/core/res/res/values/string_ext.xml
+@@ -9,4 +9,6 @@
+     <!-- SuperAwesomeMagicalMobile: the chosen camera app crashed while opening -->
+     <string name="sama_camera_button_crashed"><xliff:g id="app_name" example="Open Camera">%1$s</xliff:g> stopped working, so the phone\'s own camera opened.</string>
+     <string name="sama_camera_button_crashed_photo"><xliff:g id="app_name" example="Open Camera">%1$s</xliff:g> stopped working. Try again: the phone\'s own camera will open.</string>
++    <!-- SuperAwesomeMagicalMobile (D111): an app tried to read what was copied, without Paste -->
++    <string name="sama_secure_paste_blocked"><xliff:g id="app_name" example="Gmail">%1$s</xliff:g> can\'t see what you copied until you press Paste</string>
+ </resources>
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index 1092931ed..54dcd5b8b 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -6641,4 +6641,5 @@
+   <java-symbol type="string" name="sama_camera_button_use" />
+   <java-symbol type="string" name="sama_camera_button_crashed" />
+   <java-symbol type="string" name="sama_camera_button_crashed_photo" />
++  <java-symbol type="string" name="sama_secure_paste_blocked" />
+ </resources>
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
+index 27ed25357..60e996e2f 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
+@@ -56,7 +56,8 @@ final class SamaSettingsHistory {
+             "lock_screen_allow_private_notifications", "accessibility_display_daltonizer_enabled",
+             "accessibility_display_daltonizer", "accessibility_display_inversion_enabled",
+             "notification_badging", "default_input_method", "doze_always_on",
+-            "screensaver_enabled", "sama_lockscreen_greeting", "sama_color_scheme");
++            "screensaver_enabled", "sama_lockscreen_greeting", "sama_color_scheme",
++            "sama_secure_paste");
+     private static final Set<String> SYSTEM = Set.of(
+             "screen_off_timeout", "font_scale", "accelerometer_rotation", "haptic_feedback_enabled",
+             "sound_effects_enabled", "screen_brightness_mode", "dtmf_tone",
+diff --git a/packages/SystemUI/src/com/android/systemui/selectiontoolbar/app/ui/RemoteSelectionToolbar.kt b/packages/SystemUI/src/com/android/systemui/selectiontoolbar/app/ui/RemoteSelectionToolbar.kt
+index 0074cb322..f49050e35 100644
+--- a/packages/SystemUI/src/com/android/systemui/selectiontoolbar/app/ui/RemoteSelectionToolbar.kt
++++ b/packages/SystemUI/src/com/android/systemui/selectiontoolbar/app/ui/RemoteSelectionToolbar.kt
+@@ -239,7 +239,7 @@ class RemoteSelectionToolbar(
+             handler.post {
+                 val tag = v.tag
+                 if (tag is ToolbarMenuItem) {
+-                    if (tag.itemId == R.id.paste || tag.itemId == R.id.pasteAsPlainText) {
++                    if (isPaste(tag)) {
+                         onPasteActionCallback.onPasteAction(hostUid)
+                     }
+                     callbackWrapper.onMenuItemClicked(tag.itemIndex)
+@@ -371,6 +371,17 @@ class RemoteSelectionToolbar(
+         updatePopupSize()
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile (D111): apps that make their own text boxes (browsers, Compose) use
++     * their own ids for Paste. What counts is what the user pressed: a button that says Paste.
++     */
++    private fun isPaste(item: ToolbarMenuItem): Boolean {
++        if (item.itemId == R.id.paste || item.itemId == R.id.pasteAsPlainText) return true
++        val title = item.title?.toString() ?: return false
++        return title == context.getString(R.string.paste) ||
++            title == context.getString(R.string.paste_as_plain_text)
++    }
++
+     /** Show the specified selection toolbar. */
+     fun show(showInfo: ShowInfo) {
+         debugLog("show() for $showInfo")
+diff --git a/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java b/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java
+index b488eecde..d09052b0b 100644
+--- a/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java
++++ b/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java
+@@ -110,6 +110,8 @@ import com.android.internal.util.DumpUtils;
+ import com.android.internal.util.function.pooled.PooledLambda;
+ import com.android.server.accessibility.AccessibilityWindowManager.RemoteAccessibilityConnection;
+ import com.android.server.accessibility.magnification.MagnificationProcessor;
++import com.android.server.LocalServices;
++import com.android.server.clipboard.ClipboardManagerInternal;
+ import com.android.server.wm.WindowManagerInternal;
+ 
+ import java.io.FileDescriptor;
+@@ -2341,6 +2343,13 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+                         + ";" + callback + ";" + mFetchFlags + ";" + interrogatingPid + ";"
+                         + interrogatingTid);
+             }
++            if (action == AccessibilityNodeInfo.ACTION_PASTE) {
++                // SuperAwesomeMagicalMobile (D111)
++                final var clipboard = LocalServices.getService(ClipboardManagerInternal.class);
++                if (clipboard != null) {
++                    clipboard.notifyUserPaste(connection.getUid());
++                }
++            }
+             connection.getRemote().performAccessibilityAction(accessibilityNodeId, action,
+                     arguments, interactionId, callback, fetchFlags, interrogatingPid,
+                     interrogatingTid);
+diff --git a/services/core/java/com/android/server/clipboard/ClipboardManagerInternal.java b/services/core/java/com/android/server/clipboard/ClipboardManagerInternal.java
+index 32da7033a..e5b1730f0 100644
+--- a/services/core/java/com/android/server/clipboard/ClipboardManagerInternal.java
++++ b/services/core/java/com/android/server/clipboard/ClipboardManagerInternal.java
+@@ -28,4 +28,11 @@ public interface ClipboardManagerInternal {
+      * @param uid The uid expected to access clip data.
+      */
+     void notifyUserAuthorizedClipAccess(int uid);
++
++    /**
++     * SuperAwesomeMagicalMobile (D111): the user pasted in this app with the keyboard, a key or an
++     * accessibility service. Lets the app read the clipboard for a moment. Unlike
++     * {@link #notifyUserAuthorizedClipAccess}, the "pasted from your clipboard" message still shows.
++     */
++    void notifyUserPaste(int uid);
+ }
+diff --git a/services/core/java/com/android/server/clipboard/ClipboardService.java b/services/core/java/com/android/server/clipboard/ClipboardService.java
+index 19d6c69ce..2a0b8ec18 100644
+--- a/services/core/java/com/android/server/clipboard/ClipboardService.java
++++ b/services/core/java/com/android/server/clipboard/ClipboardService.java
+@@ -64,9 +64,11 @@ import android.content.Context;
+ import android.content.IClipboard;
+ import android.content.IOnPrimaryClipChangedListener;
+ import android.content.Intent;
++import android.content.pm.ApplicationInfo;
+ import android.content.pm.PackageManager;
+ import android.content.pm.PackageManagerInternal;
+ import android.content.pm.UserInfo;
++import android.ext.settings.app.AswSecurePaste;
+ import android.graphics.drawable.Drawable;
+ import android.hardware.display.DisplayManager;
+ import android.net.Uri;
+@@ -194,6 +196,19 @@ public class ClipboardService extends SystemService {
+     @GuardedBy("mLock")
+     private final SparseLongArray mUserAuthorizedClipAccesses = new SparseLongArray();
+ 
++    // SuperAwesomeMagicalMobile (D111): how long an app can read the clipboard after Paste
++    private static final long SECURE_PASTE_WINDOW_MILLIS = 5000L;
++    // How often the same app can cause the "can't see what you copied" message
++    private static final long SECURE_PASTE_MESSAGE_INTERVAL_MILLIS = 10_000L;
++
++    /** Uids that may read the current clip because the user pressed Paste, and until when. */
++    @GuardedBy("mLock")
++    private final SparseLongArray mSecurePasteUntil = new SparseLongArray();
++
++    /** When the "can't see what you copied" message was last shown for a uid. */
++    @GuardedBy("mLock")
++    private final SparseLongArray mSecurePasteMessageShown = new SparseLongArray();
++
+     @GuardedBy("mLock")
+     private boolean mShowAccessNotifications =
+             ClipboardManager.DEVICE_CONFIG_DEFAULT_SHOW_ACCESS_NOTIFICATIONS;
+@@ -689,7 +704,15 @@ public class ClipboardService extends SystemService {
+                     || isDeviceLocked(intendingUserId, deviceId)) {
+                 return null;
+             }
++            final boolean securePaste = isSecurePasteOn(pkg, intendingUserId);
+             synchronized (mLock) {
++                // Before addActiveOwnerLocked(), which gives access to copied files.
++                if (securePaste && isSecurePasteBlockedLocked(
++                        pkg, intendingUid, intendingUserId, intendingDeviceId)) {
++                    showSecurePasteMessageLocked(pkg, intendingUid, intendingUserId,
++                            intendingDeviceId, deviceId);
++                    return null;
++                }
+                 try {
+                     addActiveOwnerLocked(intendingUid, intendingDeviceId, pkg);
+                 } catch (SecurityException e) {
+@@ -732,10 +755,19 @@ public class ClipboardService extends SystemService {
+                     || isDeviceLocked(intendingUserId, deviceId)) {
+                 return null;
+             }
++            final boolean securePaste = isSecurePasteOn(callingPackage, intendingUserId);
+             synchronized (mLock) {
+                 Clipboard clipboard = getClipboardLocked(intendingUserId, intendingDeviceId);
+-                return (clipboard != null && clipboard.primaryClip != null)
+-                        ? clipboard.primaryClip.getDescription() : null;
++                if (clipboard == null || clipboard.primaryClip == null) {
++                    return null;
++                }
++                ClipDescription description = clipboard.primaryClip.getDescription();
++                if (securePaste && description != null && isSecurePasteBlockedLocked(
++                        callingPackage, intendingUid, intendingUserId, intendingDeviceId)) {
++                    // Only the kind of data, which apps need to show their Paste button.
++                    return new ClipDescription(null, description.filterMimeTypes("*/*"));
++                }
++                return description;
+             }
+         }
+ 
+@@ -906,6 +938,7 @@ public class ClipboardService extends SystemService {
+         @Override
+         public void notifyUserAuthorizedClipAccess(int uid) {
+             long elapsedRealtime = SystemClock.elapsedRealtime();
++            notifyUserPaste(uid);
+             synchronized (mLock) {
+                 mUserAuthorizedClipAccesses.put(uid,
+                         elapsedRealtime + ACCESS_NOTIFICATION_SUPPRESSION_TIMEOUT_MILLIS);
+@@ -915,6 +948,14 @@ public class ClipboardService extends SystemService {
+                     ACCESS_NOTIFICATION_SUPPRESSION_TIMEOUT_MILLIS + 1);
+         }
+ 
++        @Override
++        public void notifyUserPaste(int uid) {
++            synchronized (mLock) {
++                mSecurePasteUntil.put(uid,
++                        SystemClock.elapsedRealtime() + SECURE_PASTE_WINDOW_MILLIS);
++            }
++        }
++
+         private void pruneUserAuthorizedClipAccesses() {
+             long elapsedRealtime = SystemClock.elapsedRealtime();
+             synchronized (mLock) {
+@@ -1072,6 +1113,8 @@ public class ClipboardService extends SystemService {
+             return;
+         }
+         clipboard.primaryClip = clip;
++        // Pressing Paste was about the old clip.
++        mSecurePasteUntil.clear();
+         clipboard.mNotifiedUids.clear();
+         clipboard.mNotifiedTextClassifierUids.clear();
+         if (clip != null) {
+@@ -1478,6 +1521,88 @@ public class ClipboardService extends SystemService {
+         return false;
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile (D111): whether this app may read other apps' clips only after the
++     * user pressed Paste.
++     */
++    private boolean isSecurePasteOn(String pkg, @UserIdInt int userId) {
++        // The setting can only be read as the system.
++        final long ident = Binder.clearCallingIdentity();
++        try {
++            final ApplicationInfo appInfo =
++                    mPmInternal.getApplicationInfo(pkg, 0, Process.SYSTEM_UID, userId);
++            return appInfo != null && AswSecurePaste.I.get(getContext(), userId, appInfo,
++                    mPmInternal.getGosPackageState(pkg, userId));
++        } finally {
++            Binder.restoreCallingIdentity(ident);
++        }
++    }
++
++    /** For an app with {@link #isSecurePasteOn}: whether it can't read the current clip now. */
++    @GuardedBy("mLock")
++    private boolean isSecurePasteBlockedLocked(String pkg, int uid, @UserIdInt int userId,
++            int deviceId) {
++        final Clipboard clipboard = getClipboardLocked(userId, deviceId);
++        if (clipboard == null || clipboard.primaryClip == null) {
++            return false;
++        }
++        if (UserHandle.isSameApp(getPccAwareUid(uid), getPccAwareUid(clipboard.primaryClipUid))) {
++            return false;
++        }
++        if (mSecurePasteUntil.get(uid, 0) > SystemClock.elapsedRealtime()) {
++            return false;
++        }
++        mSecurePasteUntil.delete(uid);
++        return !isTrustedClipReader(pkg, uid, userId, clipboard);
++    }
++
++    /** The same exceptions as for the "pasted from your clipboard" message. */
++    private boolean isTrustedClipReader(String pkg, int uid, @UserIdInt int userId,
++            Clipboard clipboard) {
++        return isDefaultIme(userId, pkg)
++                || (mContentCaptureInternal != null
++                        && mContentCaptureInternal.isContentCaptureServiceForUser(uid, userId))
++                || (mAutofillInternal != null
++                        && mAutofillInternal.isAugmentedAutofillServiceForUser(uid, userId))
++                || mPm.checkPermission(Manifest.permission.SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION,
++                        pkg) == PackageManager.PERMISSION_GRANTED
++                || (clipboard.deviceId != DEVICE_ID_DEFAULT && mVdmInternal != null
++                        && mVdmInternal.getDeviceOwnerUid(clipboard.deviceId) == uid);
++    }
++
++    /** Says why nothing was pasted. Off together with "Show clipboard access". */
++    @GuardedBy("mLock")
++    private void showSecurePasteMessageLocked(String pkg, int uid, @UserIdInt int userId,
++            int deviceId, int accessDeviceId) {
++        final Clipboard clipboard = getClipboardLocked(userId, deviceId);
++        if (clipboard == null || Settings.Secure.getIntForUser(getContext().getContentResolver(),
++                Settings.Secure.CLIPBOARD_SHOW_ACCESS_NOTIFICATIONS,
++                (mShowAccessNotifications ? 1 : 0), userId) == 0) {
++            return;
++        }
++        final long now = SystemClock.elapsedRealtime();
++        final long last = mSecurePasteMessageShown.get(uid, -1);
++        if (last >= 0 && now - last < SECURE_PASTE_MESSAGE_INTERVAL_MILLIS) {
++            return;
++        }
++        mSecurePasteMessageShown.put(uid, now);
++        final ArraySet<Context> toastContexts = getToastContexts(clipboard, accessDeviceId);
++        Binder.withCleanCallingIdentity(() -> {
++            try {
++                final CharSequence label = mPm.getApplicationLabel(
++                        mPm.getApplicationInfoAsUser(pkg, 0, userId));
++                final String message =
++                        getContext().getString(R.string.sama_secure_paste_blocked, label);
++                for (int i = 0; i < toastContexts.size(); i++) {
++                    Toast.makeText(toastContexts.valueAt(i), UiThread.get().getLooper(), message,
++                            Toast.LENGTH_LONG).show();
++                }
++            } catch (PackageManager.NameNotFoundException e) {
++                // The app is gone.
++            }
++        });
++    }
++
+     @GuardedBy("mLock")
+     private boolean shouldSuppressAccessNotificationForUidLocked(int uid) {
+         long elapsedRealtime = SystemClock.elapsedRealtime();
+diff --git a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+index c7ba6657a..a3572dd92 100644
+--- a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
++++ b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+@@ -185,6 +185,7 @@ import com.android.server.AccessibilityManagerInternal;
+ import com.android.server.LocalServices;
+ import com.android.server.ServiceThread;
+ import com.android.server.SystemService;
++import com.android.server.clipboard.ClipboardManagerInternal;
+ import com.android.server.companion.virtual.VirtualDeviceManagerInternal;
+ import com.android.server.input.InputManagerInternal;
+ import com.android.server.inputmethod.InputMethodManagerInternal.InputMethodListListener;
+@@ -6947,6 +6948,29 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+             }
+         }
+ 
++        // SuperAwesomeMagicalMobile (D111): the user pasted with the keyboard.
++        @BinderThread
++        @Override
++        public void notifyUserPaste(AndroidFuture future /* T=Void */) {
++            @SuppressWarnings("unchecked") final AndroidFuture<Void> typedFuture = future;
++            try {
++                int uid = Process.INVALID_UID;
++                synchronized (ImfLock.class) {
++                    if (calledWithValidTokenLocked(mToken, mUserData)
++                            && mUserData.mCurClient != null) {
++                        uid = mUserData.mCurClient.mUid;
++                    }
++                }
++                final var clipboard = LocalServices.getService(ClipboardManagerInternal.class);
++                if (uid != Process.INVALID_UID && clipboard != null) {
++                    clipboard.notifyUserPaste(uid);
++                }
++                typedFuture.complete(null);
++            } catch (Throwable e) {
++                typedFuture.completeExceptionally(e);
++            }
++        }
++
+         @BinderThread
+         @Override
+         public void createInputContentUriToken(Uri contentUri, String packageName,
+diff --git a/services/core/java/com/android/server/pm/GosPackageStatePermissions.java b/services/core/java/com/android/server/pm/GosPackageStatePermissions.java
+index 89fa1f4f6..318d64acf 100644
+--- a/services/core/java/com/android/server/pm/GosPackageStatePermissions.java
++++ b/services/core/java/com/android/server/pm/GosPackageStatePermissions.java
+@@ -24,6 +24,8 @@ import java.util.Objects;
+ import static android.content.pm.GosPackageStateFlag.ALLOW_ACCESS_TO_OBB_DIRECTORY;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_NATIVE_DEBUGGING;
+ import static android.content.pm.GosPackageStateFlag.SAMA_ALLOW_GOOGLE_PLAY;
++import static android.content.pm.GosPackageStateFlag.SAMA_SECURE_PASTE;
++import static android.content.pm.GosPackageStateFlag.SAMA_SECURE_PASTE_NON_DEFAULT;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_NATIVE_DEBUGGING_NON_DEFAULT;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_NATIVE_DEBUGGING_SUPPRESS_NOTIF;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_PLAY_INTEGRITY_API;
+@@ -151,6 +153,9 @@ class GosPackageStatePermissions {
+                 ENABLE_EXPLOIT_PROTECTION_COMPAT_MODE,
+                 // SuperAwesomeMagicalMobile (D76): App info > Allow Google Play services
+                 SAMA_ALLOW_GOOGLE_PLAY,
++                // SuperAwesomeMagicalMobile (D111): App info > Wait until I press Paste
++                SAMA_SECURE_PASTE_NON_DEFAULT,
++                SAMA_SECURE_PASTE,
+         };
+         builder()
+                 .readWriteFlags(settingsReadWriteFlags)
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index e17c6ae56..741b3625c 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -237,6 +237,7 @@ import com.android.internal.annotations.SystemServerLock;
+ import com.android.internal.annotations.VisibleForTesting;
+ import com.android.internal.app.AssistUtils;
+ import com.android.internal.display.BrightnessUtils;
++import com.android.internal.inputmethod.PasteKeys;
+ import com.android.internal.inputmethod.SoftInputShowHideReason;
+ import com.android.internal.logging.MetricsLogger;
+ import com.android.internal.logging.nano.MetricsProto;
+@@ -257,6 +258,7 @@ import com.android.server.ExtconStateObserver;
+ import com.android.server.ExtconUEventObserver;
+ import com.android.server.GestureLauncherService;
+ import com.android.server.LocalServices;
++import com.android.server.clipboard.ClipboardManagerInternal;
+ import com.android.server.LockGuard;
+ import com.android.server.SystemServiceManager;
+ import com.android.server.UiThread;
+@@ -3925,6 +3927,17 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             mConsumedKeysForDevice.put(deviceId, consumedKeys);
+         }
+ 
++        // SuperAwesomeMagicalMobile (D111): a paste key on a real keyboard. Injected keys always
++        // have the virtual keyboard's id, so an app or adb can't press Paste for the user.
++        if (deviceId > KeyCharacterMap.VIRTUAL_KEYBOARD && PasteKeys.isPaste(event)) {
++            final KeyInterceptionInfo info =
++                    mWindowManagerInternal.getKeyInterceptionInfoFromToken(focusedToken);
++            final var clipboard = LocalServices.getService(ClipboardManagerInternal.class);
++            if (info != null && clipboard != null) {
++                clipboard.notifyUserPaste(info.windowOwnerUid);
++            }
++        }
++
+         if (interceptSystemKeysAndShortcuts(focusedToken, event)
+                 && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+             consumedKeys.add(keyCode);

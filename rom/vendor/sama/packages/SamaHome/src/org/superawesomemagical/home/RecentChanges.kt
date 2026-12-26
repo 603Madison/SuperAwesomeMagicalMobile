@@ -212,6 +212,7 @@ object RecentChanges {
         "screensaver_enabled" to "Screen saver",
         "sama_lockscreen_greeting" to "Lock screen greeting",
         "sama_lockscreen_next_up" to "Next up on the lock screen",
+        "sama_secure_paste" to "Wait until I press Paste",
         "screen_off_timeout" to "Screen timeout",
         "font_scale" to "Text size",
         "accelerometer_rotation" to "Auto-rotate",

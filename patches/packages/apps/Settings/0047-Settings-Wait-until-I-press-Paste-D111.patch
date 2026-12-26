@@ -1,0 +1,348 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 11:35:55 -0500
+Subject: [PATCH] Settings: Wait until I press Paste (D111)
+
+One switch for all apps in Privacy controls, off by default, and one per
+app in App info. Setting an app back to what all apps do makes it follow
+the switch for all apps again. Not shown for system apps.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/res/values/sama_explanations.xml b/res/values/sama_explanations.xml
+index 102de43295..9f3d5f3a2c 100644
+--- a/res/values/sama_explanations.xml
++++ b/res/values/sama_explanations.xml
+@@ -79,6 +79,7 @@
+     <string name="sama_explain_show_secrets_touch">Shows each letter for a moment as you type a password on the screen. Easier to type, but someone looking over your shoulder can see it.</string>
+     <string name="sama_explain_show_secrets_physical">Shows each letter for a moment as you type a password on a real keyboard. Someone looking over your shoulder can see it.</string>
+     <string name="sama_explain_show_clip_access_notification">Shows a small message when an app reads something you copied. Useful for spotting nosy apps.</string>
++    <string name="sama_explain_secure_paste">Normally, any app you open can see what you copied last, even a password. With this on, an app only gets it when you press Paste. If an app has its own Paste button that stops working, use Paste on your keyboard, or press and hold in the text box.</string>
+     <string name="sama_explain_content_capture">Lets the system see what\'s on screen in your apps, to make suggestions. Turn it off if you don\'t want that.</string>
+     <string name="sama_explain_interact_across_profiles_privacy">Apps allowed here can share information between your personal and work sides.</string>
+     <string name="sama_explain_assisted_gps">Downloads a small file that says where the satellites are, so the phone finds you in seconds instead of minutes. Turn it off and the first fix is slower. Emergency calls always use it.</string>
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index bdd50c8f10..0eca8439d9 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -152,6 +152,12 @@
+     <string name="sama_allow_google_play_summary">Off: this app can\'t see Google Play services or the Play Store, like on a phone without Google. Turn on only for apps that need it. Changing this restarts the app.</string>
+     <string name="sama_allow_google_play_summary_on">On: this app can use Google Play services, sandboxed like any app. Changing this restarts the app.</string>
+     <string name="sama_google_play_category">Google Play</string>
++    <!-- D111: Privacy controls and App info > Wait until I press Paste -->
++    <string name="sama_secure_paste_title">Wait until I press Paste</string>
++    <string name="sama_secure_paste_summary">Apps can\'t see what you copied in another app until you press Paste. You can choose differently for one app in its App info.</string>
++    <string name="sama_secure_paste_category">Copy and paste</string>
++    <string name="sama_secure_paste_app_on">On: this app can\'t see what you copied in another app until you press Paste.</string>
++    <string name="sama_secure_paste_app_off">Off: while it\'s open, this app can see what you copied in another app.</string>
+ 
+     <!-- Wi-Fi and Bluetooth settings: the auto-off timers (global settings wifi_off_timeout and
+          bluetooth_off_timeout, in milliseconds). -->
+diff --git a/res/xml/app_info_settings.xml b/res/xml/app_info_settings.xml
+index c2805ac222..033f6fb454 100644
+--- a/res/xml/app_info_settings.xml
++++ b/res/xml/app_info_settings.xml
+@@ -166,6 +166,13 @@
+         android:summary="@string/sama_allow_google_play_summary"
+         settings:controller="com.android.settings.applications.appinfo.SamaGooglePlayPreferenceController" />
+ 
++    <!-- SuperAwesomeMagicalMobile (D111): the app sees what was copied only after Paste -->
++    <SwitchPreferenceCompat
++        android:key="sama_secure_paste_app"
++        android:title="@string/sama_secure_paste_title"
++        android:summary="@string/sama_secure_paste_app_off"
++        settings:controller="com.android.settings.applications.appinfo.SamaSecurePastePreferenceController" />
++
+     <!-- Advanced apps settings -->
+     <PreferenceCategory
+         android:key="advanced_app_info"
+diff --git a/res/xml/privacy_controls_settings.xml b/res/xml/privacy_controls_settings.xml
+index c7c3035e72..4b25b22cb4 100644
+--- a/res/xml/privacy_controls_settings.xml
++++ b/res/xml/privacy_controls_settings.xml
+@@ -41,4 +41,11 @@
+         android:summary="@string/show_clip_access_notification_summary"
+         settings:controller="com.android.settings.privacy.ShowClipAccessNotificationPreferenceController"/>
+ 
++    <!-- SuperAwesomeMagicalMobile (D111): apps see what was copied only after Paste, off by default -->
++    <SwitchPreferenceCompat
++        android:key="sama_secure_paste"
++        android:title="@string/sama_secure_paste_title"
++        android:summary="@string/sama_secure_paste_summary"
++        settings:controller="com.android.settings.privacy.SamaSecurePastePreferenceController"/>
++
+ </PreferenceScreen>
+diff --git a/res/xml/privacy_dashboard_settings.xml b/res/xml/privacy_dashboard_settings.xml
+index 66b3e5f43f..c2c7c3fee3 100644
+--- a/res/xml/privacy_dashboard_settings.xml
++++ b/res/xml/privacy_dashboard_settings.xml
+@@ -175,4 +175,11 @@
+         android:summary="@string/show_clip_access_notification_summary"
+         settings:controller="com.android.settings.privacy.ShowClipAccessNotificationPreferenceController"/>
+ 
++    <!-- SuperAwesomeMagicalMobile (D111): apps see what was copied only after Paste, off by default -->
++    <SwitchPreferenceCompat
++        android:key="sama_secure_paste"
++        android:title="@string/sama_secure_paste_title"
++        android:summary="@string/sama_secure_paste_summary"
++        settings:controller="com.android.settings.privacy.SamaSecurePastePreferenceController"/>
++
+ </PreferenceScreen>
+diff --git a/res/xml/safety_center_privacy_controls_settings.xml b/res/xml/safety_center_privacy_controls_settings.xml
+index dd1c438228..b66a81eb0d 100644
+--- a/res/xml/safety_center_privacy_controls_settings.xml
++++ b/res/xml/safety_center_privacy_controls_settings.xml
+@@ -86,6 +86,14 @@
+             settings:controller="com.android.settings.privacy.ShowClipAccessNotificationPreferenceController"
+             android:order="60" />
+ 
++        <!-- SuperAwesomeMagicalMobile (D111): apps see what was copied only after Paste, off by default -->
++        <SwitchPreferenceCompat
++            android:key="sama_secure_paste"
++            android:title="@string/sama_secure_paste_title"
++            android:summary="@string/sama_secure_paste_summary"
++            settings:controller="com.android.settings.privacy.SamaSecurePastePreferenceController"
++            android:order="65" />
++
+         <!-- Show passwords -->
+         <SwitchPreferenceCompat
+             android:key="show_password"
+diff --git a/res/xml/sama_explanations.xml b/res/xml/sama_explanations.xml
+index 72526dc2c8..b232fe3577 100644
+--- a/res/xml/sama_explanations.xml
++++ b/res/xml/sama_explanations.xml
+@@ -81,6 +81,7 @@
+     <item key="show_secrets_touch" text="@string/sama_explain_show_secrets_touch" />
+     <item key="show_secrets_physical" text="@string/sama_explain_show_secrets_physical" />
+     <item key="show_clip_access_notification" text="@string/sama_explain_show_clip_access_notification" />
++    <item key="sama_secure_paste" text="@string/sama_explain_secure_paste" />
+     <item key="content_capture" text="@string/sama_explain_content_capture" />
+     <item key="interact_across_profiles_privacy" text="@string/sama_explain_interact_across_profiles_privacy" />
+     <item key="assisted_gps" text="@string/sama_explain_assisted_gps" />
+diff --git a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+index 153812073f..1b37d19415 100644
+--- a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
++++ b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+@@ -178,6 +178,8 @@ public class AppInfoDashboardFragment extends DashboardFragment
+         use(AppPermissionPreferenceController.class).setParentFragment(this);
+         // SuperAwesomeMagicalMobile (D76)
+         use(SamaGooglePlayPreferenceController.class).setParentFragment(this);
++        // SuperAwesomeMagicalMobile (D111)
++        use(SamaSecurePastePreferenceController.class).setParentFragment(this);
+         use(AppPermissionPreferenceController.class).setPackageName(packageName);
+         use(ManageAgentAppFunctionAccessPreferenceController.class).setParentFragment(this);
+         use(ManageTargetAppFunctionAccessPreferenceController.class).setParentFragment(this);
+diff --git a/src/com/android/settings/applications/appinfo/SamaSecurePastePreferenceController.java b/src/com/android/settings/applications/appinfo/SamaSecurePastePreferenceController.java
+new file mode 100644
+index 0000000000..c1388d851e
+--- /dev/null
++++ b/src/com/android/settings/applications/appinfo/SamaSecurePastePreferenceController.java
+@@ -0,0 +1,87 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.applications.appinfo;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.ext.settings.app.AswSecurePaste;
++import android.os.UserHandle;
++
++import androidx.preference.Preference;
++import androidx.preference.TwoStatePreference;
++
++import com.android.settings.R;
++import com.android.settingslib.applications.ApplicationsState;
++
++/**
++ * SuperAwesomeMagicalMobile (D111): App info > Wait until I press Paste. Follows the switch for all
++ * apps in Privacy controls until it's changed here. Not shown for system apps.
++ */
++public class SamaSecurePastePreferenceController extends AppInfoPreferenceControllerBase
++        implements Preference.OnPreferenceChangeListener {
++
++    public SamaSecurePastePreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    /** Read when needed: App info loads its app entry after the controllers are attached. */
++    private ApplicationInfo appInfo() {
++        ApplicationsState.AppEntry entry = mParent != null ? mParent.getAppEntry() : mAppEntry;
++        return entry != null ? entry.info : null;
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        ApplicationInfo ai = appInfo();
++        return ai == null || ai.isSystemApp() ? CONDITIONALLY_UNAVAILABLE : AVAILABLE;
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        // Hidden at first while the app entry was loading; show it once it's known to apply.
++        preference.setVisible(getAvailabilityStatus() == AVAILABLE);
++        ApplicationInfo ai = appInfo();
++        if (ai == null || !(preference instanceof TwoStatePreference p)) {
++            return;
++        }
++        boolean on = isOn(mContext, ai);
++        p.setChecked(on);
++        p.setSummary(on ? R.string.sama_secure_paste_app_on : R.string.sama_secure_paste_app_off);
++    }
++
++    @Override
++    public boolean onPreferenceChange(Preference preference, Object newValue) {
++        ApplicationInfo ai = appInfo();
++        if (ai == null || !set(mContext, ai, (Boolean) newValue)) {
++            return false;
++        }
++        preference.setSummary((Boolean) newValue ? R.string.sama_secure_paste_app_on
++                : R.string.sama_secure_paste_app_off);
++        return true;
++    }
++
++    /** Whether the app has to wait for Paste, from its own switch or the one for all apps. */
++    public static boolean isOn(Context context, ApplicationInfo ai) {
++        int userId = UserHandle.getUserId(ai.uid);
++        return AswSecurePaste.I.get(context, userId, ai,
++                GosPackageState.get(ai.packageName, userId));
++    }
++
++    /** Going back to what all apps do makes the app follow that switch again. */
++    public static boolean set(Context context, ApplicationInfo ai, boolean on) {
++        int userId = UserHandle.getUserId(ai.uid);
++        GosPackageState ps = GosPackageState.get(ai.packageName, userId);
++        GosPackageState.Editor ed = GosPackageState.edit(ai.packageName, userId);
++        if (on == AswSecurePaste.I.getDefaultValue(context, userId, ai, ps)) {
++            AswSecurePaste.I.setUseDefaultValue(ed);
++        } else {
++            AswSecurePaste.I.set(ed, on);
++        }
++        return ed.apply();
++    }
++}
+diff --git a/src/com/android/settings/privacy/SamaSecurePastePreferenceController.java b/src/com/android/settings/privacy/SamaSecurePastePreferenceController.java
+new file mode 100644
+index 0000000000..9e464d9583
+--- /dev/null
++++ b/src/com/android/settings/privacy/SamaSecurePastePreferenceController.java
+@@ -0,0 +1,45 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.privacy;
++
++import android.content.Context;
++import android.ext.settings.ExtSettings;
++import android.provider.Settings;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/**
++ * SuperAwesomeMagicalMobile (D111): Wait until I press Paste. Apps can read what was copied in
++ * another app only after Paste. Off by default; App info can choose differently for one app.
++ */
++public class SamaSecurePastePreferenceController extends TogglePreferenceController {
++
++    public SamaSecurePastePreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    @Override
++    public boolean isChecked() {
++        return ExtSettings.SAMA_SECURE_PASTE.get(mContext);
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        return Settings.Secure.putInt(mContext.getContentResolver(), "sama_secure_paste",
++                isChecked ? 1 : 0);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_privacy;
++    }
++}
+diff --git a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+index b1f1d86567..c729e2d618 100644
+--- a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
++++ b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+@@ -188,6 +188,12 @@ private fun AppInfoSettings(packageInfoPresenter: PackageInfoPresenter) {
+                 SamaGooglePlaySwitchPreference(app)
+             }
+         }
++        // SuperAwesomeMagicalMobile (D111): the app sees what was copied only after Paste.
++        if (!app.isSystemApp) {
++            Category(title = stringResource(R.string.sama_secure_paste_category)) {
++                SamaSecurePasteSwitchPreference(app)
++            }
++        }
+         Category(title = stringResource(R.string.unused_apps_category)) {
+             HibernationSwitchPreference(app, isHibernationSwitchEnabledStateFlow)
+         }
+diff --git a/src/com/android/settings/spa/app/appinfo/SamaSecurePasteSwitchPreference.kt b/src/com/android/settings/spa/app/appinfo/SamaSecurePasteSwitchPreference.kt
+new file mode 100644
+index 0000000000..5e9acb69e6
+--- /dev/null
++++ b/src/com/android/settings/spa/app/appinfo/SamaSecurePasteSwitchPreference.kt
+@@ -0,0 +1,47 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.spa.app.appinfo
++
++import android.content.pm.ApplicationInfo
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.platform.LocalContext
++import com.android.settings.R
++import com.android.settings.applications.appinfo.SamaSecurePastePreferenceController
++import com.android.settingslib.spa.widget.preference.SwitchPreference
++import com.android.settingslib.spa.widget.preference.SwitchPreferenceModel
++
++/**
++ * SuperAwesomeMagicalMobile (D111): App info > Wait until I press Paste. Follows the switch for all
++ * apps in Privacy controls until it's changed here. The caller hides it for system apps.
++ */
++@Composable
++fun SamaSecurePasteSwitchPreference(app: ApplicationInfo) {
++    val context = LocalContext.current
++    var checked by remember(app) {
++        mutableStateOf(SamaSecurePastePreferenceController.isOn(context, app))
++    }
++    SwitchPreference(
++        remember(app) {
++            object : SwitchPreferenceModel {
++                override val title = context.getString(R.string.sama_secure_paste_title)
++                override val summary = {
++                    context.getString(
++                        if (checked) R.string.sama_secure_paste_app_on
++                        else R.string.sama_secure_paste_app_off
++                    )
++                }
++                override val checked = { checked }
++                override val onCheckedChange: (Boolean) -> Unit = { on ->
++                    if (SamaSecurePastePreferenceController.set(context, app, on)) checked = on
++                }
++            }
++        }
++    )
++}
