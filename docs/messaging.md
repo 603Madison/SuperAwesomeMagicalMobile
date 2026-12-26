@@ -105,6 +105,9 @@ On a phone without a touchscreen, the QR code comes first.
 - **Never sent twice:** a reply is marked as handled before it's sent. If the phone dies at that exact moment, the reply is lost instead of doubled.
 - **No connection:** copies wait on the phone (up to 500) and go out by themselves later, also after a restart. One that is over two minutes late shows when the text really came.
 - **If a text fails,** a note appears in the room.
+- **Picture messages** (sama12, not built or tried yet): pictures, videos and other files from MMS are copied too. The phone encrypts each file before it uploads it.
+- **Group messages** (sama12): each group gets one room, and each message starts with the sender's name. **A reply typed there goes to the whole group.** If group messages are switched off in the app, everyone gets it separately.
+- **A file that can't be copied** (too big for your server, or already deleted) becomes a short note, so the texts after it still arrive. The limit is what your server allows, and never more than 25 MB.
 - **If you leave a room** in Element, the next text makes a new one.
 - **If you reset your Matrix identity,** copying pauses and a notification asks you to verify again. Texts from the pause are copied after that.
 - **Key backup:** if your account has one, the phone adds its keys, so a new Element can read older texts.
@@ -112,9 +115,9 @@ On a phone without a touchscreen, the QR code comes first.
 - **If the server signs you out,** the phone shows a notification and stops copying.
 - **Needs https** with a certificate the phone already trusts.
 
-**What the homeserver can still see:** the phone number in each room's name, and when messages were sent. Not what they say.
+**What the homeserver can still see:** the phone numbers in each room's name, when messages were sent, and how big a file is. Not what they say or show.
 
-**Not yet:** picture messages (MMS) aren't copied, only texts. Signing out and in again makes new rooms. Push through ntfy can't replace the open connection yet (D110).
+**Not yet:** a picture or file you send in Element doesn't go out as a picture message, only text does. Signing out and in again makes new rooms. Push through ntfy can't replace the open connection yet (D110).
 
 #### Calls on both phones (D108)
 
