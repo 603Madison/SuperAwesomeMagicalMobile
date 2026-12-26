@@ -23,7 +23,7 @@
 | GrapheneOS Messaging | **No license** (as of 2026-11-08) | Can't fork until they add one; see [messaging.md](messaging.md). |
 | matrix-rust-sdk | Apache-2.0 | |
 | Element X app code | AGPL-3.0 | **Don't copy** it into Messages. |
-| KernelSU | GPL (kernel part GPLv2) | Evaluate in Phase 5. |
+| KernelSU | GPL-3.0-or-later (kernel part GPL-2.0-only) | Not used. D115 recommends our own Apache-2.0 tool instead (pending). |
 | Lexend (incl. its width variants Deca–Zetta), Atkinson Hyperlegible, OpenDyslexic | SIL OFL-1.1 | |
 | Material Symbols (icons) | Apache-2.0 | |
 | AARE (open-source Android Auto phone side) | GPL-3.0 | A separate app, if we ship it. |

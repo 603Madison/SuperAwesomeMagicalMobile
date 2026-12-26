@@ -240,8 +240,9 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Hardened preset only: secure app spawning (slower app launches) and an "OEM unlocking off" prompt. *Looked at 2026-12-22: secure app spawning needs three other GrapheneOS systems first (its SELinux app flags, changes to the native app starter, per-app memory tagging). Parked until the rest of this wave is tested.*
 - [ ] Stretch goal: fork Auditor and AttestationServer with our keys.
 
-**Root** (design in [`docs/features.md`](docs/features.md#root))
-- [ ] Built into our signed build so the bootloader can stay locked. Evaluate KernelSU against a minimal root tool of our own.
+**Root** (goals in [`docs/features.md`](docs/features.md#root), design in [`docs/root.md`](docs/root.md))
+- [x] Compare KernelSU with a minimal root tool of our own. *Done 2026-12-26, on paper: we recommend our own (D115). Building waits for the owner's answers.*
+- [ ] Built into our signed build so the bootloader can stay locked.
 - [ ] Off by default.
 - [ ] Each grant needs your PIN or fingerprint, and grants can be time-limited.
 - [ ] An always-visible indicator, a grant log, and one-tap "revoke all".
