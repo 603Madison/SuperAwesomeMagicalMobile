@@ -95,7 +95,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <meta-data android:name="com.android.settings.category"
-                android:value="com.android.settings.category.ia.device" />
+                android:value="com.android.settings.category.ia.connect" />
             <meta-data android:name="com.android.settings.title"
                 android:resource="@string/both_title" />
             <meta-data android:name="com.android.settings.summary"
