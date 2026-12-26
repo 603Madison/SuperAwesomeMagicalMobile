@@ -4,6 +4,7 @@
 #
 #   SamaFlipHome.apk   SAM Home for flip phones (apps/SamaFlip/home)
 #   SamaFlipStore.apk  SAM Store for flip phones (apps/SamaFlip/store)
+#   SamaFlipWifi.apk   SAM Wi-Fi for flip phones (apps/SamaFlip/wifi)
 #   SamaMessages.apk   SAM Messages, re-signed from prebuilt-messages (run build/build-messages first)
 #   <package>.apk      apps from trusted F-Droid repos (apps/SamaFlip/repos.json "bundle"), unchanged
 #   apps.txt           one line per APK: file, package, version, sha256 (flip-setup reads it)
@@ -47,7 +48,7 @@ if [ ! -s "$KEYS/flip.jks" ]; then
   log "making the flip signing key (first run): $KEYS/flip.jks"
   umask 077
   head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 32 >"$KEYS/password"
-  podman run --rm --userns=keep-id --network=none -v "$KEYS:/keys:Z" "$IMAGE" \
+  podman run --rm --security-opt label=disable --userns=keep-id --network=none -v "$KEYS:/keys" "$IMAGE" \
     keytool -genkeypair -keystore /keys/flip.jks -alias flip -keyalg RSA -keysize 4096 \
       -validity 10000 -dname "CN=SuperAwesomeMagicalMobile flip apps" \
       -storepass:file /keys/password -keypass:file /keys/password >/dev/null 2>&1 \
@@ -55,14 +56,14 @@ if [ ! -s "$KEYS/flip.jks" ]; then
   log "key made. Back up $KEYS somewhere safe."
 fi
 
-log "building SAM Home and SAM Store for flip phones $version_name ($version_code)"
-podman run --rm --userns=keep-id \
-  -v "$SRC:/src:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
+log "building SAM Home, SAM Store and SAM Wi-Fi for flip phones $version_name ($version_code)"
+podman run --rm --security-opt label=disable --userns=keep-id \
+  -v "$SRC:/src" -v "$GRADLE_HOME:/gradle" -v "$SDK:/sdk" \
   -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
   -w /src "$IMAGE" bash -euc "
     yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null
     chmod +x gradlew
-    ./gradlew --no-daemon --console=plain -q :home:assembleRelease :store:assembleRelease \
+    ./gradlew --no-daemon --console=plain -q :home:assembleRelease :store:assembleRelease :wifi:assembleRelease \
       -PVERSION_NAME='$version_name' -PVERSION_CODE='$version_code'
   "
 home_apk=$(ls "$SRC"/home/build/outputs/apk/release/*-release-unsigned.apk 2>/dev/null | head -1)
@@ -74,6 +75,9 @@ cp "$home_apk" "$stage/unsigned/SamaFlipHome.apk"
 store_apk=$(ls "$SRC"/store/build/outputs/apk/release/*-release-unsigned.apk 2>/dev/null | head -1)
 [ -s "$store_apk" ] || die "Gradle didn't produce SAM Store's unsigned APK"
 cp "$store_apk" "$stage/unsigned/SamaFlipStore.apk"
+wifi_apk=$(ls "$SRC"/wifi/build/outputs/apk/release/*-release-unsigned.apk 2>/dev/null | head -1)
+[ -s "$wifi_apk" ] || die "Gradle didn't produce SAM Wi-Fi's unsigned APK"
+cp "$wifi_apk" "$stage/unsigned/SamaFlipWifi.apk"
 if [ -s "$SAMA_ROOT/prebuilt-messages/SamaMessages.apk" ]; then
   cp "$SAMA_ROOT/prebuilt-messages/SamaMessages.apk" "$stage/unsigned/SamaMessages.apk"
 else
@@ -84,8 +88,8 @@ log "fetching the bundled apps from their own F-Droid repos (apps/SamaFlip/share
 "$SCRIPT_DIR/flip-fetch" "$APP_DIR/shared/repos.json" "$stage"   # kept as their developers signed them
 
 log "signing with the flip key"
-podman run --rm --userns=keep-id --network=none \
-  -v "$stage:/stage:Z" -v "$KEYS:/keys:ro,Z" -v "$SDK:/sdk:ro,Z" "$IMAGE" bash -euc "
+podman run --rm --security-opt label=disable --userns=keep-id --network=none \
+  -v "$stage:/stage" -v "$KEYS:/keys:ro" -v "$SDK:/sdk:ro" "$IMAGE" bash -euc "
     cd /stage
     for f in unsigned/*.apk; do
       n=\$(basename \"\$f\")
@@ -100,7 +104,7 @@ podman run --rm --userns=keep-id --network=none \
     done > apps.txt
   "
 rm -rf "$stage/unsigned"
-cp "$REPO_DIR/build/flip-setup" "$stage/flip-setup"
+cp "$REPO_DIR/build/flip-setup" "$REPO_DIR/build/flip-mailkey" "$stage/"
 rm -rf "$OUT"; mv "$stage" "$OUT"
 log "done: $OUT"
 cat "$OUT/apps.txt"

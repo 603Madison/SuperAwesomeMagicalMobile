@@ -23,6 +23,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 
 /** One row: a title, an optional second line, an optional icon, and an optional 1-9 shortcut. */
 class Row(
@@ -146,6 +147,18 @@ class ListScreen(private val activity: Activity, val sam: Sam, title: String,
 
 /** Pop-up lists and text input, in our colours, closed with the right soft key or Back. */
 object Dialogs {
+    /**
+     * True for the release of a key that was also pressed in this pop-up. The key that opened it is
+     * let go after it appears, and must not count as Save, Cancel or a choice.
+     */
+    private class Presses {
+        private val down = HashSet<Int>()
+        fun released(code: Int, ev: KeyEvent): Boolean {
+            if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) down += code
+            return ev.action == KeyEvent.ACTION_UP && down.remove(code)
+        }
+    }
+
     private fun builder(sam: Sam, activity: Activity) = AlertDialog.Builder(
         activity, if (sam.light) R.style.Theme_SamFlip_Dialog_Light else R.style.Theme_SamFlip_Dialog,
     )
@@ -167,9 +180,11 @@ object Dialogs {
                 LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(28)))
         }
         dialog = builder(sam, activity).setView(body).create()
+        val presses = Presses()
         dialog.setOnKeyListener { d, code, ev ->
-            if (ev.action == KeyEvent.ACTION_UP && Keys.isSoftRight(code)) { d.dismiss(); true }
-            else if (ev.action == KeyEvent.ACTION_UP) {
+            val released = presses.released(code, ev)
+            if (released && Keys.isSoftRight(code)) { d.dismiss(); true }
+            else if (released) {
                 Keys.rowNumber(code)?.let { n -> rows.firstOrNull { it.number == n } }
                     ?.let { d.dismiss(); it.action(); true } ?: false
             } else false
@@ -182,7 +197,41 @@ object Dialogs {
         return dialog
     }
 
-    fun input(activity: Activity, sam: Sam, title: String, initial: String, hint: String, onDone: (String) -> Unit) {
+    /** A longer text, scrolled with the D-pad. With [yes], the left soft key says yes; without, it's just to read. */
+    fun message(activity: Activity, sam: Sam, title: String, text: CharSequence, yes: String = "",
+                no: String = "Close", onYes: () -> Unit = {}) {
+        lateinit var dialog: AlertDialog
+        val scroll = ScrollView(activity).apply {
+            isFocusable = true
+            isScrollbarFadingEnabled = false
+            defaultFocusHighlightEnabled = false
+            addView(sam.text(15f).apply { this.text = text; setPadding(sam.dp(12), 0, sam.dp(12), sam.dp(8)) })
+        }
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(sam.title(title).apply { setTextColor(sam.p.name) })
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(softKeyBar(sam, yes, "", no).apply { background = null; tag = "bar" },
+                LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(28)))
+        }
+        dialog = builder(sam, activity).setView(body).create()
+        val presses = Presses()
+        dialog.setOnKeyListener { d, code, ev ->
+            val released = presses.released(code, ev)
+            val left = Keys.isSoftLeft(code) && yes.isNotEmpty()
+            if (!left && !Keys.isSoftRight(code)) return@setOnKeyListener false
+            if (released) { d.dismiss(); if (left) onYes() }
+            true
+        }
+        dialog.setOnShowListener {
+            if (TclMenuBar.label(dialog, yes, "", no)) body.findViewWithTag<View>("bar")?.visibility = View.GONE
+            scroll.requestFocus()
+        }
+        dialog.show()
+    }
+
+    fun input(activity: Activity, sam: Sam, title: String, initial: String, hint: String,
+              number: Boolean = false, onDone: (String) -> Unit) {
         lateinit var dialog: AlertDialog
         val edit = EditText(activity).apply {
             setText(initial)
@@ -191,7 +240,8 @@ object Dialogs {
             setTextColor(sam.p.text)
             setHintTextColor(sam.p.quiet)
             typeface = Fonts.lexend(activity, 400)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            inputType = if (number) InputType.TYPE_CLASS_NUMBER
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_ACTION_DONE
             setSingleLine()
             setOnEditorActionListener { _, _, _ -> onDone(text.toString()); dialog.dismiss(); true }
@@ -211,8 +261,9 @@ object Dialogs {
             if (TclMenuBar.label(dialog, "Save", "", "Cancel")) body.findViewWithTag<View>("bar")?.visibility = View.GONE
         }
         // In a text box, Back deletes a letter; the soft keys save or cancel.
+        val presses = Presses()
         val keys = View.OnKeyListener { _, code, ev ->
-            if (ev.action != KeyEvent.ACTION_UP) return@OnKeyListener Keys.isSoftLeft(code) || Keys.isSoftRight(code)
+            if (!presses.released(code, ev)) return@OnKeyListener Keys.isSoftLeft(code) || Keys.isSoftRight(code)
             when {
                 Keys.isSoftLeft(code) -> { onDone(edit.text.toString()); dialog.dismiss(); true }
                 Keys.isSoftRight(code) -> { dialog.dismiss(); true }

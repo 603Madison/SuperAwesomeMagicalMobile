@@ -26,9 +26,10 @@ object Targets {
     const val MUSIC = "s:music"
     const val BROWSER = "s:browser"
     const val SETTINGS = "s:settings"
+    const val REMINDERS = "s:reminders"
 
     /** Built-ins in the order the picker lists them. */
-    val BUILT_IN = listOf(MESSAGES, PHONE, CONTACTS, CAMERA, NOTIFICATIONS, MENU, CALENDAR, MUSIC, BROWSER, SETTINGS)
+    val BUILT_IN = listOf(MESSAGES, PHONE, CONTACTS, CAMERA, NOTIFICATIONS, MENU, REMINDERS, CALENDAR, MUSIC, BROWSER, SETTINGS)
 
     fun label(apps: Apps, target: String): String = when (target) {
         NONE -> "Nothing"
@@ -42,6 +43,7 @@ object Targets {
         MUSIC -> "Music"
         BROWSER -> "Browser"
         SETTINGS -> "Phone settings"
+        REMINDERS -> "Reminders"
         else -> if (target.startsWith("a:")) apps.byKey(target.removePrefix("a:"))?.label ?: "(app removed)" else "Nothing"
     }
 
@@ -57,7 +59,11 @@ object Targets {
     fun open(context: Context, apps: Apps, target: String): Boolean {
         if (target == NONE) return false
         if (target == NOTIFICATIONS) return openNotifications(context)
-        if (target == MENU) { return start(context, Intent(context, MenuActivity::class.java)) }
+        if (target == MENU) {
+            // Always the app list itself, not a screen left open on top of it (Reminders, Settings).
+            return start(context, Intent(context, MenuActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        }
+        if (target == REMINDERS) return start(context, Intent(context, RemindersActivity::class.java))
         if (target.startsWith("a:")) {
             val app = apps.byKey(target.removePrefix("a:"))
             if (app == null) { toast(context, "That app isn't installed any more"); return false }
@@ -74,7 +80,7 @@ object Targets {
             SETTINGS -> Intent(android.provider.Settings.ACTION_SETTINGS)
             else -> null
         } ?: return false
-        return start(context, intent)
+        return start(context, Limits(context).gate(intent, null) ?: intent)
     }
 
     /** Opens the dialer with a first digit typed, so pressing a number on home starts a call. */
