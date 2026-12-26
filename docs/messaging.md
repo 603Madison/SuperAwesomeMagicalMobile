@@ -144,7 +144,7 @@ Setting it up, the relay server, and what can go wrong: `docs/calls-on-both-phon
 In 1.10.3-sama6, tested on an emulator with keys only:
 
 - Reply templates for common responses ("Quick replies").
-- Scheduled send, so you can write now and send at a sensible hour.
+- Scheduled send, so you can write now and send at a sensible hour. If the phone was off at that time, the text goes out late, once the phone is on again. (Before sama13 it could be dropped without a word.)
 - A short undo-send window (a few seconds) to catch impulsive sends. **Off** until you turn it on. Texts to emergency numbers (911, 112, 999, 000, 988 and your phone's own list) always go out at once.
 - "Read later", which marks a thread to come back to without leaving it unread forever.
 
