@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No permissions on purpose, least of all INTERNET: what people search for stays on the phone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.superawesomemagical.places">
+
+    <application
+        android:label="@string/app_name"
+        android:allowBackup="false"
+        android:supportsRtl="true">
+
+        <!-- Android connects to this at boot (ProxyGeocodeProvider): any system app with this
+             action can be the one. One copy serves everyone who uses the phone. -->
+        <service
+            android:name=".PlacesService"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.android.location.service.GeocodeProvider" />
+            </intent-filter>
+            <meta-data android:name="serviceVersion" android:value="0" />
+            <meta-data android:name="serviceIsMultiuser" android:value="true" />
+        </service>
+    </application>
+</manifest>

@@ -110,6 +110,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D106 | Speech to text on the phone itself, for the microphone buttons in apps and for our assistant (Parakeet, English) | 🏗 |
 | D107 | Quiet unknown callers: no ringing, a calm notification with "Reply with a text"; no AI, off by default | 🏗 |
 | D108 | Calls on both phones: the main phone carries calls for your other phone, over your own Matrix account | 🏗 |
+| D109 | Finding a town or ZIP code by name without Google: a list on the phone, for all apps | 🏗 |
 
 ---
 
@@ -845,6 +846,20 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
 - **Left out:** our own apps. They already explain themselves on the page.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D109: Finding places without Google 🏗
+**TL;DR:** type a town or a ZIP code in an app and it's found. The list is on the phone, so nobody sees what you look for. Street addresses don't work yet.
+
+- **The gap:** Android has a place search for apps, but a Google app does the work. Without Google it found nothing, for example in the weather app.
+- **What (2026-12-26, tried on the emulator with the real weather app; not yet: a full build, a real phone):** a small app, SAM Places, answers instead. Apps don't need changes.
+- **What it finds:** towns with 1,000 or more people in the US and Canada, and 5,000 or more elsewhere. US ZIP codes, and the first half of Canadian postal codes. "Concord NH", "Paris, France" and "München" all work.
+- **The other way round:** apps can ask which town a spot is in. The ZIP code it gives is the nearest one, so it can be wrong near a border.
+- **Private:** SAM Places has no internet permission, or any other. Nothing you type is saved or logged.
+- **It doesn't guess.** For a street address it finds nothing, instead of the middle of the town.
+- **What it costs:** about 9 MB of storage and 15 MB of memory while it's in use. An answer took up to 0.03 seconds on the emulator, and the very first one 1.3 seconds.
+- **The list** comes from GeoNames (CC BY 4.0, credited in `NOTICE` and on the phone). It only changes with a system update.
+- **⏳ Open question for the owner:** street addresses. A list of all addresses is too big for this. A server could do it, but it would see every address you look for. Options: leave it out (as now), your own server (Nominatim or Photon), or a public one. Map apps like Organic Maps search addresses by themselves, in the maps you download.
+- **How:** `SamaPlaces` (`PlaceBook.kt` does the searching, with unit tests). `build/places-data` makes the list.
 
 ### D108: Calls on both phones 🏗
 **TL;DR:** a call to your main phone also rings on your other phone. Calls you make on the other phone come from the main phone's number. Off until you turn it on.

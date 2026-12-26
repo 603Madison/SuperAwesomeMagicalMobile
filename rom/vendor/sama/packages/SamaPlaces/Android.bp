@@ -1,0 +1,46 @@
+// SAM Places (D109): Android's place search for every app, from a list on the phone. No internet
+// access and nothing to see: Android itself connects to it. Our own code; the list in assets/ is
+// made from GeoNames data by build/places-data.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+license {
+    name: "sama-places-list",
+    license_kinds: ["SPDX-license-identifier-CC-BY-4.0"],
+    license_text: ["PLACES-CREDITS"],
+}
+
+android_app {
+    name: "SamaPlaces",
+    licenses: [
+        "Android-Apache-2.0",
+        "sama-places-list",
+    ],
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    asset_dirs: ["assets"],
+    // Read straight from the APK, without loading or unpacking (PlacesService.map).
+    aaptflags: ["-0 .tsv"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    optimize: {
+        enabled: false,
+    },
+}
+
+// The search itself, on the real list:
+//   m SamaPlacesTest, then run it on the build machine (atest --host, or java -jar)
+java_test_host {
+    name: "SamaPlacesTest",
+    srcs: [
+        "src/org/superawesomemagical/places/PlaceBook.kt",
+        "tests/**/*.kt",
+    ],
+    java_resource_dirs: ["assets"],
+    static_libs: ["junit"],
+    test_options: {
+        unit_test: true,
+    },
+}

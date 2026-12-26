@@ -33,6 +33,7 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 | GNSS assistance data (PSDS/XTRA) | On the Pixel: Broadcom, the GPS chip's maker | Not replaced yet (D88). A mirror we run, or off |
 | DNS fallback | Google DNS | None, or a homelab resolver |
 | Network location | None (or Google with GApps) | Off by default. BeaconDB, or self-hosted (D88) |
+| Finding places by name | A Google app, so nothing without it | A list on the phone: towns and ZIP codes, nothing is sent (D109) |
 | WebView | Chromium (open source) | Keep LineageOS's WebView for now; Vanadium is in the backlog |
 
 **Verification:** Phase 1's privacy check boots every build and fails if *any* Google domain is contacted.
