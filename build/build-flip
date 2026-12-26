@@ -78,10 +78,10 @@ cp "$store_apk" "$stage/unsigned/SamaFlipStore.apk"
 wifi_apk=$(ls "$SRC"/wifi/build/outputs/apk/release/*-release-unsigned.apk 2>/dev/null | head -1)
 [ -s "$wifi_apk" ] || die "Gradle didn't produce SAM Wi-Fi's unsigned APK"
 cp "$wifi_apk" "$stage/unsigned/SamaFlipWifi.apk"
-if [ -s "$SAMA_ROOT/prebuilt-messages/SamaMessages.apk" ]; then
-  cp "$SAMA_ROOT/prebuilt-messages/SamaMessages.apk" "$stage/unsigned/SamaMessages.apk"
+if [ -s "$SAMA_ROOT/prebuilt-messages/SamaMessages-flip.apk" ]; then
+  cp "$SAMA_ROOT/prebuilt-messages/SamaMessages-flip.apk" "$stage/unsigned/SamaMessages.apk"
 else
-  log "warning: no prebuilt-messages/SamaMessages.apk (run build/build-messages); leaving SAM Messages out"
+  log "warning: no prebuilt-messages/SamaMessages-flip.apk (run build/build-messages); leaving SAM Messages out"
 fi
 
 log "fetching the bundled apps from their own F-Droid repos (apps/SamaFlip/shared/repos.json)"

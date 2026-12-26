@@ -54,6 +54,37 @@ What we found by inspecting `GrapheneOS/Messaging` on 2026-11-08:
 - **Simple version:** the phone signs in as a dedicated bridge account and needs no server setup. **Later:** an optional appservice on your server, so each contact appears as their own Matrix user.
 - Prior art: an older open-source app, SmsMatrix, did a basic version of this.
 
+#### Where stage 1 is (2026-12-22)
+
+> **TL;DR:** works in 1.10.3-sama7, **end-to-end encrypted**. The homeserver stores the texts but can't read them. Tested on an emulator with a test homeserver and Element, not on a real phone yet.
+
+**Setting it up**
+
+1. Set up Element on another device with your Matrix account. Element creates your Matrix identity.
+2. In SAM Messages, open Settings → Mirror texts to Matrix, and sign in.
+3. Press **Verify this phone**, accept in Element, and compare the seven pictures. Nothing is copied before this.
+
+**How it works**
+
+- **One account, both sides.** You sign in with your own Matrix account. Each text conversation gets its own encrypted room.
+- **Only devices you verified can read the texts.** A new sign-in to your account gets nothing until you verify it.
+- **Sending replies as texts** is a separate switch, **off** until you turn it on, because anyone who can use one of your verified devices could then text from your number. It goes back to off every time you sign in.
+- **What gets sent as a text:** only a plain message you typed, encrypted, from a verified device, in a room this app made. Never edits, files, notices or unencrypted messages. A refused message gets a note in the room.
+- **Late replies:** if the phone was offline for more than an hour, it doesn't send the old reply. It says so in the room.
+- **Never sent twice:** a reply is marked as handled before it's sent. If the phone dies at that exact moment, the reply is lost instead of doubled.
+- **No connection:** copies wait on the phone (up to 500) and go out by themselves later, also after a restart. One that is over two minutes late shows when the text really came.
+- **If a text fails,** a note appears in the room.
+- **If you leave a room** in Element, the next text makes a new one.
+- **If you reset your Matrix identity,** copying pauses and a notification asks you to verify again. Texts from the pause are copied after that.
+- **Key backup:** if your account has one, the phone adds its keys, so a new Element can read older texts.
+- **Battery:** replies need a constant connection, so Android shows a quiet notification while that switch is on.
+- **If the server signs you out,** the phone shows a notification and stops copying.
+- **Needs https** with a certificate the phone already trusts.
+
+**What the homeserver can still see:** the phone number in each room's name, and when messages were sent. Not what they say.
+
+**Not yet:** picture messages (MMS) aren't copied, only texts. Signing out and in again makes new rooms. Push through ntfy.
+
 ### Stage 2: full Matrix chats in the same inbox
 
 - Matrix rooms show up next to SMS threads, with a clear icon on each conversation and filters.
@@ -68,9 +99,11 @@ What we found by inspecting `GrapheneOS/Messaging` on 2026-11-08:
 
 ## Extras for autistic and ADHD users
 
-- Reply templates for common responses.
+In 1.10.3-sama6, tested on an emulator with keys only:
+
+- Reply templates for common responses ("Quick replies").
 - Scheduled send, so you can write now and send at a sensible hour.
-- A short undo-send window (a few seconds) to catch impulsive sends.
+- A short undo-send window (a few seconds) to catch impulsive sends. **Off** until you turn it on. Texts to emergency numbers (911, 112, 999, 000, 988 and your phone's own list) always go out at once.
 - "Read later", which marks a thread to come back to without leaving it unread forever.
 
 ## Sources

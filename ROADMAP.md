@@ -272,12 +272,12 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 - [x] Pick the base: **Fossify Messages** (GPL-3.0) — GrapheneOS Messaging still unlicensed; RCS dropped by the owner 2026-12-17 (D83).
 - [~] Rebrand fully: name, icon, package name. *In progress (D83): apps/SamaMessages fork + build/build-messages; applicationId org.superawesomemagical.messages.*
-- [ ] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later".
-- [ ] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client.
+- [~] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later". *Written in sama6 and tested on the flip emulator with keys only. Not tried on a real phone yet.*
+- [~] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client. *Works in sama7, end-to-end encrypted and verified by emoji: tested on the flip emulator with Element and a throwaway homeserver, not on a real phone yet. Builds before sama6 had no internet permission, so sync never worked in them. Still missing: picture messages.*
 - [ ] **Matrix stage 2:** full Matrix chats in the same inbox, using matrix-rust-sdk.
 - [ ] Push through UnifiedPush and your own ntfy server.
-- [ ] Always show the send channel ("Sending as SMS" or "Sending via Matrix"). The app never switches channels silently.
-- [ ] The Matrix part stays completely off until you sign in.
+- [~] Always show the send channel ("Sending as SMS" or "Sending via Matrix"). The app never switches channels silently. *"Sending as SMS" works in sama6; the MMS line isn't tested yet, and Matrix comes with stage 2.*
+- [x] The Matrix part stays completely off until you sign in. *Confirmed on the emulator: signed out, nothing is copied and nothing runs in the background.*
 - [ ] Android Auto support: messages read aloud and quick replies in the car (see [`docs/android-auto.md`](docs/android-auto.md)).
 
 ## Phase 8: AI integration
