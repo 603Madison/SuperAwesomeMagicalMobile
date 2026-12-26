@@ -865,7 +865,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D107: Quiet unknown callers 🏗
 **TL;DR:** when someone who isn't in your contacts calls, the phone stays quiet. You get a calm notification with "Reply with a text" and "Call back". Off until you turn it on.
 
-- **What (2026-12-25, owner's choice; tested on the emulator with hand-built apps and pretend calls; not yet: a full build, a real phone):** no ringing, no buzzing, and the screen stays off. The caller hears normal ringing, then voicemail.
+- **What (2026-12-25, owner's choice; in a full build on the emulator, tested with pretend calls 2026-12-26; not yet: a real phone):** no ringing, no buzzing, and the screen stays off. The caller hears normal ringing, then voicemail.
 - **No AI.** Nobody is recorded, and nothing leaves the phone. The other option was an AI that answers and talks. The owner picked the quiet one.
 - **You're still in charge.** You can answer from the notification while it rings.
 - **"Reply with a text"** offers four texts you can change. It opens the messages app with the text filled in. You send it.
@@ -873,7 +873,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Emergency calls aren't touched.** Android doesn't screen emergency callbacks it knows about. On top of that, we let every call ring for 24 hours after a call to an emergency number, and while Android's own pause on blocking lasts.
 - **When in doubt, it rings:** no permission, no answer in time, a crash, or a phone that hasn't been unlocked since it started.
 - **No beep during another call** either: Android skipped the ringtone for a silent call but not the call waiting tone. (Compiled only: the emulator can't do two calls at once.)
-- **Where:** Phone app > Settings > *Quiet unknown callers*, and Settings > Notifications (not checked yet: only a built-in app shows up there).
+- **Where:** Phone app > Settings > *Quiet unknown callers*, and Settings > Notifications.
 - **Later:** numbers you texted could ring too. That needs permission to read messages.
 - **How:** new app `SamaCalls` (`Ring.kt` is the rule, with unit tests), Dialer patch 0001 for the notifications, Telecomm patch 0001 for the tone.
 
@@ -895,7 +895,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D105: The assistant can do things on the phone 🏗
 **TL;DR:** ask the assistant for a timer, an app or the flashlight, and it does it. It asks you before each thing. Off until you turn it on.
 
-- **What (2026-12-25, tested on the emulator with a stand-in AI server; not yet: a full build, a real AI model, a real phone):** eight things: flashlight, timer, alarm, open an app, open a settings page, write a text message, media volume, and the phone's status (date and time, battery, silent or not).
+- **What (2026-12-25, in a full build on the emulator, tested with a stand-in AI server 2026-12-26; not yet: a real AI model, a real phone):** eight things: flashlight, timer, alarm, open an app, open a settings page, write a text message, media volume, and the phone's status (date and time, battery, silent or not).
 - **It asks each time.** A card says what will happen, with "Don't" and "Do it". For each thing you can pick "Ask me every time", "Do it without asking" or "Never".
 - **"Without asking" only counts while you're looking at the chat.** If you switched to something else, it waits and asks.
 - **What it can never do:** call anyone, send a message, pay, delete or install things, or change security settings. It can't read your messages, contacts, notifications or screen. For a text message it only opens the messages app with the text filled in. You send it.
@@ -930,5 +930,5 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **On by default.** Settings > Display > Lock screen > *Greeting and next up* > *Weather when nothing is next* turns it off.
 - **If the weather app is missing, stuck or crashes,** the line is empty, and events and reminders still work.
 - **Tested on the emulator** with a stand-in for the weather app: a new text shows right away, a too-old one goes away, and a stuck app doesn't hold anything up. The always-on display isn't checked yet.
-- **To do:** the weather app's own side (`app.northvane.weather.glance`). Until a version with it is on the phone, nothing shows.
+- **The weather app's own side** (`app.northvane.weather.glance`) is written and passed on the emulator 2026-12-26. It isn't released yet. Until a version with it is on the phone, nothing shows.
 - **How:** SAM Home (`WeatherGlance.kt`) asks the weather app and adds the text to its list; frameworks/base patch 0149 shows it.
