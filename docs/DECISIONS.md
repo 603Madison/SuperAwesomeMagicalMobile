@@ -844,6 +844,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Only settings you can see** on the page are listed. A page with no texts has no button.
 - **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
 - **Left out:** our own apps. They already explain themselves on the page.
+- **Can be switched off (2026-12-26, compiles, not tested on the emulator yet):** at the bottom of What's new (D103). Settings patch 0050 and LineageParts patch 0004.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
 
 ### D108: Calls on both phones 🏗
@@ -913,9 +914,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 
 - **What (2026-12-25, tested on the emulator with a pretend update; not with a real one yet):** *What's new* ends with "How your phone looks": one switch per new look, so you can undo it right there.
 - **"Ask me before the look changes"** is off by default. When it's on, new looks stay off after an update, and the update notification says they're waiting.
-- **Your choices win.** If you already switched something on or off yourself, an update leaves it alone. A new phone has nothing "new", so it lists nothing.
+- **Your choices win.** If you already switched something on or off yourself, an update leaves it alone. A new phone has nothing "new", so it only lists switches that no other page has.
 - **Never put off:** fixes and security updates.
 - **First two:** the next event or reminder on the lock screen (D97), and the weather there (D102).
+- **Third (2026-12-26, compiles, not tested on the emulator yet):** the question mark on settings pages (D99). No other page has this switch, so What's new always shows it.
 - **Rule:** **a change people see without asking for it needs a Settings.Secure switch and a line in `LookChanges.kt`.** Without that it can't be put off. Changes LineageOS or Android make themselves aren't covered.
 - **How:** SAM Home: `LookPlan.kt` decides (with unit tests), `LookChanges.kt` holds the list, `WhatsNewActivity.kt` shows the switches.
 

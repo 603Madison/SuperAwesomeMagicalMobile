@@ -1,9 +1,50 @@
-id: 2026-12-05
-Google Play, only if you want it
-• You can now install Google Play services and the Play Store as ordinary apps, with no special access. Nothing from Google is on the phone until you install it.
-• Each app has "Allow Google Play services" in its App info, off by default. Apps with it off can't see Google at all. Turn it on only for apps that need it, like a food ordering app.
-• Google Messages can then do RCS chats.
-• Settings → Apps → Sandboxed Google Play shows what's set up and anything missing.
+id: 2026-12-27
+The short version
+• From now on, updates install on the phone itself again, without a cable.
+• A few things look different. You can switch the new looks off at the bottom of this page.
+• Most of the new features stay off until you turn them on.
 
-Also in this update
-• Apps that ask for a network location get a working one instead of crashing.
+What you'll notice
+• Lock screen: your next event or reminder, starting two hours before. To see calendar events, allow the calendar in Settings → Display → Lock screen → Greeting and next up.
+• Settings pages have a question mark at the top. It explains each setting in plain words.
+• Settings → Wallpaper & style has everything about how the phone looks in one place. New there: four lock screen clocks and four fonts.
+• Our own apps have proper icons, clearer buttons and small text you can read.
+• When an app crashes, "Show details" tells you what happened.
+• When you install an app, you can choose whether it may use the network.
+
+Safer by itself
+• If you plug in a USB cable while the phone is locked, it only charges. For Android Auto with a cable, unlock the phone once when you plug it in.
+
+Speech to text
+• Apps can turn your speech into text on the phone itself. The sound never leaves the phone. English only for now.
+
+Texts
+• SAM Messages has quick replies, and "Read later" for texts you want to come back to.
+• Undo send gives you a few seconds to take a text back. It's off until you turn it on in SAM Messages → Settings.
+
+Calls and other devices (off until you turn them on)
+• Quiet unknown callers: numbers you don't know don't ring. You get a notification, and you can answer with a text. It's in Settings → Notifications.
+• Copy your texts to your own Matrix server, encrypted, and answer them from there. It's in SAM Messages → Settings → Mirror texts to Matrix.
+• Calls on both phones: use this phone's number from your other phone. It needs your own Matrix server. It's in Settings → Connected devices.
+• Emergency calls always go out from the phone you dial on.
+
+Calm and focus (off until you set it up)
+• Focus pauses the apps that distract you. Bedtime pauses apps at night. Your phone, texting and alarm apps are never paused. Both are in the Wellbeing app.
+• Driving: the phone goes quiet and dim while Android Auto is running, and calls still ring. The Android Auto app's checklist asks for the access it needs, once.
+
+AI (off until you set it up)
+• Pick your own AI server or Anthropic in Settings → System → AI. Apps have to ask before they use it, and you can see exactly what was sent.
+• The assistant can set a timer, open an app or turn on the flashlight. It asks you before each thing.
+
+Privacy and security choices
+• Protection level sets many settings at once: Relaxed, Balanced or Hardened. It's in Settings → Security & privacy → More security & privacy.
+• Servers this phone uses: pick ours, yours or off. It's in Settings → Network & internet.
+• Trusted networks: the VPN can switch off at home and on everywhere else. It's in Settings → Network & internet → SAM Network.
+• App info → Permissions has two new switches: Network and Sensors. Switch one off, and the app can't use it.
+• Storage Scopes and Contact Scopes: an app only sees the files or contacts you pick.
+• An extra PIN after your fingerprint, and a PIN that erases the phone. Both are off until you set them.
+
+Good to know
+• Background activity shows what uses the battery while the screen is off. It's in Settings → Battery.
+• Crashes and logs shows why an app stopped. It's in Settings → System.
+• Each type of emergency alert can be switched off. They're all on unless you change that.
