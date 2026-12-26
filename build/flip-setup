@@ -154,6 +154,12 @@ else
     good "SAM Store may install apps (the phone still asks you to confirm each one)"
   fi
 
+  # A call to the main phone (D108) has to come up on top of whatever is open. Harmless on
+  # older copies of SAM Messages, which don't ask for this.
+  if sh_ pm list packages "$MSG_PKG" | grep -q "package:$MSG_PKG\$"; then
+    sh_ appops set "$MSG_PKG" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1 || true
+  fi
+
 # --- 3. Home screen ------------------------------------------------------------------------
   step "Making SAM Home the home screen"
   if sh_ pm list packages "$HOME_PKG" | grep -q "package:$HOME_PKG\$"; then
