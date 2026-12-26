@@ -115,6 +115,18 @@ The phone's mail key opens the phone's own messaging app. SAM Home can point it 
 2. Press the mail key. If SAM Messages opens, you're done.
 3. If something else opens: **SAM Home settings → Teach a key**, press the mail key, then choose **Messages**.
 
+### If it still opens the wrong app
+
+**TL;DR:** on a phone with Magisk (root), run `./flip-mailkey` from the same folder as `flip-setup`.
+
+On this phone, TCL's own system most likely takes the mail key before any app hears about it. Then the key helper can't catch it, and "Teach a key" doesn't react to it either. `flip-mailkey` gives the key a standard name (`MESSENGER` becomes `ENVELOPE`), so TCL's system should leave it alone and the key helper gets it.
+
+- `./flip-mailkey --check` only looks and changes nothing.
+- `./flip-mailkey` adds a small Magisk module, `sama_mailkey`, and restarts the phone.
+- `./flip-mailkey --undo` takes it away.
+
+It copies the phone's own key list and changes that one line. It stops if the key has a different name, or if another module already changes the keys. **Not confirmed on a real phone yet.** Without Magisk there's no fix for now. The idea comes from the [Flip 2 community wiki](https://github.com/neutronscott/flip2/wiki).
+
 Any other spare key works the same way. To undo one, pick it in SAM Home settings and choose **Leave it to the phone**.
 
 **What the key helper can see:** Android shows it every key you press, because that's the only way to catch the mail key before the phone does. It acts only on keys you taught it and passes the rest on. It stores nothing, can't read the screen, and SAM Home has no internet permission. Without it, taught keys still work on the home screen.

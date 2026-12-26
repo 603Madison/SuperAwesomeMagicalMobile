@@ -104,7 +104,7 @@ podman run --rm --security-opt label=disable --userns=keep-id --network=none \
     done > apps.txt
   "
 rm -rf "$stage/unsigned"
-cp "$REPO_DIR/build/flip-setup" "$stage/flip-setup"
+cp "$REPO_DIR/build/flip-setup" "$REPO_DIR/build/flip-mailkey" "$stage/"
 rm -rf "$OUT"; mv "$stage" "$OUT"
 log "done: $OUT"
 cat "$OUT/apps.txt"

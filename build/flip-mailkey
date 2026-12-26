@@ -1,0 +1,108 @@
+#!/bin/bash
+# flip-mailkey: makes the mail key of a TCL Flip 2 / Dumbphone 2 reach SAM Home, on a phone
+# that has Magisk (root).
+#
+#   ./flip-mailkey          look, ask, then rename the key and offer to restart the phone
+#   ./flip-mailkey --check  only look; changes nothing
+#   ./flip-mailkey --undo   take it away again
+#
+# Why: TCL's system opens its own messaging app before any other app hears about the key, so
+# "Teach a key" can't catch it. Renaming the key in the phone's key list fixes that. It's done as
+# a small Magisk module (sama_mailkey), so the phone's own files stay as they are.
+# If the keys ever act up:  adb shell su -c 'touch /data/adb/modules/sama_mailkey/disable'
+# and restart the phone. The way to do this comes from https://github.com/neutronscott/flip2/wiki
+set -uo pipefail
+
+mode=apply
+case "${1:-}" in
+  "") ;; --check) mode=check ;; --undo) mode=undo ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
+esac
+
+# This part runs on the phone, as root. It ends with one RESULT line.
+phone_part() { cat <<'PHONE'
+KL=${KL:-/system/usr/keylayout/matrix-keypad.kl}
+MODS=${MODS:-/data/adb/modules}
+M=$MODS/sama_mailkey
+end() { echo "RESULT $*"; exit 0; }
+[ "$(id -u)" = 0 ] || end noroot
+[ -d "$MODS" ] || end nomagisk
+if [ "$1" = undo ]; then
+  [ -d "$M" ] || end notthere
+  rm -rf "$M" && end undone || end failed
+fi
+echo "Magisk modules: $(ls "$MODS" | tr '\n' ' ')"
+[ -f "$KL" ] || end nofile
+line=$(grep -E '^key[[:space:]]+30[[:space:]]' "$KL")
+echo "The mail key now: $line"
+other=$(ls "$MODS"/*/system/usr/keylayout/matrix-keypad.kl 2>/dev/null | grep -v "/sama_mailkey/")
+[ -z "$other" ] || { echo "Another module changes the keys: $other"; end other; }
+case "$line" in
+  *ENVELOPE*) end already ;;
+  *MESSENGER*) ;;
+  *) end unknown ;;
+esac
+[ -f "$M/system/usr/keylayout/matrix-keypad.kl" ] && [ ! -f "$M/disable" ] && end restart
+[ "$1" = check ] && end can
+rm -rf "$M"
+mkdir -p "$M/system/usr/keylayout" || end failed
+new=$M/system/usr/keylayout/matrix-keypad.kl
+sed -E '/^key[[:space:]]+30[[:space:]]/s/MESSENGER/ENVELOPE/' "$KL" > "$new"
+# Only that one line may differ. Otherwise the keypad could stop working, so take it back.
+rest() { grep -vE '^key[[:space:]]+30[[:space:]]' "$1" | md5sum; }
+if [ "$(rest "$new")" != "$(rest "$KL")" ] || [ "$(wc -l < "$new")" != "$(wc -l < "$KL")" ] ||
+   [ "$(grep -cE '^key[[:space:]]+30[[:space:]]+ENVELOPE' "$new")" != 1 ]; then
+  rm -rf "$M"; end failed
+fi
+cat > "$M/module.prop" <<'PROP'
+id=sama_mailkey
+name=SAM mail key
+version=1
+versionCode=1
+author=SuperAwesomeMagicalMobile
+description=Lets SAM Home handle the mail key. Remove this module to undo it.
+PROP
+chmod 755 "$M" "$M/system" "$M/system/usr" "$M/system/usr/keylayout"
+chmod 644 "$new" "$M/module.prop"
+chcon -R u:object_r:system_file:s0 "$M/system" 2>/dev/null
+sync
+end done
+PHONE
+}
+
+command -v adb >/dev/null || { echo "adb isn't installed."; exit 1; }
+[ "$(adb devices | awk 'NR>1 && $2=="device"' | wc -l)" = 1 ] || { echo "Plug in exactly one phone, with USB debugging on."; exit 1; }
+if ! adb shell command -v su | grep -q su; then
+  echo "This phone has no root for adb (no \"su\"), even if a Magisk app is installed."; exit 1
+fi
+
+if [ $mode = apply ]; then
+  read -r -p "Rename the mail key with a small Magisk module, so SAM Home can use it? [Y/n] " r
+  [[ $r =~ ^[Nn] ]] && exit 0
+fi
+echo "The phone may ask whether \"Shell\" gets root. Choose Grant (you have about 10 seconds)."
+tmp=$(mktemp); phone_part > "$tmp"
+adb push "$tmp" /data/local/tmp/sama-mailkey.sh >/dev/null; rm -f "$tmp"
+out=$(adb shell "su -c 'sh /data/local/tmp/sama-mailkey.sh $mode'" 2>&1 | tr -d '\r')
+adb shell rm -f /data/local/tmp/sama-mailkey.sh
+echo "$out" | grep -v '^RESULT'
+restart=0
+case "$(echo "$out" | sed -n 's/^RESULT //p' | tail -1)" in
+  done) echo "OK: the mail key is renamed. It works after a restart."; restart=1 ;;
+  undone) echo "OK: taken away. The mail key goes back to normal after a restart."; restart=1 ;;
+  restart) echo "Already installed, but not active yet. Restart the phone."; restart=1 ;;
+  can) echo "This phone can do it. Run ./flip-mailkey to go ahead." ;;
+  already) echo "The mail key is already renamed. If it still opens the wrong app, turn on the key"
+           echo "helper: SAM Home settings -> Key helper." ;;
+  notthere) echo "It wasn't installed. Nothing to undo." ;;
+  other) echo "Stopped, nothing changed: another module already changes the keys. Send me the lines above." ;;
+  unknown) echo "Stopped, nothing changed: this phone names its mail key differently. Send me the lines above." ;;
+  nofile) echo "Stopped, nothing changed: this phone has no matrix-keypad key list." ;;
+  nomagisk) echo "Stopped, nothing changed: root works, but there's no Magisk module folder." ;;
+  noroot|"") echo "Nothing changed: the phone didn't give root to adb. Open the Magisk app on the phone,"
+      echo "then Superuser, and allow \"Shell\". Then run this again." ;;
+  *) echo "It didn't work, and nothing was left behind." ;;
+esac
+if [ $restart = 1 ] && [ $mode != check ]; then
+  read -r -p "Restart the phone now? [Y/n] " r; [[ $r =~ ^[Nn] ]] || adb reboot
+fi
