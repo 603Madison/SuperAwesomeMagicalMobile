@@ -115,6 +115,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D113 | Kernel hardening on Google's kernel: scramble apps' own filters now; two boot options wait for a try on the phone | 🏗 |
 | D114 | Block dynamic code for the OS itself: looked into and measured; waits, because it needs a full build, a try on the phone and a way to switch it off | ⏸ |
 | D115 | Root: a small tool of our own that gives an app one job for a limited time, instead of KernelSU; design only, three questions for the owner | ⏳ |
+| D116 | Google in its own space: use Android's Private Space instead of building our own; fix the missing switch and the texts, and write a guide | 🏗 |
 
 ---
 
@@ -870,6 +871,20 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Not tested yet, needs a full build:** Paste on the keyboard, Paste in browsers and other apps with their own text boxes, and the settings pages.
 - **The idea is from GrapheneOS** (September 2026). The code is our own.
 - **How:** frameworks/base patch 0154 (`ClipboardService` decides) and Settings patch 0047.
+
+### D116: Google in its own space 🏗
+**TL;DR:** if you want Google's apps but away from everything else, put them in Android's Private Space. It already worked almost completely, so we don't build our own. We fixed what was missing and wrote a [guide](sandboxed-google-play.md#keep-google-in-its-own-space-d116).
+
+- **What already worked** (emulator, 2026-12-26, real Play services and a small test app): Google is invisible to the main side, stops when the space locks with the phone, and is gone when you delete the space. The per-app switch (D76) and the location reroute work in there too.
+- **What we fixed:**
+  - App info didn't show "Allow Google Play services" for apps in the space, because it looked for Google on the main side.
+  - The Sandboxed Google Play page said Google wasn't on the phone, even when it was in the space. It now talks about this side only, and has a button to the Security settings.
+  - Android's setup screen for the space told people to make a Google account. Ours says you don't need one.
+- **The lock setting stays Android's default:** the space locks with the phone. That's the most private choice, but apps in there get no messages while it's locked. The guide says how to change it.
+- **Still about Google accounts:** the setup's "learn more" link opens Google's help page, and one leftover message ("Sign in to an account to use with your private space") wasn't changed. The new texts are English only.
+- **Not decided here:** where Google's apps come from. For now you install them from a computer.
+- **Not tested yet:** the Play Store, signing in, real apps, a real phone, and the new setup wording on screen. Needs a full build.
+- **How:** Settings patch 0049 and GmsCompat patch 0006.
 
 ### D115: How root will work ⏳
 **TL;DR:** D9 says what root must be like. This is how we'd build it. We recommend a small tool of our own over KernelSU. An app gets one named job for a limited time, not full root. Design only, no code. The full design is in [root.md](root.md).
