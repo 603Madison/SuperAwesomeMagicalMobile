@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:02:55 -0500
+Subject: [PATCH] pantah: optional kernel boot hardening
+
+Two protections the prebuilt kernel has but leaves off:
+randomize_kstack_offset and page_alloc.shuffle. Only with
+SAMA_KERNEL_BOOT_HARDENING=true, because they need a try on the phone.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: I4c33dd774b469b0a7a2d8e31393a08cf6a1732b1
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index c09f6fb..0570d70 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -13,6 +13,14 @@ include device/google/gs201/BoardConfig-common.mk
+ # Kernel
+ BOARD_KERNEL_CMDLINE += swiotlb=noforce
+ 
++# SuperAwesomeMagicalMobile (D113): two protections this kernel has, but leaves off. The kernel
++# stack starts at a slightly different place in every system call, and free memory is handed out in
++# a shuffled order. Off unless asked for: a kernel that doesn't like them can't be tested on the
++# emulator, so the first build with them goes on the phone by hand.
++ifeq ($(SAMA_KERNEL_BOOT_HARDENING),true)
++BOARD_KERNEL_CMDLINE += randomize_kstack_offset=on page_alloc.shuffle=1
++endif
++
+ # Kernel modules
+ BOARD_VENDOR_KERNEL_RAMDISK_KERNEL_MODULES_BLOCKLIST_FILE := $(DEVICE_PATH)/recovery/modules.blocklist.vendor_kernel_boot
+ BOARD_VENDOR_KERNEL_RAMDISK_KERNEL_MODULES_LOAD_RAW := $(strip $(shell cat $(DEVICE_PATH)/recovery/modules.load.vendor_kernel_boot))

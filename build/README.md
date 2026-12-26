@@ -68,6 +68,8 @@ If a background job has finished, starting it again just works. The old run's lo
 
 **Done means:** the log ends with `job '<name>' finished OK`. Any failure prints a line with `ERROR`.
 
+**Trying the two extra kernel boot options (D113):** `SAMA_KERNEL_BOOT_HARDENING=true build/sama-build start pixel` makes a Pixel release that has them. Don't publish it: install it by hand on a phone you can recover with a cable. Without the variable, a build never has them.
+
 ## Viewing the emulator in your browser
 
 > **TL;DR:** run `build/sama-build start view`, wait 2 minutes, open `https://10.151.4.123:6080` on any device at home, accept the certificate warning the first time, and enter the password from `build/sama-build password`.

@@ -112,6 +112,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D108 | Calls on both phones: the main phone carries calls for your other phone, over your own Matrix account | 🏗 |
 | D111 | Wait until I press Paste: apps can't see what you copied until you paste; off by default, with a switch per app | 🏗 |
 | D112 | Only run the code it came with: a switch per app that blocks code an app downloads or makes itself; off by default | 🏗 |
+| D113 | Kernel hardening on Google's kernel: scramble apps' own filters now; two boot options wait for a try on the phone | 🏗 |
 
 ---
 
@@ -867,6 +868,39 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Not tested yet, needs a full build:** Paste on the keyboard, Paste in browsers and other apps with their own text boxes, and the settings pages.
 - **The idea is from GrapheneOS** (September 2026). The code is our own.
 - **How:** frameworks/base patch 0154 (`ClipboardService` decides) and Settings patch 0047.
+
+### D113: Kernel hardening on Google's kernel 🏗
+**TL;DR:** the kernel is the innermost part of the phone. Google's Pixel 7 kernel already has most of the protections we wanted. We found one real gap that we can close now, and two extra protections that need a try on the phone first. The rest needs a kernel of our own (D35).
+
+**1. Closed now: apps' own filters.** An app may hand the kernel small filter programs, and the kernel turns them into machine code. Numbers in the filter used to end up in that code unchanged. That's a known trick for planting instructions in the kernel. Now those numbers are scrambled.
+- You don't see anything of it. Filters from apps can be a tiny bit slower. Android's own network programs don't change.
+- Developers: performance tools no longer show BPF programs by name.
+- Turn it off: `adb root`, then `adb shell setprop persist.sama.bpf_jit_harden 0`, and restart. That needs a test build: normal releases don't have `adb root`.
+
+**2. Waiting for a try on the phone: two boot options.** Google's kernel has them, but leaves them off.
+- `randomize_kstack_offset=on`: the kernel's work area starts in a slightly different place each time.
+- `page_alloc.shuffle=1`: free memory is handed out in a shuffled order.
+- They're only in a build made with `SAMA_KERNEL_BOOT_HARDENING=true`. Automatic releases never have them. If a phone doesn't start with them, that can't be fixed from Settings, so the first build with them goes on by hand, with the owner there.
+
+**3. Looked at, no change needed**
+
+| What | Why it's fine already |
+|---|---|
+| Random places in memory for apps (`mmap_rnd_bits`) | Android already sets it to the maximum |
+| Apps loading BPF programs | The security rules (SELinux) only allow Android's own loader |
+| io_uring | Not on the list of system calls apps may make |
+| Kernel log and performance counters | Apps can't read the log; only debugging tools get the counters |
+| Old terminal drivers loading by themselves (`ldisc_autoload`) | The kernel has no way to load modules by itself here |
+
+**4. Already in Google's kernel (6.1):** checks on where code may jump (CFI, shadow call stack), memory wiped before use, protected free lists, checked copies to and from apps, out-of-bounds checks, KFENCE, a random kernel address, and no user namespaces, kexec or `/dev/mem`.
+
+**5. Needs our own kernel (D35):** clearing registers after each function, page table checks, refusing every unsigned module, lockdown, Yama, Landlock, a 48-bit address space (also wanted for hardened_malloc, D84), and leaving out parts we don't use, such as io_uring and hibernation.
+
+- **Not doing:** `init_on_free` (wipe memory when it's freed) stays off (D84).
+- **Status (2026-12-26):** written.
+  - **Works on the emulator,** with only the network loader swapped in: an app's filter comes out scrambled, Android's own programs don't, filters still work, and the off switch works. The emulator also starts with the two boot options, but it has a different kernel and a different kind of processor.
+  - **Not tested yet:** a full build, setting it during startup, and anything on the Pixel 7.
+- **How:** Connectivity patch 0006 (`NetBpfLoad`, the only program allowed to change this setting) and device/google/pantah patch 0003.
 
 ### D112: Only run the code it came with 🏗
 **TL;DR:** some apps download more code after you install them, and break-ins often work that way too. With this on for an app, the phone only runs the code that came with it. Off until you turn it on.

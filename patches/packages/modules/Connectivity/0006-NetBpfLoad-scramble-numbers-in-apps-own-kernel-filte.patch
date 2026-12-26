@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sat, 26 Dec 2026 13:02:55 -0500
+Subject: [PATCH] NetBpfLoad: scramble numbers in apps' own kernel filters
+
+An app may hand the kernel small filter programs, for a socket or for
+seccomp. The kernel turns them into machine code. The numbers in them end
+up in that code unchanged, which is a known way to plant instructions in
+the kernel.
+
+Set net.core.bpf_jit_harden to 1: programs from unprivileged processes get
+their numbers scrambled. The ones we load ourselves are left alone. Only
+the BPF loader may write this setting, so it can't go in an init script.
+
+Off: persist.sama.bpf_jit_harden=0 and a restart.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: I21b9f06d4e0424eba01472c1f5e5a043c7913ef3
+
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 7ba3247..14f0d7c 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -1760,6 +1760,15 @@ static int doLoad(char** argv, char * const envp[]) {
+         // (Note: this (open) will fail with ENOENT 'No such file or directory' if
+         //  kernel does not have CONFIG_HAVE_EBPF_JIT=y)
+         if (!writeFile("/proc/sys/net/core/bpf_jit_kallsyms", "1\n")) return 25;
++
++        // SuperAwesomeMagicalMobile (D113): when an app hands the kernel a small filter program
++        // (for a socket or for seccomp), scramble the numbers in it, so that they can't be used
++        // to smuggle machine code into the kernel. 1 = only for programs from unprivileged
++        // processes, so nothing we load below is affected. The kernel then also hides BPF
++        // programs from kallsyms. Off: persist.sama.bpf_jit_harden=0 and a restart.
++        // It's an extra: if the kernel refuses, carry on (writeFile logs it).
++        writeFile("/proc/sys/net/core/bpf_jit_harden",
++                  GetProperty("persist.sama.bpf_jit_harden", "1") == "0" ? "0\n" : "1\n");
+     }
+ 
+     // Create all the pin subdirectories
