@@ -1,0 +1,9 @@
+SAM Places: the list of towns and postal codes
+
+The list is made from data by GeoNames (https://www.geonames.org), licensed under
+Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/).
+
+We changed it: we kept only some places and columns, shortened the names used for
+searching, and left out military post offices. build/places-data in our repository
+does this. GeoNames provides the data "as is", without warranty, and doesn't endorse
+this project.

@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 SuperAwesomeMagicalMobile
+# SPDX-License-Identifier: Apache-2.0
+"""Makes the list of places for SAM Places (D109) from GeoNames' free data (CC BY 4.0).
+
+  build/places-data [download folder]
+
+Downloads what's missing into the folder (default ~/projects/android/geonames) and writes
+rom/vendor/sama/packages/SamaPlaces/assets. The result is in git, so a normal build doesn't need
+this. Run it when the list should be newer: delete the folder first.
+
+What goes in: towns with 1000+ people in the US and Canada, 5000+ elsewhere, every capital and
+region seat, US ZIP codes, and the first half of Canadian postal codes.
+
+The files, all plain UTF-8 text with tabs, made for binary search without loading them:
+  places.tsv   sorted by latitude: lat, lon (1/10000 degrees), people, kind, name, region, country, code
+               kind: p = town, s = part of a town, z = postal code
+  names.tsv    sorted by name in UTF-8 order: simplified name, byte offset into places.tsv
+  regions.tsv  country.region, name
+  countries.tsv  code, 3-letter code, name
+"""
+import io
+import os
+import re
+import sys
+import unicodedata
+import urllib.request
+import zipfile
+
+DUMP = "https://download.geonames.org/export/dump/"
+ZIPS = "https://download.geonames.org/export/zip/"
+FILES = {
+    "cities1000.zip": DUMP, "admin1CodesASCII.txt": DUMP, "countryInfo.txt": DUMP,
+    "US.zip": ZIPS, "CA.zip": ZIPS,
+}
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(HERE, "rom/vendor/sama/packages/SamaPlaces/assets")
+
+NEAR_HOME = {"US", "CA"}
+SEATS = {"PPLC", "PPLA"}
+GONE = {"PPLH", "PPLQ", "PPLW", "PPLCH"}  # historical, abandoned, destroyed
+MANY_NAMES_FROM = 100_000
+CANADA = {
+    "Alberta": "AB", "British Columbia": "BC", "Manitoba": "MB", "New Brunswick": "NB",
+    "Newfoundland and Labrador": "NL", "Northwest Territories": "NT", "Nova Scotia": "NS",
+    "Nunavut": "NU", "Ontario": "ON", "Prince Edward Island": "PE", "Quebec": "QC",
+    "Saskatchewan": "SK", "Yukon": "YT",
+}
+
+# Keep in step with simplify() in PlaceBook.kt. PlaceBookTest compares the two on the real list.
+LETTERS = str.maketrans({
+    "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "æ": "ae", "œ": "oe", "ı": "i",
+})
+WORDS = {"saint": "st", "sainte": "ste", "mount": "mt", "fort": "ft"}
+
+
+def simplify(name):
+    text = unicodedata.normalize("NFKD", name).lower()
+    out = []
+    for c in text.translate(LETTERS):
+        kind = unicodedata.category(c)
+        if kind[0] == "M" or c in "'’‘ʻʼ`.":
+            continue
+        out.append(c if kind[0] == "L" or kind == "Nd" else " ")
+    return " ".join(WORDS.get(w, w) for w in "".join(out).split())
+
+
+def latin(name):
+    return all(not c.isalpha() or "LATIN" in unicodedata.name(c, "") for c in name)
+
+
+def read(folder, name, member=None):
+    path = os.path.join(folder, name)
+    if not os.path.exists(path):
+        print("downloading", name)
+        request = urllib.request.Request(FILES[name] + name, headers={"User-Agent": "places-data/1.0"})
+        with urllib.request.urlopen(request, timeout=300) as r, open(path + ".part", "wb") as f:
+            f.write(r.read())
+        os.rename(path + ".part", path)
+    if member:
+        with zipfile.ZipFile(path) as z:
+            data = z.read(member)
+    else:
+        with open(path, "rb") as f:
+            data = f.read()
+    for line in io.StringIO(data.decode("utf-8"), newline="\n"):
+        line = line.rstrip("\r\n")
+        if line and not line.startswith("#"):
+            yield line.split("\t")
+
+
+def units(text):
+    return round(float(text) * 10000)
+
+
+def write(name, lines):
+    path = os.path.join(OUT, name)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.writelines(line + "\n" for line in lines)
+    print(f"{name}: {len(lines)} lines, {os.path.getsize(path) / 1e6:.1f} MB")
+
+
+def main():
+    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/projects/android/geonames")
+    os.makedirs(folder, exist_ok=True)
+    os.makedirs(OUT, exist_ok=True)
+
+    region_code = {}
+    regions = []
+    for code, name, *_ in read(folder, "admin1CodesASCII.txt"):
+        country, region = code.split(".", 1)
+        short = CANADA[name] if country == "CA" else region
+        region_code[code] = short
+        regions.append(f"{country}.{short}\t{name}")
+    known = {r.split("\t")[0] for r in regions}
+    countries = [f"{c[0]}\t{c[1]}\t{c[4]}" for c in read(folder, "countryInfo.txt")]
+
+    rows = []  # (lat, lon, people, kind, name, region, country, code, extra names)
+    towns = set()
+    for c in read(folder, "cities1000.zip", "cities1000.txt"):
+        name, plain, others, lat, lon, feature, country = c[1], c[2], c[3], c[4], c[5], c[7], c[8]
+        people = int(c[14] or 0)
+        if feature in GONE or re.match(r"Ct \d+$", name):  # "Ct 0001": a Canadian census tract
+            continue
+        if country not in NEAR_HOME and people < 5000 and feature not in SEATS:
+            continue
+        region = region_code.get(f"{country}.{c[10]}", c[10])
+        # "Paris 01 Louvre" is listed as a town of its own, like Marseille's PPLA5 districts.
+        part = feature in ("PPLX", "PPLA5") or (country == "FR" and re.search(r" \d\d\b", name))
+        names = {plain}
+        if people >= MANY_NAMES_FROM:
+            # Three letters or fewer are mostly airport codes.
+            names |= {n for n in others.split(",") if len(n) > 3 and latin(n)}
+        rows.append((units(lat), units(lon), people, "s" if part else "p",
+                     name, region, country, "", names))
+        towns.add((simplify(name), region, country))
+
+    for file in ("US", "CA"):
+        for c in sorted(read(folder, file + ".zip", file + ".txt"), key=lambda c: c[1]):
+            country, code, place, region = c[0], c[1], c[2], c[4]
+            # Not military post offices (FPO, APO): their spots on the map are made up.
+            if f"{country}.{region}" not in known or not c[9] or not c[10]:
+                continue
+            # "Eastern Alberta (St. Paul)": the town is easier to recognize than the area.
+            inside = re.search(r"\(([^()/]+)", place)
+            name = (inside.group(1) if inside and country == "CA" else place).strip()
+            # Small towns that are only in the postal list can be found by name too.
+            town = (simplify(name), region, country)
+            names = set() if town in towns else {name}
+            towns.add(town)
+            rows.append((units(c[9]), units(c[10]), 0, "z", name, region, country, code, names))
+
+    rows.sort(key=lambda r: r[:8])
+    places, keys, offset = [], set(), 0
+    for lat, lon, people, kind, name, region, country, code, names in rows:
+        line = f"{lat}\t{lon}\t{people}\t{kind}\t{name}\t{region}\t{country}\t{code}"
+        places.append(line)
+        wanted = {simplify(n) for n in names}
+        wanted.add(simplify(code) if kind == "z" else simplify(name))
+        keys |= {(key.encode(), offset) for key in wanted if key}
+        offset += len(line.encode()) + 1
+    write("places.tsv", places)
+    write("names.tsv", [f"{key.decode()}\t{at}" for key, at in sorted(keys)])
+    write("regions.tsv", sorted(regions))
+    write("countries.tsv", sorted(countries))
+
+
+main()

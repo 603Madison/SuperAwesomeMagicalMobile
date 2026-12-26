@@ -27,6 +27,10 @@ Third-party work this project includes or adapts:
   sherpa-onnx project) and Silero VAD (MIT) for understanding speech. The full
   credits are in apps/SamaVoice/LISTEN-CREDITS and on the phone.
 
+- SAM Places: the list of towns and postal codes comes from GeoNames
+  (https://www.geonames.org, CC BY 4.0), shortened by build/places-data. The full
+  credits are in rom/vendor/sama/packages/SamaPlaces/PLACES-CREDITS and on the phone.
+
 - WireGuard tunnel library (Apache-2.0), used by SAM Network.
 
 - FUTO Keyboard (FUTO Source First License 1.1), shipped unmodified as a
