@@ -598,3 +598,12 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Status (2026-12-19):** SAM Home (flip) built and tested on the emulator with keys only. SAM Messages installs and becomes the texting app, but needs the focus ring and the Commons fix (see [flip2.md](flip2.md#known-problems)) before it's usable without a touchscreen.
 - **SAM Wi-Fi is its own app (2026-12-22):** free Wi-Fi spots (D79) need internet access, and SAM Home promises it has none. It uses Android 11's Wi-Fi suggestions and the same page helper as the Pixel. No VPN rule yet, so the consent screen says plainly that free Wi-Fi isn't private.
 - **Pop-ups only act on keys pressed inside them (2026-12-22):** letting go of the key that opened a pop-up used to count as Save or Close.
+
+### D101: Matrix sign-in by browser or QR code 🏗
+- **What (owner, 2026-12-25):** the owner uses SSO. On a full-size phone: type the server address, press Continue, sign in in the browser. On the flip phone: scan a QR code to pair. The server is Tuwunel.
+- **Browser:** Matrix's own SSO sign-in (`m.login.sso`), which most homeservers have. The page opens in the browser, never inside the app, so the app can't see the password.
+- **QR code:** the OAuth device grant (RFC 8628). The flip shows the code and the other phone approves it. This isn't Element's own "Link new device" QR code, because that one needs the new phone to have a camera or a much bigger protocol. The two phones still have to be verified by emoji afterwards.
+- **Only what the server offers is shown.** If QR pairing isn't offered, the app says so.
+- **Tuwunel 2.1.1:** it refuses to register an app that can only pair. So the app also lists a return address on the phone itself (`http://127.0.0.1/`), which pairing never uses.
+- **Tokens:** sign-ins made by QR code run out and are renewed by the app, one at a time, because a server may treat an old renewal token as stolen and sign the phone out. Signing out also ends the sign-in on the server.
+- **Accepted risk:** another app on the phone could claim the browser's return link and catch the one-time code in it. The code works once, for two minutes, and a random value makes sure we only accept a sign-in we started. A thief would still get no texts, because an unverified device is never sent keys.

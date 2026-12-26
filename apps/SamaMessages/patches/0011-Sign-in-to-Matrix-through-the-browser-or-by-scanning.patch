@@ -1,0 +1,1932 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Fri, 25 Dec 2026 12:16:18 -0500
+Subject: [PATCH] Sign in to Matrix through the browser, or by scanning a QR
+ code
+
+You type only the server's address. The app then asks the server which ways it
+offers: signing in in the browser (SSO), pairing with another phone by QR code
+(the OAuth device grant), or a username and password.
+
+Access tokens that run out are renewed, one caller at a time, and signing out
+takes the sign-in back on the server too.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ app/build.gradle.kts                          |   2 +
+ app/src/main/AndroidManifest.xml              |  25 ++
+ .../fossify/messages/matrix/MatrixCrypto.kt   |   5 +-
+ .../org/fossify/messages/matrix/MatrixHttp.kt |  34 +-
+ .../fossify/messages/matrix/MatrixManager.kt  | 222 ++++++++----
+ .../messages/matrix/MatrixPairActivity.kt     | 171 +++++++++
+ .../fossify/messages/matrix/MatrixPairing.kt  | 159 +++++++++
+ .../messages/matrix/MatrixReturnActivity.kt   |  22 ++
+ .../fossify/messages/matrix/MatrixScreen.kt   | 100 ++++++
+ .../fossify/messages/matrix/MatrixServer.kt   | 155 +++++++++
+ .../messages/matrix/MatrixSignInActivity.kt   | 328 +++++++++++++-----
+ .../fossify/messages/matrix/MatrixTokens.kt   | 135 +++++++
+ .../messages/matrix/MatrixVerifyActivity.kt   |   7 +-
+ app/src/main/res/values/strings.xml           |  25 +-
+ .../messages/matrix/MatrixServerTest.kt       | 119 +++++++
+ gradle/libs.versions.toml                     |   3 +
+ 16 files changed, 1327 insertions(+), 185 deletions(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixPairActivity.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixPairing.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixReturnActivity.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixScreen.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixServer.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixTokens.kt
+ create mode 100644 app/src/test/kotlin/org/fossify/messages/matrix/MatrixServerTest.kt
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index da889a31..078e8690 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -160,6 +160,8 @@ dependencies {
+     implementation(libs.bundles.room)
+     // SuperAwesomeMagicalMobile: end-to-end encryption for Matrix sync (matrix-rust-sdk, Apache-2.0)
+     implementation(libs.matrix.crypto)
++    // SuperAwesomeMagicalMobile: drawing the sign-in QR code (ZXing, Apache-2.0)
++    implementation(libs.zxing.core)
+     ksp(libs.androidx.room.compiler)
+     detektPlugins(libs.compose.detekt)
+ }
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index fabedf09..f3011f98 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -128,11 +128,36 @@
+ 
+         <activity
+             android:name=".matrix.MatrixSignInActivity"
++            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+             android:exported="false"
+             android:label="@string/sama_matrix_title"
+             android:theme="@style/AppTheme"
+             android:parentActivityName=".activities.SettingsActivity" />
+ 
++        <activity
++            android:name=".matrix.MatrixPairActivity"
++            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
++            android:exported="false"
++            android:label="@string/sama_matrix_pair"
++            android:theme="@style/AppTheme"
++            android:parentActivityName=".matrix.MatrixSignInActivity" />
++
++        <!-- The browser comes back here after signing in (D101). -->
++        <activity
++            android:name=".matrix.MatrixReturnActivity"
++            android:excludeFromRecents="true"
++            android:exported="true"
++            android:noHistory="true"
++            android:taskAffinity=""
++            android:theme="@android:style/Theme.NoDisplay">
++            <intent-filter>
++                <action android:name="android.intent.action.VIEW" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <category android:name="android.intent.category.BROWSABLE" />
++                <data android:scheme="${applicationId}" android:host="matrix-sign-in" />
++            </intent-filter>
++        </activity>
++
+         <activity
+             android:name=".activities.SettingsActivity"
+             android:configChanges="orientation"
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+index c30f4d27..0ba92678 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+@@ -31,6 +31,7 @@ import java.security.MessageDigest
+ import java.util.concurrent.atomic.AtomicLong
+ 
+ internal class MatrixCrypto private constructor(
++    private val context: Context,
+     val session: MatrixSession,
+     val machine: OlmMachine,
+ ) : AutoCloseable {
+@@ -173,7 +174,7 @@ internal class MatrixCrypto private constructor(
+         machine.markRequestAsSent(id, type, answer.text)
+ 
+     private fun ask(method: String, path: String, body: String?) =
+-        MatrixHttp.ask(method, "${session.base}/_matrix/client/$path", body, session.token)
++        MatrixTokens.ask(context, session, method, path, body)
+ 
+     // ------------------------------------------------------------------ Key backup
+ 
+@@ -249,7 +250,7 @@ internal class MatrixCrypto private constructor(
+             } catch (e: LinkageError) {
+                 throw IllegalStateException("no encryption library for this kind of phone", e)
+             }
+-            return MatrixCrypto(session, machine)
++            return MatrixCrypto(context.applicationContext, session, machine)
+         }
+ 
+         fun deleteAll(context: Context) {
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt
+index 663e8940..d7bec3c0 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt
+@@ -9,8 +9,11 @@ import java.net.HttpURLConnection
+ import java.net.URL
+ import java.net.URLEncoder
+ 
+-/** One sign-in: which server, who, and which device the server thinks this phone is. */
+-internal data class MatrixSession(val base: String, val token: String, val userId: String, val deviceId: String) {
++/**
++ * One sign-in: which server, who, and which device the server thinks this phone is. The access token
++ * isn't part of it, because that can change while the sign-in stays the same (MatrixTokens).
++ */
++internal data class MatrixSession(val base: String, val userId: String, val deviceId: String) {
+     companion object {
+         const val KEY_HOMESERVER = "homeserver"    // normalised base URL, e.g. https://matrix.example.org
+         const val KEY_TOKEN = "access_token"
+@@ -19,9 +22,9 @@ internal data class MatrixSession(val base: String, val token: String, val userI
+ 
+         fun read(prefs: SharedPreferences): MatrixSession? {
+             fun value(key: String) = prefs.getString(key, null)?.takeIf { it.isNotEmpty() }
++            value(KEY_TOKEN) ?: return null     // without one you're signed out
+             return MatrixSession(
+                 value(KEY_HOMESERVER) ?: return null,
+-                value(KEY_TOKEN) ?: return null,
+                 value(KEY_USER_ID) ?: return null,
+                 value(KEY_DEVICE_ID) ?: return null,
+             )
+@@ -41,15 +44,14 @@ internal object MatrixHttp {
+     }
+ 
+     /** Like [call], but anything except success throws. Returns the answer as the server wrote it. */
+-    fun ask(method: String, url: String, body: String?, token: String?): Answer {
+-        val answer = call(method, url, body, token)
+-        if (!answer.ok) {
+-            throw MatrixHttpException(
+-                answer.code, answer.json?.optString("errcode").orEmpty(),
+-                "Matrix $method ${url.substringAfter("/_matrix").substringBefore('?')}"
+-            )
+-        }
+-        return answer
++    fun ask(method: String, url: String, body: String?, token: String?, type: String = JSON): Answer =
++        orThrow(call(method, url, body, token, type = type), method, url)
++
++    fun orThrow(answer: Answer, method: String, url: String): Answer {
++        if (answer.ok) return answer
++        // Matrix calls it errcode, OAuth calls it error.
++        val error = answer.json?.run { optString("errcode").ifEmpty { optString("error") } }.orEmpty()
++        throw MatrixHttpException(answer.code, error, "Matrix $method ${url.substringAfter("/_matrix").substringBefore('?')}")
+     }
+ 
+     /**
+@@ -63,6 +65,7 @@ internal object MatrixHttp {
+         body: String?,
+         token: String?,
+         readTimeout: Int = 20_000,
++        type: String = JSON,
+         onOpen: (HttpURLConnection) -> Unit = {},
+     ): Answer {
+         val conn = URL(url).openConnection() as HttpURLConnection
+@@ -73,7 +76,7 @@ internal object MatrixHttp {
+             token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+             onOpen(conn)
+             if (body != null) {
+-                conn.setRequestProperty("Content-Type", "application/json")
++                conn.setRequestProperty("Content-Type", type)
+                 conn.doOutput = true
+                 conn.outputStream.use { it.write(body.toByteArray()) }
+             }
+@@ -85,5 +88,10 @@ internal object MatrixHttp {
+         }
+     }
+ 
++    fun form(vararg fields: Pair<String, String>) = fields.joinToString("&") { (key, value) -> "${enc(key)}=${enc(value)}" }
++
++    const val JSON = "application/json"
++    const val FORM = "application/x-www-form-urlencoded"
++
+     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+ }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index f9054248..f5a380b2 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -21,6 +21,7 @@ import android.app.NotificationManager
+ import android.app.PendingIntent
+ import android.content.Context
+ import android.content.Intent
++import android.net.Uri
+ import android.telephony.PhoneNumberUtils
+ import android.text.format.DateUtils
+ import android.util.Log
+@@ -47,6 +48,7 @@ import org.json.JSONArray
+ import org.json.JSONObject
+ import java.io.IOException
+ import java.net.HttpURLConnection
++import java.security.SecureRandom
+ import java.util.UUID
+ import java.util.concurrent.Executors
+ import java.util.concurrent.atomic.AtomicLong
+@@ -77,6 +79,12 @@ object MatrixManager {
+     private const val KEY_HANDLED = "handled"          // JSON [ "<fingerprint>" ]: never sent twice
+     private const val KEY_WAITING = "waiting"          // JSON: replies whose key hasn't arrived yet
+     private const val KEY_OUTBOX = "outbox"            // JSON: copies the homeserver doesn't have yet
++    private const val KEY_WAITING_BASE = "browser_homeserver" // a sign-in you started in the browser
++    private const val KEY_WAITING_STATE = "browser_state"
++    private const val KEY_WAITING_SINCE = "browser_since"
++    private const val KEY_ADDRESS = "typed_address"
++    private const val RETURN_HOST = "matrix-sign-in"   // also in AndroidManifest.xml
++    internal const val DEVICE_NAME = "SAM Messages"    // what your list of devices calls this one
+     private const val LATE_COPY_MS = 2 * 60_000L
+     private const val HANDLED_LIMIT = 2000
+     private const val WAITING_LIMIT = 50
+@@ -90,7 +98,7 @@ object MatrixManager {
+     private val txn = AtomicLong(System.currentTimeMillis())
+ 
+     // Guards the settings that sync and the screens both change.
+-    private val syncLock = Any()
++    internal val syncLock = Any()
+ 
+     // One /sync at a time: each answer holds keys that are delivered only once.
+     private val syncTurn = ReentrantLock()
+@@ -104,7 +112,7 @@ object MatrixManager {
+     // True on the thread that is sending a reply from Matrix: the room already has that message.
+     private val sendingReply = ThreadLocal<Boolean>()
+ 
+-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++    internal fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+ 
+     private fun session(context: Context) = MatrixSession.read(prefs(context))
+ 
+@@ -308,11 +316,11 @@ object MatrixManager {
+     /** Rooms made before this app had encryption get it switched on. That can't be undone. */
+     private fun requireEncryptedRoom(context: Context, session: MatrixSession, roomId: String) {
+         if (roomId in prefs(context).getStringSet(KEY_ENCRYPTED, emptySet())!!) return
+-        val url = "${session.base}/_matrix/client/v3/rooms/${enc(roomId)}/state/m.room.encryption/"
+-        val now = MatrixHttp.call("GET", url, null, session.token)
++        val path = "v3/rooms/${enc(roomId)}/state/m.room.encryption/"
++        val now = MatrixTokens.call(context, session, "GET", path, null)
+         if (!now.ok) {
+             if (now.code != 404) throw MatrixHttpException(now.code, now.json?.optString("errcode").orEmpty(), "reading a room's encryption")
+-            MatrixHttp.ask("PUT", url, ROOM_ENCRYPTION.toString(), session.token)
++            MatrixTokens.ask(context, session, "PUT", path, ROOM_ENCRYPTION.toString())
+         }
+         rememberEncrypted(context, roomId)
+     }
+@@ -382,15 +390,15 @@ object MatrixManager {
+                     .put("types", JSONArray().put("m.room.encrypted"))
+                     .put("senders", JSONArray().put(me))))
+         val timeout = if (since == null || (switchedOn && !sending)) 0 else waitMs
+-        val url = "${session.base}/_matrix/client/v3/sync?timeout=$timeout&set_presence=offline&filter=${enc(filter.toString())}" +
++        val path = "v3/sync?timeout=$timeout&set_presence=offline&filter=${enc(filter.toString())}" +
+             if (since == null) "" else "&since=${enc(since)}"
+         val answer = try {
+-            MatrixHttp.call("GET", url, null, session.token, readTimeout = timeout + 30_000) { openPoll = it }
++            MatrixTokens.call(app, session, "GET", path, null, readTimeout = timeout + 30_000) { openPoll = it }
+         } finally {
+             openPoll = null
+         }
+         if (answer.code == 401) {
+-            signedOutByServer(app, session.token)
++            signedOutByServer(app, session)
+             return false
+         }
+         val sync = answer.json?.takeIf { answer.ok } ?: return false
+@@ -565,10 +573,11 @@ object MatrixManager {
+     }
+ 
+     /** The server ended this session (for example, you removed this device in Element). Say so. */
+-    private fun signedOutByServer(context: Context, token: String) {
++    private fun signedOutByServer(context: Context, session: MatrixSession) {
+         synchronized(syncLock) {
+-            if (prefs(context).getString(KEY_TOKEN, null) != token) return
+-            prefs(context).edit().remove(KEY_TOKEN).remove(KEY_SINCE).remove(KEY_VERIFIED).remove(KEY_WAITING).commit()
++            if (session(context) != session) return
++            prefs(context).edit().remove(KEY_TOKEN).remove(KEY_SINCE).remove(KEY_VERIFIED).remove(KEY_WAITING)
++                .also(MatrixOAuth::remove).commit()
+         }
+         forgetCrypto(context)
+         alert(context, ALERT_ID, R.string.sama_matrix_ended_title, R.string.sama_matrix_ended_text)
+@@ -601,40 +610,100 @@ object MatrixManager {
+     // ------------------------------------------------------------------ Client-Server API
+ 
+     /**
+-     * Signs in to the homeserver with a password and turns Matrix on. Runs on the Matrix thread and
+-     * reports the result to [done] (true on success). The app never switches a thread to Matrix
+-     * silently — the channel is always shown in the UI; this only enables the mirror.
++     * Finds the homeserver behind what you typed, and what it offers. Never reports through [done]
++     * on the main thread. Nothing is saved: Matrix stays off until you sign in.
+      */
+-    fun signIn(context: Context, homeserver: String, user: String, password: String, done: (Boolean) -> Unit) {
++    internal fun findServer(typed: String, done: (Found) -> Unit) {
++        Thread({
++            done(
++                try {
++                    lookFor(typed)
++                } catch (e: Exception) {
++                    Log.w(TAG, "couldn't look for a homeserver", e)
++                    Found.No(R.string.sama_matrix_find_none)
++                }
++            )
++        }, "sama-matrix-find").start()
++    }
++
++    /** What you typed last time, so that a keypad phone only asks once. */
++    fun lastAddress(context: Context): String =
++        prefs(context).run { getString(KEY_ADDRESS, null) ?: getString(KEY_HOMESERVER, null) }.orEmpty()
++
++    fun rememberAddress(context: Context, typed: String) = prefs(context).edit().putString(KEY_ADDRESS, typed).apply()
++
++    internal sealed interface Found {
++        class Yes(val server: MatrixServer) : Found
++        class No(val why: Int) : Found
++    }
++
++    private fun lookFor(typed: String): Found {
++        val address = MatrixServer.address(typed) ?: return Found.No(R.string.sama_matrix_find_bad_address)
++        var answered = false
++        fun get(url: String): JSONObject? = try {
++            MatrixHttp.call("GET", url, null, null).also { answered = true }.let { if (it.ok) it.json else null }
++        } catch (e: IOException) {
++            Log.i(TAG, "no answer while looking for a homeserver: ${e.javaClass.simpleName}")
++            null
++        }
++        // example.org can say that its Matrix server is at matrix.example.org.
++        val pointed = MatrixServer.pointedTo(get("$address/.well-known/matrix/client"))
++        for (base in listOfNotNull(pointed, address).distinct()) {
++            val login = get("$base/_matrix/client/v3/login") ?: continue
++            val oauth = get("$base/_matrix/client/v1/auth_metadata")
++                ?: get("$base/_matrix/client/unstable/org.matrix.msc2965/auth_metadata")
++            MatrixServer.read(base, login, oauth)?.let { return Found.Yes(it) }
++        }
++        return Found.No(if (answered) R.string.sama_matrix_find_none else R.string.sama_matrix_find_no_answer)
++    }
++
++    /** Signs in with a password. Reports to [done] from the Matrix thread, true on success. */
++    internal fun signIn(context: Context, server: MatrixServer, user: String, password: String, done: (Boolean) -> Unit) =
++        logIn(context, server.base, JSONObject()
++            .put("type", "m.login.password")
++            .put("identifier", JSONObject().put("type", "m.id.user").put("user", user))
++            .put("password", password), done)
++
++    /** The page to open for signing in with the browser. Remembered, also if Android closes the app meanwhile. */
++    internal fun startBrowserSignIn(context: Context, server: MatrixServer, provider: MatrixServer.Provider): String {
++        val state = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
++        prefs(context).edit()
++            .putString(KEY_WAITING_BASE, server.base).putString(KEY_WAITING_STATE, state)
++            .putLong(KEY_WAITING_SINCE, System.currentTimeMillis()).commit()
++        return server.browserUrl(provider, "${context.packageName}://$RETURN_HOST?state=$state")
++    }
++
++    /**
++     * You came back from the browser with [link]. False if this phone isn't waiting for it. Then
++     * nothing happens, whoever opened the link. Otherwise [done] gets the result.
++     */
++    internal fun finishBrowserSignIn(context: Context, link: Uri, done: (Boolean) -> Unit): Boolean {
++        if (link.isOpaque || link.scheme != context.packageName || link.host != RETURN_HOST || isEnabled(context)) return false
++        val p = prefs(context)
++        val waiting = MatrixWaitingSignIn(
++            p.getString(KEY_WAITING_BASE, null) ?: return false,
++            p.getString(KEY_WAITING_STATE, null) ?: return false,
++            p.getLong(KEY_WAITING_SINCE, 0),
++        )
++        val token = link.getQueryParameter("loginToken")
++        if (token.isNullOrEmpty() || !waiting.accepts(link.getQueryParameter("state"), System.currentTimeMillis())) return false
++        stopWaiting(context)
++        logIn(context, waiting.base, JSONObject().put("type", "m.login.token").put("token", token), done)
++        return true
++    }
++
++    private fun stopWaiting(context: Context) {
++        prefs(context).edit().remove(KEY_WAITING_BASE).remove(KEY_WAITING_STATE).remove(KEY_WAITING_SINCE).commit()
++    }
++
++    private fun logIn(context: Context, base: String, how: JSONObject, done: (Boolean) -> Unit) {
+         val app = context.applicationContext
+-        val base = normaliseHomeserver(homeserver)
+         io.execute {
+             val ok = try {
+-                val body = JSONObject()
+-                    .put("type", "m.login.password")
+-                    .put("identifier", JSONObject().put("type", "m.id.user").put("user", user))
+-                    .put("password", password)
+-                    .put("initial_device_display_name", "SAM Messages")
+-                val res = request(app, "POST", "$base/_matrix/client/v3/login", body, token = null)
+-                    ?: throw IllegalStateException("no response")
+-                val userId = res.getString("user_id")
+-                synchronized(syncLock) {
+-                    val p = prefs(app)
+-                    val sameAccount = p.getString(KEY_USER_ID, null) == userId && p.getString(KEY_HOMESERVER, null) == base
+-                    p.edit().apply {
+-                        putString(KEY_HOMESERVER, base)
+-                        putString(KEY_TOKEN, res.getString("access_token"))
+-                        putString(KEY_USER_ID, userId)
+-                        putString(KEY_DEVICE_ID, res.optString("device_id"))
+-                        // Each sign-in is a new device: it has its own keys and needs verifying.
+-                        remove(KEY_SINCE).remove(KEY_VERIFIED).remove(KEY_WAITING)
+-                        // Texting from Matrix is a fresh choice at every sign-in, never carried over.
+-                        remove(KEY_SEND_REPLIES).remove(KEY_REPLIES_READY)
+-                        // After the server ended a session, someone else may be signing in.
+-                        if (!sameAccount) remove(KEY_OUTBOX).remove(KEY_ROOMS).remove(KEY_ENCRYPTED).remove(KEY_HANDLED)
+-                    }.commit()
+-                }
+-                MatrixSyncService.update(app)
++                val body = how.put("initial_device_display_name", DEVICE_NAME).toString()
++                val res = MatrixHttp.ask("POST", "$base/_matrix/client/v3/login", body, null).json ?: throw IOException("no answer")
++                val session = MatrixSession(base, res.getString("user_id"), res.getString("device_id"))
++                saveSignIn(app, session, res.getString("access_token"), null)
+                 true
+             } catch (e: Exception) {
+                 Log.w(TAG, "Matrix sign-in failed", e)
+@@ -644,17 +713,49 @@ object MatrixManager {
+         }
+     }
+ 
++    /** Every way of signing in ends here. Turns Matrix on; verifying this phone is the next step. */
++    internal fun saveSignIn(app: Context, session: MatrixSession, token: String, oauth: MatrixOAuth?) {
++        synchronized(syncLock) {
++            val p = prefs(app)
++            val sameAccount = p.getString(KEY_USER_ID, null) == session.userId && p.getString(KEY_HOMESERVER, null) == session.base
++            val saved = p.edit().apply {
++                putString(KEY_HOMESERVER, session.base)
++                putString(KEY_TOKEN, token)
++                putString(KEY_USER_ID, session.userId)
++                putString(KEY_DEVICE_ID, session.deviceId)
++                MatrixOAuth.remove(this)
++                oauth?.write(this)
++                // Each sign-in is a new device: it has its own keys and needs verifying.
++                remove(KEY_SINCE).remove(KEY_VERIFIED).remove(KEY_WAITING)
++                // Texting from Matrix is a fresh choice at every sign-in, never carried over.
++                remove(KEY_SEND_REPLIES).remove(KEY_REPLIES_READY)
++                // After the server ended a session, someone else may be signing in.
++                if (!sameAccount) remove(KEY_OUTBOX).remove(KEY_ROOMS).remove(KEY_ENCRYPTED).remove(KEY_HANDLED)
++            }.commit()
++            if (!saved) throw IOException("couldn't save the sign-in")
++        }
++        stopWaiting(app)
++        app.notificationManager.cancel(ALERT_ID)
++        MatrixSyncService.update(app)
++    }
++
+     /** Turns Matrix off and forgets the session and room map. SMS is unaffected. */
+     fun signOut(context: Context) {
+         val app = context.applicationContext
+-        val base = prefs(app).getString(KEY_HOMESERVER, null)
+-        val token = prefs(app).getString(KEY_TOKEN, null)
++        val base: String?
++        val token: String?
++        val oauth: MatrixOAuth?
+         // Off at once on this phone; telling the server can take longer.
+         synchronized(syncLock) {
+-            prefs(app).edit()
++            val p = prefs(app)
++            base = p.getString(KEY_HOMESERVER, null)
++            token = p.getString(KEY_TOKEN, null)
++            oauth = MatrixOAuth.read(p)
++            p.edit()
+                 .remove(KEY_TOKEN).remove(KEY_USER_ID).remove(KEY_DEVICE_ID).remove(KEY_ROOMS)
+                 .remove(KEY_SEND_REPLIES).remove(KEY_REPLIES_READY).remove(KEY_SINCE).remove(KEY_HANDLED)
+                 .remove(KEY_VERIFIED).remove(KEY_WAITING).remove(KEY_ENCRYPTED).remove(KEY_OUTBOX)
++                .also(MatrixOAuth::remove)
+                 .commit()
+         }
+         context.notificationManager.cancel(ALERT_ID)
+@@ -663,20 +764,13 @@ object MatrixManager {
+         MatrixSyncService.update(app)
+         io.execute {
+             forgetCrypto(app)
+-            try {
+-                if (base != null && token != null) {
+-                    request(app, "POST", "$base/_matrix/client/v3/logout", JSONObject(), token)
+-                }
+-            } catch (e: Exception) {
+-                Log.w(TAG, "Matrix logout call failed (already signed out here)", e)
+-            }
++            if (base != null && token != null) MatrixTokens.end(base, token, oauth)
+         }
+     }
+ 
+     /** Creates a private room named after the SMS address, for mirroring that thread. */
+     private fun createRoom(context: Context, address: String): String? {
+-        val base = prefs(context).getString(KEY_HOMESERVER, null) ?: return null
+-        val token = prefs(context).getString(KEY_TOKEN, null) ?: return null
++        val session = session(context) ?: return null
+         val body = JSONObject()
+             .put("name", "SMS · $address")
+             .put("topic", "Texts with $address, mirrored by SAM Messages")
+@@ -685,8 +779,9 @@ object MatrixManager {
+             .put("initial_state", JSONArray().put(JSONObject()
+                 .put("type", "m.room.encryption").put("state_key", "").put("content", ROOM_ENCRYPTION)))
+             .put("creation_content", JSONObject().put("org.superawesomemagical.sms_thread", address))
+-        val res = request(context, "POST", "$base/_matrix/client/v3/createRoom", body, token) ?: return null
+-        return res.optString("room_id").takeIf { it.isNotEmpty() }
++        val answer = MatrixTokens.call(context, session, "POST", "v3/createRoom", body.toString())
++        if (!answer.ok) Log.w(TAG, "making a room -> ${answer.code}")
++        return answer.json?.takeIf { answer.ok }?.optString("room_id")?.takeIf { it.isNotEmpty() }
+     }
+ 
+     /** Encrypts a message and sends it into a room. Throws if it can't. The same [id] never makes two. */
+@@ -694,22 +789,7 @@ object MatrixManager {
+         val crypto = crypto(context) ?: throw IOException("signed out")
+         requireEncryptedRoom(context, crypto.session, roomId)
+         val sealed = crypto.encrypt(roomId, content)
+-        val url = "${crypto.session.base}/_matrix/client/v3/rooms/${enc(roomId)}/send/m.room.encrypted/${enc(id)}"
+-        MatrixHttp.ask("PUT", url, sealed, crypto.session.token)
+-    }
+-
+-    /** One HTTP call whose answer is only useful if it worked: null for anything but success. */
+-    private fun request(context: Context, method: String, url: String, body: JSONObject, token: String?): JSONObject? {
+-        val answer = MatrixHttp.call(method, url, body.toString(), token)
+-        if (!answer.ok) Log.w(TAG, "Matrix $method ${url.substringAfter("/_matrix").substringBefore('?')} -> ${answer.code}")
+-        return answer.json?.takeIf { answer.ok }
+-    }
+-
+-    /** Accepts "matrix.example.org" or a full URL; returns a clean https base with no trailing slash. */
+-    private fun normaliseHomeserver(input: String): String {
+-        var s = input.trim().removeSuffix("/")
+-        if (!s.startsWith("http://") && !s.startsWith("https://")) s = "https://$s"
+-        return s
++        MatrixTokens.ask(context, crypto.session, "PUT", "v3/rooms/${enc(roomId)}/send/m.room.encrypted/${enc(id)}", sealed)
+     }
+ 
+     private fun enc(s: String) = MatrixHttp.enc(s)
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixPairActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixPairActivity.kt
+new file mode 100644
+index 00000000..996c95f6
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixPairActivity.kt
+@@ -0,0 +1,171 @@
++// SuperAwesomeMagicalMobile: shows the QR code to scan with another phone (D101). See MatrixPairing.
++// It has to fit a 240x320 screen without touch: the code comes first, and Down scrolls to the rest.
++package org.fossify.messages.matrix
++
++import android.content.Context
++import android.content.Intent
++import android.graphics.Bitmap
++import android.graphics.Color
++import android.graphics.drawable.BitmapDrawable
++import android.os.Bundle
++import android.view.Gravity
++import android.view.View
++import android.view.ViewGroup.LayoutParams.MATCH_PARENT
++import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
++import android.view.WindowManager
++import android.widget.Button
++import android.widget.ImageView
++import android.widget.LinearLayout
++import android.widget.TextView
++import android.widget.Toast
++import androidx.appcompat.app.AppCompatActivity
++import com.google.zxing.BarcodeFormat
++import com.google.zxing.EncodeHintType
++import com.google.zxing.qrcode.QRCodeWriter
++import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
++import org.fossify.messages.R
++import org.fossify.messages.matrix.MatrixPairing.Step
++import org.fossify.messages.matrix.MatrixPairing.Why
++
++class MatrixPairActivity : AppCompatActivity() {
++    private lateinit var server: MatrixServer
++    private var attempt: MatrixPairing? = null
++    private lateinit var text: TextView
++    private lateinit var picture: ImageView
++    private lateinit var byHand: TextView
++    private lateinit var again: Button
++    private lateinit var cancel: Button
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        title = getString(R.string.sama_matrix_pair)
++        matchStatusBar()
++        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
++
++        val pad = (resources.displayMetrics.density * 12).toInt()
++        text = TextView(this).apply { textSize = 16f }
++        picture = ImageView(this).apply {
++            contentDescription = getString(R.string.sama_matrix_pair)
++            // Start here, so that OK doesn't press Cancel by accident.
++            isFocusable = true
++            isFocusableInTouchMode = true
++            defaultFocusHighlightEnabled = false
++        }
++        byHand = TextView(this).apply { textSize = 16f }
++        again = Button(this).pill()
++        cancel = Button(this).pill()
++        val column = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(pad, pad, pad, pad)
++            fun lp(width: Int) = LinearLayout.LayoutParams(width, WRAP_CONTENT).apply {
++                bottomMargin = pad / 2
++                gravity = Gravity.CENTER_HORIZONTAL
++            }
++            addView(text, lp(MATCH_PARENT))
++            addView(picture, lp(WRAP_CONTENT))
++            listOf(byHand, again, cancel).forEach { addView(it, lp(MATCH_PARENT)) }
++        }
++        showColumn(column)
++
++        server = readServer(intent) ?: return finish()
++        begin()
++    }
++
++    override fun onDestroy() {
++        attempt?.stop()
++        super.onDestroy()
++    }
++
++    private fun begin() {
++        attempt?.stop()
++        lateinit var mine: MatrixPairing
++        mine = MatrixPairing(this, server) { step ->
++            runOnUiThread { if (attempt === mine && !isDestroyed) render(step) }
++        }
++        attempt = mine
++        mine.start()
++    }
++
++    private fun render(step: Step) {
++        listOf(picture, byHand, again, cancel).forEach { it.visibility = View.GONE }
++        brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
++        when (step) {
++            Step.Starting -> text.setText(R.string.sama_matrix_verify_starting)
++            is Step.Scan -> {
++                text.setText(R.string.sama_matrix_pair_scan)
++                picture.setImageDrawable(qr(step.code.link))
++                picture.visibility = View.VISIBLE
++                byHand.text = getString(R.string.sama_matrix_pair_by_hand, step.code.page, step.code.userCode)
++                byHand.visibility = View.VISIBLE
++                button(cancel, android.R.string.cancel) { finish() }
++                brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL)
++                picture.requestFocus()
++            }
++            Step.SignedIn -> {
++                Toast.makeText(this, R.string.sama_matrix_sign_in_ok, Toast.LENGTH_LONG).show()
++                startActivity(Intent(this, MatrixVerifyActivity::class.java))
++                finish()
++            }
++            is Step.Failed -> {
++                text.setText(
++                    when (step.why) {
++                        Why.NO_CONNECTION -> R.string.sama_matrix_verify_no_connection
++                        Why.NOT_OFFERED -> R.string.sama_matrix_pair_refused
++                        Why.DENIED -> R.string.sama_matrix_pair_denied
++                        Why.EXPIRED -> R.string.sama_matrix_pair_expired
++                    }
++                )
++                button(again, R.string.sama_matrix_verify_retry) { begin() }
++                button(cancel, android.R.string.cancel) { finish() }
++                again.requestFocus()
++            }
++        }
++    }
++
++    private fun button(button: Button, label: Int, action: () -> Unit) {
++        button.setText(label)
++        button.visibility = View.VISIBLE
++        button.setOnClickListener { action() }
++    }
++
++    private fun brightness(value: Float) {
++        window.attributes = window.attributes.apply { screenBrightness = value }
++    }
++
++    /** Black on white in every theme, with whole pixels per square, so that cameras can read it. */
++    private fun qr(link: String): BitmapDrawable {
++        val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to QUIET_ZONE)
++        val code = QRCodeWriter().encode(link, BarcodeFormat.QR_CODE, 0, 0, hints)
++        val screen = resources.displayMetrics
++        val room = minOf(screen.widthPixels * 9 / 10, screen.heightPixels * 65 / 100, (screen.density * MAX_SIZE_DP).toInt())
++        val scale = (room / code.width).coerceAtLeast(1)
++        val size = code.width * scale
++        val pixels = IntArray(size * size) { if (code.get(it % size / scale, it / size / scale)) Color.BLACK else Color.WHITE }
++        return BitmapDrawable(resources, Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888))
++    }
++
++    companion object {
++        private const val QUIET_ZONE = 4
++        private const val MAX_SIZE_DP = 320
++        private const val BASE = "base"
++        private const val REGISTER = "register"
++        private const val START = "start"
++        private const val TOKEN = "token"
++        private const val REVOKE = "revoke"
++
++        internal fun intent(context: Context, server: MatrixServer): Intent {
++            val pairing = server.pairing
++            return Intent(context, MatrixPairActivity::class.java).putExtra(BASE, server.base)
++                .putExtra(REGISTER, pairing?.register).putExtra(START, pairing?.start)
++                .putExtra(TOKEN, pairing?.token).putExtra(REVOKE, pairing?.revoke)
++        }
++
++        private fun readServer(intent: Intent): MatrixServer? {
++            val pairing = MatrixServer.Pairing(
++                intent.getStringExtra(REGISTER) ?: return null, intent.getStringExtra(START) ?: return null,
++                intent.getStringExtra(TOKEN) ?: return null, intent.getStringExtra(REVOKE),
++            )
++            return MatrixServer(intent.getStringExtra(BASE) ?: return null, false, emptyList(), pairing)
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixPairing.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixPairing.kt
+new file mode 100644
+index 00000000..6c14f7c8
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixPairing.kt
+@@ -0,0 +1,159 @@
++// SuperAwesomeMagicalMobile: signing in by scanning a QR code with another phone (D101).
++// Made for phones where signing in on a web page is a chore. This phone shows the code. Another one
++// scans it, signs in there (single sign-on works), and says yes. No password or token passes between
++// the two phones, and this phone becomes a device of its own that you can remove by itself.
++package org.fossify.messages.matrix
++
++import android.content.Context
++import android.os.SystemClock
++import android.util.Log
++import org.json.JSONArray
++import org.json.JSONObject
++import java.io.IOException
++import java.security.SecureRandom
++
++/** One attempt. [show] is called from a background thread whenever there's something new to show. */
++internal class MatrixPairing(context: Context, private val server: MatrixServer, private val show: (Step) -> Unit) {
++    sealed interface Step {
++        object Starting : Step
++        class Scan(val code: MatrixPairingCode) : Step
++        object SignedIn : Step
++        class Failed(val why: Why) : Step
++    }
++
++    enum class Why { NO_CONNECTION, NOT_OFFERED, DENIED, EXPIRED }
++
++    private val app = context.applicationContext
++
++    @Volatile
++    private var stopped = false
++    private val pause = Object()
++
++    fun start() = Thread({
++        val end = try {
++            run()
++        } catch (e: MatrixHttpException) {
++            Log.w(TAG, "the server refused pairing", e)
++            Step.Failed(if (e.code in 400..499 && e.code != 429) Why.NOT_OFFERED else Why.NO_CONNECTION)
++        } catch (e: Exception) {
++            Log.w(TAG, "pairing stopped", e)
++            Step.Failed(Why.NO_CONNECTION)
++        }
++        end?.let(show)
++    }, "sama-matrix-pair").start()
++
++    /** You left the screen. */
++    fun stop() {
++        stopped = true
++        synchronized(pause) { pause.notifyAll() }
++    }
++
++    private fun run(): Step? {
++        show(Step.Starting)
++        val pairing = server.pairing ?: return Step.Failed(Why.NOT_OFFERED)
++        val about = JSONObject()
++            .put("client_name", MatrixManager.DEVICE_NAME)
++            .put("application_type", "native")
++            .put("token_endpoint_auth_method", "none")
++            // Tuwunel up to 2.1.1 only takes an app that could also sign in through a browser on
++            // the same phone, so this describes one. Pairing itself never uses that address.
++            .put("application_type", "native")
++            .put("redirect_uris", JSONArray().put("http://127.0.0.1/"))
++            .put("response_types", JSONArray().put("code"))
++            .put(
++                "grant_types",
++                JSONArray().put("authorization_code").put(MatrixServer.DEVICE_GRANT).put("refresh_token")
++            )
++        val clientId = MatrixHttp.ask("POST", pairing.register, about.toString(), null).json
++            ?.let { MatrixServer.text(it, "client_id") } ?: throw IOException("no client id")
++
++        val deviceId = newDeviceId()
++        val scope = "urn:matrix:client:api:* urn:matrix:client:device:$deviceId"
++        val started = MatrixHttp.ask(
++            "POST", pairing.start, MatrixHttp.form("client_id" to clientId, "scope" to scope), null, MatrixHttp.FORM
++        )
++        val code = MatrixPairingCode.read(started.json) ?: throw IOException("no pairing code")
++        val end = SystemClock.elapsedRealtime() + code.validSeconds * 1000
++        show(Step.Scan(code))
++
++        val question = MatrixHttp.form(
++            "grant_type" to MatrixServer.DEVICE_GRANT, "device_code" to code.deviceCode, "client_id" to clientId
++        )
++        var wait = code.waitSeconds
++        while (true) {
++            rest(wait * 1000)
++            if (stopped) return null
++            if (SystemClock.elapsedRealtime() > end) return Step.Failed(Why.EXPIRED)
++            val answer = try {
++                MatrixHttp.call("POST", pairing.token, question, null, type = MatrixHttp.FORM)
++            } catch (e: IOException) {
++                Log.i(TAG, "no connection while waiting: ${e.javaClass.simpleName}")
++                continue
++            }
++            when (MatrixPairingAnswer.read(answer.code, answer.json)) {
++                MatrixPairingAnswer.APPROVED -> return signedIn(pairing, clientId, deviceId, answer.json!!)
++                MatrixPairingAnswer.WAIT -> Unit
++                MatrixPairingAnswer.SLOW_DOWN -> wait += SLOWER_SECONDS
++                MatrixPairingAnswer.DENIED -> return Step.Failed(Why.DENIED)
++                MatrixPairingAnswer.EXPIRED -> return Step.Failed(Why.EXPIRED)
++                MatrixPairingAnswer.FAILED -> throw MatrixHttpException(
++                    answer.code, answer.json?.optString("error").orEmpty(), "pairing"
++                )
++            }
++        }
++    }
++
++    private fun signedIn(pairing: MatrixServer.Pairing, clientId: String, deviceId: String, tokens: JSONObject): Step? {
++        val access = tokens.getString("access_token")
++        val oauth = MatrixServer.text(tokens, "refresh_token")?.let {
++            MatrixOAuth(it, clientId, pairing.token, pairing.revoke)
++        }
++        try {
++            if (stopped) throw IOException("you left the screen")
++            // The answer has no name in it, so ask who we are now.
++            val me = whoAmI(access)
++            MatrixManager.saveSignIn(
++                app, MatrixSession(server.base, me.getString("user_id"), MatrixServer.text(me, "device_id") ?: deviceId), access, oauth
++            )
++        } catch (e: Exception) {
++            MatrixTokens.end(server.base, access, oauth)
++            if (stopped) return null
++            throw e
++        }
++        return Step.SignedIn
++    }
++
++    private fun whoAmI(token: String): JSONObject {
++        var tries = 0
++        while (true) {
++            try {
++                return MatrixHttp.ask("GET", "${server.base}/_matrix/client/v3/account/whoami", null, token).json
++                    ?: throw IOException("no name")
++            } catch (e: IOException) {
++                if (++tries == 3) throw e
++                rest(2_000)
++            }
++        }
++    }
++
++    private fun rest(ms: Long) {
++        val end = SystemClock.elapsedRealtime() + ms
++        synchronized(pause) {
++            while (!stopped) {
++                val left = end - SystemClock.elapsedRealtime()
++                if (left <= 0) return
++                pause.wait(left)
++            }
++        }
++    }
++
++    private fun newDeviceId(): String {
++        val random = SecureRandom()
++        return (1..10).map { 'A' + random.nextInt(26) }.joinToString("")
++    }
++
++    companion object {
++        private const val TAG = "SamaMatrix"
++        private const val SLOWER_SECONDS = 5
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReturnActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReturnActivity.kt
+new file mode 100644
+index 00000000..ab40899f
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReturnActivity.kt
+@@ -0,0 +1,22 @@
++// SuperAwesomeMagicalMobile: where the browser comes back to after signing in (D101).
++// Any app or web page can open this link, so it only passes it on. MatrixManager checks that it
++// belongs to a sign-in you started on this phone.
++package org.fossify.messages.matrix
++
++import android.app.Activity
++import android.content.Intent
++import android.os.Bundle
++
++class MatrixReturnActivity : Activity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        if (savedInstanceState == null && intent.data != null) {
++            startActivity(
++                Intent(this, MatrixSignInActivity::class.java).setData(intent.data)
++                    // Back to the screen you left, instead of a second one.
++                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
++            )
++        }
++        finish()
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixScreen.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixScreen.kt
+new file mode 100644
+index 00000000..73ae586e
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixScreen.kt
+@@ -0,0 +1,100 @@
++// SuperAwesomeMagicalMobile: what our own screens in Messages have in common. They're built in code,
++// so they don't depend on Fossify's layouts, and they work by touch and with keys only.
++package org.fossify.messages.matrix
++
++import android.R.attr.state_enabled
++import android.R.attr.state_focused
++import android.content.Context
++import android.content.pm.PackageManager
++import android.content.res.ColorStateList
++import android.content.res.Configuration
++import android.graphics.Color
++import android.graphics.drawable.Drawable
++import android.graphics.drawable.GradientDrawable
++import android.graphics.drawable.RippleDrawable
++import android.graphics.drawable.StateListDrawable
++import android.view.ViewGroup.LayoutParams.MATCH_PARENT
++import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
++import android.widget.Button
++import android.widget.LinearLayout
++import android.widget.ScrollView
++import android.widget.TextView
++import androidx.appcompat.app.AppCompatActivity
++import androidx.core.graphics.ColorUtils
++import androidx.core.view.ViewCompat
++import androidx.core.view.WindowCompat
++import androidx.core.view.WindowInsetsCompat
++
++/** A flip phone's screen needs its room for more than a title. */
++private const val SMALL_SCREEN_DP = 480
++
++internal val Context.hasSmallScreen get() = resources.configuration.screenHeightDp < SMALL_SCREEN_DP
++
++/** Some phones without a touchscreen still claim the feature, so also ask what is really there. */
++internal val Context.hasTouch
++    get() = packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) &&
++        resources.configuration.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH
++
++/**
++ * Shows [column] under the page's title. It scrolls, and stays clear of the status bar, the camera
++ * hole, the navigation bar and the keyboard: from Android 15 on, pages are drawn behind those.
++ */
++internal fun AppCompatActivity.showColumn(column: LinearLayout, heading: Boolean = true) {
++    if (heading && !hasSmallScreen) {
++        val space = (resources.displayMetrics.density * 12).toInt()
++        column.addView(TextView(this).apply {
++            text = title
++            textSize = 26f
++            setTextColor(themeColor(android.R.attr.textColorPrimary))
++            ViewCompat.setAccessibilityHeading(this, true)
++        }, 0, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = space; bottomMargin = space })
++    }
++    val page = ScrollView(this).apply { addView(column) }
++    ViewCompat.setOnApplyWindowInsetsListener(page) { view, insets ->
++        val taken = insets.getInsets(
++            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
++        )
++        view.setPadding(taken.left, taken.top, taken.right, taken.bottom)
++        WindowInsetsCompat.CONSUMED
++    }
++    setContentView(page)
++}
++
++/** The theme's buttons look like headings. These look like buttons, and show which one OK will press. */
++internal fun Button.pill(): Button = apply {
++    val density = resources.displayMetrics.density
++    val ink = context.themeColor(android.R.attr.textColorPrimary)
++    fun shape(fill: Int, outline: Boolean = false): Drawable = GradientDrawable().apply {
++        cornerRadius = 24 * density
++        setColor(ColorUtils.setAlphaComponent(ink, fill))
++        if (outline) setStroke((2 * density).toInt(), ink)
++    }
++    val states = StateListDrawable().apply {
++        addState(intArrayOf(-state_enabled), shape(10))
++        addState(intArrayOf(state_focused), shape(70, outline = true))
++        addState(intArrayOf(), shape(30))
++    }
++    val ripple = ColorStateList.valueOf(ColorUtils.setAlphaComponent(ink, 50))
++    background = RippleDrawable(ripple, states, shape(255))
++    defaultFocusHighlightEnabled = false
++    stateListAnimator = null
++    isAllCaps = false
++    val off = ColorUtils.setAlphaComponent(ink, 110)
++    setTextColor(ColorStateList(arrayOf(intArrayOf(-state_enabled), intArrayOf()), intArrayOf(off, ink)))
++    val side = (16 * density).toInt()
++    setPadding(side, side / 2, side, side / 2)
++}
++
++/** The theme's status bar is bright green; make it match the screen instead. */
++@Suppress("DEPRECATION")
++internal fun AppCompatActivity.matchStatusBar() {
++    val background = themeColor(android.R.attr.colorBackground)
++    window.statusBarColor = background
++    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
++        ColorUtils.calculateLuminance(background) > 0.5
++}
++
++private fun Context.themeColor(attribute: Int): Int {
++    val colors = obtainStyledAttributes(intArrayOf(attribute))
++    return try { colors.getColor(0, Color.GRAY) } finally { colors.recycle() }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixServer.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixServer.kt
+new file mode 100644
+index 00000000..9d609de9
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixServer.kt
+@@ -0,0 +1,155 @@
++// SuperAwesomeMagicalMobile: understanding a Matrix homeserver's sign-in options (D101).
++// Only text in, answers out: no network and no Android here, so all of it is covered by unit tests.
++package org.fossify.messages.matrix
++
++import org.json.JSONObject
++import java.net.IDN
++import java.security.MessageDigest
++
++/** What a homeserver offers. [base] is its clean address, such as https://matrix.example.org. */
++internal data class MatrixServer(
++    val base: String,
++    val password: Boolean,
++    /** Ways to sign in with the browser. Empty if the server doesn't have single sign-on. */
++    val providers: List<Provider>,
++    /** Set if another device can approve this one (OAuth device grant, RFC 8628). */
++    val pairing: Pairing?,
++) {
++    /** [id] is null if the server picks by itself. [name] is what to call it, such as "Authentik". */
++    data class Provider(val id: String?, val name: String?)
++
++    data class Pairing(val register: String, val start: String, val token: String, val revoke: String?)
++
++    val host get() = base.removePrefix("https://")
++
++    /** The page that signs you in, and then opens [returnTo] with a login token. */
++    fun browserUrl(provider: Provider, returnTo: String): String {
++        val which = provider.id?.let { "/" + MatrixHttp.enc(it) }.orEmpty()
++        return "$base/_matrix/client/v3/login/sso/redirect$which?redirectUrl=${MatrixHttp.enc(returnTo)}"
++    }
++
++    companion object {
++        const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
++        private val HOST = Regex("""([a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+])(:[0-9]{1,5})?""")
++
++        /**
++         * Turns what you typed into an address. Accepts example.org, https://matrix.example.org/ and
++         * @me:example.org. Null if it isn't an address, or if it asks for an unprotected connection.
++         */
++        fun address(typed: String): String? {
++            var rest = typed.trim()
++            if (rest.startsWith("@")) rest = rest.substringAfter(':', "")
++            if (rest.startsWith("https://", ignoreCase = true)) rest = rest.substring("https://".length)
++            // Copied out of a browser, there may be more behind it.
++            rest = rest.substringBefore('?').substringBefore('#').substringBefore("/_matrix")
++            val path = rest.substringAfter('/', "").trim('/')
++            val name = rest.substringBefore('/')
++            val host = (if (name.startsWith("[")) name else runCatching { IDN.toASCII(name) }.getOrDefault("")).lowercase()
++            if (!HOST.matches(host) || !Regex("[A-Za-z0-9._~/-]*").matches(path)) return null
++            return "https://$host" + if (path.isEmpty()) "" else "/$path"
++        }
++
++        /** Where a domain says its Matrix server really is (/.well-known/matrix/client). */
++        fun pointedTo(wellKnown: JSONObject?): String? =
++            wellKnown?.optJSONObject("m.homeserver")?.optString("base_url")
++                ?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let(::address)
++
++        /** Null if [login] isn't a Matrix server's answer. [metadata] is null without OAuth. */
++        fun read(base: String, login: JSONObject?, metadata: JSONObject?): MatrixServer? {
++            val list = login?.optJSONArray("flows") ?: return null
++            val flows = (0 until list.length()).mapNotNull(list::optJSONObject)
++            fun flow(type: String) = flows.firstOrNull { it.optString("type") == type }
++            // Coming back from the browser needs m.login.token as well, but some servers don't list it.
++            val sso = flow("m.login.sso")
++            return MatrixServer(base, flow("m.login.password") != null, sso?.let(::providers).orEmpty(), pairing(metadata))
++        }
++
++        private fun providers(sso: JSONObject): List<Provider> {
++            val list = sso.optJSONArray("identity_providers")
++            val named = (0 until (list?.length() ?: 0)).mapNotNull { list?.optJSONObject(it) }.mapNotNull {
++                val id = text(it, "id") ?: return@mapNotNull null
++                Provider(id, text(it, "name"))
++            }
++            return named.ifEmpty { listOf(Provider(null, null)) }
++        }
++
++        private fun pairing(metadata: JSONObject?): Pairing? {
++            metadata ?: return null
++            fun url(key: String) = text(metadata, key)?.takeIf(::isSafe)
++            val grants = metadata.optJSONArray("grant_types_supported")
++            if (grants != null && (0 until grants.length()).none { grants.optString(it) == DEVICE_GRANT }) return null
++            return Pairing(
++                url("registration_endpoint") ?: return null,
++                url("device_authorization_endpoint") ?: return null,
++                url("token_endpoint") ?: return null,
++                url("revocation_endpoint"),
++            )
++        }
++
++        fun isSafe(url: String) = url.startsWith("https://", ignoreCase = true)
++
++        /** JSON's null would otherwise come back as the word "null". */
++        fun text(json: JSONObject, key: String): String? =
++            if (json.isNull(key)) null else json.optString(key).takeIf { it.isNotEmpty() }
++    }
++}
++
++/** A browser sign-in that this phone started, and is waiting to come back from. */
++internal data class MatrixWaitingSignIn(val base: String, val state: String, val startedAt: Long) {
++    /** Any app or web page can open our return link, so only the sign-in we started ourselves counts. */
++    fun accepts(returned: String?, now: Long): Boolean =
++        returned != null && now - startedAt in 0..TIME_LIMIT_MS &&
++            MessageDigest.isEqual(returned.toByteArray(), state.toByteArray())
++
++    companion object {
++        const val TIME_LIMIT_MS = 15 * 60_000L
++    }
++}
++
++/** What to show while another device approves this one. */
++internal data class MatrixPairingCode(
++    val deviceCode: String,
++    /** What the QR code holds. */
++    val link: String,
++    /** For typing it in by hand. */
++    val page: String,
++    val userCode: String,
++    val waitSeconds: Long,
++    val validSeconds: Long,
++) {
++    companion object {
++        fun read(json: JSONObject?): MatrixPairingCode? {
++            json ?: return null
++            val page = MatrixServer.text(json, "verification_uri")?.takeIf(MatrixServer::isSafe) ?: return null
++            return MatrixPairingCode(
++                deviceCode = MatrixServer.text(json, "device_code") ?: return null,
++                link = MatrixServer.text(json, "verification_uri_complete")?.takeIf(MatrixServer::isSafe) ?: page,
++                page = page,
++                userCode = MatrixServer.text(json, "user_code") ?: return null,
++                waitSeconds = json.optLong("interval", 5).coerceIn(1, 60),
++                validSeconds = json.optLong("expires_in", 600).coerceIn(30, 3600),
++            )
++        }
++    }
++}
++
++/** The server's answer to "has it been approved yet?" */
++internal enum class MatrixPairingAnswer {
++    APPROVED, WAIT, SLOW_DOWN, DENIED, EXPIRED, FAILED;
++
++    companion object {
++        fun read(code: Int, json: JSONObject?): MatrixPairingAnswer {
++            val error = json?.optString("error").orEmpty()
++            return when {
++                code in 200..299 && json != null && MatrixServer.text(json, "access_token") != null -> APPROVED
++                error == "authorization_pending" -> WAIT
++                error == "slow_down" || code == 429 -> SLOW_DOWN
++                error == "access_denied" -> DENIED
++                error == "expired_token" -> EXPIRED
++                // The server is restarting, or something in between is. It may well come back.
++                code >= 500 -> WAIT
++                else -> FAILED
++            }
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+index 02960ed3..21a0fd02 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+@@ -1,11 +1,15 @@
+ // SuperAwesomeMagicalMobile: Matrix sign-in screen for SuperAwesomeMagical Messages (D83).
+-// A small, self-contained screen (built in code, so it doesn't depend on Fossify's layouts):
+-// homeserver, username, password, and Sign in / Sign out. After signing in you verify this phone
+-// (MatrixVerifyActivity), which turns the SMS->Matrix mirror on. Signing out forgets everything.
++// A small, self-contained screen (built in code, so it doesn't depend on Fossify's layouts).
++// First the server's address and Continue, then the ways in that this server offers: the browser
++// (single sign-on), a QR code for another phone, or a password (D101). After signing in you verify
++// this phone (MatrixVerifyActivity), which turns the SMS->Matrix mirror on. Signing out forgets
++// everything except the address.
+ package org.fossify.messages.matrix
+ 
++import android.content.ActivityNotFoundException
+ import android.content.Intent
+-import android.graphics.Color
++import android.graphics.Typeface
++import android.net.Uri
+ import android.os.Bundle
+ import android.os.PowerManager
+ import android.provider.Settings
+@@ -13,44 +17,200 @@ import android.text.InputType
+ import android.view.View
+ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
++import android.view.inputmethod.EditorInfo
++import android.view.inputmethod.InputMethodManager
+ import android.widget.Button
+ import android.widget.EditText
+ import android.widget.LinearLayout
+-import android.widget.ScrollView
+ import android.widget.TextView
+ import android.widget.Toast
+ import androidx.appcompat.app.AppCompatActivity
+ import androidx.appcompat.widget.SwitchCompat
+-import androidx.core.graphics.ColorUtils
+-import androidx.core.view.WindowCompat
+ import org.fossify.messages.R
+ 
+ class MatrixSignInActivity : AppCompatActivity() {
+-    private var refreshScreen: () -> Unit = {}
++    /** The homeserver you pressed Continue for. Null while you're still typing its address. */
++    private var server: MatrixServer? = null
++    private var busy: Int? = null       // what we're waiting for, as text
++    private var problem: Int? = null    // what went wrong last time
+ 
+-    // The battery setting may have changed while you were away.
+-    override fun onResume() {
+-        super.onResume()
+-        refreshScreen()
+-    }
++    private lateinit var status: TextView
++    private lateinit var trouble: TextView
++    private lateinit var intro: TextView
++    private lateinit var address: EditText
++    private lateinit var next: Button
++    private lateinit var options: LinearLayout
++    private lateinit var verify: Button
++    private lateinit var replies: SwitchCompat
++    private lateinit var repliesAbout: TextView
++    private lateinit var battery: Button
++    private lateinit var signOut: Button
++
++    private val pad by lazy { (resources.displayMetrics.density * 16).toInt() }
++    private val row get() = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = pad / 2 }
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         title = getString(R.string.sama_matrix_title)
+         matchStatusBar()
+ 
+-        val pad = (resources.displayMetrics.density * 16).toInt()
++        status = TextView(this)
++        trouble = TextView(this).apply { textSize = 16f }
++        intro = label(R.string.sama_matrix_intro)
++        address = EditText(this).apply {
++            hint = getString(R.string.sama_matrix_homeserver)
++            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
++            imeOptions = EditorInfo.IME_ACTION_GO
++            setText(MatrixManager.lastAddress(this@MatrixSignInActivity))
++            setOnEditorActionListener { _, action, _ ->
++                (action == EditorInfo.IME_ACTION_GO).also { if (it) findServer() }
++            }
++        }
++        next = button(getString(R.string.sama_matrix_continue), ::findServer)
++        options = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
++        verify = button(getString(R.string.sama_matrix_verify), ::openVerify)
++        replies = SwitchCompat(this).apply {
++            text = getString(R.string.sama_matrix_replies)
++            setOnClickListener {
++                MatrixManager.setSendsReplies(this@MatrixSignInActivity, isChecked)
++                refresh()
++            }
++        }
++        repliesAbout = label(R.string.sama_matrix_replies_about)
++        battery = button(getString(R.string.sama_matrix_battery)) {
++            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
++        }
++        signOut = button(getString(R.string.sama_matrix_sign_out)) {
++            MatrixManager.signOut(this)
++            start()
++        }
++
+         val root = LinearLayout(this).apply {
+             orientation = LinearLayout.VERTICAL
+             setPadding(pad, pad, pad, pad)
++            listOf(status, trouble, verify, address, next, options, intro, replies, repliesAbout, battery, signOut)
++                .forEach { addView(it, row) }
++        }
++        // Scrolls, because it's taller than a flip phone's screen.
++        showColumn(root)
++        refresh()
++        if (savedInstanceState == null) backFromBrowser(intent)
++        // The next step, one key press away.
++        if (verify.visibility == View.VISIBLE) verify.requestFocus()
++    }
++
++    override fun onNewIntent(intent: Intent) {
++        super.onNewIntent(intent)
++        backFromBrowser(intent)
++    }
++
++    // You may have signed in with a QR code, or changed the battery setting, while you were away.
++    override fun onResume() {
++        super.onResume()
++        refresh()
++    }
++
++    /** Back to the first step. */
++    private fun start(problem: Int? = null) {
++        server = null
++        busy = null
++        this.problem = problem
++        showOptions()
++        refresh()
++    }
++
++    private fun refresh() {
++        val cfg = MatrixManager.config(this)
++        val on = MatrixManager.isEnabled(this)
++        val verified = MatrixManager.isVerified(this)
++        val waiting = busy
++        val chosen = server
++        status.text = when {
++            on && cfg != null && verified -> getString(R.string.sama_matrix_signed_in, cfg.userId)
++            on && cfg != null -> getString(R.string.sama_matrix_not_verified, cfg.userId)
++            waiting != null -> getString(waiting)
++            chosen != null -> getString(R.string.sama_matrix_how, chosen.host)
++            else -> getString(R.string.sama_matrix_signed_out)
+         }
++        val wrong = problem.takeIf { !on && waiting == null }
++        trouble.text = wrong?.let(::getString)
++        fun show(view: View, visible: Boolean) { view.visibility = if (visible) View.VISIBLE else View.GONE }
++        show(trouble, wrong != null)
++        val typing = !on && chosen == null && waiting != R.string.sama_matrix_signing_in
++        show(address, typing)
++        show(next, typing)
++        next.isEnabled = waiting == null
++        show(options, !on && chosen != null && waiting == null)
++        show(intro, on || chosen == null)
++        show(verify, on && !verified)
++        show(replies, on)
++        show(repliesAbout, on)
++        show(signOut, on)
++        replies.isEnabled = verified
++        replies.isChecked = MatrixManager.sendsReplies(this)
++        val unrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
++        show(battery, on && replies.isChecked && !unrestricted)
++    }
+ 
+-        val status = TextView(this)
+-        val intro = TextView(this).apply { text = getString(R.string.sama_matrix_intro) }
+-        val homeserver = EditText(this).apply {
+-            hint = getString(R.string.sama_matrix_homeserver)
+-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
++    private fun findServer() {
++        val typed = address.text.toString()
++        if (busy != null || typed.isBlank()) return
++        busy = R.string.sama_matrix_finding
++        problem = null
++        refresh()
++        MatrixManager.findServer(typed) { found ->
++            runOnUiThread {
++                if (isDestroyed || busy != R.string.sama_matrix_finding) return@runOnUiThread
++                when (found) {
++                    is MatrixManager.Found.No -> start(found.why)
++                    is MatrixManager.Found.Yes -> {
++                        MatrixManager.rememberAddress(this, typed.trim())
++                        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(address.windowToken, 0)
++                        busy = null
++                        server = found.server
++                        showOptions()
++                        refresh()
++                        options.requestFocus()
++                    }
++                }
++            }
++        }
++    }
++
++    /** Only what this server offers, and the easiest way for this phone first. */
++    private fun showOptions() {
++        options.removeAllViews()
++        val server = server ?: return
++        fun add(view: View) = options.addView(view, row)
++
++        val browser = server.providers.map { provider ->
++            val name = provider.name
++            val text = if (name == null) getString(R.string.sama_matrix_browser)
++            else getString(R.string.sama_matrix_browser_named, name)
++            button(text) { openBrowser(server, provider) }
++        }
++        val pair = server.pairing?.let {
++            button(getString(R.string.sama_matrix_pair)) {
++                problem = null
++                startActivity(MatrixPairActivity.intent(this, server))
++            }
++        }
++        if (!hasTouch || hasSmallScreen) {
++            add(pair ?: label(R.string.sama_matrix_pair_not_offered))
++            browser.forEach(::add)
++        } else {
++            browser.forEach(::add)
++            pair?.let(::add)
+         }
++        if (server.password) addPassword(server, ::add)
++        if (browser.isEmpty() && pair == null && !server.password) add(label(R.string.sama_matrix_no_way_in))
++        add(button(getString(R.string.sama_matrix_other_server)) {
++            start()
++            address.requestFocus()
++        })
++    }
++
++    private fun addPassword(server: MatrixServer, add: (View) -> Unit) {
+         val username = EditText(this).apply {
+             hint = getString(R.string.sama_matrix_username)
+             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+@@ -59,89 +219,71 @@ class MatrixSignInActivity : AppCompatActivity() {
+             hint = getString(R.string.sama_matrix_password)
+             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+             // No setSingleLine() here: it turns off the dots and shows the password.
++            typeface = Typeface.DEFAULT
+         }
+-        val signIn = Button(this).apply { text = getString(R.string.sama_matrix_sign_in) }
+-        val signOut = Button(this).apply { text = getString(R.string.sama_matrix_sign_out) }
+-
+-        val verify = Button(this).apply { text = getString(R.string.sama_matrix_verify) }
+-        val replies = SwitchCompat(this).apply { text = getString(R.string.sama_matrix_replies) }
+-        val repliesAbout = TextView(this).apply { text = getString(R.string.sama_matrix_replies_about) }
+-        val battery = Button(this).apply { text = getString(R.string.sama_matrix_battery) }
+-
+-        fun refresh() {
+-            val cfg = MatrixManager.config(this)
+-            val on = MatrixManager.isEnabled(this)
+-            val verified = MatrixManager.isVerified(this)
+-            status.text = when {
+-                !on || cfg == null -> getString(R.string.sama_matrix_signed_out)
+-                verified -> getString(R.string.sama_matrix_signed_in, cfg.userId)
+-                else -> getString(R.string.sama_matrix_not_verified, cfg.userId)
+-            }
+-            verify.visibility = if (on && !verified) View.VISIBLE else View.GONE
+-            // Fill in the saved server, but never wipe one you typed (say, after a wrong password).
+-            if (on || homeserver.text.isEmpty()) homeserver.setText(cfg?.homeserver ?: "")
+-            signIn.isEnabled = !on
+-            signOut.isEnabled = on
+-            signIn.alpha = if (on) 0.4f else 1f
+-            signOut.alpha = if (on) 1f else 0.4f
+-            homeserver.isEnabled = !on
+-            username.isEnabled = !on
+-            password.isEnabled = !on
+-            replies.isEnabled = verified
+-            replies.isChecked = MatrixManager.sendsReplies(this)
+-            val unrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+-            battery.visibility = if (replies.isChecked && !unrestricted) View.VISIBLE else View.GONE
+-        }
+-
+-        signIn.setOnClickListener {
+-            val hs = homeserver.text.toString().trim()
++        add(username)
++        add(password)
++        add(button(getString(R.string.sama_matrix_sign_in)) {
+             val user = username.text.toString().trim()
+-            val pw = password.text.toString()
+-            if (hs.isEmpty() || user.isEmpty() || pw.isEmpty()) return@setOnClickListener
+-            signIn.isEnabled = false
+-            MatrixManager.signIn(this, hs, user, pw) { ok ->
+-                runOnUiThread {
+-                    Toast.makeText(this,
+-                        if (ok) R.string.sama_matrix_sign_in_ok else R.string.sama_matrix_sign_in_failed,
+-                        Toast.LENGTH_LONG).show()
+-                    password.setText("")
+-                    refresh()
+-                    if (ok && !isFinishing) startActivity(Intent(this, MatrixVerifyActivity::class.java))
+-                }
++            val secret = password.text.toString()
++            if (user.isEmpty() || secret.isEmpty()) return@button
++            password.setText("")
++            signingIn()
++            MatrixManager.signIn(this, server, user, secret) { ok ->
++                signedIn(ok, R.string.sama_matrix_sign_in_failed)
+             }
++        })
++    }
++
++    private fun openBrowser(server: MatrixServer, provider: MatrixServer.Provider) {
++        problem = null
++        try {
++            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MatrixManager.startBrowserSignIn(this, server, provider))))
++        } catch (e: ActivityNotFoundException) {
++            problem = R.string.sama_matrix_no_browser
+         }
+-        signOut.setOnClickListener {
+-            MatrixManager.signOut(this)
+-            refresh()
+-        }
++        refresh()
++    }
+ 
+-        verify.setOnClickListener { startActivity(Intent(this, MatrixVerifyActivity::class.java)) }
+-        replies.setOnClickListener {
+-            MatrixManager.setSendsReplies(this, replies.isChecked)
++    private fun backFromBrowser(intent: Intent) {
++        val link = intent.data ?: return
++        intent.data = null      // once is enough
++        if (MatrixManager.isEnabled(this)) return
++        val ours = MatrixManager.finishBrowserSignIn(this, link) { ok -> signedIn(ok, R.string.sama_matrix_browser_failed) }
++        if (ours) {
++            signingIn()
++        } else if (busy == null) {
++            problem = R.string.sama_matrix_browser_old
+             refresh()
+         }
+-        battery.setOnClickListener {
+-            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+-        }
++    }
+ 
+-        val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = pad / 2 }
+-        listOf(status, verify, intro, homeserver, username, password, signIn, replies, repliesAbout, battery, signOut).forEach { root.addView(it, lp) }
+-        // Scrolls, because it's taller than a flip phone's screen.
+-        setContentView(ScrollView(this).apply { addView(root) })
+-        refreshScreen = ::refresh
++    private fun signingIn() {
++        busy = R.string.sama_matrix_signing_in
++        problem = null
+         refresh()
+-        // The next step, one key press away.
+-        if (verify.visibility == View.VISIBLE) verify.requestFocus()
+     }
+-}
+ 
+-// The theme's status bar is bright green; make it match the screen instead.
+-@Suppress("DEPRECATION")
+-internal fun AppCompatActivity.matchStatusBar() {
+-    val colors = obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
+-    val background = colors.getColor(0, Color.BLACK)
+-    colors.recycle()
+-    window.statusBarColor = background
+-    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
+-        ColorUtils.calculateLuminance(background) > 0.5
++    private fun signedIn(ok: Boolean, otherwise: Int) = runOnUiThread {
++        if (isDestroyed) return@runOnUiThread
++        busy = null
++        if (ok) {
++            start()
++            Toast.makeText(this, R.string.sama_matrix_sign_in_ok, Toast.LENGTH_LONG).show()
++            if (!isFinishing) openVerify()
++        } else {
++            problem = otherwise
++            refresh()
++        }
++    }
++
++    private fun openVerify() = startActivity(Intent(this, MatrixVerifyActivity::class.java))
++
++    private fun label(text: Int) = TextView(this).apply { setText(text) }
++
++    private fun button(label: String, action: () -> Unit) = Button(this).apply {
++        text = label
++        pill()
++        setOnClickListener { action() }
++    }
+ }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixTokens.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixTokens.kt
+new file mode 100644
+index 00000000..e8667122
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixTokens.kt
+@@ -0,0 +1,135 @@
++// SuperAwesomeMagicalMobile: the access token for the current sign-in, and getting a new one (D101).
++// A sign-in by password or browser has one token that lasts. A sign-in by QR code gets short-lived
++// ones: each comes with a refresh token, which is swapped for the next pair when the server says the
++// old one is over. The rest of the Matrix code never sees a token.
++package org.fossify.messages.matrix
++
++import android.content.Context
++import android.content.SharedPreferences
++import android.util.Log
++import org.json.JSONObject
++import java.io.IOException
++import java.net.HttpURLConnection
++
++/** What refreshing and signing out need. Null for a sign-in whose token lasts. */
++internal data class MatrixOAuth(val refresh: String, val clientId: String, val tokenUrl: String, val revokeUrl: String?) {
++    fun write(editor: SharedPreferences.Editor) {
++        editor.putString(KEY_REFRESH, refresh).putString(KEY_CLIENT, clientId)
++            .putString(KEY_TOKEN_URL, tokenUrl).putString(KEY_REVOKE_URL, revokeUrl)
++    }
++
++    companion object {
++        private const val KEY_REFRESH = "refresh_token"
++        private const val KEY_CLIENT = "oauth_client"
++        private const val KEY_TOKEN_URL = "oauth_token_url"
++        private const val KEY_REVOKE_URL = "oauth_revoke_url"
++
++        fun read(prefs: SharedPreferences): MatrixOAuth? = MatrixOAuth(
++            prefs.getString(KEY_REFRESH, null) ?: return null,
++            prefs.getString(KEY_CLIENT, null) ?: return null,
++            prefs.getString(KEY_TOKEN_URL, null) ?: return null,
++            prefs.getString(KEY_REVOKE_URL, null),
++        )
++
++        fun remove(editor: SharedPreferences.Editor) {
++            editor.remove(KEY_REFRESH).remove(KEY_CLIENT).remove(KEY_TOKEN_URL).remove(KEY_REVOKE_URL)
++        }
++    }
++}
++
++internal object MatrixTokens {
++    private const val TAG = "SamaMatrix"
++
++    // Shorter than the 15 seconds in which Tuwunel accepts the same refresh token twice, so a lost
++    // answer can be asked for again without looking like a stolen token.
++    private const val REFRESH_TIMEOUT_MS = 6_000
++    private val OVER = setOf("invalid_grant", "invalid_client", "unauthorized_client")
++
++    // One refresh at a time: each refresh token works once.
++    private val turn = Any()
++
++    /**
++     * One call to the homeserver as [session]. A 401 in the answer means this sign-in is really
++     * over. Throws if there's no connection, or if you signed out meanwhile.
++     */
++    fun call(
++        context: Context,
++        session: MatrixSession,
++        method: String,
++        path: String,
++        body: String?,
++        readTimeout: Int = 20_000,
++        onOpen: (HttpURLConnection) -> Unit = {},
++    ): MatrixHttp.Answer {
++        val url = "${session.base}/_matrix/client/$path"
++        val token = current(context, session) ?: throw IOException("signed out")
++        val answer = MatrixHttp.call(method, url, body, token, readTimeout, onOpen = onOpen)
++        if (answer.code != 401) return answer
++        val next = renew(context, session, token) ?: return answer
++        return MatrixHttp.call(method, url, body, next, readTimeout, onOpen = onOpen)
++    }
++
++    /** Like [call], but anything except success throws. */
++    fun ask(context: Context, session: MatrixSession, method: String, path: String, body: String?) =
++        MatrixHttp.orThrow(call(context, session, method, path, body), method, path)
++
++    private fun current(context: Context, session: MatrixSession): String? = synchronized(MatrixManager.syncLock) {
++        val prefs = MatrixManager.prefs(context)
++        if (MatrixSession.read(prefs) == session) prefs.getString(MatrixSession.KEY_TOKEN, null) else null
++    }
++
++    /** A token to use instead of [refused], or null if the server won't give one any more. */
++    private fun renew(context: Context, session: MatrixSession, refused: String): String? = synchronized(turn) {
++        val now = current(context, session) ?: throw IOException("signed out")
++        if (now != refused) return now      // someone else just did it
++        val old = MatrixOAuth.read(MatrixManager.prefs(context)) ?: return null
++
++        val form = MatrixHttp.form("grant_type" to "refresh_token", "refresh_token" to old.refresh, "client_id" to old.clientId)
++        fun swap() = MatrixHttp.call("POST", old.tokenUrl, form, null, REFRESH_TIMEOUT_MS, MatrixHttp.FORM)
++        val answer = try {
++            swap()
++        } catch (e: IOException) {
++            Log.w(TAG, "no answer to a refresh, asking once more: ${e.javaClass.simpleName}")
++            swap()
++        }
++        val json = answer.json
++        if (!answer.ok) {
++            val error = json?.optString("error").orEmpty()
++            if (error in OVER) return null
++            // A proxy's error page, a restart, too many requests: this says nothing about the sign-in.
++            throw MatrixHttpException(answer.code, error, "refreshing")
++        }
++        val access = json?.let { MatrixServer.text(it, "access_token") } ?: throw IOException("a refresh without a token")
++        val next = old.copy(refresh = MatrixServer.text(json, "refresh_token") ?: old.refresh)
++        val saved = synchronized(MatrixManager.syncLock) {
++            val prefs = MatrixManager.prefs(context)
++            // commit: the old one no longer works, so the new one has to be on disk before it's used.
++            MatrixSession.read(prefs) == session &&
++                prefs.edit().putString(MatrixSession.KEY_TOKEN, access).also(next::write).commit()
++        }
++        if (!saved) {
++            // You signed out while we asked. Don't leave a working sign-in behind on the server.
++            end(session.base, access, next)
++            throw IOException("signed out")
++        }
++        access
++    }
++
++    /** Tells the server that a sign-in is over. */
++    fun end(base: String, token: String, oauth: MatrixOAuth?) {
++        try {
++            val revoke = oauth?.revokeUrl
++            val answer = if (revoke != null) {
++                val form = MatrixHttp.form(
++                    "token" to oauth.refresh, "token_type_hint" to "refresh_token", "client_id" to oauth.clientId
++                )
++                MatrixHttp.call("POST", revoke, form, null, type = MatrixHttp.FORM)
++            } else {
++                MatrixHttp.call("POST", "$base/_matrix/client/v3/logout", JSONObject().toString(), token)
++            }
++            if (!answer.ok) Log.w(TAG, "the server answered ${answer.code} to signing out")
++        } catch (e: IOException) {
++            Log.w(TAG, "couldn't tell the server about signing out (already signed out here)", e)
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt
+index 6c9fe3aa..c8ac52ee 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt
+@@ -9,7 +9,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+ import android.view.WindowManager
+ import android.widget.Button
+ import android.widget.LinearLayout
+-import android.widget.ScrollView
+ import android.widget.TextView
+ import androidx.appcompat.app.AppCompatActivity
+ import org.fossify.messages.R
+@@ -33,15 +32,15 @@ class MatrixVerifyActivity : AppCompatActivity() {
+         val pad = (resources.displayMetrics.density * 16).toInt()
+         text = TextView(this).apply { textSize = 16f }
+         pictures = TextView(this).apply { textSize = 22f }
+-        yes = Button(this)
+-        no = Button(this)
++        yes = Button(this).pill()
++        no = Button(this).pill()
+         val column = LinearLayout(this).apply {
+             orientation = LinearLayout.VERTICAL
+             setPadding(pad, pad, pad, pad)
+             val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = pad / 2 }
+             listOf(text, pictures, yes, no).forEach { addView(it, lp) }
+         }
+-        setContentView(ScrollView(this).apply { addView(column) })
++        showColumn(column)
+         begin()
+     }
+ 
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index c3d5680f..121aca69 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -191,7 +191,7 @@
+     <string name="sama_matrix_sync">Mirror texts to Matrix</string>
+     <string name="sama_matrix_title">Matrix sync</string>
+     <string name="sama_matrix_intro">Mirror your texts into rooms on your own Matrix homeserver, so the same conversations show up on your other device and in Element. It stays off until you sign in, and your texts still send as normal SMS. This only syncs a copy. What the texts say is end-to-end encrypted: only devices you verified can read it. The homeserver can still see the phone numbers and the times.</string>
+-    <string name="sama_matrix_homeserver">Homeserver (e.g. matrix.example.org)</string>
++    <string name="sama_matrix_homeserver">Server address, like example.org</string>
+     <string name="sama_matrix_username">Username</string>
+     <string name="sama_matrix_password">Password</string>
+     <string name="sama_matrix_sign_in">Sign in</string>
+@@ -230,7 +230,28 @@
+     <string name="sama_matrix_note_unreadable">⚠ Not sent: the phone never got the key to read a message here. Send it again if you still want to.</string>
+     <string name="sama_matrix_note_untrusted">⚠ Not sent: a message here came from a device you haven\'t verified. Verify that device in Element, then send it again.</string>
+     <string name="sama_matrix_note_gap">⚠ A lot was typed here while the phone was offline. Some of it may not have been sent as texts.</string>
+-    <string name="sama_matrix_sign_in_failed">Couldn\'t sign in. Check the homeserver, username and password.</string>
++    <string name="sama_matrix_sign_in_failed">Couldn\'t sign in. Check the username and password, then try again.</string>
++    <string name="sama_matrix_continue">Continue</string>
++    <string name="sama_matrix_finding">Looking for the server…</string>
++    <string name="sama_matrix_signing_in">Signing in…</string>
++    <string name="sama_matrix_how">Server: %1$s\n\nHow do you want to sign in?</string>
++    <string name="sama_matrix_browser">Sign in with the browser</string>
++    <string name="sama_matrix_browser_named">Sign in with %1$s</string>
++    <string name="sama_matrix_other_server">Use a different server</string>
++    <string name="sama_matrix_find_bad_address">That doesn\'t look like a server address. It should look like example.org. Addresses that start with http:// don\'t work, because they aren\'t protected.</string>
++    <string name="sama_matrix_find_no_answer">No answer from that address. Check the spelling and your connection.</string>
++    <string name="sama_matrix_find_none">There\'s no Matrix server at that address. Check the spelling, or ask whoever runs it.</string>
++    <string name="sama_matrix_no_way_in">This server doesn\'t offer a way to sign in that this app knows.</string>
++    <string name="sama_matrix_no_browser">This phone has no browser to sign in with.</string>
++    <string name="sama_matrix_browser_failed">The server didn\'t accept that sign-in. Try again.</string>
++    <string name="sama_matrix_browser_old">That sign-in took too long, or wasn\'t started here. Try again.</string>
++    <string name="sama_matrix_pair">Use another phone (QR code)</string>
++    <string name="sama_matrix_pair_not_offered">QR code sign-in isn\'t turned on for this server.</string>
++    <string name="sama_matrix_pair_scan">Scan this with your other phone\'s camera. Sign in there and allow it.</string>
++    <string name="sama_matrix_pair_by_hand">No camera? Open this page on any device:\n%1$s\n\nThen type this code:\n%2$s\n\nThis phone continues by itself.</string>
++    <string name="sama_matrix_pair_refused">The server refused to make a code. QR code sign-in may be turned off there.</string>
++    <string name="sama_matrix_pair_denied">It was refused on the other phone. Nothing changed. You can try again.</string>
++    <string name="sama_matrix_pair_expired">The code is too old now. Try again to get a new one.</string>
+     <string name="sama_sending_as_sms">Sending as SMS</string>
+     <string name="sama_sending_as_mms">Sending as MMS</string>
+     <string name="sama_reply_to_everyone">Reply to everyone</string>
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixServerTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixServerTest.kt
+new file mode 100644
+index 00000000..42a40eed
+--- /dev/null
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixServerTest.kt
+@@ -0,0 +1,119 @@
++package org.fossify.messages.matrix
++
++import org.json.JSONObject
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class MatrixServerTest {
++    private val oauth = """{"registration_endpoint":"https://m.example.org/reg","device_authorization_endpoint":"https://m.example.org/dev",
++        "token_endpoint":"https://m.example.org/tok","revocation_endpoint":"https://m.example.org/rev"}"""
++
++    private fun read(login: String, metadata: String? = null) =
++        MatrixServer.read("https://m.example.org", JSONObject(login), metadata?.let(::JSONObject))
++
++    @Test fun `addresses as people type them`() {
++        listOf("example.org", " example.org ", "Example.ORG", "https://example.org/", "HTTPS://example.org", "@me:example.org",
++            "https://example.org/_matrix/client/versions", "https://example.org/?x=1#y")
++            .forEach { assertEquals(it, "https://example.org", MatrixServer.address(it)) }
++        assertEquals("https://example.org:8448", MatrixServer.address("example.org:8448"))
++        assertEquals("https://example.org:8448", MatrixServer.address("@me:example.org:8448"))
++        assertEquals("https://example.org/chat", MatrixServer.address("example.org/chat/"))
++        assertEquals("https://10.0.0.5", MatrixServer.address("10.0.0.5"))
++        assertEquals("https://[fd00::1]:8448", MatrixServer.address("[fd00::1]:8448"))
++        assertEquals("https://xn--bcher-kva.example", MatrixServer.address("bücher.example"))
++    }
++
++    @Test fun `not addresses`() =
++        listOf("", "   ", "@me", "me@example.org", "http://example.org", "two words", "https://", "a:b:c", "ftp://example.org",
++            "example.org\\@evil.org", "example.org/a b")
++            .forEach { assertNull(it, MatrixServer.address(it)) }
++
++    @Test fun `a domain can point to its server`() {
++        assertEquals("https://m.example.org", MatrixServer.pointedTo(JSONObject("""{"m.homeserver":{"base_url":"https://m.example.org/"}}""")))
++        assertNull(MatrixServer.pointedTo(JSONObject("""{"m.homeserver":{"base_url":"http://m.example.org"}}""")))
++        assertNull(MatrixServer.pointedTo(JSONObject("{}")))
++        assertNull(MatrixServer.pointedTo(null))
++    }
++
++    @Test fun `password only`() {
++        val server = read("""{"flows":[{"type":"m.login.password"},{"type":"m.login.token"}]}""")!!
++        assertTrue(server.password)
++        assertTrue(server.providers.isEmpty())
++        assertNull(server.pairing)
++    }
++
++    @Test fun `single sign-on with names`() {
++        val server = read("""{"flows":[{"type":"m.login.sso","identity_providers":[{"id":"a/b","name":"Authentik"},{"id":"x","name":null},{"name":"no id"}]}]}""")!!
++        assertFalse(server.password)
++        assertEquals(listOf(MatrixServer.Provider("a/b", "Authentik"), MatrixServer.Provider("x", null)), server.providers)
++        assertEquals(
++            "https://m.example.org/_matrix/client/v3/login/sso/redirect/a%2Fb?redirectUrl=app.id%3A%2F%2Fback%3Fstate%3D1",
++            server.browserUrl(server.providers[0], "app.id://back?state=1")
++        )
++    }
++
++    @Test fun `single sign-on without a list`() {
++        for (flow in listOf("""{"type":"m.login.sso"}""", """{"type":"m.login.sso","identity_providers":[]}""")) {
++            val server = read("""{"flows":[$flow]}""")!!
++            assertEquals(listOf(MatrixServer.Provider(null, null)), server.providers)
++            assertEquals("https://m.example.org/_matrix/client/v3/login/sso/redirect?redirectUrl=a%3A%2F%2Fb", server.browserUrl(server.providers[0], "a://b"))
++        }
++    }
++
++    @Test fun `something that isn't a Matrix server`() {
++        assertNull(MatrixServer.read("https://m.example.org", null, null))
++        assertNull(read("""{"hello":1}"""))
++    }
++
++    @Test fun `pairing needs every address, and protected ones`() {
++        assertEquals("https://m.example.org/dev", read("""{"flows":[]}""", oauth)!!.pairing!!.start)
++        assertNull(read("""{"flows":[]}""", oauth.replace("https://m.example.org/tok", "http://m.example.org/tok"))!!.pairing)
++        assertNull(read("""{"flows":[]}""", """{"token_endpoint":"https://m.example.org/tok"}""")!!.pairing)
++    }
++
++    @Test fun `pairing only if the server lists it, when it lists anything`() {
++        fun with(grants: String) = read("""{"flows":[]}""", oauth.dropLast(1) + ""","grant_types_supported":$grants}""")!!.pairing
++        assertNull(with("""["authorization_code"]"""))
++        assertEquals("https://m.example.org/reg", with("""["refresh_token","${MatrixServer.DEVICE_GRANT}"]""")!!.register)
++    }
++
++    @Test fun `only the browser sign-in we started, and not for long`() {
++        val waiting = MatrixWaitingSignIn("https://m.example.org", "abc", 1_000_000)
++        assertTrue(waiting.accepts("abc", 1_000_000))
++        assertTrue(waiting.accepts("abc", 1_000_000 + MatrixWaitingSignIn.TIME_LIMIT_MS))
++        assertFalse(waiting.accepts("abc", 1_000_001 + MatrixWaitingSignIn.TIME_LIMIT_MS))
++        assertFalse(waiting.accepts("abc", 999_999))
++        assertFalse(waiting.accepts("abd", 1_000_000))
++        assertFalse(waiting.accepts("", 1_000_000))
++        assertFalse(waiting.accepts(null, 1_000_000))
++    }
++
++    @Test fun `the pairing code`() {
++        val code = MatrixPairingCode.read(JSONObject("""{"device_code":"d","user_code":"ABCD-EFGH","verification_uri":"https://m/x",
++            "verification_uri_complete":"https://m/x?c=ABCD","expires_in":1800}"""))!!
++        assertEquals("https://m/x?c=ABCD", code.link)
++        assertEquals(5L, code.waitSeconds)
++        assertEquals(1800L, code.validSeconds)
++        val plain = MatrixPairingCode.read(JSONObject("""{"device_code":"d","user_code":"A","verification_uri":"https://m/x","interval":0}"""))!!
++        assertEquals("https://m/x", plain.link)
++        assertEquals(1L, plain.waitSeconds)
++        assertNull(MatrixPairingCode.read(JSONObject("""{"device_code":"d","user_code":"A","verification_uri":"javascript:x"}""")))
++        assertNull(MatrixPairingCode.read(null))
++    }
++
++    @Test fun `answers while waiting`() {
++        fun answer(code: Int, json: String?) = MatrixPairingAnswer.read(code, json?.let(::JSONObject))
++        assertEquals(MatrixPairingAnswer.APPROVED, answer(200, """{"access_token":"t"}"""))
++        assertEquals(MatrixPairingAnswer.FAILED, answer(200, "{}"))
++        assertEquals(MatrixPairingAnswer.WAIT, answer(400, """{"error":"authorization_pending"}"""))
++        assertEquals(MatrixPairingAnswer.SLOW_DOWN, answer(400, """{"error":"slow_down"}"""))
++        assertEquals(MatrixPairingAnswer.SLOW_DOWN, answer(429, null))
++        assertEquals(MatrixPairingAnswer.DENIED, answer(400, """{"error":"access_denied"}"""))
++        assertEquals(MatrixPairingAnswer.EXPIRED, answer(400, """{"error":"expired_token"}"""))
++        assertEquals(MatrixPairingAnswer.WAIT, answer(502, null))
++        assertEquals(MatrixPairingAnswer.FAILED, answer(400, """{"error":"invalid_grant"}"""))
++    }
++}
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index cd22afc0..19e71e4b 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -32,6 +32,8 @@ app-build-kotlinJVMTarget = "17"
+ ez-vcard = "0.12.2"
+ #Matrix encryption (SuperAwesomeMagicalMobile)
+ matrix-crypto = "26.12.17"
++#Drawing the sign-in QR code (SuperAwesomeMagicalMobile)
++zxing = "3.5.4"
+ [libraries]
+ #AndroidX
+ androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "androidx-constraintlayout" }
+@@ -56,6 +58,7 @@ ez-vcard = { module = "com.googlecode.ez-vcard:ez-vcard", version.ref = "ez-vcar
+ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+ #Matrix encryption (SuperAwesomeMagicalMobile)
+ matrix-crypto = { module = "org.matrix.rustcomponents:crypto-android", version.ref = "matrix-crypto" }
++zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+ [bundles]
+ room = [
+     "androidx-room-ktx",
