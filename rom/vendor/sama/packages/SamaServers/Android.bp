@@ -1,0 +1,65 @@
+// "Servers this phone uses": ours, yours or off for the network check, the clock and network
+// location (D88). Shown in Settings > Network & internet. It also holds the network location
+// provider itself, which is off until someone picks a server. Our own code.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// The settings and address rules, also used by SamaNetwork to import a homelab profile (D93).
+filegroup {
+    name: "sama-servers-addresses",
+    srcs: ["src/org/superawesomemagical/servers/Addresses.kt"],
+    visibility: ["//vendor/sama/packages/SamaNetwork"],
+}
+
+filegroup {
+    name: "sama-servers-choices",
+    srcs: [
+        "src/org/superawesomemagical/servers/Addresses.kt",
+        "src/org/superawesomemagical/servers/Choices.kt",
+    ],
+    visibility: ["//vendor/sama/packages/SamaNetwork"],
+}
+
+android_app {
+    name: "SamaServers",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    static_libs: [
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+        "androidx.preference_preference",
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibSettingsTheme",
+    ],
+    optimize: {
+        enabled: false,
+    },
+    required: ["sama-servers-default-permissions.xml"],
+}
+
+// Location, granted at first boot: a location provider can't work without it. It can be taken away.
+prebuilt_etc {
+    name: "sama-servers-default-permissions.xml",
+    src: "default-permissions.xml",
+    sub_dir: "default-permissions",
+    system_ext_specific: true,
+}
+
+// Checks what gets sent to a location server, and the address rules:
+//   m SamaServersLookupTest, then run it on the build machine (atest --host, or java -jar)
+java_test_host {
+    name: "SamaServersLookupTest",
+    srcs: [
+        "src/org/superawesomemagical/servers/Addresses.kt",
+        "src/org/superawesomemagical/servers/Lookup.kt",
+        "tests/**/*.kt",
+    ],
+    static_libs: ["junit"],
+    test_options: {
+        unit_test: true,
+    },
+}

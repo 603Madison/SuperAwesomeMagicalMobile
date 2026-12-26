@@ -1,0 +1,1089 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sun, 28 May 2023 20:47:55 +0300
+Subject: [PATCH] Storage Scopes configuration UI
+
+
+diff --git a/PermissionController/AndroidManifest.xml b/PermissionController/AndroidManifest.xml
+index 7bd569967..0112c15b1 100644
+--- a/PermissionController/AndroidManifest.xml
++++ b/PermissionController/AndroidManifest.xml
+@@ -751,6 +751,20 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity
++            android:name="com.android.permissioncontroller.sscopes.StorageScopesActivity"
++            android:exported="true"
++            android:theme="@style/Theme.PermissionController.Settings.Expressive.FilterTouches"
++            android:excludeFromRecents="true"
++            android:permission="android.permission.WRITE_SECURE_SETTINGS"
++        >
++        <!-- WRITE_SECURE_SETTINGS permission is held only by privileged apps -->
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++        </activity>
++
+         <service
+             android:name="com.android.permissioncontroller.permission.service.DeviceStateAppFunctionService"
+             android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
+diff --git a/PermissionController/res/drawable/ic_sscopes_add_file.xml b/PermissionController/res/drawable/ic_sscopes_add_file.xml
+new file mode 100644
+index 000000000..0c78c3ff6
+--- /dev/null
++++ b/PermissionController/res/drawable/ic_sscopes_add_file.xml
+@@ -0,0 +1,13 @@
++<!-- note_add from Material Symbols -->
++<vector
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="48"
++    android:viewportHeight="48"
++    android:tint="?android:attr/colorControlNormal">
++
++  <path
++      android:fillColor="@android:color/white"
++      android:pathData="M22.5,36.3H25.5V29.85H32V26.85H25.5V20.35H22.5V26.85H16V29.85H22.5ZM11,44Q9.8,44 8.9,43.1Q8,42.2 8,41V7Q8,5.8 8.9,4.9Q9.8,4 11,4H29.05L40,14.95V41Q40,42.2 39.1,43.1Q38.2,44 37,44ZM27.55,16.3V7H11Q11,7 11,7Q11,7 11,7V41Q11,41 11,41Q11,41 11,41H37Q37,41 37,41Q37,41 37,41V16.3ZM11,7V16.3V7V16.3V41Q11,41 11,41Q11,41 11,41Q11,41 11,41Q11,41 11,41V7Q11,7 11,7Q11,7 11,7Z"/>
++</vector>
+diff --git a/PermissionController/res/drawable/ic_sscopes_add_folder.xml b/PermissionController/res/drawable/ic_sscopes_add_folder.xml
+new file mode 100644
+index 000000000..eb81ec752
+--- /dev/null
++++ b/PermissionController/res/drawable/ic_sscopes_add_folder.xml
+@@ -0,0 +1,13 @@
++<!-- create_new_folder from Material Symbols -->
++<vector
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="48"
++    android:viewportHeight="48"
++    android:tint="?android:attr/colorControlNormal">
++
++  <path
++      android:fillColor="@android:color/white"
++      android:pathData="M28.5,32H31.5V27.5H36V24.5H31.5V20H28.5V24.5H24V27.5H28.5ZM7.05,40Q5.85,40 4.95,39.075Q4.05,38.15 4.05,37V11Q4.05,9.85 4.95,8.925Q5.85,8 7.05,8H21.05L24.05,11H41.05Q42.2,11 43.125,11.925Q44.05,12.85 44.05,14V37Q44.05,38.15 43.125,39.075Q42.2,40 41.05,40ZM7.05,11V37Q7.05,37 7.05,37Q7.05,37 7.05,37H41.05Q41.05,37 41.05,37Q41.05,37 41.05,37V14Q41.05,14 41.05,14Q41.05,14 41.05,14H22.8L19.8,11H7.05Q7.05,11 7.05,11Q7.05,11 7.05,11ZM7.05,11Q7.05,11 7.05,11Q7.05,11 7.05,11V14Q7.05,14 7.05,14Q7.05,14 7.05,14V37Q7.05,37 7.05,37Q7.05,37 7.05,37Q7.05,37 7.05,37Q7.05,37 7.05,37Z"/>
++</vector>
+diff --git a/PermissionController/res/drawable/ic_sscopes_add_image.xml b/PermissionController/res/drawable/ic_sscopes_add_image.xml
+new file mode 100644
+index 000000000..7f86738a3
+--- /dev/null
++++ b/PermissionController/res/drawable/ic_sscopes_add_image.xml
+@@ -0,0 +1,13 @@
++<!-- add_photo_alternate from Material Symbols -->
++<vector
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="48"
++    android:viewportHeight="48"
++    android:tint="?android:attr/colorControlNormal">
++
++  <path
++      android:fillColor="@android:color/white"
++      android:pathData="M29.45,6V9H9Q9,9 9,9Q9,9 9,9V39Q9,39 9,39Q9,39 9,39H39Q39,39 39,39Q39,39 39,39V18.6H42V39Q42,40.2 41.1,41.1Q40.2,42 39,42H9Q7.8,42 6.9,41.1Q6,40.2 6,39V9Q6,7.8 6.9,6.9Q7.8,6 9,6ZM38,6V10.05H42.05V13.05H38V17.1H35V13.05H30.95V10.05H35V6ZM12,33.9H36L28.8,24.3L22.45,32.65L17.75,26.45ZM9,9V14.55V18.6V39Q9,39 9,39Q9,39 9,39Q9,39 9,39Q9,39 9,39V9Q9,9 9,9Q9,9 9,9Z"/>
++</vector>
+diff --git a/PermissionController/res/navigation/nav_graph.xml b/PermissionController/res/navigation/nav_graph.xml
+index 3114939e2..667a6bd73 100644
+--- a/PermissionController/res/navigation/nav_graph.xml
++++ b/PermissionController/res/navigation/nav_graph.xml
+@@ -189,4 +189,10 @@
+         android:id="@+id/app_data_sharing_updates"
+         android:name="com.android.permissioncontroller.permission.ui.handheld.v34.AppDataSharingUpdatesWrapperFragment"
+         android:label="AppDataSharingUpdates"/>
+-</navigation>
+\ No newline at end of file
++
++    <fragment
++        android:id="@+id/storage_scopes"
++        android:name="com.android.permissioncontroller.sscopes.StorageScopesWrapperFragment"
++        android:label="StorageScopes"/>
++
++</navigation>
+diff --git a/PermissionController/res/values/strings_sscopes.xml b/PermissionController/res/values/strings_sscopes.xml
+new file mode 100644
+index 000000000..a22ed4ab6
+--- /dev/null
++++ b/PermissionController/res/values/strings_sscopes.xml
+@@ -0,0 +1,44 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <!-- Same labels as the ones in Settings -> Special app access -> {"All files access", "Media management apps"} -->
++    <string name="sscopes_manage_external_storage_request">Allow &lt;b>%1$s&lt;/b> access to manage all files?</string>
++    <string name="sscopes_manage_media_request">Allow &lt;b>%1$s&lt;/b> to manage media?</string>
++
++    <string name="grant_dialog_button_allow_in_settings">Allow (in Settings)</string>
++    <string name="setup_storage_scopes">Setup Storage Scopes</string>
++
++    <string name="sscopes">Storage Scopes</string>
++    <string name="sscopes_folders">Folders</string>
++    <string name="sscopes_files">Files</string>
++    <string name="sscopes_btn_add_folder">Add folder</string>
++    <string name="sscopes_btn_add_file">Add file</string>
++    <string name="sscopes_btn_add_image">Add image</string>
++    <string name="sscopes_main_storage">Main storage</string>
++
++    <string name="sscopes_unknown_location">Unknown scope</string>
++
++    <string name="sscopes_enable">Enable Storage Scopes</string>
++
++    <string name="sscopes_disabled_footer">
++"Enabling Storage Scopes will make this app assume that it has all storage permissions that it asked for, despite not actually having any of them.
++
++An app that doesn’t have any storage permissions is still allowed to create files and access files that it created, regardless of whether Storage Scopes is enabled."
++    </string>
++    <string name="sscopes_empty_footer">
++"This app assumes that it has all storage permissions that it asked for, regardless of whether it actually has them.
++
++An app that doesn’t have any storage permissions is still allowed to create files and access files that it created, regardless of whether Storage Scopes is enabled.
++
++Optionally, you can grant this app access to additional files and folders (ie to those that weren’t created by the app itself)."
++    </string>
++
++    <string name="sscopes_shared_uid_warning">
++"Note that
++%1$s
++are effectively parts of one app. State of Storage Scopes is shared among them, same applies to permission grants, network usage stats etc."
++    </string>
++
++    <string name="sscopes_storage_permissions_revoked">All storage permissions are now denied</string>
++
++    <string name="sscopes_turn_off_confirmation">Turn off Storage Scopes? All added scopes will be removed.</string>
++</resources>
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java b/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
+index 9782ccde5..05d15f1bb 100644
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
+@@ -102,6 +102,7 @@ import com.android.permissioncontroller.permission.utils.KotlinUtils;
+ import com.android.permissioncontroller.permission.utils.PermissionMapping;
+ import com.android.permissioncontroller.permission.utils.Utils;
+ import com.android.permissioncontroller.permission.utils.v35.MultiDeviceUtils;
++import com.android.permissioncontroller.sscopes.StorageScopesUtils;
+ import com.android.settingslib.widget.ExpressiveDesignEnabledProvider;
+ 
+ import java.util.ArrayList;
+@@ -1028,6 +1029,8 @@ public class GrantPermissionsActivity extends FragmentActivity
+     }
+ 
+ 
++    public static final int REQ_CODE_SETUP_STORAGE_SCOPES = 100;
++
+     @Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+         super.onActivityResult(requestCode, resultCode, data);
+@@ -1037,6 +1040,14 @@ public class GrantPermissionsActivity extends FragmentActivity
+                 return;
+             }
+         }
++
++        if (requestCode == REQ_CODE_SETUP_STORAGE_SCOPES) {
++            if (StorageScopesUtils.isStorageScopesEnabled(this, mTargetPackage)) {
++                setResultAndFinish();
++            }
++            return;
++        }
++
+         if (requestCode != APP_PERMISSION_REQUEST_CODE
+                 && requestCode != PHOTO_PICKER_REQUEST_CODE) {
+             return;
+diff --git a/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesActivity.java b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesActivity.java
+new file mode 100644
+index 000000000..08a692e39
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesActivity.java
+@@ -0,0 +1,12 @@
++package com.android.permissioncontroller.sscopes;
++
++import com.android.permissioncontroller.R;
++import com.android.permissioncontroller.ext.PackageExtraConfigActivity;
++
++public class StorageScopesActivity extends PackageExtraConfigActivity {
++
++    @Override
++    public int getNavGraphStart() {
++        return R.id.storage_scopes;
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesFragment.java b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesFragment.java
+new file mode 100644
+index 000000000..3691ce5cf
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesFragment.java
+@@ -0,0 +1,502 @@
++/*
++ * Copyright (C) 2022 GrapheneOS
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.permissioncontroller.sscopes;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.app.StorageScope;
++import android.app.compat.gms.GmsCompat;
++import android.content.ClipData;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++import android.content.pm.PackageManager;
++import android.ext.DerivedPackageFlag;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.Process;
++import android.os.storage.StorageManager;
++import android.os.storage.StorageVolume;
++import android.provider.DocumentsContract;
++import android.provider.MediaStore;
++import android.util.Log;
++import android.view.Menu;
++import android.view.MenuInflater;
++import android.view.MenuItem;
++
++import androidx.annotation.Nullable;
++import androidx.preference.PreferenceCategory;
++
++import com.android.permissioncontroller.R;
++import com.android.permissioncontroller.ext.PackageExtraConfigFragment;
++import com.android.permissioncontroller.ext.PreferenceWithImageButton;
++import com.android.settingslib.widget.ActionButtonsPreference;
++import com.android.settingslib.widget.FooterPreference;
++import com.android.settingslib.widget.MainSwitchPreference;
++
++import java.io.File;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Objects;
++
++import static com.android.permissioncontroller.permission.ui.handheld.UtilsKt.pressBack;
++import static com.android.permissioncontroller.sscopes.StorageScopesUtils.arrayListOf;
++import static com.android.permissioncontroller.sscopes.StorageScopesUtils.getFullLabelForPackage;
++import static com.android.permissioncontroller.sscopes.StorageScopesUtils.getStorageScopes;
++import static com.android.permissioncontroller.sscopes.StorageScopesUtils.revokeStoragePermissions;
++import static com.android.permissioncontroller.sscopes.StorageScopesUtils.isStorageScopesEnabled;
++
++import static com.android.permissioncontroller.ext.PreferenceFragementUtilsKt.addOrRemove;
++import static com.android.permissioncontroller.ext.PreferenceFragementUtilsKt.createCategory;
++import static com.android.permissioncontroller.ext.PreferenceFragementUtilsKt.createFooterPreference;
++
++public final class StorageScopesFragment extends PackageExtraConfigFragment {
++    private static final String TAG = "StorageScopesFragment";
++
++    private Context context;
++
++    private MainSwitchPreference mainSwitch;
++    private ActionButtonsPreference actionButtons;
++
++    private PreferenceCategory categoryFolders;
++    private PreferenceCategory categoryFiles;
++
++    private FooterPreference footer;
++
++    @Override
++    public CharSequence getTitle() {
++        return context.getText(R.string.sscopes);
++    }
++
++    @Override
++    public void onCreate(@Nullable Bundle savedInstanceState) {
++        super.onCreate(savedInstanceState);
++        context = requireContext();
++
++        {
++            MainSwitchPreference s = new MainSwitchPreference(context);
++            s.setTitle(R.string.sscopes_enable);
++            s.addOnSwitchChangeListener((v, isChecked) -> {
++                if (isChecked && !ignoreMainSwitchChange) {
++                    setEnabled(true);
++                }
++            });
++
++            mainSwitch = s;
++        }
++        {
++            ActionButtonsPreference b = new ActionButtonsPreference(context);
++
++            b.setButton1Text(R.string.sscopes_btn_add_folder);
++            b.setButton1Icon(R.drawable.ic_sscopes_add_folder);
++            b.setButton1OnClickListener(v -> launchPicker(REQUEST_CODE_DIR));
++
++            b.setButton2Text(R.string.sscopes_btn_add_file);
++            b.setButton2Icon(R.drawable.ic_sscopes_add_file);
++            b.setButton2OnClickListener(v -> launchPicker(REQUEST_CODE_FILE));
++
++            b.setButton3Text(R.string.sscopes_btn_add_image);
++            b.setButton3Icon(R.drawable.ic_sscopes_add_image);
++            b.setButton3OnClickListener(v -> launchPicker(REQUEST_CODE_IMAGE));
++
++            actionButtons = b;
++        }
++        categoryFolders = createCategory(this, R.string.sscopes_folders);
++        categoryFiles = createCategory(this, R.string.sscopes_files);
++
++        footer = createFooterPreference(this);
++
++        update();
++    }
++
++    public void update() {
++        StorageScope[] scopes = getStorageScopes(context, pkgName);
++        boolean enabled = scopes != null;
++
++        addOrRemove(this, mainSwitch, !enabled);
++
++        if (!enabled) {
++            ignoreMainSwitchChange = true;
++            mainSwitch.setChecked(false);
++            ignoreMainSwitchChange = false;
++        }
++
++        addOrRemove(this, actionButtons, enabled);
++        addOrRemove(this, categoryFolders, enabled);
++        addOrRemove(this, categoryFiles, enabled);
++
++        updateListOfScopes(scopes);
++
++        PackageManager pm = context.getPackageManager();
++        String[] uidPkgs = null;
++        try {
++            int uid = pm.getPackageUid(pkgName, 0);
++            uidPkgs = pm.getPackagesForUid(uid);
++        } catch (Exception e) {
++            Log.d(TAG, "", e);
++        }
++
++        if (uidPkgs == null) {
++            pressBack(this);
++            return;
++        }
++
++        boolean addFooter = scopes == null || scopes.length == 0 || uidPkgs.length > 1;
++        if (addFooter) {
++            StringBuilder summary = new StringBuilder();
++            if (scopes == null) {
++                summary.append(getString(R.string.sscopes_disabled_footer));
++            } else if (scopes.length == 0) {
++                summary.append(getString(R.string.sscopes_empty_footer));
++            }
++
++            if (uidPkgs.length > 1) {
++                if (summary.length() != 0) {
++                    summary.append("\n\n");
++                }
++                summary.append(getString(R.string.sscopes_shared_uid_warning, getFullLabelForPackage(
++                        getActivity().getApplication(), uidPkgs, Process.myUserHandle())));
++            }
++
++            footer.setSummary(summary.toString());
++
++            if (scopes == null || scopes.length == 0) {
++                footer.setLearnMoreAction((v) -> {
++                    String link = "https://grapheneos.org/usage#storage-access";
++                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
++                });
++            }
++        }
++        addOrRemove(this, footer, addFooter);
++
++        getActivity().invalidateOptionsMenu();
++    }
++
++    private void setEnabled(boolean enabled) {
++        boolean killUid;
++        if (enabled) {
++            // GMS often needs a restart to properly handle permission grants
++            killUid = GmsCompat.isEnabledFor(pkgName, Process.myUserHandle().getIdentifier());
++
++            if (revokeStoragePermissions(context, pkgName)) {
++                getToastManager().showToast(R.string.sscopes_storage_permissions_revoked);
++            }
++        } else {
++            killUid = true;
++        }
++
++        boolean psUpdated = GosPackageState.edit(pkgName, context.getUser())
++                .setFlagState(GosPackageStateFlag.STORAGE_SCOPES_ENABLED, enabled)
++                .setStorageScopes(null) // always empty initially
++                .setKillUidAfterApply(killUid)
++                .setNotifyUidAfterApply(true)
++                .apply();
++
++        invalidateMediaProviderCache(null);
++
++        if (!psUpdated) {
++            // failed to updated GosPackageState, likely because the package was uninstalled
++            pressBack(this);
++            return;
++        }
++
++        update();
++    }
++
++    boolean ignoreMainSwitchChange;
++
++    private void updateListOfScopes(StorageScope[] scopes) {
++        categoryFolders.removeAll();
++        categoryFiles.removeAll();
++
++        if (scopes == null) {
++            categoryFolders.setVisible(false);
++            categoryFiles.setVisible(false);
++            return;
++        }
++
++        Context ctx = context;
++
++        List<StorageVolume> storageVolumes = ctx.getSystemService(StorageManager.class).getStorageVolumes();
++
++        for (StorageScope scope : scopes) {
++            PreferenceCategory category;
++            if (scope.isDirectory()) {
++                category = categoryFolders;
++            } else if (scope.isFile()) {
++                category = categoryFiles;
++            } else {
++                throw new IllegalStateException();
++            }
++
++            var p = new PreferenceWithImageButton(ctx);
++            p.setTitle(StorageScopesUtils.pathToUiLabel(ctx, storageVolumes, new File(scope.path)));
++
++            p.setupButton(R.drawable.ic_item_remove, getText(R.string.scopes_btn_remove_scope),
++                    () -> removeScope(scope));
++
++            p.setSelectable(false);
++
++            p.setKey(scope.path);
++
++            category.addPreference(p);
++        }
++
++        categoryFolders.setVisible(categoryFolders.getPreferenceCount() != 0);
++        categoryFiles.setVisible(categoryFiles.getPreferenceCount() != 0);
++    }
++
++    void removeScope(StorageScope scope) {
++        GosPackageState ps = GosPackageState.get(pkgName, context.getUser());
++
++        StorageScope[] scopesArray = StorageScope.deserializeArray(ps);
++        ArrayList<StorageScope> scopesList = arrayListOf(scopesArray);
++
++        if (!scopesList.remove(scope)) {
++            return;
++        }
++
++        scopesArray = scopesList.toArray(new StorageScope[0]);
++
++        byte[] serializedScopes = StorageScope.serializeArray(scopesArray);
++
++        boolean psUpdated = ps.createEditor(pkgName, context.getUser())
++                .addFlag(GosPackageStateFlag.STORAGE_SCOPES_ENABLED)
++                .setStorageScopes(serializedScopes)
++                .apply();
++
++        if (!psUpdated) {
++            pressBack(this);
++            return;
++        }
++
++        ArrayList<String> changedPaths = new ArrayList<>();
++        changedPaths.add(scope.path);
++        invalidateMediaProviderCache(changedPaths);
++
++        update();
++    }
++
++    void launchPicker(int mode) {
++        StorageScope[] scopes = getStorageScopes(context, pkgName);
++        if (scopes == null) {
++            pressBack(this);
++            return;
++        }
++        int availableSpace = StorageScope.maxArrayLength() - scopes.length;
++        if (availableSpace < 1) {
++            getToastManager().showToast(R.string.scopes_list_is_full);
++            return;
++        }
++
++        if (mode == REQUEST_CODE_IMAGE) {
++            Intent i = new Intent(MediaStore.ACTION_PICK_IMAGES);
++            if (availableSpace > 1) {
++                int maxCnt = Math.min(availableSpace, MediaStore.getPickImagesMaxLimit());
++                i.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, maxCnt);
++            }
++            startActivityForResult(i, REQUEST_CODE_IMAGE);
++            return;
++        }
++
++        Intent i = new Intent(mode == REQUEST_CODE_DIR ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT);
++        i.putExtra(Intent.EXTRA_PACKAGE_NAME, pkgName);
++
++        ArrayList<String> allowedAuthorities = new ArrayList<>();
++        allowedAuthorities.add(DocumentsContract.EXTERNAL_STORAGE_PROVIDER_AUTHORITY);
++
++        if (mode == REQUEST_CODE_FILE) {
++            i.setType("*/*");
++            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
++            i.addCategory(Intent.CATEGORY_OPENABLE);
++
++            // com.android.providers.media.MediaDocumentsProvider
++            allowedAuthorities.add("com.android.providers.media.documents");
++            // com.android.providers.downloads.DownloadStorageProvider
++            allowedAuthorities.add("com.android.providers.downloads.documents");
++        }
++
++        i.putStringArrayListExtra(Intent.EXTRA_RESTRICTIONS_LIST, allowedAuthorities);
++
++        //noinspection deprecation
++        startActivityForResult(i, mode);
++    }
++
++    private static final int REQUEST_CODE_DIR = 1;
++    private static final int REQUEST_CODE_FILE = 2;
++    private static final int REQUEST_CODE_IMAGE = 3;
++
++    /** @noinspection deprecation*/
++    @Override
++    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent intent) {
++        switch (requestCode) {
++            case REQUEST_CODE_DIR:
++            case REQUEST_CODE_FILE:
++            case REQUEST_CODE_IMAGE:
++                break;
++            default:
++                return;
++        }
++
++        if (resultCode != Activity.RESULT_OK || intent == null) {
++            return;
++        }
++
++        GosPackageState curPkgState = GosPackageState.get(pkgName, context.getUser());
++        if (!isStorageScopesEnabled(curPkgState)) {
++            // other instance of this fragment updated curPkgState
++            pressBack(this);
++            return;
++        }
++
++        int scopeFlags = 0;
++
++        if (curPkgState.hasDerivedFlag(DerivedPackageFlag.EXPECTS_STORAGE_WRITE_ACCESS)) {
++            scopeFlags |= StorageScope.FLAG_ALLOW_WRITES;
++        }
++
++        ArrayList<StorageScope> newScopes = new ArrayList<>();
++
++        if (requestCode == REQUEST_CODE_DIR) {
++            Uri uri = Objects.requireNonNull(intent.getData());
++
++            String path = StorageScopesUtils.dirUriToPath(context, uri);
++
++            if (path != null) {
++                scopeFlags |= StorageScope.FLAG_IS_DIR;
++                newScopes.add(new StorageScope(path, scopeFlags));
++            }
++        } else {
++            ClipData clipData = intent.getClipData();
++
++            if (clipData != null) {
++                List<StorageVolume> cachedVolumes = context.getSystemService(StorageManager.class).getStorageVolumes();
++
++                for (int i = 0, m = clipData.getItemCount(); i < m; ++i) {
++                    ClipData.Item item = clipData.getItemAt(i);
++                    Uri uri = Objects.requireNonNull(item.getUri());
++
++                    String path = StorageScopesUtils.fileUriToPath(context, uri, cachedVolumes);
++                    if (path != null) {
++                        newScopes.add(new StorageScope(path, scopeFlags));
++                    }
++                }
++            } else {
++                Uri uri = Objects.requireNonNull(intent.getData());
++
++                String path = StorageScopesUtils.fileUriToPath(context, uri, null);
++                if (path != null) {
++                    newScopes.add(new StorageScope(path, scopeFlags));
++                }
++            }
++        }
++
++        if (newScopes.size() == 0) {
++            getToastManager().showToast(R.string.sscopes_unknown_location);
++            return;
++        }
++
++        ArrayList<StorageScope> currentScopes = arrayListOf(StorageScope.deserializeArray(curPkgState));
++
++        if (currentScopes.size() >= StorageScope.maxArrayLength()) {
++            getToastManager().showToast(R.string.scopes_list_is_full);
++            return;
++        }
++
++        ArrayList<String> addedPaths = new ArrayList<>();
++
++        for (StorageScope newScope : newScopes) {
++            if (currentScopes.contains(newScope)) {
++                continue;
++            }
++
++            if (currentScopes.size() >= StorageScope.maxArrayLength()) {
++                break;
++            }
++            currentScopes.add(0, newScope);
++            addedPaths.add(newScope.path);
++        }
++
++        if (addedPaths.size() == 0) {
++            return;
++        }
++
++        StorageScope[] scopesArray = currentScopes.toArray(new StorageScope[0]);
++
++        boolean psUpdated = GosPackageState.edit(pkgName, context.getUser())
++                .addFlag(GosPackageStateFlag.STORAGE_SCOPES_ENABLED)
++                .setStorageScopes(StorageScope.serializeArray(scopesArray))
++                .apply();
++
++        invalidateMediaProviderCache(addedPaths);
++
++        if (!psUpdated) {
++            // unable to save newPkgState, likely because the package was racily uninstalled
++            pressBack(this);
++            return;
++        }
++    }
++
++    private void invalidateMediaProviderCache(@Nullable ArrayList<String> changedPaths) {
++        Bundle args = new Bundle(2);
++        args.putString(Intent.EXTRA_PACKAGE_NAME, pkgName);
++        args.putStringArrayList(Intent.EXTRA_TEXT, changedPaths);
++
++        ContentResolver cr = context.getContentResolver();
++
++        try {
++            cr.call(MediaStore.AUTHORITY, StorageScope.MEDIA_PROVIDER_METHOD_INVALIDATE_MEDIA_PROVIDER_CACHE,
++                    null, args);
++        } catch (Exception e) {
++            Log.d(TAG, "", e);
++        }
++    }
++
++    @Override
++    public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
++        super.onCreateOptionsMenu(menu, inflater);
++
++        if (isStorageScopesEnabled(context, pkgName)) {
++            menuItemTurnOff = menu.add(R.string.scopes_menu_item_turn_off);
++            menuItemTurnOff.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
++        }
++    }
++
++    private MenuItem menuItemTurnOff;
++
++    @Override
++    public boolean onOptionsItemSelected(MenuItem item) {
++        if (menuItemTurnOff == item) {
++            if (getStorageScopes(context, pkgName).length == 0) {
++                setEnabled(false);
++            } else {
++                var b = new AlertDialog.Builder(context);
++                b.setMessage(R.string.sscopes_turn_off_confirmation);
++                b.setPositiveButton(R.string.scopes_menu_item_turn_off, (v, which) -> {
++                    setEnabled(false);
++                    requireActivity().invalidateOptionsMenu();
++                });
++                b.show();
++            }
++            return true;
++        }
++
++        return super.onOptionsItemSelected(item);
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesLinks.kt b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesLinks.kt
+new file mode 100644
+index 000000000..57193a7bc
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesLinks.kt
+@@ -0,0 +1,43 @@
++package com.android.permissioncontroller.sscopes
++
++import android.app.StorageScope
++import android.content.Context
++import android.content.pm.GosPackageState
++import android.os.UserHandle
++import android.widget.Button
++import com.android.permissioncontroller.R
++import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity
++import com.android.permissioncontroller.permission.ui.handheld.ExtraPermissionLink
++
++object StorageScopesLinks : ExtraPermissionLink() {
++
++    override fun isVisible(ctx: Context, groupName: String, packageName: String, user: UserHandle) =
++            StorageScopesUtils.isStoragePermissionGroup(groupName)
++
++    override fun setupDialogButton(button: Button) {
++        button.setText(R.string.setup_storage_scopes)
++    }
++
++    override fun onDialogButtonClick(activity: GrantPermissionsActivity, packageName: String) {
++        @Suppress("DEPRECATION")
++        activity.startActivityForResult(StorageScope.createConfigActivityIntent(packageName),
++                GrantPermissionsActivity.REQ_CODE_SETUP_STORAGE_SCOPES)
++    }
++
++    override fun getSettingsDeniedRadioButtonSuffix(ctx: Context, packageState: GosPackageState): String? {
++        if (StorageScopesUtils.isStorageScopesEnabled(packageState)) {
++            return " (+ " + ctx.getString(R.string.sscopes) + ")"
++        }
++
++        return null
++    }
++
++    override fun getSettingsLinkText(ctx: Context): CharSequence {
++        return ctx.getText(R.string.sscopes)
++    }
++
++    override fun onSettingsLinkClick(ctx: Context, packageName: String, user: UserHandle) {
++        val intent = StorageScope.createConfigActivityIntent(packageName)
++        ctx.startActivityAsUser(intent, user)
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesUtils.java b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesUtils.java
+new file mode 100644
+index 000000000..752b5ad45
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesUtils.java
+@@ -0,0 +1,298 @@
++/*
++ * Copyright (C) 2022 GrapheneOS
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.permissioncontroller.sscopes;
++
++import android.Manifest;
++import android.app.Application;
++import android.app.StorageScope;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.ParcelFileDescriptor;
++import android.os.UserHandle;
++import android.os.storage.StorageManager;
++import android.os.storage.StorageVolume;
++import android.provider.DocumentsContract;
++import android.provider.MediaStore;
++import android.system.Os;
++import android.util.Log;
++
++import androidx.annotation.Nullable;
++
++import com.android.permissioncontroller.ext.ScopesUtils;
++import com.android.permissioncontroller.permission.utils.KotlinUtils;
++
++import java.io.File;
++import java.nio.charset.StandardCharsets;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.List;
++import java.util.Set;
++
++import static com.android.permissioncontroller.ext.StringUtils.isUtf16;
++
++public class StorageScopesUtils {
++    private static final String TAG = "StorageScopesUtils";
++
++    private static final String MEDIA_PROVIDER_PACKAGE = "com.android.providers.media.module";
++
++    private static final int MAX_SCOPE_PATH_LENGTH_IN_UTF8_BYTES = 4096; // default PATH_MAX value
++
++    private StorageScopesUtils() {}
++
++    private static boolean validateScopePath(@Nullable String path, Context context, @Nullable List<StorageVolume> cachedVolumes) {
++        if (path == null) {
++            return false;
++        }
++
++        // Java String content isn't guaranteed to be a valid UTF-16 sequence
++        if (!isUtf16(path)) {
++            return false;
++        }
++
++        if (path.indexOf('\0') >= 0) {
++            return false;
++        }
++
++        String[] components = path.split("/");
++
++        if (components.length < 2) {
++            return false;
++        }
++
++        if (components[0].length() != 0) {
++            // first component ("" before initial "/") should be empty
++            return false;
++        }
++
++        for (int i = 1; i < components.length; ++i) {
++            if (components[i].length() == 0) {
++                return false;
++            }
++        }
++
++        if (path.getBytes(StandardCharsets.UTF_8).length > MAX_SCOPE_PATH_LENGTH_IN_UTF8_BYTES) {
++            return false;
++        }
++
++        if (StorageScopesUtils.storageVolumeForPath(context, new File(path), cachedVolumes) == null) {
++            return false;
++        }
++
++        return true;
++    }
++
++    static String pathToUiLabel(Context ctx, List<StorageVolume> volumes, File path) {
++        StorageVolume volume = storageVolumeForPath(ctx, path, volumes);
++
++        if (volume != null) {
++            String volumeName = volume.isPrimary() ?
++                    ctx.getString(com.android.permissioncontroller.R.string.sscopes_main_storage) :
++                    volume.getDescription(ctx);
++
++            File volumePath = volume.getDirectory();
++
++            if (volumePath.equals(path)) {
++                return volumeName;
++            }
++            return volumeName + path.getAbsolutePath().substring(volumePath.getAbsolutePath().length());
++        }
++
++        return path.getAbsolutePath();
++    }
++
++    @Nullable
++    private static StorageVolume storageVolumeForPath(Context ctx, File file, List<StorageVolume> cachedVolumes) {
++        List<StorageVolume> volumes = (cachedVolumes != null) ?
++                cachedVolumes :
++                ctx.getSystemService(StorageManager.class).getStorageVolumes();
++
++        for (StorageVolume volume : volumes) {
++            File volumeRoot = volume.getDirectory();
++
++            if (volumeRoot == null) {
++                continue;
++            }
++
++            if (dirContainsOrEquals(volumeRoot, file)) {
++                return volume;
++            }
++        }
++        return null;
++    }
++
++    private static boolean dirContainsOrEquals(File dir, File file) {
++        for (;;) {
++            if (file.equals(dir)) {
++                return true;
++            }
++            file = file.getParentFile();
++            if (file == null) {
++                return false;
++            }
++        }
++    }
++
++    static String dirUriToPath(Context ctx, Uri uri) {
++        final String authority = DocumentsContract.EXTERNAL_STORAGE_PROVIDER_AUTHORITY;
++
++        if (!authority.equals(uri.getAuthority())) {
++            Log.e(TAG, "unknown uri " + uri);
++            return null;
++        }
++
++        Bundle res = null;
++        try {
++            res = ctx.getContentResolver().call(authority,
++                    StorageScope.EXTERNAL_STORAGE_PROVIDER_METHOD_CONVERT_DOC_ID_TO_PATH,
++                    DocumentsContract.getTreeDocumentId(uri), null);
++        } catch (Exception e) {
++            Log.d(TAG, "unable to convert uri " + uri + " to path", e);
++        }
++
++        if (res == null) {
++            return null;
++        }
++
++        final String EXTRA_RESULT = "result"; // DocumentsContract.EXTRA_RESULT is {@hide}
++        String path = res.getString(EXTRA_RESULT);
++
++        if (validateScopePath(path, ctx, null)) {
++            return path;
++        }
++
++        return null;
++    }
++
++    static String fileUriToPath(Context ctx, Uri uri, List<StorageVolume> cachedVolumes) {
++        String unverifiedPath = null;
++
++        if (isLocalPhotoPickerUri(uri)) {
++            ContentResolver cr = ctx.getContentResolver();
++            String id = uri.getLastPathSegment();
++            var res = cr.call(MediaStore.AUTHORITY, StorageScope.MEDIA_PROVIDER_METHOD_MEDIA_ID_TO_FILE_PATH, id, null);
++            if (res != null) {
++                unverifiedPath = res.getString(id);
++            }
++        } else {
++            try (ParcelFileDescriptor pfd = ctx.getContentResolver().openFile(uri, "r", null)) {
++                String fdPath = "/proc/self/fd/" + pfd.getFd();
++
++                String realpath = Os.readlink(fdPath);
++
++                if (realpath.startsWith("/mnt/user/")) {
++                    // devices that launched with Android 11+ mount shared storage differently
++                    realpath = realpath.replaceFirst("/mnt/user/" + UserHandle.myUserId() + "/", "/storage/");
++                }
++
++                if (new File(realpath).isFile()) {
++                    unverifiedPath = realpath;
++                } else {
++                    Log.d(TAG, realpath + " is not a file, " + Os.stat(realpath));
++                }
++            } catch (Exception e) {
++                Log.d(TAG, "unable to convert uri " + uri + " to path", e);
++                return null;
++            }
++        }
++
++        if (validateScopePath(unverifiedPath, ctx, cachedVolumes)) {
++            String path = unverifiedPath;
++            return path;
++        }
++
++        Log.d(TAG, "invalid path " + unverifiedPath);
++        return null;
++    }
++
++    private static boolean isLocalPhotoPickerUri(Uri uri) {
++        if (!MediaStore.AUTHORITY.equals(uri.getAuthority())) {
++            return false;
++        }
++
++        List<String> pathSegments = uri.getPathSegments();
++
++        if (pathSegments.size() != 5) {
++            return false;
++        }
++
++        return "picker".equals(pathSegments.get(0))
++                && "com.android.providers.media.photopicker".equals(pathSegments.get(2))
++                && "media".equals(pathSegments.get(3));
++    }
++
++    static <T> ArrayList<T> arrayListOf(T[] array) {
++        return new ArrayList<>(Arrays.asList(array));
++    }
++
++    public static boolean isStorageScopesEnabled(Context ctx, String pkgName) {
++        return isStorageScopesEnabled(GosPackageState.get(pkgName, ctx.getUser()));
++    }
++
++    public static boolean isStorageScopesEnabled(GosPackageState ps) {
++        return ps.hasFlag(GosPackageStateFlag.STORAGE_SCOPES_ENABLED);
++    }
++
++    @Nullable
++    static StorageScope[] getStorageScopes(Context ctx, String pkgName) {
++        GosPackageState s = GosPackageState.get(pkgName, ctx.getUser());
++        if (!isStorageScopesEnabled(s)) {
++            return null;
++        }
++        return StorageScope.deserializeArray(s);
++    }
++
++    static String getFullLabelForPackage(Application app, String[] uidPkgs, UserHandle user) {
++        StringBuilder res = new StringBuilder();
++
++        for (int i = 0; i < uidPkgs.length; ++i) {
++            if (i != 0) {
++                res.append('\n');
++            }
++
++            res.append("• ");
++            res.append(KotlinUtils.INSTANCE.getPackageLabel(app, uidPkgs[i], user));
++        }
++
++        return res.toString();
++    }
++
++    private static final Set<String> STORAGE_PERMISSION_GROUPS = Set.of(new String[] {
++            Manifest.permission_group.STORAGE,
++            Manifest.permission_group.READ_MEDIA_AURAL,
++            Manifest.permission_group.READ_MEDIA_VISUAL,
++    });
++
++    public static boolean isStoragePermissionGroup(String name) {
++        return STORAGE_PERMISSION_GROUPS.contains(name);
++    }
++
++    // returns whether at least one permission was revoked
++    static boolean revokeStoragePermissions(Context ctx, String pkgName) {
++        List<String> perms = ScopesUtils.INSTANCE.getGroupPerms(STORAGE_PERMISSION_GROUPS);
++
++        String[] opPerms = {
++                Manifest.permission.MANAGE_EXTERNAL_STORAGE,
++                Manifest.permission.MANAGE_MEDIA,
++        };
++
++        return ScopesUtils.INSTANCE.revokePermissions(ctx, pkgName, perms, opPerms);
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesWrapperFragment.java b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesWrapperFragment.java
+new file mode 100644
+index 000000000..48ac4b5a8
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesWrapperFragment.java
+@@ -0,0 +1,13 @@
++package com.android.permissioncontroller.sscopes;
++
++import androidx.preference.PreferenceFragmentCompat;
++
++import com.android.permissioncontroller.permission.ui.handheld.PermissionsCollapsingToolbarBaseFragment;
++
++public class StorageScopesWrapperFragment extends PermissionsCollapsingToolbarBaseFragment {
++
++    @Override
++    public PreferenceFragmentCompat createPreferenceFragment() {
++        return new StorageScopesFragment();
++    }
++}

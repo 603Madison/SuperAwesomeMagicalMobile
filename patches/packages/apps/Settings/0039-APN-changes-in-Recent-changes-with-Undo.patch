@@ -1,0 +1,484 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 09:32:14 -0500
+Subject: [PATCH] APN changes in Recent changes, with Undo
+
+Adding, changing, deleting, choosing and resetting APNs is noted in the settings
+history (D70). The old values stay in this app, passwords included, and a
+protected receiver puts them back. APNs for emergency calls are never written back.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 254f7c84f6..5c1ca46963 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -6353,5 +6353,11 @@
+ 
+         <!-- This is the longest AndroidManifest.xml ever. -->
+ 
++        <!-- SuperAwesomeMagicalMobile (D70): Undo for APN changes, from Recent changes in SAM Home. -->
++        <receiver
++            android:name=".network.apn.SamaApnUndoReceiver"
++            android:exported="true"
++            android:permission="android.permission.WRITE_SECURE_SETTINGS" />
++
+     </application>
+ </manifest>
+diff --git a/src/com/android/settings/network/apn/ApnRepository.kt b/src/com/android/settings/network/apn/ApnRepository.kt
+index 7ed0c86512..549ae96bcc 100644
+--- a/src/com/android/settings/network/apn/ApnRepository.kt
++++ b/src/com/android/settings/network/apn/ApnRepository.kt
+@@ -133,12 +133,16 @@ fun updateApnDataToDatabase(
+             val newUri = context.contentResolver.insert(uriInit, values)
+             if (newUri == null) {
+                 Log.e(TAG, "Can't add a new apn to database $uriInit")
++            } else {
++                SamaApnHistory.recordAdd(context, newUri)
+             }
+         } else {
+             Log.d(TAG, "Updating an existing APN to the database $uriInit $values")
++            val before = SamaApnHistory.snapshot(context, uriInit)
+             context.contentResolver.update(
+                 uriInit, values, null /* where */, null /* selection Args */
+             )
++            SamaApnHistory.recordEdit(context, uriInit, before)
+         }
+     }
+ }
+diff --git a/src/com/android/settings/network/apn/ApnStatus.kt b/src/com/android/settings/network/apn/ApnStatus.kt
+index 3fc17366d8..3fb9bc00ee 100644
+--- a/src/com/android/settings/network/apn/ApnStatus.kt
++++ b/src/com/android/settings/network/apn/ApnStatus.kt
+@@ -271,7 +271,10 @@ fun disableInit(apnDataInit: ApnData): ApnData {
+ 
+ fun deleteApn(uri: Uri, context: Context) {
+     val contentResolver = context.contentResolver
+-    contentResolver.delete(uri, null, null)
++    val before = SamaApnHistory.snapshot(context, uri)
++    if (contentResolver.delete(uri, null, null) > 0) {
++        SamaApnHistory.recordDelete(context, uri, before)
++    }
+ }
+ 
+ fun validateMMSC(validEnabled: Boolean, mmsc: String, context: Context): String? {
+diff --git a/src/com/android/settings/network/apn/PreferredApnRepository.kt b/src/com/android/settings/network/apn/PreferredApnRepository.kt
+index 5101c95209..ef80257216 100644
+--- a/src/com/android/settings/network/apn/PreferredApnRepository.kt
++++ b/src/com/android/settings/network/apn/PreferredApnRepository.kt
+@@ -49,16 +49,20 @@ class PreferredApnRepository(private val context: Context, private val subId: In
+     }
+ 
+     fun restorePreferredApn() {
++        val rows = SamaApnHistory.userRows(context, subId)
+         contentResolver.delete(
+             Uri.withAppendedPath(RestorePreferredApnUri, "subId/$subId"), null, null
+         )
++        SamaApnHistory.recordReset(context, rows)
+     }
+ 
+     fun setPreferredApn(apnId: String) {
+         val values = ContentValues().apply {
+             put(ApnSettings.APN_ID, apnId)
+         }
++        val before = SamaApnHistory.preferredId(context, preferredApnUri)
+         contentResolver.update(preferredApnUri, values, null, null)
++        SamaApnHistory.recordPreferred(context, preferredApnUri, before, apnId)
+     }
+ 
+     /** TODO: Move this to UI layer, when UI layer migrated to Kotlin. */
+diff --git a/src/com/android/settings/network/apn/SamaApnHistory.kt b/src/com/android/settings/network/apn/SamaApnHistory.kt
+new file mode 100644
+index 0000000000..510366b40e
+--- /dev/null
++++ b/src/com/android/settings/network/apn/SamaApnHistory.kt
+@@ -0,0 +1,272 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.network.apn
++
++import android.content.BroadcastReceiver
++import android.content.ContentValues
++import android.content.Context
++import android.content.Intent
++import android.database.Cursor
++import android.net.Uri
++import android.os.Bundle
++import android.os.UserManager
++import android.provider.Settings
++import android.provider.Telephony.Carriers
++import android.util.Log
++import com.android.settingslib.utils.ThreadUtils
++import java.util.UUID
++import org.json.JSONArray
++import org.json.JSONObject
++
++/**
++ * SuperAwesomeMagicalMobile: APN changes in "Recent changes", with Undo (D70).
++ *
++ * The settings history only gets the APN's name and what changed in words. The full old values,
++ * which can include a password, stay in this app's own storage (the APN database keeps them the
++ * same way), and Undo happens here. APNs for emergency calls are listed but never written back.
++ * Recording never gets in the way of the change itself: every failure is caught.
++ */
++object SamaApnHistory {
++    private const val TAG = "SamaApnHistory"
++    private const val PREFS = "sama_apn_history"
++    private const val KEY = "undo"
++    private const val MAX = 50
++    private const val CALL_ADD = "SAMA_ADD_APN_CHANGE"
++
++    /** Not part of what the user changes: the row's number, its owner and the SIM that's in now. */
++    private val SKIP = setOf(Carriers._ID, Carriers.OWNED_BY, Carriers.CURRENT)
++
++    /** One row of the APN table, or null if there isn't one (or it was deleted). */
++    fun snapshot(context: Context, uri: Uri): JSONObject? = safely {
++        context.contentResolver.query(uri, null, null, null, null)?.use {
++            if (it.moveToFirst()) it.rowToJson() else null
++        }
++    }
++
++    fun recordAdd(context: Context, uri: Uri) = safely {
++        val row = snapshot(context, uri) ?: return@safely
++        add(context, row.name(), "Not there", "Added",
++            JSONObject().put("kind", "add").put("uri", uri.toString()), row)
++    }
++
++    fun recordEdit(context: Context, uri: Uri, before: JSONObject?) = safely {
++        if (before == null) return@safely
++        // Null if the phone merged it into another APN with the same details.
++        val after = snapshot(context, uri)
++        val changes = if (after == null) null else SamaApnText.changes(before.toMap(), after.toMap())
++        if (changes?.isEmpty() == true) return@safely
++        add(context, before.name(),
++            changes?.joinToString("\n") { "${it.label}: ${it.old}" } ?: "Before",
++            changes?.joinToString("\n") { "${it.label}: ${it.new}" } ?: "Merged with another APN",
++            if (after == null) null
++            else JSONObject().put("kind", "edit").put("uri", uri.toString()).put("row", before),
++            before, after)
++    }
++
++    fun recordDelete(context: Context, uri: Uri, before: JSONObject?) = safely {
++        if (before == null) return@safely
++        add(context, before.name(), "Added", "Deleted",
++            JSONObject().put("kind", "delete").put("uri", uri.toString()).put("row", before), before)
++    }
++
++    /** The row number of the APN this SIM uses, or null if the phone picks. */
++    fun preferredId(context: Context, preferredUri: Uri): String? = safely {
++        context.contentResolver.query(preferredUri, arrayOf(Carriers._ID), null, null, null)?.use {
++            if (it.moveToFirst()) it.getString(0) else null
++        }
++    }
++
++    fun recordPreferred(context: Context, preferredUri: Uri, before: String?, now: String?) = safely {
++        if (before == now) return@safely
++        add(context, "In use", nameOf(context, before), nameOf(context, now),
++            JSONObject().put("kind", "prefer").put("uri", preferredUri.toString())
++                .put("id", before ?: JSONObject.NULL))
++    }
++
++    /** The APNs the user added or changed for a SIM: what "Reset to default" throws away. */
++    fun userRows(context: Context, subId: Int): JSONArray? = safely {
++        val uri = Uri.withAppendedPath(Carriers.SIM_APN_URI, subId.toString())
++        context.contentResolver.query(uri, null, null, null, null)?.use {
++            val rows = JSONArray()
++            while (it.moveToNext()) {
++                val row = it.rowToJson()
++                if (row.optInt(Carriers.EDITED_STATUS) == Carriers.USER_EDITED) rows.put(row)
++            }
++            rows
++        }
++    }
++
++    fun recordReset(context: Context, rows: JSONArray?) = safely {
++        val kept = JSONArray()
++        for (i in 0 until (rows?.length() ?: 0)) {
++            rows!!.getJSONObject(i).takeUnless { it.isEmergency() }?.let(kept::put)
++        }
++        val names = (0 until kept.length()).joinToString(", ") { kept.getJSONObject(it).name() }
++        add(context, "All", if (names.isEmpty()) "Your settings" else "Yours: $names",
++            "Reset to default",
++            if (kept.length() == 0) null else JSONObject().put("kind", "reset").put("rows", kept))
++    }
++
++    /** Puts one change back. Returns whether it worked. */
++    fun undo(context: Context, id: String): Boolean = safely {
++        val all = load(context)
++        val record = (0 until all.length()).map(all::getJSONObject)
++            .firstOrNull { it.optString("id_") == id } ?: return@safely false
++        val resolver = context.contentResolver
++        when (record.getString("kind")) {
++            "add" -> {
++                val uri = Uri.parse(record.getString("uri"))
++                val before = snapshot(context, uri) ?: return@safely false
++                val done = resolver.delete(uri, null, null) > 0
++                if (done) recordDelete(context, uri, before)
++                done
++            }
++            "edit" -> {
++                val uri = Uri.parse(record.getString("uri"))
++                val before = snapshot(context, uri) ?: return@safely false
++                val done = resolver.update(uri, record.getJSONObject("row").toValues(), null, null) > 0
++                if (done) recordEdit(context, uri, before)
++                done
++            }
++            "delete" -> {
++                // An APN that came with the phone is only marked as deleted, so its row is still
++                // there. One the user added is gone and gets a new row.
++                val old = Uri.parse(record.getString("uri"))
++                if (snapshot(context, old) != null) return@safely false
++                val values = record.getJSONObject("row").toValues()
++                val uri = if (resolver.update(old, values, null, null) > 0) old
++                    else resolver.insert(Carriers.CONTENT_URI, values)
++                uri?.let { recordAdd(context, it) }
++                uri != null
++            }
++            "prefer" -> {
++                val uri = Uri.parse(record.getString("uri"))
++                val before = preferredId(context, uri)
++                val target = if (record.isNull("id")) null else record.getString("id")
++                if (target == null) {
++                    resolver.delete(uri, null, null)
++                } else {
++                    if (snapshot(context, rowUri(target)) == null) return@safely false
++                    val values = ContentValues().apply { put(ApnSettings.APN_ID, target) }
++                    resolver.update(uri, values, null, null)
++                }
++                recordPreferred(context, uri, before, target)
++                true
++            }
++            "reset" -> {
++                val rows = record.getJSONArray("rows")
++                var done = 0
++                for (i in 0 until rows.length()) {
++                    val uri = resolver.insert(Carriers.CONTENT_URI, rows.getJSONObject(i).toValues())
++                    if (uri != null) {
++                        done++
++                        recordAdd(context, uri)
++                    }
++                }
++                done > 0
++            }
++            else -> false
++        }
++    } ?: false
++
++    /** Adds a line to the settings history, and keeps what Undo needs (null: can't be undone). */
++    private fun add(
++        context: Context, name: String, old: String, new: String, undo: JSONObject?,
++        vararg rows: JSONObject?,
++    ) {
++        val allowed = undo != null && rows.none { it?.isEmergency() == true }
++        val id = UUID.randomUUID().toString()
++        if (allowed) {
++            synchronized(this) {
++                val all = load(context).put(undo!!.put("id_", id))
++                while (all.length() > MAX) all.remove(0)
++                prefs(context).edit().putString(KEY, all.toString()).apply()
++            }
++        }
++        context.contentResolver.call(Settings.AUTHORITY, CALL_ADD, null, Bundle().apply {
++            putString("id", if (allowed) id else null)
++            putString("name", name)
++            putString("old", old)
++            putString("new", new)
++        })
++    }
++
++    private fun prefs(context: Context) =
++        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++
++    private fun load(context: Context) = try {
++        JSONArray(prefs(context).getString(KEY, "[]"))
++    } catch (e: org.json.JSONException) {
++        JSONArray()
++    }
++
++    private fun rowUri(id: String) = Uri.withAppendedPath(Carriers.CONTENT_URI, id)
++
++    private fun nameOf(context: Context, id: String?) =
++        if (id == null) "Automatic" else snapshot(context, rowUri(id))?.name() ?: "Another APN"
++
++    private fun JSONObject.name() = optString(Carriers.NAME).ifEmpty { optString(Carriers.APN) }
++
++    private fun JSONObject.isEmergency() = SamaApnText.isEmergency(optString(Carriers.TYPE))
++
++    private fun JSONObject.toMap(): Map<String, String> =
++        keys().asSequence().associateWith { if (isNull(it)) "" else get(it).toString() }
++
++    private fun JSONObject.toValues() = ContentValues().also { values ->
++        for (key in keys()) {
++            when {
++                isNull(key) -> values.putNull(key)
++                get(key) is Number -> values.put(key, getLong(key))
++                else -> values.put(key, getString(key))
++            }
++        }
++    }
++
++    private fun Cursor.rowToJson() = JSONObject().also { row ->
++        for (i in 0 until columnCount) {
++            val column = getColumnName(i)
++            if (column in SKIP) continue
++            row.put(column, when (getType(i)) {
++                Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
++                Cursor.FIELD_TYPE_INTEGER -> getLong(i)
++                else -> getString(i)
++            })
++        }
++    }
++
++    private inline fun <T> safely(block: () -> T): T? = try {
++        block()
++    } catch (e: Exception) {
++        // No details: they could include a password.
++        Log.w(TAG, "APN history: ${e.javaClass.simpleName}")
++        null
++    }
++}
++
++/**
++ * Undo from "Recent changes" in SAM Home. Only apps that may change protected settings can send it.
++ * The result code says whether it worked.
++ */
++class SamaApnUndoReceiver : BroadcastReceiver() {
++    override fun onReceive(context: Context, intent: Intent) {
++        val id = intent.getStringExtra("id") ?: return
++        val users = context.getSystemService(UserManager::class.java)
++        if (users == null || !users.isAdminUser
++            || users.hasUserRestriction(UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS)) return
++        val pending = goAsync()
++        ThreadUtils.postOnBackgroundThread {
++            try {
++                if (SamaApnHistory.undo(context, id)) pending.resultCode = RESULT_UNDONE
++            } finally {
++                pending.finish()
++            }
++        }
++    }
++
++    companion object {
++        const val RESULT_UNDONE = 1
++    }
++}
+diff --git a/src/com/android/settings/network/apn/SamaApnText.kt b/src/com/android/settings/network/apn/SamaApnText.kt
+new file mode 100644
+index 0000000000..ec7eff936a
+--- /dev/null
++++ b/src/com/android/settings/network/apn/SamaApnText.kt
+@@ -0,0 +1,48 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.network.apn
++
++/** What changed in an APN, in words (D70). Never shows a user name or password. */
++object SamaApnText {
++    data class Change(val label: String, val old: String, val new: String)
++
++    /** Column names from Telephony.Carriers, in the order of the APN page. */
++    private val LABELS = linkedMapOf(
++        "name" to "Name", "apn" to "APN", "proxy" to "Proxy", "port" to "Port",
++        "user" to "User name", "password" to "Password", "server" to "Server", "mmsc" to "MMSC",
++        "mmsproxy" to "MMS proxy", "mmsport" to "MMS port", "authtype" to "Authentication",
++        "type" to "Type", "protocol" to "Protocol", "roaming_protocol" to "Roaming protocol",
++        "carrier_enabled" to "Turned on", "network_type_bitmask" to "Network types",
++    )
++    private val HIDDEN = setOf("user", "password", "network_type_bitmask")
++
++    fun changes(before: Map<String, String>, after: Map<String, String>): List<Change> =
++        LABELS.mapNotNull { (column, label) ->
++            val old = before[column].orEmpty()
++            val new = after[column].orEmpty()
++            when {
++                old == new -> null
++                column in HIDDEN -> Change(label, "before", "changed")
++                else -> Change(label, show(column, old), show(column, new))
++            }
++        }
++
++    private fun show(column: String, value: String) = when (column) {
++        "carrier_enabled" -> if (value == "0") "No" else "Yes"
++        "authtype" -> when (value) {
++            "", "-1" -> "Not set"
++            "0" -> "None"
++            "1" -> "PAP"
++            "2" -> "CHAP"
++            "3" -> "PAP or CHAP"
++            else -> value
++        }
++        else -> value.ifEmpty { "Not set" }
++    }
++
++    fun isEmergency(types: String) =
++        types.split(',').any { it.trim().equals("emergency", ignoreCase = true) }
++}
+diff --git a/tests/spa_unit/src/com/android/settings/network/apn/SamaApnTextTest.kt b/tests/spa_unit/src/com/android/settings/network/apn/SamaApnTextTest.kt
+new file mode 100644
+index 0000000000..429ec3ee9d
+--- /dev/null
++++ b/tests/spa_unit/src/com/android/settings/network/apn/SamaApnTextTest.kt
+@@ -0,0 +1,57 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.network.apn
++
++import com.google.common.truth.Truth.assertThat
++import org.junit.Test
++
++class SamaApnTextTest {
++    @Test
++    fun changes_onlyWhatDiffers() {
++        val changes = SamaApnText.changes(
++            mapOf("name" to "Home", "port" to "80", "proxy" to ""),
++            mapOf("name" to "Home", "port" to "8080", "proxy" to "10.0.0.1"),
++        )
++
++        assertThat(changes).containsExactly(
++            SamaApnText.Change("Proxy", "Not set", "10.0.0.1"),
++            SamaApnText.Change("Port", "80", "8080"),
++        ).inOrder()
++    }
++
++    @Test
++    fun changes_neverShowThePasswordOrUserName() {
++        val changes = SamaApnText.changes(
++            mapOf("user" to "ann", "password" to "hunter2"),
++            mapOf("user" to "bob", "password" to "swordfish"),
++        )
++
++        assertThat(changes.map { it.label }).containsExactly("User name", "Password").inOrder()
++        for (secret in listOf("ann", "bob", "hunter2", "swordfish")) {
++            assertThat(changes.toString()).doesNotContain(secret)
++        }
++    }
++
++    @Test
++    fun changes_wordsForNumbers() {
++        val changes = SamaApnText.changes(
++            mapOf("authtype" to "-1", "carrier_enabled" to "1"),
++            mapOf("authtype" to "3", "carrier_enabled" to "0"),
++        )
++
++        assertThat(changes).containsExactly(
++            SamaApnText.Change("Authentication", "Not set", "PAP or CHAP"),
++            SamaApnText.Change("Turned on", "Yes", "No"),
++        ).inOrder()
++    }
++
++    @Test
++    fun isEmergency_anyOfTheTypes() {
++        assertThat(SamaApnText.isEmergency("default,mms, emergency")).isTrue()
++        assertThat(SamaApnText.isEmergency("default,mms")).isFalse()
++        assertThat(SamaApnText.isEmergency("")).isFalse()
++    }
++}

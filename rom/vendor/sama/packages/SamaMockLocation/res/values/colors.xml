@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- The app icon: SAM purple behind a white picture. -->
+    <color name="ic_launcher_background">#5B3FD1</color>
+</resources>

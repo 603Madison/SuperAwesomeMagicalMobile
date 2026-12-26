@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Mon, 30 Mar 2026 08:06:52 +0000
+Subject: [PATCH] cscopes: add missing handling for _count queries when scopes
+ are empty
+
+
+diff --git a/src/com/android/providers/contacts/ScopedContactsProvider.java b/src/com/android/providers/contacts/ScopedContactsProvider.java
+index 1373d7e..c3f5e6a 100644
+--- a/src/com/android/providers/contacts/ScopedContactsProvider.java
++++ b/src/com/android/providers/contacts/ScopedContactsProvider.java
+@@ -81,6 +81,11 @@ public class ScopedContactsProvider extends RedirectedContentProvider {
+         checkAccess(callerPackageState);
+ 
+         if (ContactScopesStorage.isEmpty(callerPackageState)) {
++            if (projection != null && projection.length == 1 && BaseColumns._COUNT.equals(projection[0])) {
++                var res = new MatrixCursor(projection, 1);
++                res.addRow(new Object[] { Integer.valueOf(0) });
++                return res;
++            }
+             return ContactsProvider2.createEmptyCursor(uri, projection, false);
+         }
+ 

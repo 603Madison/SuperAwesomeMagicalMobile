@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 13:18:38 -0500
+Subject: [PATCH] Setup: show the step on Settings' pages, and fix Back between
+ apps
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Pages that live in Settings (Internet, screen lock) get the "Step 3 of 9"
+text in the wizard bundle, which they already hand on from page to page.
+
+Going back from such a page left the page before it on "Just a sec…" if that
+was a page from another app too, because only the wizard's own pages said that
+Back was pressed.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/app/src/main/java/org/lineageos/setupwizard/base/SubBaseActivity.kt b/app/src/main/java/org/lineageos/setupwizard/base/SubBaseActivity.kt
+index dd08d51..d7e348f 100644
+--- a/app/src/main/java/org/lineageos/setupwizard/base/SubBaseActivity.kt
++++ b/app/src/main/java/org/lineageos/setupwizard/base/SubBaseActivity.kt
+@@ -61,12 +61,16 @@ abstract class SubBaseActivity : BaseSetupWizardActivity() {
+     protected fun startSubactivity(subactivityIntent: Intent) {
+         val parentIntent = intent
+         val wizardBundle = parentIntent.getBundleExtra(EXTRA_WIZARD_BUNDLE)
++        val step = stepLabel()
+         wizardBundle?.let {
+             if (it.containsKey(EXTRA_SCRIPT_URI)) {
+-                subactivityIntent.putExtra(EXTRA_WIZARD_BUNDLE, it)
++                // Settings hands this bundle on from page to page, so the step travels in it too.
++                val bundle = Bundle(it)
++                step?.let { label -> bundle.putString(EXTRA_STEP, label) }
++                subactivityIntent.putExtra(EXTRA_WIZARD_BUNDLE, bundle)
+             }
+         }
+-        stepLabel()?.let { subactivityIntent.putExtra(EXTRA_STEP, it) }
++        step?.let { subactivityIntent.putExtra(EXTRA_STEP, it) }
+         runCatching { subactivityResultLauncher.launch(subactivityIntent) }
+             .onFailure {
+                 Log.w(TAG, "activity not found; start next screen and finish; intent=$parentIntent")
+@@ -90,7 +94,10 @@ abstract class SubBaseActivity : BaseSetupWizardActivity() {
+             resultCode != RESULT_CANCELED -> nextAction(resultCode, data)
+             isSubactivityNotFound -> finishAction(RESULT_ACTIVITY_NOT_FOUND)
+             data?.getBooleanExtra("onBackPressed", false) == true -> onStartSubactivity()
+-            else -> finishAction(RESULT_CANCELED)
++            // Pages in other apps don't say that Back was pressed. The page before this one has to
++            // know, or it stays on "Just a sec…" if it's a page from another app too.
++            else ->
++                finishAction(RESULT_CANCELED, (data ?: Intent()).putExtra("onBackPressed", true))
+         }
+     }
+ 
+diff --git a/app/src/main/res/values/styles.xml b/app/src/main/res/values/styles.xml
+index 39387f5..87ce4ef 100644
+--- a/app/src/main/res/values/styles.xml
++++ b/app/src/main/res/values/styles.xml
+@@ -60,8 +60,11 @@
+ 
+     <!-- "Step 3 of 9" -->
+     <style name="SetupStep">
++        <!-- The page can scroll behind the text. -->
++        <item name="android:background">?android:attr/colorBackground</item>
+         <item name="android:paddingTop">16dp</item>
+-        <item name="android:paddingStart">24dp</item>
++        <item name="android:paddingBottom">8dp</item>
++        <item name="android:paddingStart">12dp</item>
+         <item name="android:paddingEnd">24dp</item>
+         <item name="android:textColor">?android:attr/textColorSecondary</item>
+         <item name="android:textSize">14sp</item>

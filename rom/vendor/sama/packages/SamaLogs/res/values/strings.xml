@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="app_name">Crashes and logs</string>
+    <string name="settings_summary">Why an app stopped, and the phone\'s log</string>
+
+    <!-- Main screen -->
+    <string name="privacy_title">Nothing is sent anywhere</string>
+    <string name="privacy_summary">These stay on your phone. They only leave it if you share or save them.</string>
+    <string name="log_title">Phone log</string>
+    <string name="log_summary">Everything apps and Android wrote down recently. For tinkerers.</string>
+    <string name="recent_category">Recent problems</string>
+    <string name="recent_none">Nothing has gone wrong lately</string>
+    <string name="recent_other_user">Only an admin user can see these.</string>
+    <string name="kind_crash">Stopped · <xliff:g id="when">%1$s</xliff:g></string>
+    <string name="kind_anr">Got stuck · <xliff:g id="when">%1$s</xliff:g></string>
+
+    <!-- Report screen -->
+    <string name="report_title">What happened</string>
+    <string name="report_crash"><xliff:g id="app">%1$s</xliff:g> stopped</string>
+    <string name="report_anr"><xliff:g id="app">%1$s</xliff:g> got stuck</string>
+    <string name="try_category">Things to try</string>
+    <string name="app_info">App settings</string>
+    <string name="app_info_summary">Permissions, storage, updates and uninstall</string>
+    <string name="share_category">Tell the app\'s maker</string>
+    <string name="copy">Copy the report</string>
+    <string name="share">Share the report</string>
+    <string name="save">Save the report to a file</string>
+    <string name="share_note">It can include private things, such as file names or web addresses. Look through it first.</string>
+    <string name="details_category">For developers</string>
+    <string name="details_show">Show technical details</string>
+    <string name="details_hide">Hide technical details</string>
+    <string name="copied">Copied</string>
+    <string name="saved">Saved</string>
+    <string name="save_failed">Couldn\'t save the file</string>
+
+    <!-- Explanations: what happened, then what may help -->
+    <string name="why_bug">The app hit a problem it wasn\'t ready for. This is a mistake in the app, not something you did.</string>
+    <string name="why_memory_full">The app ran out of memory.</string>
+    <string name="why_memory_bug">The app touched memory it shouldn\'t have, so Android stopped it. This is a mistake in the app, not something you did. Stopping it also keeps such mistakes from being used to attack your phone.</string>
+    <string name="why_memory_caught">The phone\'s memory protection caught a memory mistake in the app and stopped it. This is a mistake in the app, not something you did.</string>
+    <string name="why_abort">The app noticed something was wrong inside itself, so it stopped.</string>
+    <string name="why_blocked_call">The app tried something Android doesn\'t let apps do, so Android stopped it.</string>
+    <string name="why_permission">The app tried to do something it doesn\'t have permission for, and didn\'t cope with being told no.</string>
+    <string name="why_network">The app couldn\'t reach the internet, and didn\'t cope with that.</string>
+    <string name="why_google">The app expects Google Play services, which this phone doesn\'t include.</string>
+    <string name="why_storage">The app couldn\'t save something because storage is full.</string>
+    <string name="why_database">The app\'s saved data couldn\'t be read or written.</string>
+    <string name="why_missing_part">Part of the app is missing, or was made for a different kind of phone or Android version.</string>
+    <string name="why_rules">The app broke one of Android\'s rules for apps, so Android stopped it. This is a mistake in the app, not something you did.</string>
+    <string name="why_anr">The app was busy for too long and didn\'t answer when you used it.</string>
+
+    <string name="try_bug">Open it again. If it keeps happening, look for an update to the app.</string>
+    <string name="try_memory_full">Close other apps, then open it again. Restarting the phone also helps.</string>
+    <string name="try_permission">Open App settings, then Permissions, and check whether you turned something off that it needs.</string>
+    <string name="try_network">Check your connection. Then check that Network is allowed in App settings, under Permissions.</string>
+    <string name="try_google">Look for a version of the app that works without Google. If you need this one, you can install sandboxed Google Play.</string>
+    <string name="try_storage">Free up some space in Settings, Storage. Then open the app again.</string>
+    <string name="try_database">Open it again. If it keeps happening, clearing its storage in App settings can fix it, but that erases what the app saved.</string>
+    <string name="try_missing_part">Uninstall the app and install it again.</string>
+    <string name="try_anr">Wait a moment and open it again. If the phone is slow everywhere, restart it.</string>
+
+    <!-- Log screen -->
+    <string name="log_search">Search the log</string>
+    <string name="log_loading">Reading the log…</string>
+    <string name="log_denied">Android didn\'t let this app read the log. Tap Refresh, then choose Allow.</string>
+    <plurals name="log_count">
+        <item quantity="one"><xliff:g id="count">%1$d</xliff:g> line, newest at the bottom</item>
+        <item quantity="other"><xliff:g id="count">%1$d</xliff:g> lines, newest at the bottom</item>
+    </plurals>
+    <string name="log_refresh">Refresh</string>
+    <string name="log_level">Show</string>
+    <string name="log_level_all">Everything</string>
+    <string name="log_level_warnings">Warnings and errors</string>
+    <string name="log_level_errors">Only errors</string>
+    <string name="log_share">Share</string>
+    <string name="log_save">Save to a file</string>
+</resources>

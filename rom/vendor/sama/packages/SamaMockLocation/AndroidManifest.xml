@@ -13,7 +13,7 @@
 
     <application
         android:label="@string/app_name"
-        android:icon="@drawable/ic_mock_location"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.SamaMockLocation"
         android:allowBackup="false"
         android:supportsRtl="true">

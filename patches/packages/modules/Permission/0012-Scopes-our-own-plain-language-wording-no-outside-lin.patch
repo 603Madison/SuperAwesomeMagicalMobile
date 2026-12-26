@@ -1,0 +1,176 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 19:35:54 -0500
+Subject: [PATCH] Scopes: our own plain-language wording, no outside links
+
+Change-Id: Ief5c177cd4a9a983a35f8be7e372a4da7b6cba6c
+
+diff --git a/PermissionController/res/values/strings_cscopes.xml b/PermissionController/res/values/strings_cscopes.xml
+index 8560f9124..8cc14d5d8 100644
+--- a/PermissionController/res/values/strings_cscopes.xml
++++ b/PermissionController/res/values/strings_cscopes.xml
+@@ -1,11 +1,11 @@
+ <resources>
+     <string name="contact_scopes">Contact Scopes</string>
+-    <string name="setup_contact_scopes">Setup Contact Scopes</string>
++    <string name="setup_contact_scopes">Choose which contacts it sees</string>
+ 
+-    <string name="cscopes_enable">Enable Contact Scopes</string>
+-    <string name="cscopes_toast_all_contacts_permissions_denied">Contacts permission is now denied</string>
++    <string name="cscopes_enable">Use Contact Scopes</string>
++    <string name="cscopes_toast_all_contacts_permissions_denied">The Contacts permission is now off for this app</string>
+     <string name="cscopes_turn_off">Turn off</string>
+-    <string name="cscopes_turn_off_confirmation">Turn off Contact Scopes? All added scopes will be removed.</string>
++    <string name="cscopes_turn_off_confirmation">Turn off Contact Scopes? The list of contacts you picked will be cleared.</string>
+ 
+     <string name="cscopes_btn_add_label">Label</string>
+     <string name="cscopes_btn_add_contact">Contact</string>
+@@ -18,37 +18,33 @@
+     <string name="cscopes_emails">Emails</string>
+ 
+     <string name="cscope_group_open">Open</string>
+-    <string name="cscope_group_add_to_scopes">Add to the list of scopes</string>
++    <string name="cscope_group_add_to_scopes">Let the app see this label</string>
+ 
+     <string name="cscope_btn_remove">Remove</string>
+ 
+-    <string name="cscope_missing_item">Missing item, ID %1$s</string>
++    <string name="cscope_missing_item">Deleted contact or label (ID %1$s)</string>
+ 
+     <string name="cscopes_pick_label">Pick a label</string>
+     <string name="cscopes_create_label">Create label</string>
+ 
+-    <string name="cscopes_toast_contacts_app_not_found">Contacts app not found</string>
++    <string name="cscopes_toast_contacts_app_not_found">No Contacts app found</string>
+     <plurals name="cscopes_toast_unknown_scope">
+-        <item quantity="one">Unknown scope %1$s</item>
+-        <item quantity="other">One or more of scopes is unknown: %1$s</item>
++        <item quantity="one">Couldn\'t find what you picked: %1$s</item>
++        <item quantity="other">Couldn\'t find some of what you picked: %1$s</item>
+     </plurals>
+-    <string name="cscopes_toast_already_added">This scope is already added</string>
++    <string name="cscopes_toast_already_added">That one is already on the list</string>
+ 
+-    <string name="cscopes_disabled_footer">
+-"Enabling Contact Scopes will make this app assume that it has the Contacts permission, despite not actually having it.
++    <string name="cscopes_disabled_footer">"The app will think it can see your contacts, but the list it gets is empty.
+ 
+-It will not be able to access any contacts or to create new ones."
+-    </string>
+-    <string name="cscopes_empty_footer">
+-"This app is not able to access any contacts or to create new ones (unless you've allowed it the Contacts permission in some other way).
++Then you pick what it may really see: one number, one email, one person or a whole label. It can never change your contacts."</string>
++    <string name="cscopes_empty_footer">"This app thinks it can see your contacts, but its list is empty.
+ 
+-Optionally, you can allow this app read-only access to specific contacts data, contacts, or groups of contacts (labels)."
+-    </string>
++To let it see something, add a number, an email, a contact or a label. It can only look, never change anything."</string>
+ 
+     <string name="cscopes_settings">Settings</string>
+     <string name="cscopes_settings_dismiss">Dismiss</string>
+-    <string name="cscopes_allow_custom_contacts_app">Allow to use a custom Contacts app for picking scopes</string>
++    <string name="cscopes_allow_custom_contacts_app">Let me pick with a different Contacts app</string>
+ 
+-    <string name="cscopes_allow_contacts_permission_blocked_msg">Turn off Contact Scopes before allowing the Contacts permission.</string>
++    <string name="cscopes_allow_contacts_permission_blocked_msg">Turn off Contact Scopes first. Then you can allow the Contacts permission.</string>
+ 
+ </resources>
+diff --git a/PermissionController/res/values/strings_ext.xml b/PermissionController/res/values/strings_ext.xml
+index 39eaef947..38ac97f21 100644
+--- a/PermissionController/res/values/strings_ext.xml
++++ b/PermissionController/res/values/strings_ext.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="scopes_list_is_full">Scope list is full</string>
++    <string name="scopes_list_is_full">The list is full</string>
+     <string name="scopes_menu_item_turn_off">Turn off</string>
+     <string name="scopes_btn_remove_scope">Remove</string>
+ </resources>
+diff --git a/PermissionController/res/values/strings_sscopes.xml b/PermissionController/res/values/strings_sscopes.xml
+index a22ed4ab6..3a02c307a 100644
+--- a/PermissionController/res/values/strings_sscopes.xml
++++ b/PermissionController/res/values/strings_sscopes.xml
+@@ -5,7 +5,7 @@
+     <string name="sscopes_manage_media_request">Allow &lt;b>%1$s&lt;/b> to manage media?</string>
+ 
+     <string name="grant_dialog_button_allow_in_settings">Allow (in Settings)</string>
+-    <string name="setup_storage_scopes">Setup Storage Scopes</string>
++    <string name="setup_storage_scopes">Choose which files it sees</string>
+ 
+     <string name="sscopes">Storage Scopes</string>
+     <string name="sscopes_folders">Folders</string>
+@@ -15,30 +15,21 @@
+     <string name="sscopes_btn_add_image">Add image</string>
+     <string name="sscopes_main_storage">Main storage</string>
+ 
+-    <string name="sscopes_unknown_location">Unknown scope</string>
++    <string name="sscopes_unknown_location">Unknown place</string>
+ 
+-    <string name="sscopes_enable">Enable Storage Scopes</string>
++    <string name="sscopes_enable">Use Storage Scopes</string>
+ 
+-    <string name="sscopes_disabled_footer">
+-"Enabling Storage Scopes will make this app assume that it has all storage permissions that it asked for, despite not actually having any of them.
++    <string name="sscopes_disabled_footer">"The app will think it can see all your files, but it only sees the ones it made itself.
+ 
+-An app that doesn’t have any storage permissions is still allowed to create files and access files that it created, regardless of whether Storage Scopes is enabled."
+-    </string>
+-    <string name="sscopes_empty_footer">
+-"This app assumes that it has all storage permissions that it asked for, regardless of whether it actually has them.
++Then you pick any other files or folders it may use."</string>
++    <string name="sscopes_empty_footer">"This app thinks it can see all your files, but it only sees the ones it made itself.
+ 
+-An app that doesn’t have any storage permissions is still allowed to create files and access files that it created, regardless of whether Storage Scopes is enabled.
++To let it use something else, add a file or a folder."</string>
+ 
+-Optionally, you can grant this app access to additional files and folders (ie to those that weren’t created by the app itself)."
+-    </string>
++    <string name="sscopes_shared_uid_warning">"These apps work as one app, so they share this setting and their permissions:
++%1$s"</string>
+ 
+-    <string name="sscopes_shared_uid_warning">
+-"Note that
+-%1$s
+-are effectively parts of one app. State of Storage Scopes is shared among them, same applies to permission grants, network usage stats etc."
+-    </string>
++    <string name="sscopes_storage_permissions_revoked">The storage permissions are now off for this app</string>
+ 
+-    <string name="sscopes_storage_permissions_revoked">All storage permissions are now denied</string>
+-
+-    <string name="sscopes_turn_off_confirmation">Turn off Storage Scopes? All added scopes will be removed.</string>
++    <string name="sscopes_turn_off_confirmation">Turn off Storage Scopes? The list of files and folders you picked will be cleared.</string>
+ </resources>
+diff --git a/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesFragment.kt b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesFragment.kt
+index c23158114..038e1c7b7 100644
+--- a/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesFragment.kt
++++ b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesFragment.kt
+@@ -135,10 +135,6 @@ class ContactScopesFragment : PackageExtraConfigFragment(), MenuProvider {
+ 
+         if (footerSummary != 0) {
+             footer.setSummary(footerSummary)
+-            footer.setLearnMoreAction {
+-                val link = "https://grapheneos.org/usage#contact-scopes"
+-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+-            }
+         }
+ 
+         addOrRemove(footer, footerSummary != 0)
+diff --git a/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesFragment.java b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesFragment.java
+index 3691ce5cf..0a9b382de 100644
+--- a/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesFragment.java
++++ b/PermissionController/src/com/android/permissioncontroller/sscopes/StorageScopesFragment.java
+@@ -175,13 +175,6 @@ public final class StorageScopesFragment extends PackageExtraConfigFragment {
+             }
+ 
+             footer.setSummary(summary.toString());
+-
+-            if (scopes == null || scopes.length == 0) {
+-                footer.setLearnMoreAction((v) -> {
+-                    String link = "https://grapheneos.org/usage#storage-access";
+-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+-                });
+-            }
+         }
+         addOrRemove(this, footer, addFooter);
+ 

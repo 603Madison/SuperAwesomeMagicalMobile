@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sat, 2 Mar 2024 11:19:46 +0200
+Subject: [PATCH] add Storage Scopes link to the "App info" screen
+
+Change-Id: If03f4650df31467b163a2c5aa37cbd499c88ca4a
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 9f90935949..a773329e6b 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -217,4 +217,6 @@ Pick something you would never type by accident, and very different from your re
+     <string name="duress_pwd_delete_error">The wipe PIN was not turned off.\n\nDetails:\n%1$s</string>
+     <string name="duress_pwd_error_dialog_dismiss">Close</string>
+     <string name="duress_pwd_same_as_real">This is your real PIN or password. Pick a different one.</string>
++    <!-- Storage Scopes and Contact Scopes -->
++    <string name="storage_scopes">Storage Scopes</string>
+ </resources>
+diff --git a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+index 436cfb3883..1e0a9a30f2 100644
+--- a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
++++ b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+@@ -163,6 +163,7 @@ private fun AppInfoSettings(packageInfoPresenter: PackageInfoPresenter) {
+             AppPermissionPreference(app)
+             ManageTargetAppFunctionAccessPreference(app)
+             ManageAgentAppFunctionAccessPreference(app)
++            AppStorageScopesPreference(app)
+             AppStoragePreference(app)
+             InstantAppDomainsPreference(app)
+             AppDataUsagePreference(app)
+diff --git a/src/com/android/settings/spa/app/appinfo/AppStorageScopesPreference.kt b/src/com/android/settings/spa/app/appinfo/AppStorageScopesPreference.kt
+new file mode 100644
+index 0000000000..cbcd8944f5
+--- /dev/null
++++ b/src/com/android/settings/spa/app/appinfo/AppStorageScopesPreference.kt
+@@ -0,0 +1,32 @@
++package com.android.settings.spa.app.appinfo
++
++import android.app.StorageScope
++import android.content.pm.ApplicationInfo
++import android.content.pm.GosPackageState
++import android.content.pm.GosPackageStateFlag
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import com.android.settings.R
++import com.android.settingslib.spa.widget.preference.Preference
++import com.android.settingslib.spa.widget.preference.PreferenceModel
++import com.android.settingslib.spaprivileged.model.app.userHandle
++import com.android.settingslib.spaprivileged.model.app.userId
++
++@Composable
++fun AppStorageScopesPreference(app: ApplicationInfo) {
++    val pkgName = app.packageName
++    if (!GosPackageState.get(pkgName, app.userId).hasFlag(GosPackageStateFlag.STORAGE_SCOPES_ENABLED)) {
++        return
++    }
++
++    val context = LocalContext.current
++
++    Preference(object : PreferenceModel {
++        override val title = stringResource(R.string.storage_scopes)
++        override val onClick = {
++            val intent = StorageScope.createConfigActivityIntent(pkgName)
++            context.startActivityAsUser(intent, app.userHandle)
++        }
++    })
++}

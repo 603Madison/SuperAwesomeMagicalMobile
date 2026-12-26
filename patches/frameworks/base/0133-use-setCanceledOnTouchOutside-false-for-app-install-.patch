@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 7 Jan 2026 18:17:46 +0000
+Subject: [PATCH] use setCanceledOnTouchOutside(false) for app install
+ confirmation dialog
+
+
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/fragments/InstallationFragment.java b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/fragments/InstallationFragment.java
+index e3d5d50bc..8d5e576db 100644
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/fragments/InstallationFragment.java
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/fragments/InstallationFragment.java
+@@ -133,6 +133,7 @@ public class InstallationFragment extends DialogFragment {
+                 (dialog, which) -> {
+                     mInstallActionListener.onNegativeResponse(installStage.getStageCode());
+                 });
++        mDialog.setCanceledOnTouchOutside(false);
+ 
+         return mDialog;
+     }

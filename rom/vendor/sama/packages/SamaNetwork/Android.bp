@@ -16,7 +16,10 @@ android_library_import {
 
 android_app {
     name: "SamaNetwork",
-    srcs: ["src/**/*.kt"],
+    srcs: [
+        "src/**/*.kt",
+        ":sama-servers-choices",
+    ],
     resource_dirs: ["res"],
     platform_apis: true,
     certificate: "platform",
@@ -47,4 +50,23 @@ prebuilt_etc {
     src: "default-permissions.xml",
     sub_dir: "default-permissions",
     system_ext_specific: true,
+}
+
+// Checks when a network counts as trusted (D92) and how a homelab profile is read (D93):
+//   m SamaNetworkTrustTest, then run it on the build machine (atest --host, or java -jar)
+java_test_host {
+    name: "SamaNetworkTrustTest",
+    srcs: [
+        "src/org/superawesomemagical/network/Homelab.kt",
+        "src/org/superawesomemagical/network/TrustLogic.kt",
+        ":sama-servers-addresses",
+        "tests/**/*.kt",
+    ],
+    static_libs: [
+        "json-prebuilt",
+        "junit",
+    ],
+    test_options: {
+        unit_test: true,
+    },
 }

@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 13:10:34 -0500
+Subject: [PATCH] sama: only allow new USB data connections while unlocked by
+ default
+
+LineageOS already has this as Trust > Restrict USB, off by default. Charging
+always works, and a device connected before locking stays connected.
+
+Change-Id: I909d28da1ca63c811632ef3a73d3d7cab829b06d
+
+diff --git a/services/usb/java/com/android/server/usb/UsbDeviceManager.java b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
+index dad657b08..448cee346 100644
+--- a/services/usb/java/com/android/server/usb/UsbDeviceManager.java
++++ b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
+@@ -2116,7 +2116,9 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+ 
+         public void setTrustRestrictUsb() {
+             final int restrictUsb = LineageSettings.Global.getInt(mContentResolver,
+-                    LineageSettings.Global.TRUST_RESTRICT_USB, 0);
++                    LineageSettings.Global.TRUST_RESTRICT_USB, 1);
++            // SAMA: the default is 1 (new USB data connections only while unlocked), not 0.
++            // Keep it the same as android:defaultValue in LineageParts' trust_preferences.xml.
+             // Effective immediately, ejects any connected USB devices.
+             // If the restriction is set to "only when locked", only execute once USB is
+             // disconnected and keyguard is showing, to avoid ejecting connected devices

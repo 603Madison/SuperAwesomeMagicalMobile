@@ -1,0 +1,565 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fred Underwood <underwoodfred@proton.me>
+Date: Mon, 23 Dec 2024 05:58:42 +1000
+Subject: [PATCH] append "Safe" to risky upstream method names
+
+Some upstream methods are used to check if unlocking is possible when it
+is known that a biometric auth has succeeded, but they don't and can't
+take into account biometric second factor. Renaming these methods gives
+us build errors for future callers, so we can make sure they are safe.
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/biometrics/BiometricTestExtensions.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/biometrics/BiometricTestExtensions.kt
+index 53f245cc4..a1aee8ee7 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/biometrics/BiometricTestExtensions.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/biometrics/BiometricTestExtensions.kt
+@@ -229,7 +229,7 @@ internal fun updatePrimaryBouncer(
+ 
+     whenever(kosmos.keyguardUpdateMonitor.isFingerprintDetectionRunning)
+         .thenReturn(fpsDetectionRunning)
+-    whenever(kosmos.keyguardUpdateMonitor.isUnlockingWithFingerprintAllowed)
++    whenever(kosmos.keyguardUpdateMonitor.isUnlockingWithFingerprintAllowedSafe)
+         .thenReturn(isUnlockingWithFpAllowed)
+     mContext.orCreateTestableResources.addOverride(R.bool.config_show_sidefps_hint_on_bouncer, true)
+ }
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntrySourceInteractorTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntrySourceInteractorTest.kt
+index 5f7558cfa..0962a8a0b 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntrySourceInteractorTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntrySourceInteractorTest.kt
+@@ -55,7 +55,7 @@ class DeviceEntrySourceInteractorTest : SysuiTestCase() {
+             if (SceneContainerFlag.isEnabled) {
+                 whenever(authController.isUdfpsFingerDown).thenReturn(false)
+                 whenever(dozeScrimController.isPulsing).thenReturn(false)
+-                whenever(keyguardUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean()))
++                whenever(keyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean()))
+                     .thenReturn(true)
+                 whenever(screenOffAnimationController.isKeyguardShowDelayed()).thenReturn(false)
+                 fakeAuthenticationRepository.setAuthenticationMethod(AuthenticationMethodModel.Pin)
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/DeviceEntrySideFpsOverlayInteractorTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/DeviceEntrySideFpsOverlayInteractorTest.kt
+index a5e7369fd..d574c9b86 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/DeviceEntrySideFpsOverlayInteractorTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/DeviceEntrySideFpsOverlayInteractorTest.kt
+@@ -141,14 +141,14 @@ class DeviceEntrySideFpsOverlayInteractorTest : SysuiTestCase() {
+             // Secure lock device credential auth step
+             kosmos.fakeSecureLockDeviceRepository.onSecureLockDeviceEnabled()
+             whenever(keyguardUpdateMonitor.isFingerprintDetectionRunning).thenReturn(false)
+-            whenever(keyguardUpdateMonitor.isUnlockingWithFingerprintAllowed).thenReturn(false)
++            whenever(keyguardUpdateMonitor.isUnlockingWithFingerprintAllowedSafe).thenReturn(false)
+             runCurrent()
+             assertThat(showIndicatorForDeviceEntry).isFalse()
+ 
+             // Secure lock device biometric auth step
+             kosmos.fakeSecureLockDeviceRepository.onSuccessfulPrimaryAuth()
+             whenever(keyguardUpdateMonitor.isFingerprintDetectionRunning).thenReturn(true)
+-            whenever(keyguardUpdateMonitor.isUnlockingWithFingerprintAllowed).thenReturn(true)
++            whenever(keyguardUpdateMonitor.isUnlockingWithFingerprintAllowedSafe).thenReturn(true)
+             runCurrent()
+             assertThat(showIndicatorForDeviceEntry).isTrue()
+ 
+@@ -157,7 +157,7 @@ class DeviceEntrySideFpsOverlayInteractorTest : SysuiTestCase() {
+             kosmos.fakeDeviceEntryRepository.deviceUnlockStatus.value =
+                 DeviceUnlockStatus(true, DeviceUnlockSource.Fingerprint)
+             whenever(keyguardUpdateMonitor.isFingerprintDetectionRunning).thenReturn(false)
+-            whenever(keyguardUpdateMonitor.isUnlockingWithFingerprintAllowed).thenReturn(false)
++            whenever(keyguardUpdateMonitor.isUnlockingWithFingerprintAllowedSafe).thenReturn(false)
+             runCurrent()
+             assertThat(showIndicatorForDeviceEntry).isFalse()
+         }
+@@ -310,7 +310,7 @@ class DeviceEntrySideFpsOverlayInteractorTest : SysuiTestCase() {
+ 
+         whenever(keyguardUpdateMonitor.isFingerprintDetectionRunning)
+             .thenReturn(fpsDetectionRunning)
+-        whenever(keyguardUpdateMonitor.isUnlockingWithFingerprintAllowed)
++        whenever(keyguardUpdateMonitor.isUnlockingWithFingerprintAllowedSafe)
+             .thenReturn(isUnlockingWithFpAllowed)
+         mContext.orCreateTestableResources.addOverride(
+             R.bool.config_show_sidefps_hint_on_bouncer,
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/util/IndicationHelperTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/util/IndicationHelperTest.kt
+index fd0ff9b38..1019f0504 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/util/IndicationHelperTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/util/IndicationHelperTest.kt
+@@ -162,12 +162,12 @@ class IndicationHelperTest : SysuiTestCase() {
+     }
+ 
+     private fun givenPrimaryAuthNotRequired() {
+-        whenever(keyguardUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean()))
++        whenever(keyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean()))
+             .thenReturn(true)
+     }
+ 
+     private fun givenPrimaryAuthRequired() {
+-        whenever(keyguardUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean()))
++        whenever(keyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean()))
+             .thenReturn(false)
+     }
+ }
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/scene/domain/startable/SceneContainerStartableTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/scene/domain/startable/SceneContainerStartableTest.kt
+index 0890b3fe2..604143499 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/scene/domain/startable/SceneContainerStartableTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/scene/domain/startable/SceneContainerStartableTest.kt
+@@ -203,7 +203,7 @@ class SceneContainerStartableTest(flags: FlagsParameterization) : SysuiTestCase(
+     @Before
+     fun setUp() {
+         MockitoAnnotations.initMocks(this)
+-        whenever(kosmos.keyguardUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean()))
++        whenever(kosmos.keyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean()))
+             .thenReturn(true)
+         underTest = kosmos.sceneContainerStartable
+     }
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/KeyguardIndicationControllerBaseTest.java b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/KeyguardIndicationControllerBaseTest.java
+index 173cacc16..0b3c517a9 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/KeyguardIndicationControllerBaseTest.java
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/KeyguardIndicationControllerBaseTest.java
+@@ -231,7 +231,7 @@ public class KeyguardIndicationControllerBaseTest extends SysuiTestCase {
+         mFinancedDisclosureWithOrganization = mContext.getString(
+                 R.string.do_financed_disclosure_with_name, ORGANIZATION_NAME);
+ 
+-        when(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         when(mScreenLifecycle.getScreenState()).thenReturn(SCREEN_ON);
+         when(mKeyguardUpdateMonitor.isUserUnlocked(anyInt())).thenReturn(true);
+ 
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/phone/BiometricsUnlockControllerTest.java b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/phone/BiometricsUnlockControllerTest.java
+index f9d440603..ec374c902 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/phone/BiometricsUnlockControllerTest.java
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/phone/BiometricsUnlockControllerTest.java
+@@ -54,6 +54,7 @@ import androidx.test.filters.SmallTest;
+ import com.android.internal.logging.MetricsLogger;
+ import com.android.internal.util.LatencyTracker;
+ import com.android.keyguard.KeyguardUpdateMonitor;
++import com.android.keyguard.KeyguardUpdateMonitorCallback;
+ import com.android.keyguard.logging.BiometricUnlockLogger;
+ import com.android.systemui.SysuiTestCase;
+ import com.android.systemui.biometrics.AuthController;
+@@ -172,7 +173,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+         when(mUpdateMonitor.isDeviceInteractive()).thenReturn(true);
+         when(mKeyguardStateController.isFaceEnrolledAndEnabled()).thenReturn(true);
+         when(mKeyguardStateController.isUnlocked()).thenReturn(false);
+-        when(mKeyguardBypassController.onBiometricAuthenticated(any(), anyBoolean()))
++        when(mKeyguardBypassController.onBiometricAuthenticated(any(), anyBoolean(), any()))
+                 .thenReturn(true);
+         when(mAuthController.isUdfpsFingerDown()).thenReturn(false);
+         when(mVibratorHelper.hasVibrator()).thenReturn(true);
+@@ -210,7 +211,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+ 
+     @Test
+     public void onBiometricAuthenticated_fingerprintAndBiometricsDisallowed_showPrimaryBouncer() {
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(true /* isStrongBiometric */))
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(true /* isStrongBiometric */))
+                 .thenReturn(false);
+         mBiometricUnlockController.onBiometricAuthenticated(UserHandle.USER_CURRENT,
+                 BiometricSourceType.FINGERPRINT, true /* isStrongBiometric */);
+@@ -223,7 +224,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+ 
+     @Test
+     public void onBiometricAuthenticated_fingerprint_nonStrongBioDisallowed_showPrimaryBouncer() {
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(false /* isStrongBiometric */))
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(false /* isStrongBiometric */))
+                 .thenReturn(false);
+         mBiometricUnlockController.onBiometricAuthenticated(UserHandle.USER_CURRENT,
+                 BiometricSourceType.FINGERPRINT, false /* isStrongBiometric */);
+@@ -240,7 +241,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+         reset(mUpdateMonitor);
+         reset(mStatusBarKeyguardViewManager);
+         when(mKeyguardStateController.isShowing()).thenReturn(true);
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         when(mDozeScrimController.isPulsing()).thenReturn(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+@@ -259,7 +260,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+         reset(mStatusBarKeyguardViewManager);
+         when(mKeyguardStateController.isShowing()).thenReturn(false);
+         when(mKeyguardStateController.isUnlocked()).thenReturn(true);
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         when(mDozeScrimController.isPulsing()).thenReturn(false);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+@@ -273,7 +274,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+ 
+     @Test
+     public void onBiometricAuthenticated_whenFingerprint_notifyKeyguardAuthenticated() {
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+         mBiometricUnlockController.onBiometricAuthenticated(UserHandle.USER_CURRENT,
+@@ -288,7 +289,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+ 
+     @Test
+     public void onBiometricAuthenticated_whenFingerprintOnBouncer_dismissBouncer() {
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         setPrimaryBouncerShowing(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+@@ -302,7 +303,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+ 
+     @Test
+     public void onBiometricAuthenticated_whenFace_dontDismissKeyguard() {
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+         mBiometricUnlockController.onBiometricAuthenticated(UserHandle.USER_CURRENT,
+@@ -318,7 +319,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+         when(mKeyguardBypassController.getBypassEnabled()).thenReturn(true);
+         mBiometricUnlockController.setKeyguardViewController(mStatusBarKeyguardViewManager);
+ 
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+         mBiometricUnlockController.onBiometricAuthenticated(UserHandle.USER_CURRENT,
+@@ -335,7 +336,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+         when(mAuthController.isUdfpsFingerDown()).thenReturn(true);
+         mBiometricUnlockController.setKeyguardViewController(mStatusBarKeyguardViewManager);
+ 
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+         mBiometricUnlockController.onBiometricAuthenticated(UserHandle.USER_CURRENT,
+@@ -353,7 +354,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+         when(mKeyguardBypassController.getBypassEnabled()).thenReturn(true);
+         mBiometricUnlockController.setKeyguardViewController(mStatusBarKeyguardViewManager);
+ 
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(false);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(false);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+         mBiometricUnlockController.onBiometricAuthenticated(UserHandle.USER_CURRENT,
+@@ -369,7 +370,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+     public void onBiometricAuthenticated_whenFaceAndDreaming_dontDismissKeyguard() {
+         when(mUpdateMonitor.isDeviceInteractive()).thenReturn(true);
+         when(mUpdateMonitor.isDreaming()).thenReturn(true);
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+         mBiometricUnlockController.onBiometricAuthenticated(UserHandle.USER_CURRENT,
+@@ -385,7 +386,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+     public void onBiometricAuthenticated_whenFaceOnBouncerAndDreaming_dismissKeyguard() {
+         when(mUpdateMonitor.isDeviceInteractive()).thenReturn(true);
+         when(mUpdateMonitor.isDreaming()).thenReturn(true);
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         setPrimaryBouncerShowing(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+@@ -418,7 +419,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+         when(mUpdateMonitor.getStrongAuthTracker()).thenReturn(mStrongAuthTracker);
+         mBiometricUnlockController.setKeyguardViewController(mStatusBarKeyguardViewManager);
+ 
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(false);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(false);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+         mBiometricUnlockController.onBiometricAuthenticated(UserHandle.USER_CURRENT,
+@@ -432,7 +433,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+ 
+     @Test
+     public void onBiometricAuthenticated_whenFaceOnBouncer_dismissBouncer() {
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         setPrimaryBouncerShowing(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+@@ -448,7 +449,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+ 
+     @Test
+     public void onBiometricAuthenticated_whenFaceOnAlternateBouncer_dismissBouncer() {
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         setPrimaryBouncerShowing(false);
+         when(mKeyguardTransitionInteractor.getCurrentState())
+                 .thenReturn(KeyguardState.ALTERNATE_BOUNCER);
+@@ -466,7 +467,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+ 
+     @Test
+     public void onBiometricAuthenticated_whenFaceOnTransitionToAlternateBouncer_dismissBouncer() {
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         setPrimaryBouncerShowing(false);
+         when(mKeyguardTransitionInteractor.getStartedState())
+                 .thenReturn(KeyguardState.ALTERNATE_BOUNCER);
+@@ -485,9 +486,9 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+     @Test
+     public void onBiometricAuthenticated_whenBypassOnBouncer_dismissBouncer() {
+         reset(mKeyguardBypassController);
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         when(mKeyguardBypassController.getBypassEnabled()).thenReturn(true);
+-        when(mKeyguardBypassController.onBiometricAuthenticated(any(), anyBoolean()))
++        when(mKeyguardBypassController.onBiometricAuthenticated(any(), anyBoolean(), any()))
+                 .thenReturn(true);
+         setPrimaryBouncerShowing(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+@@ -520,7 +521,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+     public void onBiometricAuthenticated_whenFaceAndPulsing_alwaysDismissKeyguard() {
+         reset(mUpdateMonitor);
+         reset(mStatusBarKeyguardViewManager);
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         when(mDozeScrimController.isPulsing()).thenReturn(true);
+         // the value of isStrongBiometric doesn't matter here since we only care about the returned
+         // value of isUnlockingWithBiometricAllowed()
+@@ -671,14 +672,14 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+     }
+ 
+     private void givenFingerprintModeUnlockCollapsing() {
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+         when(mUpdateMonitor.isDeviceInteractive()).thenReturn(true);
+         when(mKeyguardStateController.isShowing()).thenReturn(true);
+     }
+ 
+     private void givenDreamingLocked() {
+         when(mUpdateMonitor.isDreaming()).thenReturn(true);
+-        when(mUpdateMonitor.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(true);
++        when(mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(anyBoolean())).thenReturn(true);
+     }
+     @Test
+     public void onSideFingerprintSuccess_dreaming_unlockNoWake() {
+@@ -688,7 +689,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+                 .thenReturn(PowerManager.WAKE_REASON_POWER_BUTTON);
+         givenDreamingLocked();
+         when(mPowerManager.isInteractive()).thenReturn(true);
+-        mBiometricUnlockController.startWakeAndUnlock(BiometricSourceType.FINGERPRINT, true);
++        mBiometricUnlockController.startWakeAndUnlock(BiometricSourceType.FINGERPRINT, true, KeyguardUpdateMonitorCallback.SecondFactorStatus.Disabled);
+         verify(mKeyguardViewMediator).onWakeAndUnlocking(true);
+         // Ensure that the power hasn't been told to wake up yet.
+         verify(mPowerManager, never()).wakeUp(anyLong(), anyInt(), anyString());
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java b/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java
+index 2fc69dafe..60fea65ac 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java
+@@ -1491,8 +1491,8 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+     public boolean getUserUnlockedWithBiometric(int userId) {
+         BiometricAuthenticated fingerprint = mUserFingerprintAuthenticated.get(userId);
+         boolean fingerprintAllowed = fingerprint != null && fingerprint.mAuthenticated
+-                && isUnlockingWithBiometricAllowed(fingerprint.mIsStrongBiometric);
+-        boolean unlockedByFace = isCurrentUserUnlockedWithFace() && isUnlockingWithBiometricAllowed(
++                && isUnlockingWithBiometricAllowedSafe(fingerprint.mIsStrongBiometric);
++        boolean unlockedByFace = isCurrentUserUnlockedWithFace() && isUnlockingWithBiometricAllowedSafe(
+                 FACE);
+         return fingerprintAllowed || unlockedByFace;
+     }
+@@ -1516,7 +1516,7 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+         BiometricAuthenticated fingerprint = mUserFingerprintAuthenticated.get(userId);
+         // fingerprint always bypasses
+         boolean fingerprintAllowed = fingerprint != null && fingerprint.mAuthenticated
+-                && isUnlockingWithBiometricAllowed(fingerprint.mIsStrongBiometric);
++                && isUnlockingWithBiometricAllowedSafe(fingerprint.mIsStrongBiometric);
+         return fingerprintAllowed || (isCurrentUserUnlockedWithFace()
+                 && mKeyguardBypassController.canBypass());
+     }
+@@ -1579,14 +1579,21 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+     }
+ 
+     private boolean isUnlockingWithTrustAgentAllowed() {
+-        return isUnlockingWithBiometricAllowed(true);
++        return isUnlockingWithBiometricAllowedSafe(true);
+     }
+ 
+     private boolean isUnlockingWithForceKeyguardDismissibleAllowed() {
+-        return isUnlockingWithBiometricAllowed(false);
++        return isUnlockingWithBiometricAllowedSafe(false);
+     }
+ 
+-    public boolean isUnlockingWithBiometricAllowed(boolean isStrongBiometric) {
++    /**
++     * This method has had "Safe" appended to the name that is used upstream, which allows us to
++     * keep track of future callers. This is necessary because this method is often used to check if
++     * unlocking is possible when it is known that a biometric auth has succeeded, which doesn't
++     * take biometric second factor into consideration. We can't modify this method's return value
++     * based on second factor. We would prefer #getUserUnlockedWithBiometric to be used.
++     */
++    public boolean isUnlockingWithBiometricAllowedSafe(boolean isStrongBiometric) {
+         // StrongAuthTracker#isUnlockingWithBiometricAllowed includes
+         // STRONG_AUTH_REQUIRED_AFTER_LOCKOUT which is the same as mFingerprintLockedOutPermanent;
+         // however the strong auth tracker does not include the temporary lockout
+@@ -1613,21 +1620,21 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+      * Whether fingerprint is allowed ot be used for unlocking based on the strongAuthTracker
+      * and temporary lockout state (tracked by FingerprintManager via error codes).
+      */
+-    public boolean isUnlockingWithFingerprintAllowed() {
+-        return isUnlockingWithBiometricAllowed(FINGERPRINT);
++    public boolean isUnlockingWithFingerprintAllowedSafe() {
++        return isUnlockingWithBiometricAllowedSafe(FINGERPRINT);
+     }
+ 
+     /**
+      * Whether the given biometric is allowed based on strongAuth & lockout states.
+      */
+-    public boolean isUnlockingWithBiometricAllowed(
++    public boolean isUnlockingWithBiometricAllowedSafe(
+             @NonNull BiometricSourceType biometricSourceType) {
+         switch (biometricSourceType) {
+             case FINGERPRINT:
+-                return isUnlockingWithBiometricAllowed(isFingerprintClass3());
++                return isUnlockingWithBiometricAllowedSafe(isFingerprintClass3());
+             case FACE:
+                 return getFaceAuthInteractor() != null
+-                        && isUnlockingWithBiometricAllowed(
++                        && isUnlockingWithBiometricAllowedSafe(
+                         getFaceAuthInteractor().isFaceAuthStrong());
+             default:
+                 return false;
+@@ -2782,7 +2789,7 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+         final boolean running = mFingerprintRunningState == BIOMETRIC_STATE_RUNNING;
+         final boolean runningOrRestarting = running
+                 || mFingerprintRunningState == BIOMETRIC_STATE_CANCELLING_RESTARTING;
+-        final boolean runDetect = !isUnlockingWithFingerprintAllowed();
++        final boolean runDetect = !isUnlockingWithFingerprintAllowedSafe();
+ 
+         if (runningOrRestarting && !shouldListenForFingerprint) {
+             if (action == BIOMETRIC_ACTION_START) {
+@@ -4299,7 +4306,7 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+                     + mAuthController.areAllFingerprintAuthenticatorsRegistered());
+             pw.println("    allowed="
+                     + (fingerprint != null
+-                            && isUnlockingWithBiometricAllowed(fingerprint.mIsStrongBiometric)));
++                            && isUnlockingWithBiometricAllowedSafe(fingerprint.mIsStrongBiometric)));
+             pw.println("    auth'd=" + (fingerprint != null && fingerprint.mAuthenticated));
+             pw.println("    authSinceBoot="
+                     + getStrongAuthTracker().hasUserAuthenticatedSinceBoot());
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/DeviceEntrySideFpsOverlayInteractor.kt b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/DeviceEntrySideFpsOverlayInteractor.kt
+index 314fb55a6..cb3bc5955 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/DeviceEntrySideFpsOverlayInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/DeviceEntrySideFpsOverlayInteractor.kt
+@@ -85,7 +85,7 @@ constructor(
+                 .map { biometricAuthRequested ->
+                     biometricAuthRequested &&
+                         keyguardUpdateMonitor.isFingerprintDetectionRunning &&
+-                        keyguardUpdateMonitor.isUnlockingWithFingerprintAllowed
++                        keyguardUpdateMonitor.isUnlockingWithFingerprintAllowedSafe
+                 }
+                 .distinctUntilChanged()
+                 .onEach { Log.d(TAG, "showIndicatorForSecureLockDeviceBiometricAuth updated: $it") }
+@@ -107,7 +107,7 @@ constructor(
+                 isBouncerActive() &&
+                     isSideFpsIndicatorOnPrimaryBouncerEnabled &&
+                     keyguardUpdateMonitor.isFingerprintDetectionRunning &&
+-                    keyguardUpdateMonitor.isUnlockingWithFingerprintAllowed
++                    keyguardUpdateMonitor.isUnlockingWithFingerprintAllowedSafe
+             }
+             .onEach { Log.d(TAG, "showIndicatorForPrimaryBouncer updated: $it") }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/util/IndicationHelper.kt b/packages/SystemUI/src/com/android/systemui/keyguard/util/IndicationHelper.kt
+index 712900161..ab8e920b1 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/util/IndicationHelper.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/util/IndicationHelper.kt
+@@ -60,6 +60,6 @@ constructor(
+         // pass true for isStrongBiometric to isUnlockingWithBiometricAllowed() to bypass the
+         // check of whether non-strong biometric is allowed since strong biometrics can still be
+         // used.
+-        return !keyguardUpdateMonitor.isUnlockingWithBiometricAllowed(true /* isStrongBiometric */)
++        return !keyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(true /* isStrongBiometric */)
+     }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+index 78b0da52d..7ddb19ca3 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+@@ -1705,7 +1705,7 @@ public class KeyguardIndicationController {
+         // pass true for isStrongBiometric to isUnlockingWithBiometricAllowed() to bypass the
+         // check of whether non-strong biometric is allowed since strong biometrics can still be
+         // used.
+-        return !mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
++        return !mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
+                 true /* isStrongBiometric */);
+     }
+ 
+@@ -1813,7 +1813,7 @@ public class KeyguardIndicationController {
+ 
+     private boolean canUnlockWithFingerprint() {
+         return mKeyguardUpdateMonitor.isUnlockWithFingerprintPossible(
+-                getCurrentUser()) && mKeyguardUpdateMonitor.isUnlockingWithFingerprintAllowed();
++                getCurrentUser()) && mKeyguardUpdateMonitor.isUnlockingWithFingerprintAllowedSafe();
+     }
+ 
+     private void showErrorMessageNowOrLater(String errString, @Nullable String followUpMsg,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java
+index 83ec27a93..14f66c88f 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java
+@@ -624,7 +624,7 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+     public boolean hasPendingAuthentication() {
+         return mPendingAuthenticated != null
+                 && mUpdateMonitor
+-                    .isUnlockingWithBiometricAllowed(mPendingAuthenticated.isStrongBiometric)
++                    .isUnlockingWithBiometricAllowedSafe(mPendingAuthenticated.isStrongBiometric)
+                 && mPendingAuthenticated.userId
+                     == mSelectedUserInteractor.get().getSelectedUserId();
+     }
+diff --git a/packages/SystemUI/tests/src/com/android/keyguard/KeyguardUpdateMonitorTest.java b/packages/SystemUI/tests/src/com/android/keyguard/KeyguardUpdateMonitorTest.java
+index be6d145bd..f504f9c8b 100644
+--- a/packages/SystemUI/tests/src/com/android/keyguard/KeyguardUpdateMonitorTest.java
++++ b/packages/SystemUI/tests/src/com/android/keyguard/KeyguardUpdateMonitorTest.java
+@@ -977,9 +977,9 @@ public class KeyguardUpdateMonitorTest extends SysuiTestCase {
+         primaryAuthNotRequiredByStrongAuthTracker();
+ 
+         // THEN unlocking with face and fp is allowed
+-        Assert.assertTrue(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
++        Assert.assertTrue(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
+                 BiometricSourceType.FACE));
+-        Assert.assertTrue(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
++        Assert.assertTrue(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
+                 BiometricSourceType.FINGERPRINT));
+     }
+ 
+@@ -989,7 +989,7 @@ public class KeyguardUpdateMonitorTest extends SysuiTestCase {
+         when(mStrongAuthTracker.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(false);
+ 
+         // THEN unlocking with face is not allowed
+-        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
++        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
+                 BiometricSourceType.FACE));
+     }
+ 
+@@ -1007,7 +1007,7 @@ public class KeyguardUpdateMonitorTest extends SysuiTestCase {
+         faceAuthLockOut();
+ 
+         // THEN unlocking with fingerprint is not allowed
+-        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
++        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
+                 BiometricSourceType.FINGERPRINT));
+     }
+ 
+@@ -1023,7 +1023,7 @@ public class KeyguardUpdateMonitorTest extends SysuiTestCase {
+         faceAuthLockOut();
+ 
+         // THEN unlocking with fingerprint is still allowed
+-        Assert.assertTrue(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
++        Assert.assertTrue(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
+                 BiometricSourceType.FINGERPRINT));
+     }
+ 
+@@ -1033,7 +1033,7 @@ public class KeyguardUpdateMonitorTest extends SysuiTestCase {
+         when(mStrongAuthTracker.isUnlockingWithBiometricAllowed(anyBoolean())).thenReturn(false);
+ 
+         // THEN unlocking with fingerprint is not allowed
+-        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
++        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
+                 BiometricSourceType.FINGERPRINT));
+     }
+ 
+@@ -1046,7 +1046,7 @@ public class KeyguardUpdateMonitorTest extends SysuiTestCase {
+         fingerprintErrorTemporaryLockOut();
+ 
+         // THEN unlocking with fingerprint is not allowed
+-        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
++        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
+                 BiometricSourceType.FINGERPRINT));
+     }
+ 
+@@ -2413,7 +2413,7 @@ public class KeyguardUpdateMonitorTest extends SysuiTestCase {
+         mTestableLooper.processAllMessages();
+ 
+         // THEN unlocking with fingerprint is not allowed
+-        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
++        Assert.assertFalse(mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
+                 BiometricSourceType.FINGERPRINT));
+ 
+         // THEN fingerprint detect gets called

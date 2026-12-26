@@ -9,15 +9,25 @@ SAMA_VENDOR := vendor/sama
 # ---------------------------------------------------------------- look and feel
 # Lexend is the system font (D6, D24). The font itself is wired in by
 # patches/frameworks/base (font config generator) and patches/external/roboto-fonts.
+# The other three (and Roboto) can be picked in Settings > Display > Font (SamaFonts, D90).
 PRODUCT_PACKAGES += \
     Lexend-VF.ttf \
+    Lexend-Product.ttf \
+    AtkinsonHyperlegibleNext-VF.ttf \
+    OpenDyslexic-Regular.otf \
+    OpenDyslexic-Bold.otf \
+    SamaFonts \
     SamaFrameworkOverlay \
     SamaSettingsOverlay \
     SamaSetupWizardOverlay \
     SamaSystemUIOverlay
 # The system font list only loads fonts from /system/fonts. Emulator and GSI
 # products forbid product makefiles from adding to /system unless allowed.
-PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += system/fonts/Lexend-VF.ttf
+PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += \
+    system/fonts/Lexend-VF.ttf \
+    system/fonts/AtkinsonHyperlegibleNext-VF.ttf \
+    system/fonts/OpenDyslexic-Regular.otf \
+    system/fonts/OpenDyslexic-Bold.otf
 
 # Boot animation: the SuperAwesomeMagical sparkles on slate (tools/make-bootanimation.py).
 ifneq ($(wildcard $(SAMA_VENDOR)/branding/bootanimation.zip),)
@@ -34,6 +44,38 @@ PRODUCT_PACKAGES += \
 # since Google's Digital Wellbeing is proprietary and not in AOSP).
 PRODUCT_PACKAGES += \
     SamaWellbeing
+
+# SAM Logs: why an app stopped, in plain words, and the phone's log. "Show details" in Android's
+# crash pop-ups opens it (ro.error.receiver.default, a frameworks/base patch). Nothing is sent.
+PRODUCT_PACKAGES += \
+    SamaLogs
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.error.receiver.default=org.superawesomemagical.logs
+
+# Background activity (D84): what uses the battery while the screen is off, in plain
+# words. Shown in Settings > Battery. No internet permission.
+PRODUCT_PACKAGES += \
+    SamaBackground
+
+# Servers this phone uses (D88): ours, yours or off for the internet check, the clock and network
+# location. Shown in Settings > Network & internet. Network location is off until it's turned on.
+PRODUCT_PACKAGES += \
+    SamaServers
+
+# Protection level (D89): Relaxed, Balanced or Hardened in one tap. In Settings > Security &
+# privacy > More security & privacy, and as a page of the setup wizard. No internet permission.
+PRODUCT_PACKAGES += \
+    SamaProtection
+
+# AI (D95): your own AI server or the Anthropic API, for the assistant and for apps you allow, with
+# a list of exactly what was sent. Shown in Settings > System. Off until it's set up.
+PRODUCT_PACKAGES += \
+    SamaAi
+
+# Quiet unknown callers (D107): numbers you don't know don't ring, and a missed one can be answered
+# with a ready-made text. Shown in Settings > Notifications. Off until it's turned on.
+PRODUCT_PACKAGES += \
+    SamaCalls
 
 # SAM Home: the SAM greeting widget, like the greeting card on SuperAwesomeMagicalLinux's
 # dashboard (D67). A new phone's first home screen starts with it.

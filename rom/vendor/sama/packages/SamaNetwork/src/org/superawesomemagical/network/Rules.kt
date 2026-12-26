@@ -8,11 +8,13 @@ import android.content.Context
 /**
  * Which VPN each network uses. A rule is "none", "wg:<profile>" (a built-in WireGuard profile)
  * or "app:<package>" (any VPN app). Keys: [MOBILE] (any SIM), "mobile:<subscription id>" (one
- * SIM), [WIFI_DEFAULT], and "wifi:<network key>" for one saved Wi-Fi network (the key includes
- * the security type, so a look-alike open network with the same name doesn't match).
+ * SIM), [ROAMING], [WIFI_DEFAULT], and "wifi:<network key>" for one saved Wi-Fi network (the key
+ * includes the security type, so a look-alike open network with the same name doesn't match).
  */
 object Rules {
     const val MOBILE = "mobile"
+    /** Any SIM while roaming. Not set: roaming follows the SIM's own rule. */
+    const val ROAMING = "roaming"
     const val WIFI_DEFAULT = "wifi_default"
     const val NONE = "none"
     private const val ENGINE = "engine_enabled"
@@ -20,6 +22,9 @@ object Rules {
     private const val MANAGED = "managed_always_on"
     private const val PAUSED_NETWORK = "paused_network"
     private const val PAUSED_UNTIL = "paused_until"
+
+    /** How long "Pause for 1 hour" lasts. */
+    const val PAUSE_MILLIS = 60 * 60 * 1000L
 
     private fun prefs(context: Context) =
         context.createDeviceProtectedStorageContext().getSharedPreferences("rules", 0)
@@ -41,6 +46,10 @@ object Rules {
             key.startsWith("mobile:") -> get(context, MOBILE)
             else -> NONE
         }
+
+    /** The Wi-Fi networks that have their own rule. */
+    fun wifiKeys(context: Context): Set<String> =
+        prefs(context).all.keys.filter { it.startsWith("wifi:") }.toSet()
 
     fun hasOwnRule(context: Context, key: String) = prefs(context).contains(key)
 
@@ -66,6 +75,9 @@ object Rules {
     /** Rules that use this profile go back to "no VPN" (when the profile is deleted). */
     fun forgetProfile(context: Context, profile: String) {
         val p = prefs(context)
+        // Having no VPN because its profile is gone doesn't make a network trusted (D92).
+        wifiKeys(context).filter { p.getString(it, null) == "wg:$profile" && Trust.get(context, it).trusted == null }
+            .forEach { key -> Trust.update(context, key) { it.copy(trusted = false) } }
         p.edit().apply {
             p.all.forEach { (k, v) -> if (v == "wg:$profile") putString(k, NONE) }
         }.apply()
@@ -86,11 +98,15 @@ object Rules {
     fun pause(context: Context, key: String, until: Long) =
         prefs(context).edit().putString(PAUSED_NETWORK, key).putLong(PAUSED_UNTIL, until).apply()
 
-    /** When the pause on [key] ends, or null if it isn't paused (or the pause is over). */
+    /**
+     * When the pause on [key] ends, or null if it isn't paused (or the pause is over). An end more
+     * than an hour away means the clock was set back since; that counts as over, not as longer.
+     */
     fun pausedUntil(context: Context, key: String): Long? {
         val p = prefs(context)
         val until = p.getLong(PAUSED_UNTIL, 0)
-        return if (p.getString(PAUSED_NETWORK, null) == key && until > System.currentTimeMillis()) until else null
+        val left = until - System.currentTimeMillis()
+        return if (p.getString(PAUSED_NETWORK, null) == key && left in 1..PAUSE_MILLIS) until else null
     }
 
     fun resume(context: Context) =

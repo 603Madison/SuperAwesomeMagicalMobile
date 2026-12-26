@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: inthewaves <inthewaves@pm.me>
+Date: Thu, 3 Sep 2026 19:55:04 -0700
+Subject: [PATCH] cscopes: workaround legacy LIMIT in sort order
+
+Some apps append LIMIT to sortOrder when querying ContactsContract.Data through the five-argument
+ContentResolver.query() overload. Their normal contacts query path holds READ_CONTACTS, so
+ContactsProvider does not enable strict grammar validation and the resulting SQL is accepted.
+
+Contact Scopes deliberately withholds READ_CONTACTS and forwards a query constrained to the
+selected contacts. Strict grammar validation is therefore enabled and rejects LIMIT as a token in
+sortOrder.
+
+For example, passing "contact_id ASC, raw_contact_id ASC LIMIT 500" as sortOrder produces:
+
+    SELECT ...
+    FROM data
+    WHERE ...
+    ORDER BY contact_id ASC, raw_contact_id ASC LIMIT 500
+
+LIMIT is a separate SQL clause rather than part of ORDER BY. The resulting exception can make the
+app treat the query as returning no contacts.
+
+Recognize a trailing "LIMIT <nonnegative decimal integer>" in ScopedContactsProvider and move the
+integer to ContactsContract.LIMIT_PARAM_KEY. Before this translation, SQLiteQueryBuilder receives:
+
+    sortOrder = "contact_id ASC, raw_contact_id ASC LIMIT 500"
+    limit = null
+
+After the translation, it receives:
+
+    sortOrder = "contact_id ASC, raw_contact_id ASC"
+    limit = "500"
+
+Both forms generate the same final SQL, but the latter lets strict validation check the ordering
+and limit fragments according to their separate grammars.
+
+Do not translate the suffix when the URI already has a limit parameter or the integer does not fit
+in an int. Other malformed forms remain in sortOrder and continue to be rejected by strict SQL
+validation. This does not add a query capability because Contact Scopes callers can already use
+the URI limit parameter directly.
+
+Test: atest ContactScopesTests CtsContactsProviderTestsStrictSqlCheckSdk37
+CtsContactsProviderSessionTestCases
+CtsDatabaseTestCases:android.database.sqlite.cts.SQLiteQueryBuilderTest
+Test: atest ContactsProviderTests CtsContactsProviderTestCases
+
+diff --git a/src/com/android/providers/contacts/ScopedContactsProvider.java b/src/com/android/providers/contacts/ScopedContactsProvider.java
+index 19ff226..5d0cf86 100644
+--- a/src/com/android/providers/contacts/ScopedContactsProvider.java
++++ b/src/com/android/providers/contacts/ScopedContactsProvider.java
+@@ -24,6 +24,7 @@ import android.util.LongArray;
+ import com.android.internal.app.RedirectedContentProvider;
+ 
+ import java.util.Arrays;
++import java.util.Locale;
+ import java.util.Objects;
+ 
+ import libcore.util.EmptyArray;
+@@ -36,6 +37,8 @@ import static com.android.providers.contacts.ContactsProvider2.*;
+ 
+ public class ScopedContactsProvider extends RedirectedContentProvider {
+ 
++    private static final String SORT_ORDER_LIMIT_DELIMITER = " LIMIT ";
++
+     @Override
+     public boolean onCreate() {
+         TAG = "ScopedContactsProvider";
+@@ -180,6 +183,32 @@ public class ScopedContactsProvider extends RedirectedContentProvider {
+             sel.append(')');
+         }
+ 
++        // Some apps append LIMIT to sortOrder even though it is a separate SQL clause. Translate
++        // only a trailing non-negative decimal integer to the supported URI query parameter. The
++        // remaining sortOrder is still checked by strict SQL validation.
++        if (sortOrder != null
++                && uri.getQueryParameter(ContactsContract.LIMIT_PARAM_KEY) == null) {
++            final String normalizedSortOrder = sortOrder.toUpperCase(Locale.ROOT);
++            final int limitIndex = normalizedSortOrder.length() == sortOrder.length()
++                    ? normalizedSortOrder.lastIndexOf(SORT_ORDER_LIMIT_DELIMITER) : -1;
++            if (limitIndex > 0) {
++                int limit = -1;
++                try {
++                    limit = Integer.parseInt(sortOrder.substring(
++                            limitIndex + SORT_ORDER_LIMIT_DELIMITER.length()).trim());
++                } catch (NumberFormatException e) {
++                    // Leave limit invalid so that sortOrder remains unchanged.
++                }
++                if (limit >= 0 && !sortOrder.substring(0, limitIndex).trim().isEmpty()) {
++                    uri = uri.buildUpon()
++                            .appendQueryParameter(
++                                    ContactsContract.LIMIT_PARAM_KEY, String.valueOf(limit))
++                            .build();
++                    sortOrder = sortOrder.substring(0, limitIndex);
++                }
++            }
++        }
++
+         if (DEBUG) Log.w(TAG, "query selection " + sel);
+ 
+         return provider().query(uri, projection, sel.toString(), selectionArgs, sortOrder);

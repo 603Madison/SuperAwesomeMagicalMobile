@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 15:04:06 -0500
+Subject: [PATCH] Wi-Fi details: the custom MAC row points at the Privacy page
+
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 3d22eb0ac6..bdd50c8f10 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -8,7 +8,7 @@
+     <!-- Wi-Fi network details: title of the custom MAC address setting. -->
+     <string name="sama_custom_mac_title">Custom MAC address</string>
+     <!-- Wi-Fi network details: summary when no custom MAC address is set. -->
+-    <string name="sama_custom_mac_off">Off. Uses the privacy setting above</string>
++    <string name="sama_custom_mac_off">Off. Uses the choice under Privacy</string>
+     <!-- Wi-Fi network details: explanation in the custom MAC address dialog. -->
+     <string name="sama_custom_mac_dialog">The MAC address this network sees, for example 02:1a:2b:3c:4d:5e. Leave it empty to turn this off. It\'s used the next time this network connects.</string>
+     <!-- Wi-Fi network details: shown when the custom MAC address isn\'t usable. -->

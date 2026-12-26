@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 20:14:43 -0500
+Subject: [PATCH] Default apps: link to the camera button picker (D8)
+
+Change-Id: I4ebccc65ff8d79ad4b70b83959488e0a113c6dc9
+
+diff --git a/PermissionController/res/values/strings_ext.xml b/PermissionController/res/values/strings_ext.xml
+index 38ac97f21..e19d916ad 100644
+--- a/PermissionController/res/values/strings_ext.xml
++++ b/PermissionController/res/values/strings_ext.xml
+@@ -3,4 +3,6 @@
+     <string name="scopes_list_is_full">The list is full</string>
+     <string name="scopes_menu_item_turn_off">Turn off</string>
+     <string name="scopes_btn_remove_scope">Remove</string>
++    <!-- SuperAwesomeMagicalMobile: opens the camera button picker in Settings -->
++    <string name="sama_default_apps_camera_button">Camera button</string>
+ </resources>
+diff --git a/PermissionController/src/com/android/permissioncontroller/role/ui/DefaultAppListChildFragment.java b/PermissionController/src/com/android/permissioncontroller/role/ui/DefaultAppListChildFragment.java
+index 929fee120..9a4ef2582 100644
+--- a/PermissionController/src/com/android/permissioncontroller/role/ui/DefaultAppListChildFragment.java
++++ b/PermissionController/src/com/android/permissioncontroller/role/ui/DefaultAppListChildFragment.java
+@@ -63,6 +63,12 @@ public class DefaultAppListChildFragment<PF extends PreferenceFragmentCompat
+ 
+     private static final String PREFERENCE_KEY_MORE_DEFAULT_APPS =
+             DefaultAppListChildFragment.class.getName() + ".preference.MORE_DEFAULT_APPS";
++    // SuperAwesomeMagicalMobile: which app the camera button opens. It isn't an Android role, so
++    // it has its own screen in Settings.
++    private static final String PREFERENCE_KEY_CAMERA_BUTTON =
++            DefaultAppListChildFragment.class.getName() + ".preference.CAMERA_BUTTON";
++    private static final String ACTION_CAMERA_BUTTON =
++            "org.superawesomemagical.settings.CAMERA_BUTTON";
+     private static final String PREFERENCE_KEY_MANAGE_DOMAIN_URLS =
+             DefaultAppListChildFragment.class.getName() + ".preference.MANAGE_DOMAIN_URLS";
+     private static final String PREFERENCE_KEY_WORK_CATEGORY =
+@@ -144,6 +150,7 @@ public class DefaultAppListChildFragment<PF extends PreferenceFragmentCompat
+ 
+         addRolePreferences(preferenceScreen, roleItems, oldPreferences, this, mViewModel.getUser(),
+                 context);
++        addCameraButtonPreference(preferenceScreen, oldPreferences, context);
+         addMoreDefaultAppsPreference(preferenceScreen, oldPreferences, context);
+         addManageDomainUrlsPreference(preferenceScreen, oldPreferences, context);
+         if (hasWorkProfile && !workRoleItems.isEmpty()) {
+@@ -274,6 +281,29 @@ public class DefaultAppListChildFragment<PF extends PreferenceFragmentCompat
+         return true;
+     }
+ 
++    private static void addCameraButtonPreference(@NonNull PreferenceGroup preferenceGroup,
++            @NonNull ArrayMap<String, Preference> oldPreferences, @NonNull Context context) {
++        Intent intent = new Intent(ACTION_CAMERA_BUTTON);
++        if (!PackageUtils.isIntentResolvedToSettings(intent, context)) {
++            return;
++        }
++
++        Preference preference = oldPreferences.get(PREFERENCE_KEY_CAMERA_BUTTON);
++        if (preference == null) {
++            preference = new Preference(context);
++            preference.setKey(PREFERENCE_KEY_CAMERA_BUTTON);
++            preference.setIconSpaceReserved(true);
++            preference.setTitle(context.getString(R.string.sama_default_apps_camera_button));
++            preference.setPersistent(false);
++            preference.setOnPreferenceClickListener(preference2 -> {
++                context.startActivity(intent);
++                return true;
++            });
++        }
++
++        preferenceGroup.addPreference(preference);
++    }
++
+     private static void addMoreDefaultAppsPreference(@NonNull PreferenceGroup preferenceGroup,
+             @NonNull ArrayMap<String, Preference> oldPreferences, @NonNull Context context) {
+         Intent intent = new Intent(Settings.ACTION_MANAGE_MORE_DEFAULT_APPS_SETTINGS);

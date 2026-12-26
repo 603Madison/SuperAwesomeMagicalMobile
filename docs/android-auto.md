@@ -102,7 +102,7 @@ Before importing, the app shows this warning, and nothing is imported until the 
 
 These work whatever the car does:
 
-- **Driving mode (Phase 6):** when Android Auto connects, the phone shows a calm driving lock screen, and non-urgent notifications are batched until you arrive.
+- **Driving mode (Phase 6, D96):** when AARE connects to the car, the lock screen goes dim and says "Quiet while you drive", and non-urgent notifications wait until you arrive. Calls and alarms still come through, and your texts still show on the car screen. *Written, not tested yet.*
 - **A phone-only "Drive mode" (backlog):** for cars without Android Auto, a big-button dashboard launcher on the phone, built from our design system.
 
 ## Testing

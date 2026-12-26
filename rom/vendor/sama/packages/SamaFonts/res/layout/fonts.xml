@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RadioGroup xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/fonts"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <RadioButton android:id="@+id/lexend" style="@style/FontCard" />
+    <RadioButton android:id="@+id/atkinson" style="@style/FontCard" />
+    <RadioButton android:id="@+id/opendyslexic" style="@style/FontCard" />
+    <RadioButton android:id="@+id/roboto" style="@style/FontCard" />
+</RadioGroup>

@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 18:05:56 -0500
+Subject: [PATCH] Fingerprint PIN: our own plain-language wording
+
+Change-Id: Ia8524526167e9d7d0d0931f9a713a44c1b0655e7
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index a3502f9d4e..6872e128b4 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -1075,34 +1075,34 @@
+     <!-- Title of dialog shown when the user tries to skip setting up a screen lock, warning them of potential consequences of not doing so [CHAR LIMIT=30]-->
+ 
+     <!-- Header on first screen of choose biometric second factor PIN flow [CHAR LIMIT=40] -->
+-    <string name="biometric_second_factor_pin_choose_header">Set a second factor PIN</string>
++    <string name="biometric_second_factor_pin_choose_header">Set a fingerprint PIN</string>
+     <!-- Header on biometric second factor PIN confirm screen [CHAR LIMIT=40] -->
+-    <string name="biometric_second_factor_confirm_header">Re-enter your second factor PIN</string>
++    <string name="biometric_second_factor_confirm_header">Type the fingerprint PIN again</string>
+     <!-- Description of biometric second factor PIN -->
+-    <string name="biometric_second_factor_pin_description">This PIN will be required in addition to your fingerprint when attempting to enter the device from the lockscreen.</string>
++    <string name="biometric_second_factor_pin_description">After your fingerprint, the lock screen will also ask for this PIN. It can be short. Your normal PIN or password still works by itself.</string>
+     <string name="biometric_second_factor_pin_description_empty"></string>
+     <!-- Toast for a failed biometric second factor PIN change attempt [CHAR LIMIT=120]-->
+-    <string name="biometric_second_factor_pin_change_failed">Unable to change second factor PIN!</string>
++    <string name="biometric_second_factor_pin_change_failed">Couldn\'t change the fingerprint PIN</string>
+ 
+     <!--  Title of biometric second factor PIN settings page -->
+-    <string name="biometric_second_factor_pin_settings_title">Second factor PIN</string>
++    <string name="biometric_second_factor_pin_settings_title">Fingerprint PIN</string>
+     <!--  Title of biometric second factor PIN settings page -->
+     <string name="biometric_second_factor_pin_settings_category_title">Settings</string>
+     <!-- Title of preference within biometric second factor PIN settings to change the PIN -->
+     <string name="biometric_second_factor_pin_change_title">Change PIN</string>
+     <!-- Title of preference within biometric second factor PIN settings to delete the PIN -->
+-    <string name="biometric_second_factor_pin_delete_title">Delete PIN</string>
++    <string name="biometric_second_factor_pin_delete_title">Turn off</string>
+     <!-- Title of the confirmation dialog displayed to the user when they attempt to delete biometric second factor PIN -->
+-    <string name="biometric_second_factor_pin_delete_confirmation_dialog_title">Delete second factor PIN?</string>
++    <string name="biometric_second_factor_pin_delete_confirmation_dialog_title">Turn off the fingerprint PIN?</string>
+     <!-- Message of the confirmation dialog displayed to the user when they attempt to delete biometric second factor PIN -->
+-    <string name="biometric_second_factor_pin_delete_confirmation_dialog_message">It is recommended to always have a second factor PIN when biometric unlock is enabled. Deleting this will make your device less secure.</string>
++    <string name="biometric_second_factor_pin_delete_confirmation_dialog_message">Your fingerprint will unlock the phone by itself again.</string>
+     <!-- Positive button of the confirmation dialog displayed to the user when they attempt to delete biometric second factor PIN -->
+-    <string name="biometric_second_factor_pin_delete_confirmation_dialog_positive_button">Delete</string>
++    <string name="biometric_second_factor_pin_delete_confirmation_dialog_positive_button">Turn off</string>
+ 
+     <!-- Title of preference within fingerprint settings for biometric second factor PIN -->
+-    <string name="biometric_second_factor_pin_title">Second factor PIN</string>
++    <string name="biometric_second_factor_pin_title">Fingerprint PIN</string>
+     <!-- Summary of preference within fingerprint settings for biometric second factor PIN when setup is needed -->
+-    <string name="biometric_second_factor_pin_setup_summary">Setup needed</string>
++    <string name="biometric_second_factor_pin_setup_summary">Off. Ask for a short PIN after your fingerprint</string>
+     <!-- Summary of preference within fingerprint settings for biometric second factor PIN when it has been setup -->
+     <string name="biometric_second_factor_pin_empty_summary"></string>
+ 
