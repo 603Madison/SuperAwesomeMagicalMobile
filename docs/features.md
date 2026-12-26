@@ -279,7 +279,7 @@ Chosen in the setup wizard, or later in Settings > Security & privacy > More sec
 
 - **You see every change first,** and one tap undoes the last one.
 - **Offered, never turned on for you:** Wipe PIN, Fingerprint PIN, and a new Wi-Fi address every time you connect.
-- **Not part of it yet,** because the ROM doesn't have them: hardened_malloc, secure app spawning, and per-app dynamic code limits.
+- **Not part of it yet,** because the ROM doesn't have them: hardened_malloc and secure app spawning. Limits on dynamic code exist, but only as a switch per app (App info > *Only run the code it came with*, D112).
 
 Full mapping in [grapheneos-features.md](grapheneos-features.md).
 

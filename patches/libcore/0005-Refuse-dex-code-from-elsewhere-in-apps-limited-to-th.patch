@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:39:40 -0500
+Subject: [PATCH] Refuse dex code from elsewhere in apps limited to their own
+ code (D112)
+
+Apps in the sama_nocodeload_app domain may only open dex files from where the
+system installs apps, and none from memory. Everything else is unchanged.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: I4e4df6bd3727416dac3cf8439e61cfdea4556a21
+
+diff --git a/dalvik/src/main/java/dalvik/system/DexFile.java b/dalvik/src/main/java/dalvik/system/DexFile.java
+index 0397679..1caba0f 100644
+--- a/dalvik/src/main/java/dalvik/system/DexFile.java
++++ b/dalvik/src/main/java/dalvik/system/DexFile.java
+@@ -402,6 +402,7 @@ public final class DexFile {
+     @UnsupportedAppUsage
+     private static Object openDexFile(String sourceName, String outputName, int flags,
+             ClassLoader loader, DexPathList.Element[] elements) throws IOException {
++        SamaOnlyOwnCode.checkFile(sourceName);
+         // Use absolute paths to enable the use of relative paths when testing on host.
+         return openDexFileNative(new File(sourceName).getAbsolutePath(),
+                                  (outputName == null)
+@@ -414,6 +415,7 @@ public final class DexFile {
+ 
+     private static Object openInMemoryDexFiles(ByteBuffer[] bufs, ClassLoader loader,
+             DexPathList.Element[] elements) throws IOException {
++        SamaOnlyOwnCode.checkMemory();
+         // Preprocess the ByteBuffers for openInMemoryDexFilesNative. We extract
+         // the backing array (non-direct buffers only) and start/end positions
+         // so that the native method does not have to call Java methods anymore.
+diff --git a/dalvik/src/main/java/dalvik/system/SamaOnlyOwnCode.java b/dalvik/src/main/java/dalvik/system/SamaOnlyOwnCode.java
+new file mode 100644
+index 0000000..00fff39
+--- /dev/null
++++ b/dalvik/src/main/java/dalvik/system/SamaOnlyOwnCode.java
+@@ -0,0 +1,81 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package dalvik.system;
++
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++
++/**
++ * SuperAwesomeMagicalMobile (D112): apps that may only run the code they came with. The kernel refuses
++ * their machine code from anywhere else, but to the kernel a dex file is a file like any other. So
++ * DexFile asks here first.
++ *
++ * This stops ordinary dynamic loading. It doesn't stop an app that goes around it with native code of
++ * its own.
++ */
++final class SamaOnlyOwnCode {
++    private static final String DOMAIN = "u:r:sama_nocodeload_app:";
++
++    /** Only the system can write here. */
++    private static final String[] INSTALLED = {
++        "/data/app/", "/system/", "/system_ext/", "/product/", "/vendor/", "/odm/", "/oem/", "/apex/",
++    };
++
++    private static volatile boolean known;
++    private static volatile boolean limited;
++
++    static void checkFile(String path) throws IOException {
++        if (isLimited() && !isInstalled(new File(path).getCanonicalPath())) {
++            throw new IOException("This app may only run the code it came with, not " + path);
++        }
++    }
++
++    static void checkMemory() throws IOException {
++        if (isLimited()) {
++            throw new IOException("This app may only run the code it came with, not code in memory");
++        }
++    }
++
++    // Package visible for tests.
++    static boolean isInstalled(String realPath) {
++        for (String dir : INSTALLED) {
++            if (realPath.startsWith(dir)) {
++                return true;
++            }
++        }
++        // Apps on adopted storage: /mnt/expand/<volume>/app/
++        String[] parts = realPath.split("/", 6);
++        return parts.length == 6 && parts[0].isEmpty() && parts[1].equals("mnt")
++                && parts[2].equals("expand") && parts[4].equals("app");
++    }
++
++    private static boolean isLimited() {
++        if (!known) {
++            String context = context();
++            // The zygote opens dex files before it becomes an app. Its answer isn't ours.
++            if (context.startsWith("u:r:zygote:")) {
++                return false;
++            }
++            limited = context.startsWith(DOMAIN);
++            known = true;
++        }
++        return limited;
++    }
++
++    private static String context() {
++        try (FileInputStream in = new FileInputStream("/proc/self/attr/current")) {
++            byte[] buffer = new byte[256];
++            int length = in.read(buffer);
++            return new String(buffer, 0, Math.max(length, 0), StandardCharsets.UTF_8);
++        } catch (IOException e) {
++            return "";
++        }
++    }
++
++    private SamaOnlyOwnCode() {}
++}
+diff --git a/non_openjdk_java_files.bp b/non_openjdk_java_files.bp
+index d444295..a031159 100644
+--- a/non_openjdk_java_files.bp
++++ b/non_openjdk_java_files.bp
+@@ -53,6 +53,7 @@ filegroup {
+         "dalvik/src/main/java/dalvik/system/PathClassLoader.java",
+         "dalvik/src/main/java/dalvik/system/PotentialDeadlockError.java",
+         "dalvik/src/main/java/dalvik/system/RuntimeHooks.java",
++        "dalvik/src/main/java/dalvik/system/SamaOnlyOwnCode.java",
+         "dalvik/src/main/java/dalvik/system/SocketTagger.java",
+         "dalvik/src/main/java/dalvik/system/TemporaryDirectory.java",
+         "dalvik/src/main/java/dalvik/system/VMDebug.java",

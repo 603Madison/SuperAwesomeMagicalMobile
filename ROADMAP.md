@@ -226,7 +226,8 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **🔒 GrapheneOS wave 4: hardening**
 - [ ] hardened_malloc and hardened libc, on for the OS and apps by default. *On the backlog (D84): the first Pixel build bootlooped because the default config needs a 48-bit kernel and the Pixel 7's is 39-bit. Fix plan in [hardened-malloc.md](docs/hardened-malloc.md#the-39-bit-problem-and-the-fix).*
 - [~] Plain-language crash reports and a log viewer. *Written (2026-12-22): **SAM Logs**, our own app. Tested on the emulator 2026-12-24. The one-tap "compatibility mode for this app" prompt waits for hardened_malloc.*
-- [ ] Block dynamic code loading across the OS. The per-app toggles exist but are *off* by default.
+- [~] Per-app switch: *Only run the code it came with*, off by default (D112). *Written 2026-12-26. The block works on the emulator with test copies swapped in; the check for Android's own code files (dex) and the settings pages need a full build.*
+- [ ] Block dynamic code loading for the OS itself: no code made in memory by built-in apps, and compiling ahead of time instead of while running (JIT). Also a switch for the JIT in web pages.
 - [~] Zero freed memory, and clear credential remnants from memory after locking. *Written (2026-12-22): SystemUI and the system server clean up their memory after each lock. Being tested on the emulator. To come: zeroing freed memory.*
 - [ ] Kernel hardening for the Pixel 7.
 - [ ] Anti-downgrade protection and verified (fs-verity) system app updates.

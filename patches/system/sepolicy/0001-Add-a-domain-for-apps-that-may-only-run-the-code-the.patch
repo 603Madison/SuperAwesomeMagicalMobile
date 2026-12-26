@@ -1,0 +1,156 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:19:29 -0500
+Subject: [PATCH] Add a domain for apps that may only run the code they came
+ with
+
+ActivityManager puts an app in sama_nocodeload_app when its owner limits it
+in App info. It's untrusted_app without writable and executable memory,
+code from shared memory, or code from files that apps can write.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/private/app.te b/private/app.te
+index a8a3c04..0243616 100644
+--- a/private/app.te
++++ b/private/app.te
+@@ -210,9 +210,10 @@ allowxperm { appdomain -isolated_app_all -ephemeral_app -pcc_component -sdk_sand
+ 
+ 
+ # WebView and other application-specific JIT compilers
+-allow appdomain self:process execmem;
++# SuperAwesomeMagicalMobile (D112): not for apps limited to the code they came with
++allow { appdomain -sama_nocodeload_app } self:process execmem;
+ 
+-allow appdomain { ashmem_device ashmem_libcutils_device }:chr_file execute;
++allow { appdomain -sama_nocodeload_app } { ashmem_device ashmem_libcutils_device }:chr_file execute;
+ 
+ # Receive and use open file descriptors inherited from zygote.
+ allow appdomain zygote:fd use;
+diff --git a/private/app_neverallows.te b/private/app_neverallows.te
+index f9f2bbe..4e376ce 100644
+--- a/private/app_neverallows.te
++++ b/private/app_neverallows.te
+@@ -9,6 +9,7 @@ define(`all_untrusted_apps',`{
+   isolated_compute_app
+   mediaprovider
+   mediaprovider_app
++  sama_nocodeload_app
+   untrusted_app
+   untrusted_app_25
+   untrusted_app_27
+diff --git a/private/sama_nocodeload_app.te b/private/sama_nocodeload_app.te
+new file mode 100644
+index 0000000..add527e
+--- /dev/null
++++ b/private/sama_nocodeload_app.te
+@@ -0,0 +1,57 @@
++###
++### SuperAwesomeMagicalMobile (D112): apps that may only run the code they were installed with.
++###
++### The user turns this on for one app in App info. It's the same as untrusted_app_34, minus every
++### way to run machine code that didn't come with an installed package or the system: no writable
++### and executable memory, no code from shared memory, and no code from the app's own files.
++### ActivityManager picks the domain by changing the first word of seinfo; see seapp_contexts.
++###
++### Reading a dex file can't be told apart from reading any other file, so dalvik.system.DexFile
++### refuses those itself in this domain. That part stops ordinary dynamic loading, not an app that
++### goes around it with native code of its own.
++###
++
++type sama_nocodeload_app, domain;
++typeattribute sama_nocodeload_app coredomain;
++
++# app_domain() without the two execute permissions.
++typeattribute sama_nocodeload_app appdomain;
++type_transition sama_nocodeload_app tmpfs:file appdomain_tmpfs;
++userfaultfd_use(sama_nocodeload_app)
++allow sama_nocodeload_app appdomain_tmpfs:file { getattr map read write };
++allow sama_nocodeload_app appdomain:memfd_file { getattr map read write };
++neverallow sama_nocodeload_app { domain -sama_nocodeload_app }:file no_rw_file_perms;
++neverallow { appdomain -runas_app -shell -simpleperf -sama_nocodeload_app } sama_nocodeload_app:file no_rw_file_perms;
++neverallow { domain -sama_nocodeload_app -crash_dump userdebug_or_eng(`-llkd') -runas_app -simpleperf } sama_nocodeload_app:process ptrace;
++neverallow sama_nocodeload_app ~{ sama_nocodeload_app_userfaultfd system_server_wrapfd }:anon_inode *;
++type sama_nocodeload_app_block_io_uring;
++type_transition sama_nocodeload_app sama_nocodeload_app:anon_inode sama_nocodeload_app_block_io_uring "[io_uring]";
++type sama_nocodeload_app_wrapfd;
++type_transition sama_nocodeload_app sama_nocodeload_app:anon_inode sama_nocodeload_app_wrapfd "[wrapfd]";
++
++untrusted_app_domain(sama_nocodeload_app)
++net_domain(sama_nocodeload_app)
++bluetooth_domain(sama_nocodeload_app)
++
++###
++### Neverallow rules
++###
++
++# Memory that was written can't be run.
++neverallow sama_nocodeload_app self:process { execmem execstack execheap };
++neverallow sama_nocodeload_app { file_type fs_type dev_type domain }:{ file chr_file memfd_file } execmod;
++neverallow sama_nocodeload_app domain:memfd_file { execute execute_no_trans };
++# oemfs is a read-only partition.
++neverallow sama_nocodeload_app { fs_type dev_type -oemfs }:file { execute execute_no_trans };
++neverallow sama_nocodeload_app { fs_type dev_type }:{ chr_file blk_file } execute;
++
++# Files that apps can write can't be run.
++neverallow sama_nocodeload_app {
++  app_data_file_type
++  appdomain_tmpfs
++  app_exec_data_file
++  asec_public_file
++  media_rw_data_file
++  shell_data_file
++}:file { execute execute_no_trans };
++neverallow sama_nocodeload_app system_linker_exec:file execute_no_trans;
+diff --git a/private/seapp_contexts b/private/seapp_contexts
+index 70317a0..4e5cbb3 100644
+--- a/private/seapp_contexts
++++ b/private/seapp_contexts
+@@ -206,6 +206,8 @@ user=_app isPrivApp=true name=com.google.android.gms domain=gmscore_app type=pri
+ user=_app isPrivApp=true name=com.google.android.gms.* domain=gmscore_app type=privapp_data_file levelFrom=user
+ user=_app isPrivApp=true name=com.google.android.gms:* domain=gmscore_app type=privapp_data_file levelFrom=user
+ user=_app isPrivApp=true name=com.google.android.gsf domain=gmscore_app type=privapp_data_file levelFrom=user
++# SuperAwesomeMagicalMobile (D112): apps limited to the code they came with. See ProcessList.
++user=_app seinfo=sama_nocodeload minTargetSdkVersion=29 domain=sama_nocodeload_app type=app_data_file levelFrom=all
+ user=_app minTargetSdkVersion=37 domain=untrusted_app type=app_data_file levelFrom=all
+ user=_app minTargetSdkVersion=34 domain=untrusted_app_34 type=app_data_file levelFrom=all
+ user=_app minTargetSdkVersion=32 domain=untrusted_app_32 type=app_data_file levelFrom=all
+diff --git a/private/untrusted_app_all.te b/private/untrusted_app_all.te
+index bd38b56..4d04922 100644
+--- a/private/untrusted_app_all.te
++++ b/private/untrusted_app_all.te
+@@ -23,13 +23,14 @@
+ 
+ # Some apps ship with shared libraries and binaries that they write out
+ # to their sandbox directory and then execute.
+-allow untrusted_app_all privapp_data_file:file { r_file_perms execute };
+-allow untrusted_app_all app_data_file:file     { r_file_perms execute };
++# SuperAwesomeMagicalMobile (D112): not for apps limited to the code they came with.
++allow untrusted_app_all { privapp_data_file app_data_file }:file r_file_perms;
++allow { untrusted_app_all -sama_nocodeload_app } { privapp_data_file app_data_file }:file execute;
+ auditallow untrusted_app_all app_data_file:file execute;
+ 
+ # Chrome Crashpad uses the the dynamic linker to load native executables
+ # from an APK (b/112050209, crbug.com/928422)
+-allow untrusted_app_all system_linker_exec:file execute_no_trans;
++allow { untrusted_app_all -sama_nocodeload_app } system_linker_exec:file execute_no_trans;
+ 
+ # Follow priv-app symlinks. This is used for dynamite functionality.
+ allow untrusted_app_all privapp_data_file:lnk_file r_file_perms;
+@@ -40,13 +41,14 @@ allow untrusted_app_all app_data_file:{ lnk_file sock_file fifo_file } create_fi
+ # Allow loading and deleting executable shared libraries
+ # within an application home directory. Such shared libraries would be
+ # created by things like renderscript or via other mechanisms.
+-allow untrusted_app_all app_exec_data_file:file { r_file_perms execute unlink };
++allow untrusted_app_all app_exec_data_file:file { r_file_perms unlink };
++allow { untrusted_app_all -sama_nocodeload_app } app_exec_data_file:file execute;
+ 
+ # ASEC
+ allow untrusted_app_all asec_apk_file:file r_file_perms;
+ allow untrusted_app_all asec_apk_file:dir r_dir_perms;
+ # Execute libs in asec containers.
+-allow untrusted_app_all asec_public_file:file { execute };
++allow { untrusted_app_all -sama_nocodeload_app } asec_public_file:file { execute };
+ 
+ # Used by:
+ # - Finsky / Android "Verify Apps" functionality when running

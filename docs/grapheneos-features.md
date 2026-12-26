@@ -61,7 +61,7 @@ Small patches that are invisible or nearly so. Cheap to carry forward.
 | hardened_malloc and hardened libc | On (OS and apps) | On | Breakage is rare. When an app crashes from a caught memory bug, a notification offers "Compatibility mode for this app" in one tap. |
 | User-facing crash reports and log viewer | On | On | Plain-language explanations; nothing is sent automatically. Great for tinkerers. |
 | Dynamic code loading blocked across the OS; ART JIT replaced by ahead-of-time compilation | On | On | Invisible. |
-| Per-app restrictions on dynamic code (memory, storage) and WebView JIT | Off | On | Off by default because it breaks some apps. |
+| Per-app restrictions on dynamic code (memory, storage) and WebView JIT | Off (D112) | On | Our own version, one switch per app, called *Only run the code it came with*. Off by default because it breaks some apps. Not part of the Hardened preset yet, and there's no switch for WebView JIT yet. |
 | Zero freed memory; full GC after locking to clear credential remnants | On | On | |
 | Hardened kernel config and patches | On | On | Doable on the Pixel 7. The Communicator depends on its vendor kernel. |
 | Anti-downgrade protection and fs-verity for system app updates | On | On | |

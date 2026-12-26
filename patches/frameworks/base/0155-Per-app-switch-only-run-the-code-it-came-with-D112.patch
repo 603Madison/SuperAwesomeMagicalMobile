@@ -1,0 +1,295 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:39:41 -0500
+Subject: [PATCH] Per-app switch: only run the code it came with (D112)
+
+A new per-app flag, off by default. The app's processes start in the
+sama_nocodeload_app domain (no code from its own files or made in memory) and
+without JIT. ART compiles limited apps ahead of time instead, so that they
+don't stay slow.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: Ia080a15577a77a54f2865077ff6c6e5327c7169c
+
+diff --git a/core/java/android/content/pm/GosPackageStateFlag.java b/core/java/android/content/pm/GosPackageStateFlag.java
+index a5e84ca6d..210720368 100644
+--- a/core/java/android/content/pm/GosPackageStateFlag.java
++++ b/core/java/android/content/pm/GosPackageStateFlag.java
+@@ -43,6 +43,8 @@ public interface GosPackageStateFlag {
+     // SuperAwesomeMagicalMobile (D111)
+     /** @hide */ int SAMA_SECURE_PASTE_NON_DEFAULT = 61;
+     /** @hide */ int SAMA_SECURE_PASTE = 60;
++    // SuperAwesomeMagicalMobile (D112)
++    /** @hide */ int SAMA_ONLY_OWN_CODE = 59;
+ 
+     /** @hide */
+     @IntDef(value = {
+@@ -76,6 +78,7 @@ public interface GosPackageStateFlag {
+             SAMA_ALLOW_GOOGLE_PLAY,
+             SAMA_SECURE_PASTE_NON_DEFAULT,
+             SAMA_SECURE_PASTE,
++            SAMA_ONLY_OWN_CODE,
+     })
+     @Retention(RetentionPolicy.SOURCE)
+     @interface Enum {}
+diff --git a/core/java/android/ext/settings/app/AswOnlyOwnCode.java b/core/java/android/ext/settings/app/AswOnlyOwnCode.java
+new file mode 100644
+index 000000000..5bea9979a
+--- /dev/null
++++ b/core/java/android/ext/settings/app/AswOnlyOwnCode.java
+@@ -0,0 +1,58 @@
++package android.ext.settings.app;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++import android.os.Build;
++
++/**
++ * SuperAwesomeMagicalMobile (D112): App info > Only run the code it came with. When it's on, the app
++ * can't make code in memory, or run code from files that it wrote or downloaded. ActivityManager puts
++ * its processes in the SELinux domain sama_nocodeload_app, and dalvik.system.DexFile checks that.
++ * Off for every app until the user turns it on. System apps are never affected.
++ *
++ * @hide
++ */
++public class AswOnlyOwnCode extends AppSwitch {
++    public static final AswOnlyOwnCode I = new AswOnlyOwnCode();
++
++    /** seapp_contexts has the same number. Older apps are in domains with more rights than ours. */
++    public static final int MIN_TARGET_SDK = Build.VERSION_CODES.Q;
++
++    /** The first word of seinfo for these apps, instead of "default". */
++    private static final String SEINFO = "sama_nocodeload";
++    private static final String DEFAULT_SEINFO = "default:";
++
++    private AswOnlyOwnCode() {
++        gosPsFlag = GosPackageStateFlag.SAMA_ONLY_OWN_CODE;
++    }
++
++    @Override
++    public Boolean getImmutableValue(Context ctx, int userId, ApplicationInfo appInfo,
++            GosPackageState ps, StateInfo si) {
++        if (appInfo.isSystemApp()) {
++            si.immutabilityReason = IR_IS_SYSTEM_APP;
++            return false;
++        }
++        if (appInfo.targetSdkVersion < MIN_TARGET_SDK) {
++            return false;
++        }
++        return null;
++    }
++
++    @Override
++    protected boolean getDefaultValueInner(Context ctx, int userId, ApplicationInfo appInfo,
++            GosPackageState ps, StateInfo si) {
++        return false;
++    }
++
++    /**
++     * The seinfo that puts an app in the limited domain, or null if it can't be limited because the
++     * platform's own rules picked something else than "default" for it.
++     */
++    public static String limitSeInfo(String seInfo) {
++        return seInfo != null && seInfo.startsWith(DEFAULT_SEINFO)
++                ? SEINFO + seInfo.substring(DEFAULT_SEINFO.length() - 1) : null;
++    }
++}
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index 6b7f0da6d..c3fc375f0 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -123,6 +123,7 @@ import android.content.pm.PackageManager;
+ import android.content.pm.PackageManagerInternal;
+ import android.content.pm.ProcessInfo;
+ import android.content.res.Resources;
++import android.ext.settings.app.AswOnlyOwnCode;
+ import android.graphics.Point;
+ import android.net.LocalSocket;
+ import android.net.LocalSocketAddress;
+@@ -1941,7 +1942,10 @@ public final class ProcessList extends ProcessListInternal
+             }
+             // Run the app in safe mode if its manifest requests so or the
+             // system is booted in safe mode.
+-            if ((app.info.flags & ApplicationInfo.FLAG_VM_SAFE_MODE) != 0 || mService.mSafeMode) {
++            // SuperAwesomeMagicalMobile (D112): apps limited to the code they came with can't have a
++            // JIT, and ART aborts if it can't make the JIT's memory. Safe mode leaves the JIT out.
++            if ((app.info.flags & ApplicationInfo.FLAG_VM_SAFE_MODE) != 0 || mService.mSafeMode
++                    || limitedSeInfo(app) != null) {
+                 runtimeFlags |= Zygote.DEBUG_ENABLE_SAFEMODE;
+             }
+             if (isProfileableByShell) {
+@@ -2098,9 +2102,24 @@ public final class ProcessList extends ProcessListInternal
+         }
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile (D112): the seinfo for an app that may only run the code it came
++     * with, or null if this process isn't limited. Isolated processes have a domain of their own.
++     */
++    private String limitedSeInfo(ProcessRecord app) {
++        if (app.isolated || app.isSdkSandbox || app.info.isSystemApp()) {
++            return null;
++        }
++        GosPackageState ps = GosPackageState.get(app.info.packageName, app.userId);
++        return AswOnlyOwnCode.I.get(mService.mContext, app.userId, app.info, ps)
++                ? AswOnlyOwnCode.limitSeInfo(app.info.seInfo) : null;
++    }
++
+     @VisibleForTesting
+     @GuardedBy("mService")
+     String updateSeInfo(ProcessRecord app) {
++        String limited = limitedSeInfo(app);
++        String seInfo = limited != null ? limited : app.info.seInfo;
+         String extraInfo = "";
+         // By the time the first the SDK sandbox process is started, device config service
+         // should be available. If both Next and Audit are enabled, Next takes precedence.
+@@ -2115,9 +2134,9 @@ public final class ProcessList extends ProcessListInternal
+ 
+         // The order of selectors in seInfo matters, the string is terminated by the word complete.
+         if (selinuxInputSelector()) {
+-            return app.info.seInfo + extraInfo + TextUtils.emptyIfNull(app.info.seInfoUser);
++            return seInfo + extraInfo + TextUtils.emptyIfNull(app.info.seInfoUser);
+         } else {
+-            return app.info.seInfo
++            return seInfo
+                     + (TextUtils.isEmpty(app.info.seInfoUser) ? "" : app.info.seInfoUser)
+                     + extraInfo;
+         }
+diff --git a/services/core/java/com/android/server/pm/DexOptHelper.java b/services/core/java/com/android/server/pm/DexOptHelper.java
+index 3e0f5416e..4d5ec7437 100644
+--- a/services/core/java/com/android/server/pm/DexOptHelper.java
++++ b/services/core/java/com/android/server/pm/DexOptHelper.java
+@@ -284,6 +284,7 @@ public final class DexOptHelper {
+         ArtManagerLocal artManager = new ArtManagerLocal(systemContext);
+         artManager.addDexoptDoneCallback(false /* onlyIncludeUpdates */, Runnable::run,
+                 pm.getDexOptHelper().new DexoptDoneHandler());
++        SamaOnlyOwnCode.init(artManager, pm);
+         LocalManagerRegistry.addManager(ArtManagerLocal.class, artManager);
+         sArtManagerLocalIsInitialized = true;
+ 
+diff --git a/services/core/java/com/android/server/pm/GosPackageStatePermissions.java b/services/core/java/com/android/server/pm/GosPackageStatePermissions.java
+index 318d64acf..09c4e997a 100644
+--- a/services/core/java/com/android/server/pm/GosPackageStatePermissions.java
++++ b/services/core/java/com/android/server/pm/GosPackageStatePermissions.java
+@@ -24,6 +24,7 @@ import java.util.Objects;
+ import static android.content.pm.GosPackageStateFlag.ALLOW_ACCESS_TO_OBB_DIRECTORY;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_NATIVE_DEBUGGING;
+ import static android.content.pm.GosPackageStateFlag.SAMA_ALLOW_GOOGLE_PLAY;
++import static android.content.pm.GosPackageStateFlag.SAMA_ONLY_OWN_CODE;
+ import static android.content.pm.GosPackageStateFlag.SAMA_SECURE_PASTE;
+ import static android.content.pm.GosPackageStateFlag.SAMA_SECURE_PASTE_NON_DEFAULT;
+ import static android.content.pm.GosPackageStateFlag.BLOCK_NATIVE_DEBUGGING_NON_DEFAULT;
+@@ -156,6 +157,8 @@ class GosPackageStatePermissions {
+                 // SuperAwesomeMagicalMobile (D111): App info > Wait until I press Paste
+                 SAMA_SECURE_PASTE_NON_DEFAULT,
+                 SAMA_SECURE_PASTE,
++                // SuperAwesomeMagicalMobile (D112): App info > Only run the code it came with
++                SAMA_ONLY_OWN_CODE,
+         };
+         builder()
+                 .readWriteFlags(settingsReadWriteFlags)
+diff --git a/services/core/java/com/android/server/pm/SamaOnlyOwnCode.java b/services/core/java/com/android/server/pm/SamaOnlyOwnCode.java
+new file mode 100644
+index 000000000..4252f7cf1
+--- /dev/null
++++ b/services/core/java/com/android/server/pm/SamaOnlyOwnCode.java
+@@ -0,0 +1,97 @@
++package com.android.server.pm;
++
++import android.annotation.UserIdInt;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++import android.ext.settings.app.AswOnlyOwnCode;
++import android.util.Slog;
++import android.util.SparseArray;
++
++import com.android.internal.os.BackgroundThread;
++import com.android.server.LocalManagerRegistry;
++import com.android.server.art.ArtManagerLocal;
++import com.android.server.art.ReasonMapping;
++import com.android.server.art.model.DexoptParams;
++import com.android.server.pm.PackageManagerLocal.GosPackageStateChangeCallback;
++import com.android.server.pm.pkg.PackageStateInternal;
++import com.android.server.pm.pkg.PackageUserStateInternal;
++
++import java.util.concurrent.LinkedBlockingQueue;
++import java.util.concurrent.ThreadPoolExecutor;
++import java.util.concurrent.TimeUnit;
++
++/**
++ * SuperAwesomeMagicalMobile (D112): apps that may only run the code they came with have no JIT, so
++ * whatever isn't compiled ahead of time stays slow. This compiles all of their code, instead of only
++ * the parts that were used a lot.
++ */
++final class SamaOnlyOwnCode {
++    private static final String TAG = "SamaOnlyOwnCode";
++
++    private static final ThreadPoolExecutor sExecutor = new ThreadPoolExecutor(1, 1, 60,
++            TimeUnit.SECONDS, new LinkedBlockingQueue<>());
++
++    static {
++        sExecutor.allowCoreThreadTimeOut(true);
++    }
++
++    static void init(ArtManagerLocal artManager, PackageManagerService pm) {
++        artManager.setAdjustCompilerFilterCallback(Runnable::run, (packageName, filter, reason) -> {
++            // Apps that are hardly used are made smaller on purpose. "skip" means: leave it alone.
++            if (ReasonMapping.REASON_INACTIVE.equals(reason)
++                    || DexoptParams.COMPILER_FILTER_NOOP.equals(filter)) {
++                return filter;
++            }
++            return isLimited(pm.snapshotComputer().getPackageStateInternal(packageName))
++                    ? "speed" : filter;
++        });
++        pm.gosPackageStatePmHooks.addChangeCallback(
++                new GosPackageStateChangeCallback(BackgroundThread.getHandler()) {
++            @Override
++            public void onGosPackageStateChanged(int uid, GosPackageState state,
++                    @UserIdInt int userId) {
++                if (state.hasFlag(GosPackageStateFlag.SAMA_ONLY_OWN_CODE)) {
++                    // Can take a while. Does nothing if it's compiled already.
++                    sExecutor.execute(() -> compile(artManager, pm, uid));
++                }
++            }
++        });
++    }
++
++    private static boolean isLimited(PackageStateInternal state) {
++        if (state == null || state.isSystem() || state.getPkg() == null
++                || state.getPkg().getTargetSdkVersion() < AswOnlyOwnCode.MIN_TARGET_SDK) {
++            return false;
++        }
++        SparseArray<? extends PackageUserStateInternal> users = state.getUserStates();
++        for (int i = 0; i < users.size(); i++) {
++            if (users.valueAt(i).getGosPackageState()
++                    .hasFlag(GosPackageStateFlag.SAMA_ONLY_OWN_CODE)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    private static void compile(ArtManagerLocal artManager, PackageManagerService pm, int uid) {
++        String[] packages = pm.snapshotComputer().getPackagesForUid(uid);
++        if (packages == null) {
++            return;
++        }
++        for (String name : packages) {
++            if (!isLimited(pm.snapshotComputer().getPackageStateInternal(name))) {
++                continue;
++            }
++            try (var snapshot = LocalManagerRegistry.getManager(PackageManagerLocal.class)
++                    .withFilteredSnapshot()) {
++                artManager.dexoptPackage(snapshot, name,
++                        new DexoptParams.Builder(ReasonMapping.REASON_BG_DEXOPT).build());
++            } catch (RuntimeException e) {
++                // For example uninstalled in the meantime. The app still works, only slower.
++                Slog.w(TAG, "Couldn't compile " + name, e);
++            }
++        }
++    }
++
++    private SamaOnlyOwnCode() {}
++}
