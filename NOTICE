@@ -21,6 +21,10 @@ Third-party work this project includes or adapts:
   the full license text is apps/AARE/LICENSE). Not affiliated with the AARE
   project. Android Auto is a trademark of Google LLC.
 
+- WebRTC (https://webrtc.org, 3-clause BSD), used by SAM Messages for calls on both
+  phones. Android packaging by the webrtc-sdk project (MIT). The full texts are inside
+  the app, in assets/licenses/webrtc.txt.
+
 - WireGuard tunnel library (Apache-2.0), used by SAM Network.
 
 - FUTO Keyboard (FUTO Source First License 1.1), shipped unmodified as a

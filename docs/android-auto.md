@@ -38,7 +38,7 @@ Apps can show up in Android Auto through Google's official, open **Android for C
 | Our app | Android Auto category | What it adds |
 |---|---|---|
 | SAM Music | Media | Your music library and controls in the car. Uses the standard media browser API. **Easiest; start here.** |
-| SAM Messages (SMS + Matrix) | Messaging | Messages read aloud, plus quick replies, through notifications (`MessagingStyle` with reply actions). |
+| SAM Messages (SMS + Matrix) | Messaging | Messages read aloud, plus quick replies, through notifications (`MessagingStyle` with reply actions). In sama8, not tried in a car yet. |
 | SAM Maps | Navigation | Turn-by-turn navigation on the car screen, without Google Maps. |
 | SAM Weather | Weather | Weather along your route or at your destination. |
 | Homelab controls | IoT | Garage door, lights, scenes. Pairs with Home Assistant or similar. |
