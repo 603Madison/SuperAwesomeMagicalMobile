@@ -144,8 +144,8 @@ release=$(ls -td "$SAMA_ROOT"/release/"$DEVICE"-*/ | head -1)
 "$SCRIPT_DIR/publish-ota" "$release"
 echo "$want" >"$STATE"
 
-# Disk: keep the two newest releases (each ~12 GB).
-ls -td "$SAMA_ROOT"/release/"$DEVICE"-*/ | tail -n +3 | xargs -r rm -rf
+# The pixel job already deleted old releases, except those named in release/.keep (the lockable
+# ones, D78). Don't clean up here as well.
 log "auto-update finished: published $(basename "$release")"
 }
 
