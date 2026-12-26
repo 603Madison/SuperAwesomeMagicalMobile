@@ -252,8 +252,10 @@ class SharedCallService : InCallService() {
 
     private fun notice(now: Shared) {
         val manager = getSystemService(NotificationManager::class.java)!!
+        // Silent, but not "low": those hide at the bottom of the shade, and "Take it here" has to be easy to find.
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, getString(R.string.both_title), NotificationManager.IMPORTANCE_LOW))
+            NotificationChannel(CHANNEL, getString(R.string.both_title), NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { setSound(null, null) })
         fun button(action: String, text: Int) = Notification.Action.Builder(null, getString(text),
             PendingIntent.getBroadcast(this, 0,
                 Intent(action, android.net.Uri.fromParts("call", now.id, null)).setPackage(packageName),

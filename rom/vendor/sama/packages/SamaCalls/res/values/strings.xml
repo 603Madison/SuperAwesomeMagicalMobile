@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
 <resources>
+    <!-- The name over our notifications and in the app list; app_name is the settings page. -->
+    <string name="app_label">SAM Calls</string>
     <string name="app_name">Quiet unknown callers</string>
     <string name="settings_summary">Numbers you don\'t know don\'t ring</string>
 
@@ -55,7 +57,7 @@
     <string name="both_happens_text">• This phone always rings as normal. The first phone to answer gets the call.\n• The sound goes between your phones encrypted. Nobody is recorded.\n• This phone has to be on, charged and online.\n• There is a small delay when you talk.\n• During a call on the other phone, a notification here lets you take it over or hang up.\n• If the connection between your phones breaks, the call ends.</string>
     <string name="both_emergency">Emergency calls</string>
     <string name="both_emergency_text">They never go through your other phone. Each phone calls emergency numbers by itself, and if they call back, only the phone you used rings.</string>
-    <string name="both_now_title">This call is on your other phone</string>
+    <string name="both_now_title">On your other phone</string>
     <string name="both_now_text">This phone\'s microphone and speaker are off.</string>
     <string name="both_here">Take it here</string>
     <string name="both_hang_up">Hang up</string>
