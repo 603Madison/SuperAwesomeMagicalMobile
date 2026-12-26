@@ -84,8 +84,8 @@ exec 9>"$SDK/.build-lock"; flock 9
 
 mkdir -p "$COMMONS_REPO"
 log "building Fossify Commons $c_version (our fork)"
-podman run --rm --userns=keep-id \
-  -v "$COMMONS_SRC:/src:Z" -v "$COMMONS_REPO:/commons-repo:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
+podman run --rm --security-opt label=disable --userns=keep-id \
+  -v "$COMMONS_SRC:/src" -v "$COMMONS_REPO:/commons-repo" -v "$GRADLE_HOME:/gradle" -v "$SDK:/sdk" \
   -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
   -w /src "$IMAGE" bash -euc "
     yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null
@@ -94,8 +94,8 @@ podman run --rm --userns=keep-id \
   "
 ls "$COMMONS_REPO/org/fossify/commons/$c_version/"*.aar >/dev/null 2>&1 || die "Commons $c_version didn't publish"
 log "building the APK (Gradle; the first run downloads the SDK and libraries)"
-podman run --rm --userns=keep-id \
-  -v "$SRC:/src:Z" -v "$COMMONS_REPO:/commons-repo:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
+podman run --rm --security-opt label=disable --userns=keep-id \
+  -v "$SRC:/src" -v "$COMMONS_REPO:/commons-repo" -v "$GRADLE_HOME:/gradle" -v "$SDK:/sdk" \
   -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
   -w /src "$IMAGE" bash -euc "
     yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null

@@ -4,18 +4,16 @@
 package org.superawesomemagical.flip.store
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.text.Html
 import android.view.KeyEvent
-import android.widget.ScrollView
+import org.superawesomemagical.flip.ui.Dialogs
 import org.superawesomemagical.flip.ui.Keys
 import org.superawesomemagical.flip.ui.ListScreen
 import org.superawesomemagical.flip.ui.Row
 import org.superawesomemagical.flip.ui.Sam
-import org.superawesomemagical.flip.ui.TclMenuBar
 
 class AppActivity : Activity() {
     private lateinit var screen: ListScreen
@@ -74,21 +72,8 @@ class AppActivity : Activity() {
     }
 
     /** The full description, scrolled with the D-pad. */
-    private fun describe(a: StoreApp) {
-        val sam = screen.sam
-        val text = sam.text(14f).apply {
-            text = Html.fromHtml(a.description, Html.FROM_HTML_MODE_COMPACT)
-            setPadding(sam.dp(14), sam.dp(10), sam.dp(14), sam.dp(10))
-        }
-        val scroll = ScrollView(this).apply { addView(text); isFocusable = true }
-        val dialog = AlertDialog.Builder(this, org.superawesomemagical.flip.ui.R.style.Theme_SamFlip_Dialog)
-            .setView(scroll).create()
-        dialog.setOnKeyListener { d, code, ev ->
-            if (ev.action == KeyEvent.ACTION_UP && (Keys.isSoftRight(code) || Keys.isOk(code))) { d.dismiss(); true } else false
-        }
-        dialog.setOnShowListener { TclMenuBar.label(dialog, "", "Close", "Close"); scroll.requestFocus() }
-        dialog.show()
-    }
+    private fun describe(a: StoreApp) =
+        Dialogs.message(this, screen.sam, a.name, Html.fromHtml(a.description, Html.FROM_HTML_MODE_COMPACT))
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (Keys.isSoftRight(keyCode) || keyCode == KeyEvent.KEYCODE_BACK) { finish(); return true }

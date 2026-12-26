@@ -49,6 +49,9 @@ class MenuActivity : Activity() {
             Row(app.label, icon = { app.icon() }, number = if (i < 9) i + 1 else null) { apps.launch(app) }
         }.toMutableList()
         if (!hiddenMode) {
+            rows += Row("Reminders", subtitle = "They come back until you press Done") {
+                startActivity(Intent(this, RemindersActivity::class.java))
+            }
             rows += Row("Hidden apps", subtitle = "${apps.hidden().size} hidden") {
                 startActivity(Intent(this, MenuActivity::class.java).putExtra(EXTRA_HIDDEN, true))
             }
@@ -71,6 +74,9 @@ class MenuActivity : Activity() {
             rows += Row("Hide from this list") { apps.setHidden(app.key, true); reload() }
         } else {
             rows += Row("Show in the app list") { apps.setHidden(app.key, false); reload() }
+        }
+        rows += Row("Limits", Limits(this).describe(Limits(this).current(app.component.packageName))) {
+            startActivity(LimitsActivity.intent(this, app.component.packageName))
         }
         rows += Row("App info") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
