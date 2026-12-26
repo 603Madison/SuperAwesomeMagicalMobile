@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 16:00:18 -0500
+Subject: [PATCH] Settings pages: a switch for the question mark button
+
+A change people see without asking for it needs a switch (D103). What's
+new in SAM Home has it: Settings.Secure sama_explain_button, on by default.
+
+
+diff --git a/src/org/lineageos/lineageparts/SettingExplanations.java b/src/org/lineageos/lineageparts/SettingExplanations.java
+index 408fbf5..579b613 100644
+--- a/src/org/lineageos/lineageparts/SettingExplanations.java
++++ b/src/org/lineageos/lineageparts/SettingExplanations.java
+@@ -7,6 +7,7 @@ package org.lineageos.lineageparts;
+ 
+ import android.content.Context;
+ import android.content.res.XmlResourceParser;
++import android.provider.Settings;
+ import android.util.ArrayMap;
+ import android.util.Log;
+ 
+@@ -28,12 +29,20 @@ import java.util.Map;
+ final class SettingExplanations {
+     private static final String TAG = "SettingExplanations";
+ 
++    /** Same name as in SamaHome's LookChanges.kt: What's new has the switch for it (D103). */
++    private static final String SETTING = "sama_explain_button";
++
+     /** Preference key to string resource. Only used on the main thread. */
+     @Nullable
+     private static Map<String, Integer> sTexts;
+ 
+     private SettingExplanations() {}
+ 
++    /** Whether pages show the question mark. On unless it was switched off. */
++    static boolean isButtonOn(@NonNull Context context) {
++        return Settings.Secure.getInt(context.getContentResolver(), SETTING, 1) != 0;
++    }
++
+     /** The settings on this page that are showing and have an explanation, top to bottom. */
+     @NonNull
+     static List<Preference> findExplained(@NonNull Context context,
+diff --git a/src/org/lineageos/lineageparts/SettingsPreferenceFragment.java b/src/org/lineageos/lineageparts/SettingsPreferenceFragment.java
+index 267a3b1..d698f57 100644
+--- a/src/org/lineageos/lineageparts/SettingsPreferenceFragment.java
++++ b/src/org/lineageos/lineageparts/SettingsPreferenceFragment.java
+@@ -160,8 +160,8 @@ public abstract class SettingsPreferenceFragment extends ObservablePreferenceFra
+         if (item == null || context == null) {
+             return;
+         }
+-        item.setVisible(!SettingExplanations.findExplained(context, getPreferenceScreen())
+-                .isEmpty());
++        item.setVisible(SettingExplanations.isButtonOn(context)
++                && !SettingExplanations.findExplained(context, getPreferenceScreen()).isEmpty());
+         // A listener, because some pages don't pass clicks on to their parent class.
+         item.setOnMenuItemClickListener(clicked -> {
+             SettingExplanationsDialog.show(getChildFragmentManager(),
