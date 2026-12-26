@@ -1,0 +1,1002 @@
+From 07c9495bc6fc97e20a9406899558fe96de39889d Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 14:41:24 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: Matrix replies become texts, and
+ sync can reach the internet (Phase 7)
+
+---
+ app/src/main/AndroidManifest.xml              |  12 +
+ .../messages/activities/MainActivity.kt       |   2 +
+ .../messages/activities/ThreadActivity.kt     |   3 +
+ .../fossify/messages/matrix/MatrixManager.kt  | 346 ++++++++++++++++--
+ .../fossify/messages/matrix/MatrixReplies.kt  |  73 ++++
+ .../messages/matrix/MatrixSignInActivity.kt   |  43 ++-
+ .../messages/matrix/MatrixSyncService.kt      | 137 +++++++
+ .../receivers/RescheduleAlarmsReceiver.kt     |   2 +
+ .../receivers/SmsStatusSentReceiver.kt        |   4 +
+ app/src/main/res/values/strings.xml           |  15 +-
+ .../messages/matrix/MatrixRepliesTest.kt      |  82 +++++
+ 11 files changed, 680 insertions(+), 39 deletions(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
+ create mode 100644 app/src/test/kotlin/org/fossify/messages/matrix/MatrixRepliesTest.kt
+
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index a1d05d41..5da53ffd 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -17,6 +17,13 @@
+     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
+     <uses-permission android:name="android.permission.CALL_PHONE" />
+ 
++    <!-- SuperAwesomeMagicalMobile (D83): only the Matrix code uses the network, and only after you
++         sign in. The other two keep the connection open for replies, if you turn those on. -->
++    <uses-permission android:name="android.permission.INTERNET" />
++    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
++    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
++    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
++
+     <uses-permission android:name="android.permission.READ_CONTACTS" />
+     <uses-permission
+         android:name="android.permission.USE_BIOMETRIC"
+@@ -184,6 +191,11 @@
+ 
+         <service android:name="com.android.mms.transaction.TransactionService" />
+ 
++        <service
++            android:name=".matrix.MatrixSyncService"
++            android:exported="false"
++            android:foregroundServiceType="remoteMessaging" />
++
+         <receiver android:name=".receivers.SmsStatusSentReceiver" />
+ 
+         <receiver android:name=".receivers.SmsStatusDeliveredReceiver" />
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+index 144c1c1c..75aa14b3 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+@@ -110,6 +110,8 @@ class MainActivity : SimpleActivity() {
+ 
+     override fun onResume() {
+         super.onResume()
++        // SuperAwesomeMagicalMobile (D83): does nothing unless Matrix replies are switched on.
++        org.fossify.messages.matrix.MatrixSyncService.update(this)
+         updateMenuColors()
+         refreshMenuItems()
+ 
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+index 8f26dbc8..b7d144d0 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+@@ -1683,6 +1683,9 @@ class ThreadActivity : SimpleActivity() {
+         val held = heldSend ?: return
+         cancelHeldSend()
+         sendNormalMessage(held.text, held.subscriptionId)
++        // The box is empty now, so this clears the safety copy: a sent text must not come back as
++        // a draft. If sending failed, the text is still in the box and stays saved.
++        saveDraftMessage()
+     }
+ 
+     /** Stops the countdown. The text is still in the message box. */
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index ed662455..216eaa30 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -6,14 +6,43 @@
+ // OFF until you sign in, so no network-connected Matrix code runs unless you choose it. The app
+ // never switches a thread to Matrix silently; SMS still sends as SMS, and this only mirrors a copy.
+ //
++// Replies (off by default): with "Send my Matrix replies as texts" on, what you type in one of those
++// rooms goes out as a text from this phone. MatrixSyncService keeps the connection; MatrixReplies
++// picks the messages that count.
++//
+ // Implemented against the Matrix Client-Server HTTP API (plain HTTPS + JSON, no extra libraries).
+ // Note: this stage does not add client-side end-to-end encryption; it talks to your own homeserver
+ // over TLS. E2EE via matrix-rust-sdk is the planned upgrade (docs/messaging.md). Because it's your
+ // own server and your own account mirroring your own SMS, stage 1 is about getting the sync working.
+ package org.fossify.messages.matrix
+ 
++import android.app.NotificationChannel
++import android.app.NotificationManager
++import android.app.PendingIntent
+ import android.content.Context
++import android.content.Intent
++import android.telephony.PhoneNumberUtils
+ import android.util.Log
++import androidx.core.app.NotificationCompat
++import com.klinker.android.send_message.Settings
++import org.fossify.commons.extensions.notificationManager
++import org.fossify.messages.R
++import org.fossify.messages.extensions.config
++import org.fossify.messages.extensions.conversationsDB
++import org.fossify.messages.extensions.getMessages
++import org.fossify.messages.extensions.getThreadId
++import org.fossify.messages.extensions.markThreadMessagesRead
++import org.fossify.messages.extensions.messagesDB
++import org.fossify.messages.extensions.messagingUtils
++import org.fossify.messages.extensions.subscriptionManagerCompat
++import org.fossify.messages.extensions.updateLastConversationMessage
++import org.fossify.messages.helpers.refreshConversations
++import org.fossify.messages.helpers.refreshMessages
++import org.fossify.messages.messaging.getSendMessageSettings
++import org.fossify.messages.messaging.isLongMmsMessage
++import org.fossify.messages.messaging.isShortCodeWithLetters
++import org.fossify.messages.messaging.sendMessageCompat
++import org.json.JSONArray
+ import org.json.JSONObject
+ import java.io.BufferedReader
+ import java.net.HttpURLConnection
+@@ -39,14 +68,41 @@ object MatrixManager {
+     private const val KEY_DEVICE_ID = "device_id"
+     private const val KEY_ROOMS = "rooms"              // JSON { "<address>": "<room_id>" }
+ 
++    private const val KEY_SEND_REPLIES = "send_replies" // off unless you turn it on
++    private const val KEY_SINCE = "since"              // where the last sync stopped
++    private const val KEY_HANDLED = "handled"          // JSON [ "<event id>" ]: never sent twice
++    private const val HANDLED_LIMIT = 300
++    private const val TIMELINE_LIMIT = 100
++    private const val POLL_MS = 180_000
++    private const val ALERT_CHANNEL = "sama_matrix_alerts"
++    private const val ALERT_ID = 0x5a4e
++
+     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "sama-matrix").apply { isDaemon = true } }
+     private val txn = AtomicLong(System.currentTimeMillis())
+ 
++    // Guards the "already handled" list and the sync position.
++    private val syncLock = Any()
++
++    // True on the thread that is sending a reply from Matrix: the room already has that message.
++    private val sendingReply = ThreadLocal<Boolean>()
++
+     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+ 
+     /** Whether Matrix is configured and signed in. False by default. */
+     fun isEnabled(context: Context): Boolean = !prefs(context).getString(KEY_TOKEN, null).isNullOrEmpty()
+ 
++    /** Whether replies typed in Matrix go out as texts. Needs its own switch as well as sign-in. */
++    fun sendsReplies(context: Context): Boolean =
++        isEnabled(context) && prefs(context).getBoolean(KEY_SEND_REPLIES, false)
++
++    fun setSendsReplies(context: Context, on: Boolean) {
++        synchronized(syncLock) {
++            // Forget the position either way, so nothing typed while it was off is ever sent.
++            prefs(context).edit().putBoolean(KEY_SEND_REPLIES, on).remove(KEY_SINCE).apply()
++        }
++        MatrixSyncService.update(context)
++    }
++
+     data class Config(val homeserver: String, val userId: String)
+ 
+     /** The saved homeserver/account, or null if Matrix was never set up. */
+@@ -65,8 +121,22 @@ object MatrixManager {
+         mirror(context, address, body, incoming = true)
+ 
+     /** Mirror an SMS you sent, so your own replies also appear in the room. A no-op until Matrix is on. */
+-    fun mirrorOutgoing(context: Context, address: String, body: String, date: Long) =
+-        mirror(context, address, body, incoming = false)
++    fun mirrorOutgoing(context: Context, address: String, body: String, date: Long) {
++        if (sendingReply.get() != true) mirror(context, address, body, incoming = false)
++    }
++
++    /** Says so in the room when a text didn't go out, because the copy there looks sent. */
++    fun noteSendFailed(context: Context, address: String) {
++        if (!isEnabled(context) || address.isBlank()) return
++        val app = context.applicationContext
++        io.execute {
++            try {
++                knownRoom(app, address)?.let { notice(app, it, app.getString(R.string.sama_matrix_note_failed)) }
++            } catch (e: Exception) {
++                Log.w(TAG, "couldn't report a failed text", e)
++            }
++        }
++    }
+ 
+     private fun mirror(context: Context, address: String, body: String, incoming: Boolean) {
+         if (!isEnabled(context)) return
+@@ -80,7 +150,7 @@ object MatrixManager {
+                 val content = JSONObject()
+                     .put("msgtype", "m.text")
+                     .put("body", text)
+-                    .put("org.superawesomemagical.sms", JSONObject()
++                    .put(MatrixReplies.MARKER, JSONObject()
+                         .put("direction", if (incoming) "incoming" else "outgoing")
+                         .put("address", address))
+                 send(app, roomId, content)
+@@ -92,14 +162,207 @@ object MatrixManager {
+ 
+     /** The room id for this SMS address, creating (and remembering) one the first time. */
+     private fun roomFor(context: Context, address: String): String? {
+-        val rooms = JSONObject(prefs(context).getString(KEY_ROOMS, "{}")!!)
+-        rooms.optString(address, "").takeIf { it.isNotEmpty() }?.let { return it }
++        knownRoom(context, address)?.let { return it }
+         val roomId = createRoom(context, address) ?: return null
++        val rooms = JSONObject(prefs(context).getString(KEY_ROOMS, "{}")!!)
+         rooms.put(address, roomId)
+         prefs(context).edit().putString(KEY_ROOMS, rooms.toString()).apply()
+         return roomId
+     }
+ 
++    /** The room already made for this number, also when it was written differently (+1 603… or 603…). */
++    private fun knownRoom(context: Context, address: String): String? {
++        val rooms = JSONObject(prefs(context).getString(KEY_ROOMS, "{}")!!)
++        rooms.optString(address, "").takeIf { it.isNotEmpty() }?.let { return it }
++        if (!isFullNumber(address)) return null
++        @Suppress("DEPRECATION")
++        val same = rooms.keys().asSequence()
++            .firstOrNull { isFullNumber(it) && PhoneNumberUtils.compare(it, address) } ?: return null
++        return rooms.getString(same)
++    }
++
++    // Short codes must match exactly: 12345 and 912345 are different senders.
++    private fun isFullNumber(address: String) =
++        address.none { it.isLetter() } && address.count { it.isDigit() } >= 7
++
++    // ------------------------------------------------------------------ Replies from Matrix
++
++    /**
++     * Waits for the server to have something new (up to three minutes), then sends the replies as
++     * texts. Returns false if it didn't work and the caller should pause. Call from a background
++     * thread. [onReplies] runs just before the first text goes out.
++     */
++    fun syncOnce(context: Context, onReplies: () -> Unit): Boolean {
++        val app = context.applicationContext
++        val p = prefs(app)
++        val base = p.getString(KEY_HOMESERVER, null) ?: return false
++        val token = p.getString(KEY_TOKEN, null) ?: return false
++        val me = p.getString(KEY_USER_ID, null) ?: return false
++        val since = p.getString(KEY_SINCE, null)
++
++        val nothing = JSONObject().put("types", JSONArray())
++        val filter = JSONObject()
++            .put("presence", nothing)
++            .put("account_data", nothing)
++            .put("room", JSONObject()
++                .put("state", nothing)
++                .put("ephemeral", nothing)
++                .put("account_data", nothing)
++                .put("timeline", JSONObject()
++                    .put("limit", TIMELINE_LIMIT)
++                    .put("types", JSONArray().put("m.room.message"))
++                    .put("senders", JSONArray().put(me))))
++        // The first call only finds out where "now" is. Older messages are never sent.
++        val timeout = if (since == null) 0 else POLL_MS
++        val url = "$base/_matrix/client/v3/sync?timeout=$timeout&set_presence=offline&filter=${enc(filter.toString())}" +
++            if (since == null) "" else "&since=${enc(since)}"
++        val answer = call("GET", url, null, token, readTimeout = timeout + 30_000)
++        if (answer.code == 401) {
++            signedOutByServer(app, token)
++            return false
++        }
++        val sync = answer.json?.takeIf { answer.ok } ?: return false
++        val next = sync.optString("next_batch").takeIf { it.isNotEmpty() } ?: return false
++
++        if (since != null) {
++            val rooms = roomsById(app)
++            val replies = MatrixReplies.parse(sync, rooms, me, System.currentTimeMillis())
++            if (replies.isNotEmpty()) onReplies()
++            for (reply in replies) {
++                if (claim(app, reply.eventId, token)) sendReply(app, reply)
++            }
++            MatrixReplies.roomsWithGaps(sync, rooms, TIMELINE_LIMIT).forEach {
++                notice(app, it, app.getString(R.string.sama_matrix_note_gap))
++            }
++        }
++        synchronized(syncLock) {
++            // Switched off, or signed in as someone else, while we waited: keep nothing.
++            if (sendsReplies(app) && p.getString(KEY_TOKEN, null) == token && p.getString(KEY_SINCE, null) == since) {
++                p.edit().putString(KEY_SINCE, next).apply()
++            }
++        }
++        return true
++    }
++
++    /**
++     * Marks a reply as handled BEFORE it's sent, and says whether it's ours to send. If the app
++     * dies in between, that one reply is lost; the other way round, someone could get a text twice.
++     */
++    private fun claim(context: Context, eventId: String, token: String): Boolean = synchronized(syncLock) {
++        val p = prefs(context)
++        if (!sendsReplies(context) || p.getString(KEY_TOKEN, null) != token) return false
++        val old = JSONArray(p.getString(KEY_HANDLED, "[]")!!)
++        val handled = (0 until old.length()).map { old.getString(it) }
++        if (eventId in handled) return false
++        // commit, not apply: it has to be on disk before the text goes out.
++        p.edit().putString(KEY_HANDLED, JSONArray((handled + eventId).takeLast(HANDLED_LIMIT)).toString()).commit()
++    }
++
++    private fun sendReply(context: Context, reply: MatrixReply) {
++        if (reply.ageMs > MatrixReplies.MAX_AGE_MS) {
++            notice(context, reply.roomId, context.getString(R.string.sama_matrix_note_late, reply.body.take(40)))
++            return
++        }
++        if (isShortCodeWithLetters(reply.address)) {
++            notice(context, reply.roomId, context.getString(R.string.sama_matrix_note_no_replies))
++            return
++        }
++        try {
++            sendingReply.set(true)
++            val subId = simFor(context, reply.address)
++            if (context.isLongMmsMessage(reply.body)) {
++                context.sendMessageCompat(reply.body, listOf(reply.address), subId, emptyList())
++            } else {
++                context.messagingUtils.sendSmsMessage(
++                    text = reply.body,
++                    addresses = setOf(reply.address),
++                    subId = subId ?: Settings.DEFAULT_SUBSCRIPTION_ID,
++                    requireDeliveryReport = context.getSendMessageSettings().deliveryReports
++                )
++            }
++        } catch (e: Exception) {
++            Log.w(TAG, "couldn't send a reply from Matrix", e)
++            notice(context, reply.roomId, context.getString(R.string.sama_matrix_note_failed))
++        } finally {
++            sendingReply.remove()
++        }
++        try {
++            showInThread(context, reply.address)
++        } catch (e: Exception) {
++            Log.w(TAG, "couldn't refresh the conversation", e)
++        }
++    }
++
++    /** The SIM you last chose for this number, if the phone has more than one. */
++    private fun simFor(context: Context, address: String): Int? {
++        val sims = try {
++            context.subscriptionManagerCompat().activeSubscriptionInfoList
++        } catch (_: SecurityException) {
++            null
++        } ?: return null
++        if (sims.size < 2) return null
++        return sims.getOrNull(context.config.getUseSIMIdAtNumber(address))?.subscriptionId
++    }
++
++    // Same steps as a reply from a notification: you answered, so the conversation is read.
++    private fun showInThread(context: Context, address: String) {
++        val threadId = context.getThreadId(address)
++        context.getMessages(threadId, includeScheduledMessages = false, limit = 1).lastOrNull()?.let {
++            context.messagesDB.insertOrUpdate(it)
++            context.updateLastConversationMessage(threadId)
++        }
++        context.markThreadMessagesRead(threadId)
++        context.conversationsDB.markRead(threadId)
++        context.notificationManager.cancel(threadId.hashCode())
++        refreshMessages()
++        refreshConversations()
++    }
++
++    private fun roomsById(context: Context): Map<String, String> {
++        val rooms = JSONObject(prefs(context).getString(KEY_ROOMS, "{}")!!)
++        return rooms.keys().asSequence().associateBy { rooms.getString(it) }
++    }
++
++    /** A short message from the app itself. Never throws: it only reports on something else. */
++    private fun notice(context: Context, roomId: String, text: String) {
++        try {
++            send(context, roomId, JSONObject()
++                .put("msgtype", "m.notice")
++                .put("body", text)
++                .put(MatrixReplies.MARKER, JSONObject().put("direction", "status")))
++        } catch (e: Exception) {
++            Log.w(TAG, "couldn't post a notice", e)
++        }
++    }
++
++    /** The server ended this session (for example, you removed this device in Element). Say so. */
++    private fun signedOutByServer(context: Context, token: String) {
++        synchronized(syncLock) {
++            if (prefs(context).getString(KEY_TOKEN, null) != token) return
++            prefs(context).edit().remove(KEY_TOKEN).remove(KEY_SINCE).commit()
++        }
++        val manager = context.getSystemService(NotificationManager::class.java)
++        manager.createNotificationChannel(
++            NotificationChannel(
++                ALERT_CHANNEL, context.getString(R.string.sama_matrix_alerts), NotificationManager.IMPORTANCE_DEFAULT
++            )
++        )
++        manager.notify(
++            ALERT_ID,
++            NotificationCompat.Builder(context, ALERT_CHANNEL)
++                .setSmallIcon(R.drawable.ic_messenger)
++                .setContentTitle(context.getString(R.string.sama_matrix_ended_title))
++                .setContentText(context.getString(R.string.sama_matrix_ended_text))
++                .setAutoCancel(true)
++                .setContentIntent(
++                    PendingIntent.getActivity(
++                        context, 1, Intent(context, MatrixSignInActivity::class.java), PendingIntent.FLAG_IMMUTABLE
++                    )
++                )
++                .build()
++        )
++    }
++
+     // ------------------------------------------------------------------ Client-Server API
+ 
+     /**
+@@ -119,12 +382,23 @@ object MatrixManager {
+                     .put("initial_device_display_name", "SAM Messages")
+                 val res = request(app, "POST", "$base/_matrix/client/v3/login", body, token = null)
+                     ?: throw IllegalStateException("no response")
+-                prefs(app).edit()
+-                    .putString(KEY_HOMESERVER, base)
+-                    .putString(KEY_TOKEN, res.getString("access_token"))
+-                    .putString(KEY_USER_ID, res.getString("user_id"))
+-                    .putString(KEY_DEVICE_ID, res.optString("device_id"))
+-                    .apply()
++                val userId = res.getString("user_id")
++                synchronized(syncLock) {
++                    val p = prefs(app)
++                    val sameAccount = p.getString(KEY_USER_ID, null) == userId && p.getString(KEY_HOMESERVER, null) == base
++                    p.edit().apply {
++                        putString(KEY_HOMESERVER, base)
++                        putString(KEY_TOKEN, res.getString("access_token"))
++                        putString(KEY_USER_ID, userId)
++                        putString(KEY_DEVICE_ID, res.optString("device_id"))
++                        remove(KEY_SINCE)
++                        // Texting from Matrix is a fresh choice at every sign-in, never carried over.
++                        remove(KEY_SEND_REPLIES)
++                        // After the server ended a session, someone else may be signing in.
++                        if (!sameAccount) remove(KEY_ROOMS).remove(KEY_HANDLED)
++                    }.commit()
++                }
++                MatrixSyncService.update(app)
+                 true
+             } catch (e: Exception) {
+                 Log.w(TAG, "Matrix sign-in failed", e)
+@@ -137,19 +411,24 @@ object MatrixManager {
+     /** Turns Matrix off and forgets the session and room map. SMS is unaffected. */
+     fun signOut(context: Context) {
+         val app = context.applicationContext
++        val base = prefs(app).getString(KEY_HOMESERVER, null)
++        val token = prefs(app).getString(KEY_TOKEN, null)
++        // Off at once on this phone; telling the server can take longer.
++        synchronized(syncLock) {
++            prefs(app).edit()
++                .remove(KEY_TOKEN).remove(KEY_USER_ID).remove(KEY_DEVICE_ID).remove(KEY_ROOMS)
++                .remove(KEY_SEND_REPLIES).remove(KEY_SINCE).remove(KEY_HANDLED)
++                .commit()
++        }
++        MatrixSyncService.update(app)
+         io.execute {
+             try {
+-                val base = prefs(app).getString(KEY_HOMESERVER, null)
+-                val token = prefs(app).getString(KEY_TOKEN, null)
+                 if (base != null && token != null) {
+                     request(app, "POST", "$base/_matrix/client/v3/logout", JSONObject(), token)
+                 }
+             } catch (e: Exception) {
+-                Log.w(TAG, "Matrix logout call failed (clearing locally anyway)", e)
++                Log.w(TAG, "Matrix logout call failed (already signed out here)", e)
+             }
+-            prefs(app).edit()
+-                .remove(KEY_TOKEN).remove(KEY_USER_ID).remove(KEY_DEVICE_ID).remove(KEY_ROOMS)
+-                .apply()
+         }
+     }
+ 
+@@ -176,33 +455,38 @@ object MatrixManager {
+         request(context, "PUT", url, content, token)
+     }
+ 
++    private class Answer(val code: Int, val json: JSONObject?) {
++        val ok get() = code in 200..299
++    }
++
++    /** One HTTP call whose answer is only useful if it worked: null for anything but success. */
++    private fun request(context: Context, method: String, url: String, body: JSONObject, token: String?): JSONObject? {
++        val answer = call(method, url, body, token)
++        if (!answer.ok) Log.w(TAG, "Matrix $method ${url.substringAfter("/_matrix").substringBefore('?')} -> ${answer.code}")
++        return answer.json?.takeIf { answer.ok }
++    }
++
+     /**
+-     * One HTTP call. Returns the parsed JSON response, or null on a non-2xx or network error (the
+-     * caller treats null as "didn't work" and gives up quietly). The access token goes in the
+-     * Authorization header, never the URL, so it can't leak into logs.
++     * One HTTP call. Throws if there's no connection. The access token goes in the Authorization
++     * header, never the URL, so it can't leak into logs.
+      */
+-    private fun request(context: Context, method: String, url: String, body: JSONObject, token: String?): JSONObject? {
++    private fun call(method: String, url: String, body: JSONObject?, token: String?, readTimeout: Int = 20_000): Answer {
+         val conn = URL(url).openConnection() as HttpURLConnection
+         return try {
+             conn.requestMethod = method
+             conn.connectTimeout = 15_000
+-            conn.readTimeout = 20_000
+-            conn.doInput = true
+-            conn.setRequestProperty("Content-Type", "application/json")
++            conn.readTimeout = readTimeout
+             token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+-            if (method == "POST" || method == "PUT") {
++            if (body != null) {
++                conn.setRequestProperty("Content-Type", "application/json")
+                 conn.doOutput = true
+                 conn.outputStream.use { it.write(body.toString().toByteArray()) }
+             }
+             val code = conn.responseCode
+             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+             val text = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+-            if (code in 200..299) {
+-                if (text.isEmpty()) JSONObject() else JSONObject(text)
+-            } else {
+-                Log.w(TAG, "Matrix $method ${url.substringAfter("/_matrix")} -> $code")
+-                null
+-            }
++            // A proxy's error page isn't JSON; the code already says it failed.
++            Answer(code, if (text.isEmpty()) JSONObject() else runCatching { JSONObject(text) }.getOrNull())
+         } finally {
+             conn.disconnect()
+         }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
+new file mode 100644
+index 00000000..98ad18f5
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
+@@ -0,0 +1,73 @@
++// SuperAwesomeMagicalMobile: which Matrix messages should go out as texts (D83, stage 1).
++// No Android code in here, so it can be tested on a computer.
++package org.fossify.messages.matrix
++
++import org.json.JSONObject
++
++/** One reply typed in Matrix that should be sent as a text. */
++data class MatrixReply(
++    val eventId: String,
++    val roomId: String,
++    val address: String,
++    val body: String,
++    /** How long the reply has been waiting, by the server's clock. */
++    val ageMs: Long,
++)
++
++object MatrixReplies {
++    /** Marks everything this app writes itself, so it never sends its own copies as texts. */
++    const val MARKER = "org.superawesomemagical.sms"
++
++    /** Older replies aren't sent: a text that turns up hours late can do more harm than good. */
++    const val MAX_AGE_MS = 60 * 60 * 1000L
++
++    /**
++     * The replies in a /sync answer. [rooms] maps room id to phone number.
++     *
++     * Only plain text typed by [me] in a room this app made counts. Other people's messages, our
++     * own mirrored copies, notices, edits, reactions and files are all left alone.
++     */
++    fun parse(sync: JSONObject, rooms: Map<String, String>, me: String, now: Long): List<MatrixReply> {
++        val joined = sync.optJSONObject("rooms")?.optJSONObject("join") ?: return emptyList()
++        val replies = ArrayList<MatrixReply>()
++        for ((roomId, address) in rooms) {
++            val events = joined.optJSONObject(roomId)?.optJSONObject("timeline")?.optJSONArray("events") ?: continue
++            for (i in 0 until events.length()) {
++                val event = events.optJSONObject(i) ?: continue
++                if (event.optString("type") != "m.room.message" || event.optString("sender") != me) continue
++                val content = event.optJSONObject("content") ?: continue
++                if (content.has(MARKER) || content.optString("msgtype") != "m.text") continue
++                val relation = content.optJSONObject("m.relates_to")
++                if (relation?.optString("rel_type") == "m.replace") continue
++
++                val eventId = event.optString("event_id")
++                val raw = content.optString("body")
++                val body = (if (relation?.has("m.in_reply_to") == true) withoutQuote(raw) else raw).trim()
++                if (eventId.isEmpty() || body.isEmpty()) continue
++
++                val age = event.optJSONObject("unsigned")?.optLong("age", -1L)?.takeIf { it >= 0 }
++                    ?: (now - event.optLong("origin_server_ts", now)).coerceAtLeast(0)
++                replies.add(MatrixReply(eventId, roomId, address, body, age))
++            }
++        }
++        return replies
++    }
++
++    /** Rooms where the server left out messages because too many arrived while the phone was away. */
++    fun roomsWithGaps(sync: JSONObject, rooms: Map<String, String>, limit: Int): List<String> {
++        val joined = sync.optJSONObject("rooms")?.optJSONObject("join") ?: return emptyList()
++        return rooms.keys.filter {
++            val timeline = joined.optJSONObject(it)?.optJSONObject("timeline")
++            // Servers also say "limited" for a brand-new room, so the list must really be full.
++            timeline?.optBoolean("limited") == true && (timeline.optJSONArray("events")?.length() ?: 0) >= limit
++        }
++    }
++
++    /** Some Matrix apps put a "> quoted" copy of the message you reply to in front of your text. */
++    fun withoutQuote(body: String): String {
++        val lines = body.lines()
++        if (!lines.first().startsWith("> ")) return body
++        val rest = lines.dropWhile { it.startsWith(">") }
++        return rest.dropWhile { it.isBlank() }.joinToString("\n")
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+index 531e53ca..f98326f9 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+@@ -4,19 +4,33 @@
+ // mirror on; signing out turns it off and forgets the session.
+ package org.fossify.messages.matrix
+ 
++import android.content.Intent
+ import android.os.Bundle
++import android.os.PowerManager
++import android.provider.Settings
+ import android.text.InputType
++import android.view.View
+ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+ import android.widget.Button
+ import android.widget.EditText
+ import android.widget.LinearLayout
++import android.widget.ScrollView
+ import android.widget.TextView
+ import android.widget.Toast
+ import androidx.appcompat.app.AppCompatActivity
++import androidx.appcompat.widget.SwitchCompat
+ import org.fossify.messages.R
+ 
+ class MatrixSignInActivity : AppCompatActivity() {
++    private var refreshScreen: () -> Unit = {}
++
++    // The battery setting may have changed while you were away.
++    override fun onResume() {
++        super.onResume()
++        refreshScreen()
++    }
++
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         title = getString(R.string.sama_matrix_title)
+@@ -31,21 +45,24 @@ class MatrixSignInActivity : AppCompatActivity() {
+         val intro = TextView(this).apply { text = getString(R.string.sama_matrix_intro) }
+         val homeserver = EditText(this).apply {
+             hint = getString(R.string.sama_matrix_homeserver)
+-            inputType = InputType.TYPE_TEXT_VARIATION_URI
+-            setSingleLine()
++            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+         }
+         val username = EditText(this).apply {
+             hint = getString(R.string.sama_matrix_username)
+-            setSingleLine()
++            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+         }
+         val password = EditText(this).apply {
+             hint = getString(R.string.sama_matrix_password)
+             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+-            setSingleLine()
++            // No setSingleLine() here: it turns off the dots and shows the password.
+         }
+         val signIn = Button(this).apply { text = getString(R.string.sama_matrix_sign_in) }
+         val signOut = Button(this).apply { text = getString(R.string.sama_matrix_sign_out) }
+ 
++        val replies = SwitchCompat(this).apply { text = getString(R.string.sama_matrix_replies) }
++        val repliesAbout = TextView(this).apply { text = getString(R.string.sama_matrix_replies_about) }
++        val battery = Button(this).apply { text = getString(R.string.sama_matrix_battery) }
++
+         fun refresh() {
+             val cfg = MatrixManager.config(this)
+             val on = MatrixManager.isEnabled(this)
+@@ -57,6 +74,10 @@ class MatrixSignInActivity : AppCompatActivity() {
+             homeserver.isEnabled = !on
+             username.isEnabled = !on
+             password.isEnabled = !on
++            replies.isEnabled = on
++            replies.isChecked = MatrixManager.sendsReplies(this)
++            val unrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
++            battery.visibility = if (replies.isChecked && !unrestricted) View.VISIBLE else View.GONE
+         }
+ 
+         signIn.setOnClickListener {
+@@ -80,9 +101,19 @@ class MatrixSignInActivity : AppCompatActivity() {
+             refresh()
+         }
+ 
++        replies.setOnClickListener {
++            MatrixManager.setSendsReplies(this, replies.isChecked)
++            refresh()
++        }
++        battery.setOnClickListener {
++            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
++        }
++
+         val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = pad / 2 }
+-        listOf(status, intro, homeserver, username, password, signIn, signOut).forEach { root.addView(it, lp) }
+-        setContentView(root)
++        listOf(status, intro, homeserver, username, password, signIn, replies, repliesAbout, battery, signOut).forEach { root.addView(it, lp) }
++        // Scrolls, because it's taller than a flip phone's screen.
++        setContentView(ScrollView(this).apply { addView(root) })
++        refreshScreen = ::refresh
+         refresh()
+     }
+ }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
+new file mode 100644
+index 00000000..cb240ba6
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
+@@ -0,0 +1,137 @@
++// SuperAwesomeMagicalMobile: sends replies typed in Matrix as texts (D83, stage 1).
++// Runs only while you're signed in AND "Send my Matrix replies as texts" is on. It keeps one
++// connection open to your homeserver, so Android requires the quiet notification.
++package org.fossify.messages.matrix
++
++import android.app.NotificationChannel
++import android.app.NotificationManager
++import android.app.PendingIntent
++import android.app.Service
++import android.content.Context
++import android.content.Intent
++import android.content.pm.ServiceInfo
++import android.net.ConnectivityManager
++import android.net.Network
++import android.os.Build
++import android.os.IBinder
++import android.os.PowerManager
++import android.util.Log
++import androidx.core.app.NotificationCompat
++import androidx.core.app.ServiceCompat
++import androidx.core.content.ContextCompat
++import org.fossify.messages.R
++
++class MatrixSyncService : Service() {
++    @Volatile
++    private var running = false
++    private var worker: Thread? = null
++    private val retryLock = Object()
++
++    // Back online: try again now instead of waiting out the pause.
++    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
++        override fun onAvailable(network: Network) = synchronized(retryLock) { retryLock.notifyAll() }
++    }
++
++    override fun onBind(intent: Intent?): IBinder? = null
++
++    override fun onCreate() {
++        super.onCreate()
++        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
++    }
++
++    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
++        // Always first: Android stops an app that starts this kind of service and shows nothing.
++        ServiceCompat.startForeground(
++            this, NOTIFICATION_ID, notification(),
++            if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0
++        )
++        if (!MatrixManager.sendsReplies(this)) {
++            stopSelf()
++            return START_NOT_STICKY
++        }
++        if (worker?.isAlive != true) {
++            running = true
++            worker = Thread(::run, "sama-matrix-sync").apply { start() }
++        }
++        return START_STICKY
++    }
++
++    override fun onDestroy() {
++        running = false
++        worker?.interrupt()
++        synchronized(retryLock) { retryLock.notifyAll() }
++        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
++        super.onDestroy()
++    }
++
++    private fun run() {
++        val wakeLock = getSystemService(PowerManager::class.java)
++            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sama:matrix-replies")
++        var pause = MIN_PAUSE_MS
++        while (running && MatrixManager.sendsReplies(this)) {
++            val worked = try {
++                MatrixManager.syncOnce(this) {
++                    // Stay awake only while texts are going out.
++                    wakeLock.acquire(WAKE_LIMIT_MS)
++                }
++            } catch (e: Exception) {
++                if (running) Log.w(TAG, "Matrix sync failed", e)
++                false
++            } finally {
++                if (wakeLock.isHeld) wakeLock.release()
++            }
++            if (worked) {
++                pause = MIN_PAUSE_MS
++            } else if (running) {
++                try {
++                    synchronized(retryLock) { retryLock.wait(pause) }
++                } catch (_: InterruptedException) {
++                    break
++                }
++                pause = (pause * 2).coerceAtMost(MAX_PAUSE_MS)
++            }
++        }
++        if (running) stopSelf()
++    }
++
++    private fun notification() = run {
++        getSystemService(NotificationManager::class.java).createNotificationChannel(
++            NotificationChannel(CHANNEL, getString(R.string.sama_matrix_title), NotificationManager.IMPORTANCE_MIN)
++        )
++        NotificationCompat.Builder(this, CHANNEL)
++            .setSmallIcon(R.drawable.ic_messenger)
++            .setContentTitle(getString(R.string.sama_matrix_replies_running))
++            .setContentIntent(
++                PendingIntent.getActivity(
++                    this, 0, Intent(this, MatrixSignInActivity::class.java), PendingIntent.FLAG_IMMUTABLE
++                )
++            )
++            .setOngoing(true)
++            .setSilent(true)
++            .build()
++    }
++
++    companion object {
++        private const val TAG = "SamaMatrix"
++        private const val CHANNEL = "sama_matrix_sync"
++        private const val NOTIFICATION_ID = 0x5a4d
++        private const val MIN_PAUSE_MS = 5_000L
++        private const val MAX_PAUSE_MS = 5 * 60_000L
++        private const val WAKE_LIMIT_MS = 60_000L
++
++        /** Starts or stops the service to match the settings. Safe to call at any time. */
++        fun update(context: Context) {
++            val intent = Intent(context, MatrixSyncService::class.java)
++            if (MatrixManager.sendsReplies(context)) {
++                try {
++                    ContextCompat.startForegroundService(context, intent)
++                } catch (e: Exception) {
++                    // Android can refuse from the background. Opening the app starts it.
++                    Log.w(TAG, "couldn't start Matrix replies now", e)
++                }
++            } else {
++                context.stopService(intent)
++            }
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/receivers/RescheduleAlarmsReceiver.kt b/app/src/main/kotlin/org/fossify/messages/receivers/RescheduleAlarmsReceiver.kt
+index 33040518..726028b0 100644
+--- a/app/src/main/kotlin/org/fossify/messages/receivers/RescheduleAlarmsReceiver.kt
++++ b/app/src/main/kotlin/org/fossify/messages/receivers/RescheduleAlarmsReceiver.kt
+@@ -11,6 +11,8 @@ import org.fossify.messages.extensions.rescheduleAllScheduledMessages
+  */
+ class RescheduleAlarmsReceiver : BroadcastReceiver() {
+     override fun onReceive(context: Context, intent: Intent) {
++        // SuperAwesomeMagicalMobile (D83): Matrix replies again after a restart or update, if they're on.
++        org.fossify.messages.matrix.MatrixSyncService.update(context)
+         val pendingResult = goAsync()
+         ensureBackgroundThread {
+             context.rescheduleAllScheduledMessages()
+diff --git a/app/src/main/kotlin/org/fossify/messages/receivers/SmsStatusSentReceiver.kt b/app/src/main/kotlin/org/fossify/messages/receivers/SmsStatusSentReceiver.kt
+index a519b280..6410fe76 100644
+--- a/app/src/main/kotlin/org/fossify/messages/receivers/SmsStatusSentReceiver.kt
++++ b/app/src/main/kotlin/org/fossify/messages/receivers/SmsStatusSentReceiver.kt
+@@ -49,6 +49,10 @@ class SmsStatusSentReceiver : SendStatusReceiver() {
+                     Sms.MESSAGE_TYPE_SENT
+                 } else {
+                     showSendingFailedNotification(context, messageId)
++                    // SuperAwesomeMagicalMobile (D83): the copy in Matrix looks sent, so say it wasn't.
++                    org.fossify.messages.matrix.MatrixManager.noteSendFailed(
++                        context, context.getMessageRecipientAddress(messageId)
++                    )
+                     Sms.MESSAGE_TYPE_FAILED
+                 }
+ 
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index ad884093..ac813646 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -190,8 +190,8 @@
+     <string name="sama_matrix_section">Matrix sync (SuperAwesomeMagical)</string>
+     <string name="sama_matrix_sync">Mirror texts to Matrix</string>
+     <string name="sama_matrix_title">Matrix sync</string>
+-    <string name="sama_matrix_intro">Mirror your texts into rooms on your own Matrix homeserver, so the same conversations show up on your other device and in Element. It stays off until you sign in, and your texts still send as normal SMS — this only syncs a copy.</string>
+-    <string name="sama_matrix_homeserver">Homeserver (e.g. matrix.603norton.org)</string>
++    <string name="sama_matrix_intro">Mirror your texts into rooms on your own Matrix homeserver, so the same conversations show up on your other device and in Element. It stays off until you sign in, and your texts still send as normal SMS. This only syncs a copy. The rooms aren\'t end-to-end encrypted yet, so whoever runs the homeserver can read them.</string>
++    <string name="sama_matrix_homeserver">Homeserver (e.g. matrix.example.org)</string>
+     <string name="sama_matrix_username">Username</string>
+     <string name="sama_matrix_password">Password</string>
+     <string name="sama_matrix_sign_in">Sign in</string>
+@@ -199,6 +199,17 @@
+     <string name="sama_matrix_signed_in">Signed in as %1$s</string>
+     <string name="sama_matrix_signed_out">Not signed in</string>
+     <string name="sama_matrix_sign_in_ok">Matrix sync is on.</string>
++    <string name="sama_matrix_replies">Send my Matrix replies as texts</string>
++    <string name="sama_matrix_replies_about">What you type in one of these rooms goes out as a normal text from this phone\'s number. Anyone who can use your Matrix account could then send texts as you. This phone has to be on and online. A reply that waits more than an hour isn\'t sent; the room tells you.</string>
++    <string name="sama_matrix_replies_running">Watching for your Matrix replies</string>
++    <string name="sama_matrix_battery">Replies slow? Let it run in the background</string>
++    <string name="sama_matrix_alerts">Matrix problems</string>
++    <string name="sama_matrix_ended_title">Matrix sync stopped</string>
++    <string name="sama_matrix_ended_text">Your homeserver signed this phone out. Texts still work. Tap to sign in again.</string>
++    <string name="sama_matrix_note_failed">⚠ That text didn\'t send. Open SAM Messages on the phone to try again.</string>
++    <string name="sama_matrix_note_late">⚠ Not sent: \"%1$s\" waited more than an hour because the phone was offline. Send it again if you still want to.</string>
++    <string name="sama_matrix_note_no_replies">⚠ Not sent: this sender can\'t receive replies.</string>
++    <string name="sama_matrix_note_gap">⚠ A lot was typed here while the phone was offline. Some of it may not have been sent as texts.</string>
+     <string name="sama_matrix_sign_in_failed">Couldn\'t sign in. Check the homeserver, username and password.</string>
+     <string name="sama_sending_as_sms">Sending as SMS</string>
+     <string name="sama_sending_as_mms">Sending as MMS</string>
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRepliesTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRepliesTest.kt
+new file mode 100644
+index 00000000..bffa3e26
+--- /dev/null
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRepliesTest.kt
+@@ -0,0 +1,82 @@
++package org.fossify.messages.matrix
++
++import org.json.JSONArray
++import org.json.JSONObject
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class MatrixRepliesTest {
++    private val me = "@me:example.org"
++    private val rooms = mapOf("!a:x" to "+15550100", "!b:x" to "+15550101")
++
++    private fun event(body: String, sender: String = me, id: String = "\$1", age: Long? = 1000, edit: JSONObject.() -> Unit = {}) =
++        JSONObject().put("type", "m.room.message").put("sender", sender).put("event_id", id)
++            .put("origin_server_ts", 1_000_000L)
++            .put("content", JSONObject().put("msgtype", "m.text").put("body", body))
++            .apply { if (age != null) put("unsigned", JSONObject().put("age", age)) }
++            .apply(edit)
++
++    private fun sync(vararg events: JSONObject, room: String = "!a:x", limited: Boolean = false) =
++        JSONObject().put("rooms", JSONObject().put("join", JSONObject().put(room, JSONObject()
++            .put("timeline", JSONObject().put("limited", limited).put("events", JSONArray(events.toList()))))))
++
++    private fun parse(sync: JSONObject, now: Long = 2_000_000L) = MatrixReplies.parse(sync, rooms, me, now)
++
++    @Test fun `my text goes to the right number`() {
++        val reply = parse(sync(event("On my way"), room = "!b:x")).single()
++        assertEquals("+15550101", reply.address)
++        assertEquals("On my way", reply.body)
++    }
++
++    @Test fun `someone else in the room can't send texts`() =
++        assertTrue(parse(sync(event("hi", sender = "@other:example.org"))).isEmpty())
++
++    @Test fun `other rooms are ignored`() =
++        assertTrue(parse(sync(event("hi"), room = "!private:x")).isEmpty())
++
++    @Test fun `our own copies are never sent back out`() =
++        assertTrue(parse(sync(event("hi") {
++            getJSONObject("content").put(MatrixReplies.MARKER, JSONObject().put("direction", "incoming"))
++        })).isEmpty())
++
++    @Test fun `edits are ignored`() =
++        assertTrue(parse(sync(event("* fixed") {
++            getJSONObject("content").put("m.relates_to", JSONObject().put("rel_type", "m.replace"))
++        })).isEmpty())
++
++    @Test fun `notices, pictures and deleted messages are ignored`() {
++        assertTrue(parse(sync(event("x") { getJSONObject("content").put("msgtype", "m.notice") })).isEmpty())
++        assertTrue(parse(sync(event("cat.jpg") { getJSONObject("content").put("msgtype", "m.image") })).isEmpty())
++        assertTrue(parse(sync(event("x") { put("content", JSONObject()) })).isEmpty())
++        assertTrue(parse(sync(event("   "))).isEmpty())
++    }
++
++    @Test fun `the quoted message isn't texted back`() {
++        val reply = event("> <@me:example.org> Dinner?\n> At 6?\n\nYes please\n> not a quote") {
++            getJSONObject("content").put("m.relates_to",
++                JSONObject().put("m.in_reply_to", JSONObject().put("event_id", "\$0")))
++        }
++        assertEquals("Yes please\n> not a quote", parse(sync(reply)).single().body)
++    }
++
++    @Test fun `a typed quote mark is kept`() =
++        assertEquals("> 5 people", parse(sync(event("> 5 people"))).single().body)
++
++    @Test fun `age comes from the server, or from the time sent`() {
++        assertEquals(1000L, parse(sync(event("a"))).single().ageMs)
++        assertEquals(1_000_000L, parse(sync(event("a", age = null))).single().ageMs)
++        assertEquals(0L, parse(sync(event("a", age = null)), now = 5L).single().ageMs)
++    }
++
++    @Test fun `order is kept`() =
++        assertEquals(listOf("1", "2"), parse(sync(event("1", id = "\$1"), event("2", id = "\$2"))).map { it.body })
++
++    @Test fun `an empty sync is fine`() = assertTrue(parse(JSONObject().put("next_batch", "s1")).isEmpty())
++
++    @Test fun `only a full list counts as a gap`() {
++        val one = sync(event("a"), limited = true)
++        assertTrue(MatrixReplies.roomsWithGaps(one, rooms, 100).isEmpty())
++        assertEquals(listOf("!a:x"), MatrixReplies.roomsWithGaps(one, rooms, 1))
++    }
++}
+-- 
+2.56.1
+

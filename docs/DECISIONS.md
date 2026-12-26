@@ -602,6 +602,11 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **How:** `apps/SamaMessages` (UPSTREAM pin + patches, like AARE and SAM Store), `build/build-messages` builds it in the AARE jdk21 image into `$SAMA_ROOT/prebuilt-messages`. The applicationId becomes `org.superawesomemagical.messages` via a `-PAPP_ID` Gradle override; the namespace stays `org.fossify.messages` so the generated R class and source imports still resolve. The module overrides LineageOS Messaging.
 - **Licensing:** Fossify Messages is GPL-3.0, a separate app, fine beside the Apache-2.0 ROM. Our fork's source is `apps/SamaMessages`. Matrix uses matrix-rust-sdk (Apache-2.0); XMPP backend library TBD (must be Apache/MIT/BSD-compatible or kept as a separate GPL app).
 - **Plan:** (1) rebrand fork builds and ships as the SMS/MMS app; (2) Matrix stage 1 (SMS sync to the homeserver); (3) full Matrix in the same inbox; (4) XMPP backend. Details in [messaging.md](messaging.md).
+- **Replies from Matrix (2026-12-22):** a separate switch, off by default, because it lets anyone in your Matrix account text from your number. Only plain messages you typed, in rooms the app made. Replies older than an hour aren't sent. A reply is marked handled before sending, so a crash can lose one but never double it. The switch goes back to off every time you sign in, and signing in with a different account forgets the old account's rooms.
+- **End-to-end encryption (2026-12-22, sama7):** matrix-rust-sdk's crypto library (`crypto-android`, Apache-2.0) does the cryptography; our own small HTTP code carries its requests. **Verified first:** nothing is copied until the phone and Element have compared emoji. Keys go only to devices the owner verified, and only encrypted messages from those devices can become texts. Phone numbers (room names) and times stay visible to the homeserver.
+- **Copies wait instead of getting lost (2026-12-22, sama7):** each copy is saved first and removed once the homeserver has it. Texts that arrive during a pause (identity reset) wait for the next verification; a phone that was never verified keeps no copies.
+- **Undo send (2026-12-22):** off by default. Emergency numbers always skip the wait.
+- **Late scheduled texts are sent, not deleted (2026-12-26):** Fossify deleted an overdue scheduled text without sending it or saying so. SAM Messages sends it as soon as it can, however late it is.
 
 ### D84: GrapheneOS wave-4 hardening ⏸
 - **What (owner, 2026-12-17):** "let's start adding these GrapheneOS features." Phase 5 wave 4 (grapheneos-features.md): hardened_malloc first, then the crash reporter, dynamic-code-loading block, zero-on-free, USB-while-locked, and the rest.
@@ -690,6 +695,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Flip apps** live in `apps/SamaFlip` (a Gradle project, our own code, Apache-2.0, minSdk 30). `build/build-flip` builds them and signs them with a **separate flip key** (`$SAMA_ROOT/flip-keys`, never the ROM's release keys). `build/flip-emulator` is the test phone: stock Android 11, 240x320, no touchscreen, 1 GB of RAM.
 - **D-pad rule:** everything we put on the phone must work with D-pad, OK, the soft keys and the number keys alone, with a highlight you can clearly see. Each app is tested on `flip-emulator` with key presses only before it ships.
 - **Key helper (2026-12-22):** the phone opens its own app for the mail key before any app sees the press, so catching it needs an accessibility service that filters keys. Ours asks for keys only (it can't read the screen), acts only on taught keys, stores nothing, and does nothing while the phone is locked. Call, end call, numbers, power, volume, D-pad, OK, soft keys, Back and Home can never be taught. Setup asks before turning it on, and `--restore` turns it off.
+- **Reminders and app limits (2026-12-22):** both live inside SAM Home. A reminder opens itself when the phone is closed or on the home screen; in another app it stays a banner, because a pop-up would take key presses meant for that app. Limits follow D49 (stricter now, easier a day later; calls and texts never held), but only SAM Home enforces them, and the docs say so.
 - **What can't move over:** anything that needs platform signing or our system patches (SAM Wellbeing's app pausing, location spoofing, the telephony/satellite/hotspot changes, system-wide theming).
 - **Status (2026-12-19):** SAM Home (flip) built and tested on the emulator with keys only. SAM Messages installs and becomes the texting app, but needs the focus ring and the Commons fix (see [flip2.md](flip2.md#known-problems)) before it's usable without a touchscreen.
 
@@ -932,3 +938,29 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Tested on the emulator** with a stand-in for the weather app: a new text shows right away, a too-old one goes away, and a stuck app doesn't hold anything up. The always-on display isn't checked yet.
 - **The weather app's own side** (`app.northvane.weather.glance`) is written and passed on the emulator 2026-12-26. It isn't released yet. Until a version with it is on the phone, nothing shows.
 - **How:** SAM Home (`WeatherGlance.kt`) asks the weather app and adds the text to its list; frameworks/base patch 0149 shows it.
+
+- **SAM Wi-Fi is its own app (2026-12-22):** free Wi-Fi spots (D79) need internet access, and SAM Home promises it has none. It uses Android 11's Wi-Fi suggestions and the same page helper as the Pixel. No VPN rule yet, so the consent screen says plainly that free Wi-Fi isn't private.
+- **Pop-ups only act on keys pressed inside them (2026-12-22):** letting go of the key that opened a pop-up used to count as Save or Close.
+
+### D101: Matrix sign-in by browser or QR code 🏗
+- **What (owner, 2026-12-25):** the owner uses SSO. On a full-size phone: type the server address, press Continue, sign in in the browser. On the flip phone: scan a QR code to pair. The server is Tuwunel.
+- **Browser:** Matrix's own SSO sign-in (`m.login.sso`), which most homeservers have. The page opens in the browser, never inside the app, so the app can't see the password.
+- **QR code:** the OAuth device grant (RFC 8628). The flip shows the code and the other phone approves it. This isn't Element's own "Link new device" QR code, because that one needs the new phone to have a camera or a much bigger protocol. The two phones still have to be verified by emoji afterwards.
+- **Only what the server offers is shown.** If QR pairing isn't offered, the app says so.
+- **Tuwunel 2.1.1:** it refuses to register an app that can only pair. So the app also lists a return address on the phone itself (`http://127.0.0.1/`), which pairing never uses.
+- **Tokens:** sign-ins made by QR code run out and are renewed by the app, one at a time, because a server may treat an old renewal token as stolen and sign the phone out. Signing out also ends the sign-in on the server.
+- **Accepted risk:** another app on the phone could claim the browser's return link and catch the one-time code in it. The code works once, for two minutes, and a random value makes sure we only accept a sign-in we started. A thief would still get no texts, because an unverified device is never sent keys.
+
+### D110: Push for SAM Messages ⏳
+**TL;DR:** push through ntfy can't replace the open connection for what SAM Messages does today. The app stays as it is until you choose.
+
+- **The idea:** instead of SAM Messages keeping its own connection open, the homeserver would wake it through your ntfy server.
+- **Why it doesn't work:** a homeserver never sends a push for something your own account did. Your replies from Element, and both ends of a call between your phones, are all your own account. Call signals never cause a push at all.
+- **Checked (2026-12-26)** on Tuwunel 2.1.1 with a stand-in for ntfy, and in Tuwunel's code: a message from *another* account sent a push. One from your own account, and a call signal, didn't. Turning on Tuwunel's "push everything" setting changed nothing. (Tuwunel sometimes sends a bare unread count after your own message, but not every time, so it can't be used.)
+- **Battery:** the ntfy app keeps a connection open too. Push only saves battery if other apps on the phone also use ntfy.
+- **What a push shows:** the room, the message's ID, the unread count and the time, but not the text. The ntfy server sees that.
+- **⏳ Question for the owner:**
+  1. **Leave it (recommended).** Add push together with stage 2, where messages come from other people and push does work.
+  2. **Give the phone its own Matrix account.** Your Element replies would then cause a push. It needs a second account on your server and new rooms, and that account can read your texts. Calls still need the open connection.
+  3. **Let the phones wake each other for calls:** the phone that starts the call pings your ntfy server itself. It does nothing for replies from Element.
+- **If push is added later:** by default Tuwunel refuses to send pushes to a private address like 192.168.x.x. An ntfy server at home needs an exception in Tuwunel's `ip_range_denylist`.

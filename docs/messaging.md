@@ -54,6 +54,79 @@ What we found by inspecting `GrapheneOS/Messaging` on 2026-11-08:
 - **Simple version:** the phone signs in as a dedicated bridge account and needs no server setup. **Later:** an optional appservice on your server, so each contact appears as their own Matrix user.
 - Prior art: an older open-source app, SmsMatrix, did a basic version of this.
 
+#### Where stage 1 is (2026-12-22)
+
+> **TL;DR:** works in 1.10.3-sama7, **end-to-end encrypted**. The homeserver stores the texts but can't read them. Tested on an emulator with a test homeserver and Element, not on a real phone yet.
+
+**Setting it up**
+
+1. Set up Element on another device with your Matrix account. Element creates your Matrix identity.
+2. In SAM Messages, open Settings → Mirror texts to Matrix, and sign in (see below).
+3. Press **Verify this phone**, accept in Element, and compare the seven pictures. Nothing is copied before this.
+
+**Signing in** (sama9: the browser, the QR code and verifying with Element passed on the emulators, also with only keys on a 240x320 screen. Not tried on a real phone yet.)
+
+Type your server's address, like `example.org`, and press **Continue**. The app shows only the ways your server offers:
+
+| Way | What you do | Best for |
+|---|---|---|
+| **Browser (SSO)** | Sign in on your server's own page. It brings you back to the app. | A phone with a touchscreen |
+| **QR code** | Scan the code with another phone, sign in there, and press Allow. | The flip phone |
+| **Username and password** | Type them in the app. | Servers without SSO |
+
+On a phone without a touchscreen, the QR code comes first.
+
+**What a Tuwunel server needs**
+
+- **Browser:** an identity provider (`[[global.identity_provider]]`). Nothing extra for this app.
+- **QR code:** the same provider, plus the server's public address. Restart Tuwunel after adding it:
+
+  ```toml
+  [global.well_known]
+  client = "https://matrix.example.org"
+  ```
+
+- Without that address, the app says that the server doesn't offer QR codes.
+- `registration_access_token` must not be set, because Matrix apps can't send one.
+- **Optional:** Tuwunel shows an extra "Continue" page after a browser sign-in. To skip it, add this:
+
+  ```toml
+  [global.authentication.oidc]
+  approved_redirect_hosts = ["org.superawesomemagical.messages:"]
+  ```
+
+**How it works**
+
+- **One account, both sides.** You sign in with your own Matrix account. Each text conversation gets its own encrypted room.
+- **Only devices you verified can read the texts.** A new sign-in to your account gets nothing until you verify it.
+- **Sending replies as texts** is a separate switch, **off** until you turn it on, because anyone who can use one of your verified devices could then text from your number. It goes back to off every time you sign in.
+- **What gets sent as a text:** only a plain message you typed, encrypted, from a verified device, in a room this app made. Never edits, files, notices or unencrypted messages. A refused message gets a note in the room.
+- **Late replies:** if the phone was offline for more than an hour, it doesn't send the old reply. It says so in the room.
+- **Never sent twice:** a reply is marked as handled before it's sent. If the phone dies at that exact moment, the reply is lost instead of doubled.
+- **No connection:** copies wait on the phone (up to 500) and go out by themselves later, also after a restart. One that is over two minutes late shows when the text really came.
+- **If a text fails,** a note appears in the room.
+- **Picture messages** (sama12, not built or tried yet): pictures, videos and other files from MMS are copied too. The phone encrypts each file before it uploads it.
+- **Group messages** (sama12): each group gets one room, and each message starts with the sender's name. **A reply typed there goes to the whole group.** If group messages are switched off in the app, everyone gets it separately.
+- **A file that can't be copied** (too big for your server, or already deleted) becomes a short note, so the texts after it still arrive. The limit is what your server allows, and never more than 25 MB.
+- **If you leave a room** in Element, the next text makes a new one.
+- **If you reset your Matrix identity,** copying pauses and a notification asks you to verify again. Texts from the pause are copied after that.
+- **Key backup:** if your account has one, the phone adds its keys, so a new Element can read older texts.
+- **Battery:** replies need a constant connection, so Android shows a quiet notification while that switch is on.
+- **If the server signs you out,** the phone shows a notification and stops copying.
+- **Needs https** with a certificate the phone already trusts.
+
+**What the homeserver can still see:** the phone numbers in each room's name, when messages were sent, and how big a file is. Not what they say or show.
+
+**Not yet:** a picture or file you send in Element doesn't go out as a picture message, only text does. Signing out and in again makes new rooms. Push through ntfy can't replace the open connection yet (D110).
+
+#### Calls on both phones (D108)
+
+> **TL;DR:** a call to your main phone also rings on your other phone, and your other phone can call from the main one's number. Written in 1.10.3-sama10; sama11 (not built yet) fixes *Main number* when Android had just stopped the app. Tested between two emulators through a relay: ringing, answering, sound both ways, taking the call back on the main phone, hanging up from either end, declining, answering on the main phone, missed calls, calling out, keypad tones, and 911 staying on the phone you dial it on. **Not tried on real phones or with a real call yet.** Off until you turn it on.
+
+It uses the same Matrix sign-in as the text sync, on the same account, and only between devices you verified. The main phone has to run our ROM. The other phone only needs SAM Messages.
+
+Setting it up, the relay server, and what can go wrong: `docs/calls-on-both-phones.md` (it comes with the ROM side of D108).
+
 ### Stage 2: full Matrix chats in the same inbox
 
 - Matrix rooms show up next to SMS threads, with a clear icon on each conversation and filters.
@@ -63,14 +136,16 @@ What we found by inspecting `GrapheneOS/Messaging` on 2026-11-08:
 
 - **The send channel is always visible:** "Sending as SMS" or "Sending via Matrix". **The app never switches channels silently.**
 - **The Matrix part stays completely off until you sign in,** so network-connected code only runs if you choose it.
-- **Push** goes through UnifiedPush and your own ntfy server, tying into the homelab profile.
+- **Push** (with stage 2) goes through UnifiedPush and your own ntfy server, tying into the homelab profile. It works for messages from other people, not for your own account's (D110).
 - Keep the sync backend pluggable, so XMPP can be added later (backlog).
 
 ## Extras for autistic and ADHD users
 
-- Reply templates for common responses.
-- Scheduled send, so you can write now and send at a sensible hour.
-- A short undo-send window (a few seconds) to catch impulsive sends.
+In 1.10.3-sama6, tested on an emulator with keys only:
+
+- Reply templates for common responses ("Quick replies").
+- Scheduled send, so you can write now and send at a sensible hour. If the phone was off at that time, the text goes out late, once the phone is on again. (Before sama13 it could be dropped without a word.)
+- A short undo-send window (a few seconds) to catch impulsive sends. **Off** until you turn it on. Texts to emergency numbers (911, 112, 999, 000, 988 and your phone's own list) always go out at once.
 - "Read later", which marks a thread to come back to without leaving it unread forever.
 
 ## Sources

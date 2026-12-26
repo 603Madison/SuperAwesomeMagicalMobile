@@ -115,7 +115,7 @@ if [ $mode != install ]; then
     good "key helper is off (the mail key does what it did before)"
   fi
   if [ $mode = remove ]; then
-    for p in "$HOME_PKG" org.superawesomemagical.flip.store "$MSG_PKG" app.northvane.mini com.music.mini; do
+    for p in "$HOME_PKG" org.superawesomemagical.flip.store org.superawesomemagical.flip.wifi "$MSG_PKG" app.northvane.mini com.music.mini; do
       sh_ pm list packages "$p" | grep -q "package:$p\$" || continue
       adb uninstall "$p" >/dev/null 2>&1 && good "removed $p" || bad "couldn't remove $p"
     done
@@ -152,6 +152,12 @@ else
   if sh_ pm list packages org.superawesomemagical.flip.store | grep -q 'package:org.superawesomemagical.flip.store$'; then
     sh_ appops set org.superawesomemagical.flip.store REQUEST_INSTALL_PACKAGES allow >/dev/null
     good "SAM Store may install apps (the phone still asks you to confirm each one)"
+  fi
+
+  # A call to the main phone (D108) has to come up on top of whatever is open. Harmless on
+  # older copies of SAM Messages, which don't ask for this.
+  if sh_ pm list packages "$MSG_PKG" | grep -q "package:$MSG_PKG\$"; then
+    sh_ appops set "$MSG_PKG" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1 || true
   fi
 
 # --- 3. Home screen ------------------------------------------------------------------------

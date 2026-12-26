@@ -1,0 +1,1980 @@
+From 28d8842dfe657f1ebf0b75f8bdee546ca8604316 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 17:58:20 -0500
+Subject: [PATCH] Encrypt the Matrix copies end to end, and never lose one
+
+Matrix rooms are encrypted with matrix-rust-sdk's crypto library. Nothing is
+copied until this phone and Element have compared emoji. Keys only go to
+verified devices, and only encrypted messages from those can become texts.
+
+Copies wait on the phone until the homeserver has them, also through a
+restart, a lost connection or a pause to verify again.
+---
+ app/build.gradle.kts                          |   6 +
+ app/proguard-rules.pro                        |   8 +
+ app/src/main/AndroidManifest.xml              |  13 +
+ .../fossify/messages/matrix/MatrixCopies.kt   |  37 ++
+ .../fossify/messages/matrix/MatrixCrypto.kt   | 259 ++++++++++
+ .../org/fossify/messages/matrix/MatrixHttp.kt |  89 ++++
+ .../fossify/messages/matrix/MatrixManager.kt  | 457 +++++++++++++-----
+ .../fossify/messages/matrix/MatrixOutbox.kt   |  36 ++
+ .../fossify/messages/matrix/MatrixReplies.kt  |  69 ++-
+ .../messages/matrix/MatrixSignInActivity.kt   |  44 +-
+ .../messages/matrix/MatrixSyncService.kt      |   5 +-
+ .../messages/matrix/MatrixVerification.kt     | 216 +++++++++
+ .../messages/matrix/MatrixVerifyActivity.kt   | 113 +++++
+ app/src/main/res/values/strings.xml           |  26 +-
+ .../messages/matrix/MatrixCopiesTest.kt       |  21 +
+ .../messages/matrix/MatrixRepliesTest.kt      |  52 +-
+ gradle/libs.versions.toml                     |   4 +
+ 17 files changed, 1287 insertions(+), 168 deletions(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixOutbox.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerification.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt
+ create mode 100644 app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 2ca593e8..da889a31 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -37,6 +37,10 @@ android {
+         targetSdk = project.libs.versions.app.build.targetSDK.get().toInt()
+         versionName = project.property("VERSION_NAME").toString()
+         versionCode = project.property("VERSION_CODE").toString().toInt()
++        // SuperAwesomeMagicalMobile: the encryption library is big, so builds can pick: -PABIS=arm64-v8a
++        ndk {
++            abiFilters += (project.findProperty("ABIS")?.toString() ?: "arm64-v8a,armeabi-v7a,x86_64").split(",")
++        }
+         ksp {
+             arg("room.schemaLocation", "$projectDir/schemas")
+         }
+@@ -154,6 +158,8 @@ dependencies {
+     implementation(libs.ez.vcard)
+     implementation(libs.kotlinx.serialization.json)
+     implementation(libs.bundles.room)
++    // SuperAwesomeMagicalMobile: end-to-end encryption for Matrix sync (matrix-rust-sdk, Apache-2.0)
++    implementation(libs.matrix.crypto)
+     ksp(libs.androidx.room.compiler)
+     detektPlugins(libs.compose.detekt)
+ }
+diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
+index e52560d3..90558f20 100644
+--- a/app/proguard-rules.pro
++++ b/app/proguard-rules.pro
+@@ -44,3 +44,11 @@
+ -keepclassmembers,allowobfuscation class ezvcard.parameter.* extends ezvcard.parameter.MediaTypeParameter {
+     <init>(java.lang.String, java.lang.String, java.lang.String);
+ }
++
++# SuperAwesomeMagicalMobile: the Matrix encryption library is called through JNA, which looks up
++# classes, fields and methods by name.
++-keep class com.sun.jna.** { *; }
++-keep class * implements com.sun.jna.** { *; }
++-keep class org.matrix.rustcomponents.sdk.crypto.** { *; }
++-keep class uniffi.** { *; }
++-dontwarn java.awt.**
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index a6f94706..881f57eb 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -113,6 +113,14 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity
++            android:name=".matrix.MatrixVerifyActivity"
++            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
++            android:exported="false"
++            android:label="@string/sama_matrix_verify"
++            android:theme="@style/AppTheme"
++            android:parentActivityName=".matrix.MatrixSignInActivity" />
++
+         <activity
+             android:name=".matrix.MatrixSignInActivity"
+             android:exported="false"
+@@ -193,6 +201,11 @@
+ 
+         <service android:name="com.android.mms.transaction.TransactionService" />
+ 
++        <service
++            android:name=".matrix.MatrixOutboxJob"
++            android:exported="false"
++            android:permission="android.permission.BIND_JOB_SERVICE" />
++
+         <service
+             android:name=".matrix.MatrixSyncService"
+             android:exported="false"
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
+new file mode 100644
+index 00000000..fea87452
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
+@@ -0,0 +1,37 @@
++// SuperAwesomeMagicalMobile: the list of copies waiting to go to Matrix (D83). See MatrixOutboxJob.
++// No Android code in here, so it can be tested on a computer.
++package org.fossify.messages.matrix
++
++import org.json.JSONArray
++import org.json.JSONObject
++
++/** One copy to deliver. [id] is also its transaction id, so sending it twice still makes one message. */
++internal data class MatrixCopy(
++    val id: String,
++    val address: String,
++    /** "incoming", "outgoing", or "status" for a note from the app itself. */
++    val direction: String,
++    val text: String,
++    val at: Long,
++)
++
++/** The saved list. */
++internal object MatrixCopies {
++    const val STATUS = "status"
++    private const val LIMIT = 500
++
++    fun read(json: String?): List<MatrixCopy> {
++        val list = JSONArray(json ?: return emptyList())
++        return (0 until list.length()).map {
++            val one = list.getJSONObject(it)
++            MatrixCopy(one.getString("id"), one.getString("address"), one.getString("direction"),
++                one.getString("text"), one.getLong("at"))
++        }
++    }
++
++    /** Past the limit, the oldest copies go. The texts themselves are still on the phone. */
++    fun write(copies: List<MatrixCopy>): String = JSONArray(copies.takeLast(LIMIT).map {
++        JSONObject().put("id", it.id).put("address", it.address).put("direction", it.direction)
++            .put("text", it.text).put("at", it.at)
++    }).toString()
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+new file mode 100644
+index 00000000..c30f4d27
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+@@ -0,0 +1,259 @@
++// SuperAwesomeMagicalMobile: end-to-end encryption for Matrix sync (D83).
++//
++// The cryptography is matrix-rust-sdk's (Apache-2.0), the engine Element uses, through its official
++// Kotlin bindings. This file only carries its requests to the homeserver and back.
++//
++// Two rules hold everywhere:
++//  - Room keys only go to devices YOU verified. A device someone else adds to your account gets nothing.
++//  - A message only counts as yours if it came encrypted from one of those devices.
++package org.fossify.messages.matrix
++
++import android.content.Context
++import android.util.Log
++import org.json.JSONArray
++import org.json.JSONObject
++import org.matrix.rustcomponents.sdk.crypto.BackupRecoveryKey
++import org.matrix.rustcomponents.sdk.crypto.DecryptionException
++import org.matrix.rustcomponents.sdk.crypto.DeviceLists
++import org.matrix.rustcomponents.sdk.crypto.EncryptionSettings
++import org.matrix.rustcomponents.sdk.crypto.EventEncryptionAlgorithm
++import org.matrix.rustcomponents.sdk.crypto.HistoryVisibility
++import org.matrix.rustcomponents.sdk.crypto.OlmMachine
++import org.matrix.rustcomponents.sdk.crypto.OutgoingVerificationRequest
++import org.matrix.rustcomponents.sdk.crypto.Request
++import org.matrix.rustcomponents.sdk.crypto.RequestType
++import org.matrix.rustcomponents.sdk.crypto.ShieldColor
++import org.matrix.rustcomponents.sdk.crypto.UserIdentity
++import uniffi.matrix_sdk_crypto.DecryptionSettings
++import uniffi.matrix_sdk_crypto.TrustRequirement
++import java.io.File
++import java.security.MessageDigest
++import java.util.concurrent.atomic.AtomicLong
++
++internal class MatrixCrypto private constructor(
++    val session: MatrixSession,
++    val machine: OlmMachine,
++) : AutoCloseable {
++    // The library asks for its requests to be carried one batch at a time.
++    private val outgoing = Any()
++    private val trust = DecryptionSettings(TrustRequirement.CROSS_SIGNED)
++
++    /** What became of one encrypted message. */
++    sealed interface Opened {
++        class Clear(val event: JSONObject) : Opened
++        /** The key isn't here yet. It often arrives a moment later. */
++        object NoKeyYet : Opened
++        /** Damaged, or not from a device you verified. */
++        object NotTrusted : Opened
++    }
++
++    // ------------------------------------------------------------------ Who can be trusted
++
++    /** Uploads this phone's keys and learns about your other devices. */
++    fun prepare() {
++        machine.updateTrackedUsers(listOf(session.userId))
++        carryRequests()
++    }
++
++    /** Whether your account has the identity that Element sets up. Without it nothing can be verified. */
++    fun hasIdentity(): Boolean = machine.getIdentity(session.userId, 0u) != null
++
++    /** You compared the emoji on this phone, and your account vouches for this phone in return. */
++    fun isVerified(): Boolean {
++        val own = machine.getIdentity(session.userId, 0u) as? UserIdentity.Own ?: return false
++        return own.trustsOurOwnDevice && !own.hasVerificationViolation && machine.isIdentityVerified(session.userId)
++    }
++
++    // ------------------------------------------------------------------ Messages
++
++    /** Encrypts [content] for the verified devices in the room. Returns the m.room.encrypted content. */
++    fun encrypt(roomId: String, content: JSONObject): String = synchronized(outgoing) {
++        val members = ask("GET", "v3/rooms/${MatrixHttp.enc(roomId)}/joined_members", null)
++            .json?.optJSONObject("joined")?.keys()?.asSequence()?.toList().orEmpty()
++        machine.updateTrackedUsers(members)
++        carryRequests()
++        // Your keys may just have changed (say, you reset your identity in Element).
++        check(isVerified()) { "this phone isn't verified" }
++        machine.getMissingSessions(members)?.let(::carry)
++        machine.shareRoomKey(roomId, members, KEY_RULES).forEach(::carry)
++        machine.encrypt(roomId, "m.room.message", content.toString())
++    }
++
++    fun open(event: JSONObject, roomId: String): Opened = try {
++        val result = machine.decryptRoomEvent(event.toString(), roomId, false, true, trust)
++        if (result.shieldState.color == ShieldColor.NONE) Opened.Clear(JSONObject(result.clearEvent)) else Opened.NotTrusted
++    } catch (_: DecryptionException.MissingRoomKey) {
++        Opened.NoKeyYet
++    } catch (e: DecryptionException) {
++        Log.w(TAG, "couldn't read an encrypted message: ${e.javaClass.simpleName}")
++        Opened.NotTrusted
++    }
++
++    // ------------------------------------------------------------------ Sync
++
++    /** Takes in the key traffic of a /sync answer, then sends whatever that calls for. */
++    fun receive(sync: JSONObject, nextBatch: String) {
++        val devices = sync.optJSONObject("device_lists")
++        val counts = sync.optJSONObject("device_one_time_keys_count")
++        val result = machine.receiveSyncChanges(
++            // The whole object, not just the list inside it. (An empty list happens to be accepted too.)
++            events = (sync.optJSONObject("to_device") ?: JSONObject().put("events", JSONArray())).toString(),
++            deviceChanges = DeviceLists(strings(devices?.optJSONArray("changed")), strings(devices?.optJSONArray("left"))),
++            keyCounts = counts?.keys()?.asSequence()?.associateWith { counts.optInt(it) }.orEmpty(),
++            unusedFallbackKeys = sync.optJSONArray("device_unused_fallback_key_types")?.let(::strings),
++            nextBatchToken = nextBatch,
++            decryptionSettings = trust,
++        )
++        carryRequests()
++        result.toDeviceEvents.forEach { raw ->
++            val event = runCatching { JSONObject(raw) }.getOrNull()
++            if (event?.optString("type") == "m.secret.send") {
++                event.optJSONObject("content")?.optString("secret")?.takeIf { it.isNotEmpty() }?.let(::tryBackupKey)
++            }
++        }
++    }
++
++    private fun strings(array: JSONArray?): List<String> =
++        if (array == null) emptyList() else (0 until array.length()).map { array.getString(it) }
++
++    /** Sends everything the library has waiting. Answers can lead to new requests, so look again. */
++    fun carryRequests() = synchronized(outgoing) {
++        repeat(MAX_ROUNDS) {
++            val requests = machine.outgoingRequests()
++            if (requests.isEmpty()) return@synchronized
++            requests.forEach(::carry)
++        }
++    }
++
++    private fun carry(request: Request) {
++        when (request) {
++            is Request.KeysUpload ->
++                done(request.requestId, RequestType.KEYS_UPLOAD, ask("POST", "v3/keys/upload", withoutNulls(request.body)))
++            is Request.KeysQuery -> {
++                val users = JSONObject().apply { request.users.forEach { put(it, JSONArray()) } }
++                done(request.requestId, RequestType.KEYS_QUERY,
++                    ask("POST", "v3/keys/query", JSONObject().put("device_keys", users).toString()))
++            }
++            is Request.KeysClaim -> {
++                val wanted = JSONObject(request.oneTimeKeys as Map<*, *>)
++                done(request.requestId, RequestType.KEYS_CLAIM,
++                    ask("POST", "v3/keys/claim", JSONObject().put("one_time_keys", wanted).put("timeout", 10_000).toString()))
++            }
++            is Request.ToDevice ->
++                done(request.requestId, RequestType.TO_DEVICE, toDevice(request.eventType, request.requestId, request.body))
++            is Request.SignatureUpload ->
++                done(request.requestId, RequestType.SIGNATURE_UPLOAD, uploadSignatures(request.body))
++            is Request.KeysBackup ->
++                done(request.requestId, RequestType.KEYS_BACKUP,
++                    ask("PUT", "v3/room_keys/keys?version=${MatrixHttp.enc(request.version)}", "{\"rooms\":${request.rooms}}"))
++            // Only used for verifying other people, which this app doesn't do.
++            is Request.RoomMessage -> Log.w(TAG, "skipped a request to write in a room")
++        }
++    }
++
++    fun carry(request: OutgoingVerificationRequest) {
++        when (request) {
++            is OutgoingVerificationRequest.ToDevice ->
++                done(request.requestId, RequestType.TO_DEVICE, toDevice(request.eventType, request.requestId, request.body))
++            is OutgoingVerificationRequest.InRoom -> Log.w(TAG, "skipped a verification step in a room")
++        }
++    }
++
++    /** The library writes "nothing new" as null, but servers refuse a null here. */
++    private fun withoutNulls(body: String) = JSONObject(body).apply {
++        keys().asSequence().toList().filter(::isNull).forEach(::remove)
++    }.toString()
++
++    fun uploadSignatures(body: String) = ask("POST", "v3/keys/signatures/upload", body)
++
++    private fun toDevice(type: String, id: String, messages: String) =
++        ask("PUT", "v3/sendToDevice/${MatrixHttp.enc(type)}/${MatrixHttp.enc(id)}", "{\"messages\":$messages}")
++
++    private fun done(id: String, type: RequestType, answer: MatrixHttp.Answer) =
++        machine.markRequestAsSent(id, type, answer.text)
++
++    private fun ask(method: String, path: String, body: String?) =
++        MatrixHttp.ask(method, "${session.base}/_matrix/client/$path", body, session.token)
++
++    // ------------------------------------------------------------------ Key backup
++
++    // Your verified devices send this phone your account's backup key when it asks. With it, a new
++    // Element you sign in to later can read the older texts too.
++    private fun tryBackupKey(secret: String) {
++        try {
++            val key = BackupRecoveryKey.fromBase64(secret)
++            val info = ask("GET", "v3/room_keys/version", null).json ?: return
++            val public = key.megolmV1PublicKey()
++            if (info.optString("algorithm") != public.backupAlgorithm ||
++                info.optJSONObject("auth_data")?.optString("public_key") != public.publicKey) return
++            val version = info.getString("version")
++            machine.saveRecoveryKey(key, version)
++            machine.enableBackupV1(public, version)
++            Log.i(TAG, "key backup is on")
++            backUp()
++        } catch (e: Exception) {
++            // Not a backup key (your other secrets arrive the same way), or no backup on the server.
++            Log.i(TAG, "a received secret isn't a usable backup key: ${e.javaClass.simpleName}")
++        }
++    }
++
++    /** Copies new room keys to your encrypted key backup, if your account has one. Never throws. */
++    fun backUp() {
++        try {
++            synchronized(outgoing) {
++                if (!machine.backupEnabled()) return
++                repeat(MAX_ROUNDS) { carry(machine.backupRoomKeys() ?: return) }
++            }
++        } catch (e: MatrixHttpException) {
++            Log.w(TAG, "key backup failed", e)
++            // The backup was deleted or replaced. Asking again gets the new key.
++            if (e.errorCode == "M_WRONG_ROOM_KEYS_VERSION" || e.code == 404) {
++                machine.disableBackup()
++                machine.queryMissingSecretsFromOtherSessions()
++            }
++        } catch (e: Exception) {
++            Log.w(TAG, "key backup failed", e)
++        }
++    }
++
++    override fun close() = machine.close()
++
++    companion object {
++        private const val TAG = "SamaMatrix"
++        private const val FOLDER = "matrix-crypto"
++        private const val MAX_ROUNDS = 5
++
++        private val KEY_RULES = EncryptionSettings(
++            algorithm = EventEncryptionAlgorithm.MEGOLM_V1_AES_SHA2,
++            rotationPeriod = 7UL * 24UL * 3600UL,
++            rotationPeriodMsgs = 100UL,
++            historyVisibility = HistoryVisibility.SHARED,
++            onlyAllowTrustedDevices = true,
++            errorOnVerifiedUserProblem = false,
++        )
++
++        /**
++         * Opens this sign-in's keys, making them the first time. They're tied to one device on the
++         * server and never leave the phone (Android keeps this folder out of backups), so any other
++         * sign-in's keys are deleted here.
++         */
++        fun open(context: Context, session: MatrixSession): MatrixCrypto {
++            val name = MessageDigest.getInstance("SHA-256")
++                .digest("${session.base}|${session.userId}|${session.deviceId}".toByteArray())
++                .take(16).joinToString("") { "%02x".format(it) }
++            val root = File(context.noBackupFilesDir, FOLDER)
++            root.listFiles()?.filter { it.name != name }?.forEach { it.deleteRecursively() }
++            val folder = File(root, name).apply { mkdirs() }
++            val machine = try {
++                OlmMachine(session.userId, session.deviceId, folder.path, null)
++            } catch (e: LinkageError) {
++                throw IllegalStateException("no encryption library for this kind of phone", e)
++            }
++            return MatrixCrypto(session, machine)
++        }
++
++        fun deleteAll(context: Context) {
++            File(context.noBackupFilesDir, FOLDER).deleteRecursively()
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt
+new file mode 100644
+index 00000000..663e8940
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt
+@@ -0,0 +1,89 @@
++// SuperAwesomeMagicalMobile: the Matrix Client-Server API over plain HTTPS (D83).
++package org.fossify.messages.matrix
++
++import android.content.SharedPreferences
++import org.json.JSONObject
++import java.io.BufferedReader
++import java.io.IOException
++import java.net.HttpURLConnection
++import java.net.URL
++import java.net.URLEncoder
++
++/** One sign-in: which server, who, and which device the server thinks this phone is. */
++internal data class MatrixSession(val base: String, val token: String, val userId: String, val deviceId: String) {
++    companion object {
++        const val KEY_HOMESERVER = "homeserver"    // normalised base URL, e.g. https://matrix.example.org
++        const val KEY_TOKEN = "access_token"
++        const val KEY_USER_ID = "user_id"          // @me:example.org
++        const val KEY_DEVICE_ID = "device_id"
++
++        fun read(prefs: SharedPreferences): MatrixSession? {
++            fun value(key: String) = prefs.getString(key, null)?.takeIf { it.isNotEmpty() }
++            return MatrixSession(
++                value(KEY_HOMESERVER) ?: return null,
++                value(KEY_TOKEN) ?: return null,
++                value(KEY_USER_ID) ?: return null,
++                value(KEY_DEVICE_ID) ?: return null,
++            )
++        }
++    }
++}
++
++/** The server answered, but not with success. */
++internal class MatrixHttpException(val code: Int, val errorCode: String, what: String) : IOException("$what -> $code $errorCode")
++
++internal object MatrixHttp {
++    class Answer(val code: Int, val text: String) {
++        val ok get() = code in 200..299
++
++        // A proxy's error page isn't JSON; the code already says it failed.
++        val json: JSONObject? by lazy { if (text.isEmpty()) JSONObject() else runCatching { JSONObject(text) }.getOrNull() }
++    }
++
++    /** Like [call], but anything except success throws. Returns the answer as the server wrote it. */
++    fun ask(method: String, url: String, body: String?, token: String?): Answer {
++        val answer = call(method, url, body, token)
++        if (!answer.ok) {
++            throw MatrixHttpException(
++                answer.code, answer.json?.optString("errcode").orEmpty(),
++                "Matrix $method ${url.substringAfter("/_matrix").substringBefore('?')}"
++            )
++        }
++        return answer
++    }
++
++    /**
++     * One HTTP call. Throws if there's no connection. The access token goes in the Authorization
++     * header, never the URL, so it can't leak into logs. [onOpen] gets the connection, so that a
++     * long wait can be cut short from another thread.
++     */
++    fun call(
++        method: String,
++        url: String,
++        body: String?,
++        token: String?,
++        readTimeout: Int = 20_000,
++        onOpen: (HttpURLConnection) -> Unit = {},
++    ): Answer {
++        val conn = URL(url).openConnection() as HttpURLConnection
++        return try {
++            conn.requestMethod = method
++            conn.connectTimeout = 15_000
++            conn.readTimeout = readTimeout
++            token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
++            onOpen(conn)
++            if (body != null) {
++                conn.setRequestProperty("Content-Type", "application/json")
++                conn.doOutput = true
++                conn.outputStream.use { it.write(body.toByteArray()) }
++            }
++            val code = conn.responseCode
++            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
++            Answer(code, stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty())
++        } finally {
++            conn.disconnect()
++        }
++    }
++
++    fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index 96718fc0..f9054248 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -3,17 +3,17 @@
+ // texts show up on your other device (the main phone) and in Element on the desktop. This is the
+ // cross-device sync backbone for the "main device + mini companion" setup.
+ //
+-// OFF until you sign in, so no network-connected Matrix code runs unless you choose it. The app
+-// never switches a thread to Matrix silently; SMS still sends as SMS, and this only mirrors a copy.
++// OFF until you sign in and verify this phone, so no network-connected Matrix code runs unless you
++// choose it. The app never switches a thread to Matrix silently; SMS still sends as SMS, and this
++// only mirrors a copy.
+ //
+ // Replies (off by default): with "Send my Matrix replies as texts" on, what you type in one of those
+ // rooms goes out as a text from this phone. MatrixSyncService keeps the connection; MatrixReplies
+ // picks the messages that count.
+ //
+-// Implemented against the Matrix Client-Server HTTP API (plain HTTPS + JSON, no extra libraries).
+-// Note: this stage does not add client-side end-to-end encryption; it talks to your own homeserver
+-// over TLS. E2EE via matrix-rust-sdk is the planned upgrade (docs/messaging.md). Because it's your
+-// own server and your own account mirroring your own SMS, stage 1 is about getting the sync working.
++// Everything written to a room is end-to-end encrypted (MatrixCrypto). There's no unencrypted
++// fallback: if a copy can't be encrypted, it isn't sent. Room names still show the phone number to
++// the server, because Matrix doesn't encrypt those.
+ package org.fossify.messages.matrix
+ 
+ import android.app.NotificationChannel
+@@ -22,6 +22,7 @@ import android.app.PendingIntent
+ import android.content.Context
+ import android.content.Intent
+ import android.telephony.PhoneNumberUtils
++import android.text.format.DateUtils
+ import android.util.Log
+ import androidx.core.app.NotificationCompat
+ import com.klinker.android.send_message.Settings
+@@ -44,12 +45,12 @@ import org.fossify.messages.messaging.isShortCodeWithLetters
+ import org.fossify.messages.messaging.sendMessageCompat
+ import org.json.JSONArray
+ import org.json.JSONObject
+-import java.io.BufferedReader
++import java.io.IOException
+ import java.net.HttpURLConnection
+-import java.net.URL
+-import java.net.URLEncoder
++import java.util.UUID
+ import java.util.concurrent.Executors
+ import java.util.concurrent.atomic.AtomicLong
++import java.util.concurrent.locks.ReentrantLock
+ 
+ /**
+  * The single entry point the rest of the app calls. Everything here is a no-op until Matrix is
+@@ -62,47 +63,108 @@ import java.util.concurrent.atomic.AtomicLong
+ object MatrixManager {
+     private const val TAG = "SamaMatrix"
+     private const val PREFS = "sama_matrix"
+-    private const val KEY_HOMESERVER = "homeserver"    // normalised base URL, e.g. https://matrix.example.org
+-    private const val KEY_TOKEN = "access_token"
+-    private const val KEY_USER_ID = "user_id"          // @me:example.org
+-    private const val KEY_DEVICE_ID = "device_id"
++    private const val KEY_HOMESERVER = MatrixSession.KEY_HOMESERVER
++    private const val KEY_TOKEN = MatrixSession.KEY_TOKEN
++    private const val KEY_USER_ID = MatrixSession.KEY_USER_ID
++    private const val KEY_DEVICE_ID = MatrixSession.KEY_DEVICE_ID
++    private const val KEY_VERIFIED = "verified"        // you compared the emoji with Element. false: paused, verify again
+     private const val KEY_ROOMS = "rooms"              // JSON { "<address>": "<room_id>" }
++    private const val KEY_ENCRYPTED = "encrypted_rooms" // rooms known to have encryption switched on
+ 
+     private const val KEY_SEND_REPLIES = "send_replies" // off unless you turn it on
++    private const val KEY_REPLIES_READY = "replies_ready" // false until we know where "now" is
+     private const val KEY_SINCE = "since"              // where the last sync stopped
+-    private const val KEY_HANDLED = "handled"          // JSON [ "<event id>" ]: never sent twice
+-    private const val HANDLED_LIMIT = 300
++    private const val KEY_HANDLED = "handled"          // JSON [ "<fingerprint>" ]: never sent twice
++    private const val KEY_WAITING = "waiting"          // JSON: replies whose key hasn't arrived yet
++    private const val KEY_OUTBOX = "outbox"            // JSON: copies the homeserver doesn't have yet
++    private const val LATE_COPY_MS = 2 * 60_000L
++    private const val HANDLED_LIMIT = 2000
++    private const val WAITING_LIMIT = 50
+     private const val TIMELINE_LIMIT = 100
+     private const val POLL_MS = 180_000
+     private const val ALERT_CHANNEL = "sama_matrix_alerts"
+     private const val ALERT_ID = 0x5a4e
++    private const val VERIFY_ALERT_ID = 0x5a4f
+ 
+     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "sama-matrix").apply { isDaemon = true } }
+     private val txn = AtomicLong(System.currentTimeMillis())
+ 
+-    // Guards the "already handled" list and the sync position.
++    // Guards the settings that sync and the screens both change.
+     private val syncLock = Any()
+ 
++    // One /sync at a time: each answer holds keys that are delivered only once.
++    private val syncTurn = ReentrantLock()
++
++    @Volatile
++    private var openPoll: HttpURLConnection? = null
++
++    private val cryptoLock = Any()
++    private var openCrypto: MatrixCrypto? = null
++
+     // True on the thread that is sending a reply from Matrix: the room already has that message.
+     private val sendingReply = ThreadLocal<Boolean>()
+ 
+     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+ 
++    private fun session(context: Context) = MatrixSession.read(prefs(context))
++
+     /** Whether Matrix is configured and signed in. False by default. */
+-    fun isEnabled(context: Context): Boolean = !prefs(context).getString(KEY_TOKEN, null).isNullOrEmpty()
++    fun isEnabled(context: Context): Boolean = session(context) != null
++
++    /** Whether you verified this phone with Element. Nothing is copied before that. */
++    fun isVerified(context: Context): Boolean = isEnabled(context) && prefs(context).getBoolean(KEY_VERIFIED, false)
++
++    /** Verified now, or it was and only needs verifying again. Copies wait for that; before the first time, none are kept. */
++    private fun keepsCopies(context: Context) = isEnabled(context) && prefs(context).contains(KEY_VERIFIED)
+ 
+     /** Whether replies typed in Matrix go out as texts. Needs its own switch as well as sign-in. */
+     fun sendsReplies(context: Context): Boolean =
+-        isEnabled(context) && prefs(context).getBoolean(KEY_SEND_REPLIES, false)
++        isVerified(context) && prefs(context).getBoolean(KEY_SEND_REPLIES, false)
+ 
+     fun setSendsReplies(context: Context, on: Boolean) {
+         synchronized(syncLock) {
+-            // Forget the position either way, so nothing typed while it was off is ever sent.
+-            prefs(context).edit().putBoolean(KEY_SEND_REPLIES, on).remove(KEY_SINCE).apply()
++            // Start afresh either way, so nothing typed while it was off is ever sent.
++            prefs(context).edit().putBoolean(KEY_SEND_REPLIES, on)
++                .remove(KEY_REPLIES_READY).remove(KEY_WAITING).apply()
+         }
++        cancelWait()
+         MatrixSyncService.update(context)
+     }
+ 
++    /** Ends a sync that's waiting for news, so the next one starts with the current settings. */
++    fun cancelWait() {
++        val poll = openPoll ?: return
++        Thread { runCatching { poll.disconnect() } }.start()
++    }
++
++    /** The encryption keys for the current sign-in, or null if signed out. Not for the main thread. */
++    internal fun crypto(context: Context): MatrixCrypto? = synchronized(cryptoLock) {
++        val session = session(context)
++        openCrypto?.let { if (it.session == session) return it }
++        openCrypto?.close()
++        openCrypto = null
++        if (session == null) return null
++        MatrixCrypto.open(context.applicationContext, session).also { openCrypto = it }
++    }
++
++    /** Deletes the keys of a sign-in that ended. They're no use for the next one. */
++    private fun forgetCrypto(context: Context) = synchronized(cryptoLock) {
++        if (session(context) != null) return@synchronized
++        openCrypto?.close()
++        openCrypto = null
++        MatrixCrypto.deleteAll(context)
++    }
++
++    /** Called once the emoji matched and your account vouches for this phone. */
++    internal fun markVerified(context: Context, session: MatrixSession): Boolean = synchronized(syncLock) {
++        if (session(context) != session) return false
++        prefs(context).edit().putBoolean(KEY_VERIFIED, true).commit()
++        context.notificationManager.cancel(VERIFY_ALERT_ID)
++        // Whatever was waiting from before (say, you had reset your identity) can go now.
++        deliverSoon(context.applicationContext)
++        true
++    }
++
+     data class Config(val homeserver: String, val userId: String)
+ 
+     /** The saved homeserver/account, or null if Matrix was never set up. */
+@@ -126,40 +188,100 @@ object MatrixManager {
+     }
+ 
+     /** Says so in the room when a text didn't go out, because the copy there looks sent. */
+-    fun noteSendFailed(context: Context, address: String) {
+-        if (!isEnabled(context) || address.isBlank()) return
++    fun noteSendFailed(context: Context, address: String) =
++        enqueue(context, address, MatrixCopies.STATUS, context.getString(R.string.sama_matrix_note_failed))
++
++    // Your own account mirrors both sides, so mark the direction: an incoming text is shown as-is,
++    // your reply is prefixed so you can tell them apart in Element.
++    private fun mirror(context: Context, address: String, body: String, incoming: Boolean) =
++        if (incoming) enqueue(context, address, "incoming", body) else enqueue(context, address, "outgoing", "↩ $body")
++
++    /** Writes a copy down, then tries to deliver it. If that fails, MatrixOutboxJob tries again. */
++    private fun enqueue(context: Context, address: String, direction: String, text: String) {
++        if (address.isBlank()) return
++        val app = context.applicationContext
++        val copy = MatrixCopy("sama-${UUID.randomUUID()}", address, direction, text, System.currentTimeMillis())
++        synchronized(syncLock) {
++            if (!keepsCopies(app)) return
++            saveCopies(app, copies(app) + copy)
++        }
++        deliverSoon(app)
++    }
++
++    /** Delivers now if possible. The job covers the rest: no connection, or the app gets closed. */
++    private fun deliverSoon(app: Context) {
++        try {
++            MatrixOutboxJob.schedule(app)
++        } catch (e: Exception) {
++            Log.w(TAG, "couldn't plan a retry", e)
++        }
++        deliverCopies(app) {}
++    }
++
++    private fun copies(context: Context) = MatrixCopies.read(prefs(context).getString(KEY_OUTBOX, null))
++
++    private fun saveCopies(context: Context, copies: List<MatrixCopy>) {
++        prefs(context).edit().putString(KEY_OUTBOX, MatrixCopies.write(copies)).apply()
++    }
++
++    /** Delivers the waiting copies in order. [done] gets false if some are left to try later. */
++    internal fun deliverCopies(context: Context, done: (Boolean) -> Unit) {
+         val app = context.applicationContext
+         io.execute {
+-            try {
+-                knownRoom(app, address)?.let { notice(app, it, app.getString(R.string.sama_matrix_note_failed)) }
++            val finished = try {
++                // While this phone isn't verified, they wait. Verifying it delivers them.
++                if (isVerified(app) && copies(app).isNotEmpty()) {
++                    catchUp(app)
++                    while (true) {
++                        val copy = synchronized(syncLock) { if (isVerified(app)) copies(app).firstOrNull() else null } ?: break
++                        deliver(app, copy)
++                        synchronized(syncLock) { saveCopies(app, copies(app).filter { it.id != copy.id }) }
++                    }
++                    crypto(app)?.backUp()
++                }
++                true
+             } catch (e: Exception) {
+-                Log.w(TAG, "couldn't report a failed text", e)
++                Log.w(TAG, "couldn't copy to Matrix yet", e)
++                false
+             }
++            done(finished)
+         }
+     }
+ 
+-    private fun mirror(context: Context, address: String, body: String, incoming: Boolean) {
+-        if (!isEnabled(context)) return
+-        val app = context.applicationContext
+-        io.execute {
++    /** Throws if it should be tried again later. */
++    private fun deliver(context: Context, copy: MatrixCopy) {
++        try {
+             try {
+-                val roomId = roomFor(app, address) ?: return@execute
+-                // Your own account mirrors both sides, so mark the direction: an incoming text is
+-                // shown as-is, your reply is prefixed so you can tell them apart in Element.
+-                val text = if (incoming) body else "↩ $body"
+-                val content = JSONObject()
+-                    .put("msgtype", "m.text")
+-                    .put("body", text)
+-                    .put(MatrixReplies.MARKER, JSONObject()
+-                        .put("direction", if (incoming) "incoming" else "outgoing")
+-                        .put("address", address))
+-                send(app, roomId, content)
+-            } catch (e: Exception) {
+-                Log.w(TAG, "couldn't mirror to Matrix", e)
++                deliverTo(context, copy)
++            } catch (e: MatrixHttpException) {
++                if (e.errorCode != "M_FORBIDDEN" || copy.direction == MatrixCopies.STATUS) throw e
++                // You left the room in Element. Start a new one, like for a new number.
++                forgetRoom(context, copy.address)
++                deliverTo(context, copy)
+             }
++        } catch (e: MatrixHttpException) {
++            // Only the homeserver's own "no" is final. Anything else may be a proxy or a restart.
++            if (e.code !in 400..499 || e.code in setOf(401, 408, 429) || !e.errorCode.startsWith("M_")) throw e
++            Log.w(TAG, "the homeserver refused a copy", e)
+         }
+     }
+ 
++    private fun deliverTo(context: Context, copy: MatrixCopy) {
++        val status = copy.direction == MatrixCopies.STATUS
++        val roomId = if (status) knownRoom(context, copy.address) ?: return
++            else roomFor(context, copy.address) ?: throw IOException("couldn't make a room")
++        // Matrix shows when it got the copy, so a late one says when the text really came or went.
++        val text = if (System.currentTimeMillis() - copy.at < LATE_COPY_MS) copy.text else
++            context.getString(R.string.sama_matrix_late_copy, copy.text, DateUtils.formatDateTime(context, copy.at,
++                DateUtils.FORMAT_SHOW_TIME or if (DateUtils.isToday(copy.at)) 0 else DateUtils.FORMAT_SHOW_DATE))
++        val marker = JSONObject().put("direction", copy.direction)
++        if (!status) marker.put("address", copy.address)
++        send(context, roomId, JSONObject()
++            .put("msgtype", if (status) "m.notice" else "m.text")
++            .put("body", text)
++            .put(MatrixReplies.MARKER, marker), copy.id)
++    }
++
+     /** The room id for this SMS address, creating (and remembering) one the first time. */
+     private fun roomFor(context: Context, address: String): String? {
+         knownRoom(context, address)?.let { return it }
+@@ -167,9 +289,34 @@ object MatrixManager {
+         val rooms = JSONObject(prefs(context).getString(KEY_ROOMS, "{}")!!)
+         rooms.put(address, roomId)
+         prefs(context).edit().putString(KEY_ROOMS, rooms.toString()).apply()
++        rememberEncrypted(context, roomId)
+         return roomId
+     }
+ 
++    private fun forgetRoom(context: Context, address: String) {
++        val gone = knownRoom(context, address) ?: return
++        val rooms = JSONObject(prefs(context).getString(KEY_ROOMS, "{}")!!)
++        rooms.keys().asSequence().filter { rooms.getString(it) == gone }.toList().forEach(rooms::remove)
++        prefs(context).edit().putString(KEY_ROOMS, rooms.toString()).apply()
++    }
++
++    private fun rememberEncrypted(context: Context, roomId: String) = synchronized(syncLock) {
++        val known = prefs(context).getStringSet(KEY_ENCRYPTED, emptySet())!!
++        prefs(context).edit().putStringSet(KEY_ENCRYPTED, known + roomId).apply()
++    }
++
++    /** Rooms made before this app had encryption get it switched on. That can't be undone. */
++    private fun requireEncryptedRoom(context: Context, session: MatrixSession, roomId: String) {
++        if (roomId in prefs(context).getStringSet(KEY_ENCRYPTED, emptySet())!!) return
++        val url = "${session.base}/_matrix/client/v3/rooms/${enc(roomId)}/state/m.room.encryption/"
++        val now = MatrixHttp.call("GET", url, null, session.token)
++        if (!now.ok) {
++            if (now.code != 404) throw MatrixHttpException(now.code, now.json?.optString("errcode").orEmpty(), "reading a room's encryption")
++            MatrixHttp.ask("PUT", url, ROOM_ENCRYPTION.toString(), session.token)
++        }
++        rememberEncrypted(context, roomId)
++    }
++
+     /** The room already made for this number, also when it was written differently (+1 603… or 603…). */
+     private fun knownRoom(context: Context, address: String): String? {
+         val rooms = JSONObject(prefs(context).getString(KEY_ROOMS, "{}")!!)
+@@ -188,17 +335,39 @@ object MatrixManager {
+     // ------------------------------------------------------------------ Replies from Matrix
+ 
+     /**
+-     * Waits for the server to have something new (up to three minutes), then sends the replies as
+-     * texts. Returns false if it didn't work and the caller should pause. Call from a background
+-     * thread. [onReplies] runs just before the first text goes out.
++     * Fetches what's new: keys for this phone, and with the replies switch on, replies to send as
++     * texts. Waits up to [waitMs] for the server to have something. Returns false if it didn't work
++     * and the caller should pause. Call from a background thread. [onReplies] runs just before the
++     * first text goes out.
+      */
+-    fun syncOnce(context: Context, onReplies: () -> Unit): Boolean {
+-        val app = context.applicationContext
++    fun syncOnce(context: Context, waitMs: Int = POLL_MS, onReplies: () -> Unit = {}): Boolean {
++        syncTurn.lock()
++        try {
++            return sync(context.applicationContext, waitMs, onReplies)
++        } finally {
++            syncTurn.unlock()
++        }
++    }
++
++    /** A quick look before writing: is there a new device to encrypt for, or a key for us? */
++    private fun catchUp(context: Context) {
++        // Taken means the service is already listening.
++        if (!syncTurn.tryLock()) return
++        try {
++            sync(context, 0) {}
++        } finally {
++            syncTurn.unlock()
++        }
++    }
++
++    private fun sync(app: Context, waitMs: Int, onReplies: () -> Unit): Boolean {
+         val p = prefs(app)
+-        val base = p.getString(KEY_HOMESERVER, null) ?: return false
+-        val token = p.getString(KEY_TOKEN, null) ?: return false
+-        val me = p.getString(KEY_USER_ID, null) ?: return false
++        val session = session(app) ?: return false
++        val me = session.userId
+         val since = p.getString(KEY_SINCE, null)
++        val switchedOn = sendsReplies(app)
++        // The first sync after switching replies on only finds out where "now" is.
++        val sending = switchedOn && since != null && p.getBoolean(KEY_REPLIES_READY, false)
+ 
+         val nothing = JSONObject().put("types", JSONArray())
+         val filter = JSONObject()
+@@ -209,53 +378,113 @@ object MatrixManager {
+                 .put("ephemeral", nothing)
+                 .put("account_data", nothing)
+                 .put("timeline", JSONObject()
+-                    .put("limit", TIMELINE_LIMIT)
+-                    .put("types", JSONArray().put("m.room.message"))
++                    .put("limit", if (since == null) 1 else TIMELINE_LIMIT)
++                    .put("types", JSONArray().put("m.room.encrypted"))
+                     .put("senders", JSONArray().put(me))))
+-        // The first call only finds out where "now" is. Older messages are never sent.
+-        val timeout = if (since == null) 0 else POLL_MS
+-        val url = "$base/_matrix/client/v3/sync?timeout=$timeout&set_presence=offline&filter=${enc(filter.toString())}" +
++        val timeout = if (since == null || (switchedOn && !sending)) 0 else waitMs
++        val url = "${session.base}/_matrix/client/v3/sync?timeout=$timeout&set_presence=offline&filter=${enc(filter.toString())}" +
+             if (since == null) "" else "&since=${enc(since)}"
+-        val answer = call("GET", url, null, token, readTimeout = timeout + 30_000)
++        val answer = try {
++            MatrixHttp.call("GET", url, null, session.token, readTimeout = timeout + 30_000) { openPoll = it }
++        } finally {
++            openPoll = null
++        }
+         if (answer.code == 401) {
+-            signedOutByServer(app, token)
++            signedOutByServer(app, session.token)
+             return false
+         }
+         val sync = answer.json?.takeIf { answer.ok } ?: return false
+         val next = sync.optString("next_batch").takeIf { it.isNotEmpty() } ?: return false
+ 
+-        if (since != null) {
+-            val rooms = roomsById(app)
+-            val replies = MatrixReplies.parse(sync, rooms, me, System.currentTimeMillis())
+-            if (replies.isNotEmpty()) onReplies()
+-            for (reply in replies) {
+-                if (claim(app, reply.eventId, token)) sendReply(app, reply)
++        val crypto = crypto(app)?.takeIf { it.session == session } ?: return false
++        crypto.receive(sync, next)
++        checkStillVerified(app, crypto)
++
++        val rooms = roomsById(app)
++        val now = System.currentTimeMillis()
++        val arrived = MatrixReplies.sealed(sync, rooms, me, now)
++        // A reply whose key arrived late goes first: it was typed first.
++        val waiting = if (sending) takeWaiting(app, now) else emptyList()
++        val stillWaiting = ArrayList<MatrixReplies.Sealed>()
++        var announced = false
++        for (sealed in waiting + arrived) {
++            val address = rooms[sealed.roomId] ?: continue
++            when (val opened = crypto.open(sealed.event, sealed.roomId)) {
++                is MatrixCrypto.Opened.Clear -> {
++                    val reply = MatrixReplies.reply(sealed, opened.event, address) ?: continue
++                    // Remembered even when it isn't sent, so it can't be replayed later either.
++                    if (!claim(app, reply.fingerprint, session, sending)) continue
++                    if (!announced) onReplies()
++                    announced = true
++                    sendReply(app, reply)
++                }
++                MatrixCrypto.Opened.NoKeyYet ->
++                    if (sending && sealed.ageMs <= MatrixReplies.MAX_AGE_MS) stillWaiting += sealed
++                    else if (sending) notice(app, sealed.roomId, app.getString(R.string.sama_matrix_note_unreadable))
++                MatrixCrypto.Opened.NotTrusted ->
++                    if (sending) notice(app, sealed.roomId, app.getString(R.string.sama_matrix_note_untrusted))
+             }
++        }
++        if (sending) {
+             MatrixReplies.roomsWithGaps(sync, rooms, TIMELINE_LIMIT).forEach {
+                 notice(app, it, app.getString(R.string.sama_matrix_note_gap))
+             }
+         }
+         synchronized(syncLock) {
+-            // Switched off, or signed in as someone else, while we waited: keep nothing.
+-            if (sendsReplies(app) && p.getString(KEY_TOKEN, null) == token && p.getString(KEY_SINCE, null) == since) {
+-                p.edit().putString(KEY_SINCE, next).apply()
++            // Signed out, or in as someone else, while we waited: keep nothing.
++            if (session(app) == session) {
++                p.edit().apply {
++                    putString(KEY_SINCE, next)
++                    // Only if the switch wasn't touched meanwhile; that starts afresh.
++                    if (sendsReplies(app)) {
++                        if (switchedOn && !sending) putBoolean(KEY_REPLIES_READY, true)
++                        if (sending && p.getBoolean(KEY_REPLIES_READY, false)) putString(KEY_WAITING, waitingJson(stillWaiting, now))
++                    }
++                }.commit()
+             }
+         }
+         return true
+     }
+ 
++    private fun waitingJson(waiting: List<MatrixReplies.Sealed>, now: Long): String =
++        JSONArray(waiting.takeLast(WAITING_LIMIT).map {
++            JSONObject().put("room", it.roomId).put("event", it.event).put("typed", now - it.ageMs)
++        }).toString()
++
++    private fun takeWaiting(context: Context, now: Long): List<MatrixReplies.Sealed> {
++        val saved = JSONArray(prefs(context).getString(KEY_WAITING, "[]")!!)
++        return (0 until saved.length()).map {
++            val one = saved.getJSONObject(it)
++            MatrixReplies.Sealed(one.getString("room"), one.getJSONObject("event"), (now - one.getLong("typed")).coerceAtLeast(0))
++        }
++    }
++
+     /**
+      * Marks a reply as handled BEFORE it's sent, and says whether it's ours to send. If the app
+      * dies in between, that one reply is lost; the other way round, someone could get a text twice.
+      */
+-    private fun claim(context: Context, eventId: String, token: String): Boolean = synchronized(syncLock) {
+-        val p = prefs(context)
+-        if (!sendsReplies(context) || p.getString(KEY_TOKEN, null) != token) return false
+-        val old = JSONArray(p.getString(KEY_HANDLED, "[]")!!)
+-        val handled = (0 until old.length()).map { old.getString(it) }
+-        if (eventId in handled) return false
+-        // commit, not apply: it has to be on disk before the text goes out.
+-        p.edit().putString(KEY_HANDLED, JSONArray((handled + eventId).takeLast(HANDLED_LIMIT)).toString()).commit()
++    private fun claim(context: Context, fingerprint: String, session: MatrixSession, sending: Boolean): Boolean =
++        synchronized(syncLock) {
++            val p = prefs(context)
++            if (session(context) != session) return false
++            val old = JSONArray(p.getString(KEY_HANDLED, "[]")!!)
++            val handled = (0 until old.length()).map { old.getString(it) }
++            if (fingerprint in handled) return false
++            // commit, not apply: it has to be on disk before the text goes out.
++            val saved = p.edit()
++                .putString(KEY_HANDLED, JSONArray((handled + fingerprint).takeLast(HANDLED_LIMIT)).toString()).commit()
++            saved && sending && sendsReplies(context) && p.getBoolean(KEY_REPLIES_READY, false)
++        }
++
++    /** If you reset your Matrix identity, this phone has to be verified again. Copying stops until then. */
++    private fun checkStillVerified(context: Context, crypto: MatrixCrypto) {
++        if (!isVerified(context) || crypto.isVerified()) return
++        synchronized(syncLock) {
++            if (session(context) != crypto.session) return
++            prefs(context).edit().putBoolean(KEY_VERIFIED, false).remove(KEY_REPLIES_READY).remove(KEY_WAITING).commit()
++        }
++        alert(context, VERIFY_ALERT_ID, R.string.sama_matrix_verify_again_title, R.string.sama_matrix_verify_again_text)
++        MatrixSyncService.update(context)
+     }
+ 
+     private fun sendReply(context: Context, reply: MatrixReply) {
+@@ -339,8 +568,13 @@ object MatrixManager {
+     private fun signedOutByServer(context: Context, token: String) {
+         synchronized(syncLock) {
+             if (prefs(context).getString(KEY_TOKEN, null) != token) return
+-            prefs(context).edit().remove(KEY_TOKEN).remove(KEY_SINCE).commit()
++            prefs(context).edit().remove(KEY_TOKEN).remove(KEY_SINCE).remove(KEY_VERIFIED).remove(KEY_WAITING).commit()
+         }
++        forgetCrypto(context)
++        alert(context, ALERT_ID, R.string.sama_matrix_ended_title, R.string.sama_matrix_ended_text)
++    }
++
++    private fun alert(context: Context, id: Int, title: Int, text: Int) {
+         val manager = context.getSystemService(NotificationManager::class.java)
+         manager.createNotificationChannel(
+             NotificationChannel(
+@@ -348,11 +582,12 @@ object MatrixManager {
+             )
+         )
+         manager.notify(
+-            ALERT_ID,
++            id,
+             NotificationCompat.Builder(context, ALERT_CHANNEL)
+                 .setSmallIcon(R.drawable.ic_messenger)
+-                .setContentTitle(context.getString(R.string.sama_matrix_ended_title))
+-                .setContentText(context.getString(R.string.sama_matrix_ended_text))
++                .setContentTitle(context.getString(title))
++                .setContentText(context.getString(text))
++                .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(text)))
+                 .setAutoCancel(true)
+                 .setContentIntent(
+                     PendingIntent.getActivity(
+@@ -391,11 +626,12 @@ object MatrixManager {
+                         putString(KEY_TOKEN, res.getString("access_token"))
+                         putString(KEY_USER_ID, userId)
+                         putString(KEY_DEVICE_ID, res.optString("device_id"))
+-                        remove(KEY_SINCE)
++                        // Each sign-in is a new device: it has its own keys and needs verifying.
++                        remove(KEY_SINCE).remove(KEY_VERIFIED).remove(KEY_WAITING)
+                         // Texting from Matrix is a fresh choice at every sign-in, never carried over.
+-                        remove(KEY_SEND_REPLIES)
++                        remove(KEY_SEND_REPLIES).remove(KEY_REPLIES_READY)
+                         // After the server ended a session, someone else may be signing in.
+-                        if (!sameAccount) remove(KEY_ROOMS).remove(KEY_HANDLED)
++                        if (!sameAccount) remove(KEY_OUTBOX).remove(KEY_ROOMS).remove(KEY_ENCRYPTED).remove(KEY_HANDLED)
+                     }.commit()
+                 }
+                 MatrixSyncService.update(app)
+@@ -417,11 +653,16 @@ object MatrixManager {
+         synchronized(syncLock) {
+             prefs(app).edit()
+                 .remove(KEY_TOKEN).remove(KEY_USER_ID).remove(KEY_DEVICE_ID).remove(KEY_ROOMS)
+-                .remove(KEY_SEND_REPLIES).remove(KEY_SINCE).remove(KEY_HANDLED)
++                .remove(KEY_SEND_REPLIES).remove(KEY_REPLIES_READY).remove(KEY_SINCE).remove(KEY_HANDLED)
++                .remove(KEY_VERIFIED).remove(KEY_WAITING).remove(KEY_ENCRYPTED).remove(KEY_OUTBOX)
+                 .commit()
+         }
++        context.notificationManager.cancel(ALERT_ID)
++        context.notificationManager.cancel(VERIFY_ALERT_ID)
++        cancelWait()
+         MatrixSyncService.update(app)
+         io.execute {
++            forgetCrypto(app)
+             try {
+                 if (base != null && token != null) {
+                     request(app, "POST", "$base/_matrix/client/v3/logout", JSONObject(), token)
+@@ -441,57 +682,29 @@ object MatrixManager {
+             .put("topic", "Texts with $address, mirrored by SAM Messages")
+             .put("preset", "private_chat")
+             .put("is_direct", true)
++            .put("initial_state", JSONArray().put(JSONObject()
++                .put("type", "m.room.encryption").put("state_key", "").put("content", ROOM_ENCRYPTION)))
+             .put("creation_content", JSONObject().put("org.superawesomemagical.sms_thread", address))
+         val res = request(context, "POST", "$base/_matrix/client/v3/createRoom", body, token) ?: return null
+         return res.optString("room_id").takeIf { it.isNotEmpty() }
+     }
+ 
+-    /** Sends a message event into a room with a fresh transaction id. */
+-    private fun send(context: Context, roomId: String, content: JSONObject) {
+-        val base = prefs(context).getString(KEY_HOMESERVER, null) ?: return
+-        val token = prefs(context).getString(KEY_TOKEN, null) ?: return
+-        val t = txn.incrementAndGet()
+-        val url = "$base/_matrix/client/v3/rooms/${enc(roomId)}/send/m.room.message/$t"
+-        request(context, "PUT", url, content, token)
+-    }
+-
+-    private class Answer(val code: Int, val json: JSONObject?) {
+-        val ok get() = code in 200..299
++    /** Encrypts a message and sends it into a room. Throws if it can't. The same [id] never makes two. */
++    private fun send(context: Context, roomId: String, content: JSONObject, id: String = txn.incrementAndGet().toString()) {
++        val crypto = crypto(context) ?: throw IOException("signed out")
++        requireEncryptedRoom(context, crypto.session, roomId)
++        val sealed = crypto.encrypt(roomId, content)
++        val url = "${crypto.session.base}/_matrix/client/v3/rooms/${enc(roomId)}/send/m.room.encrypted/${enc(id)}"
++        MatrixHttp.ask("PUT", url, sealed, crypto.session.token)
+     }
+ 
+     /** One HTTP call whose answer is only useful if it worked: null for anything but success. */
+     private fun request(context: Context, method: String, url: String, body: JSONObject, token: String?): JSONObject? {
+-        val answer = call(method, url, body, token)
++        val answer = MatrixHttp.call(method, url, body.toString(), token)
+         if (!answer.ok) Log.w(TAG, "Matrix $method ${url.substringAfter("/_matrix").substringBefore('?')} -> ${answer.code}")
+         return answer.json?.takeIf { answer.ok }
+     }
+ 
+-    /**
+-     * One HTTP call. Throws if there's no connection. The access token goes in the Authorization
+-     * header, never the URL, so it can't leak into logs.
+-     */
+-    private fun call(method: String, url: String, body: JSONObject?, token: String?, readTimeout: Int = 20_000): Answer {
+-        val conn = URL(url).openConnection() as HttpURLConnection
+-        return try {
+-            conn.requestMethod = method
+-            conn.connectTimeout = 15_000
+-            conn.readTimeout = readTimeout
+-            token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+-            if (body != null) {
+-                conn.setRequestProperty("Content-Type", "application/json")
+-                conn.doOutput = true
+-                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+-            }
+-            val code = conn.responseCode
+-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+-            val text = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+-            // A proxy's error page isn't JSON; the code already says it failed.
+-            Answer(code, if (text.isEmpty()) JSONObject() else runCatching { JSONObject(text) }.getOrNull())
+-        } finally {
+-            conn.disconnect()
+-        }
+-    }
+-
+     /** Accepts "matrix.example.org" or a full URL; returns a clean https base with no trailing slash. */
+     private fun normaliseHomeserver(input: String): String {
+         var s = input.trim().removeSuffix("/")
+@@ -499,5 +712,7 @@ object MatrixManager {
+         return s
+     }
+ 
+-    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
++    private fun enc(s: String) = MatrixHttp.enc(s)
++
++    private val ROOM_ENCRYPTION = JSONObject().put("algorithm", "m.megolm.v1.aes-sha2")
+ }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixOutbox.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixOutbox.kt
+new file mode 100644
+index 00000000..405400d0
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixOutbox.kt
+@@ -0,0 +1,36 @@
++// SuperAwesomeMagicalMobile: copies waiting to go to Matrix (D83).
++// A copy is written down first and crossed off once the homeserver has it. So a text that arrives
++// while the phone has no data still shows up in Matrix later.
++package org.fossify.messages.matrix
++
++import android.app.job.JobInfo
++import android.app.job.JobParameters
++import android.app.job.JobScheduler
++import android.app.job.JobService
++import android.content.ComponentName
++import android.content.Context
++
++/** Delivers what's left once there's a connection, also after the app was closed or the phone restarted. */
++class MatrixOutboxJob : JobService() {
++    override fun onStartJob(params: JobParameters): Boolean {
++        MatrixManager.deliverCopies(this) { done -> jobFinished(params, !done) }
++        return true
++    }
++
++    override fun onStopJob(params: JobParameters) = true
++
++    companion object {
++        private const val ID = 0x5a50
++        private const val RETRY_MS = 30_000L
++
++        fun schedule(context: Context) {
++            context.getSystemService(JobScheduler::class.java).schedule(
++                JobInfo.Builder(ID, ComponentName(context, MatrixOutboxJob::class.java))
++                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
++                    .setBackoffCriteria(RETRY_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
++                    .setPersisted(true)
++                    .build()
++            )
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
+index 98ad18f5..ee5b2bee 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
+@@ -3,10 +3,14 @@
+ package org.fossify.messages.matrix
+ 
+ import org.json.JSONObject
++import java.security.MessageDigest
++import java.util.Base64
+ 
+ /** One reply typed in Matrix that should be sent as a text. */
+ data class MatrixReply(
+     val eventId: String,
++    /** See [MatrixReplies.fingerprint]. */
++    val fingerprint: String,
+     val roomId: String,
+     val address: String,
+     val body: String,
+@@ -21,36 +25,63 @@ object MatrixReplies {
+     /** Older replies aren't sent: a text that turns up hours late can do more harm than good. */
+     const val MAX_AGE_MS = 60 * 60 * 1000L
+ 
++    /** An encrypted message of mine, still closed. */
++    class Sealed(val roomId: String, val event: JSONObject, val ageMs: Long)
++
+     /**
+-     * The replies in a /sync answer. [rooms] maps room id to phone number.
++     * My encrypted messages in a /sync answer, oldest first. [rooms] maps room id to phone number.
+      *
+-     * Only plain text typed by [me] in a room this app made counts. Other people's messages, our
+-     * own mirrored copies, notices, edits, reactions and files are all left alone.
++     * Messages that aren't encrypted never count, whatever they say: the server could have written
++     * those itself.
+      */
+-    fun parse(sync: JSONObject, rooms: Map<String, String>, me: String, now: Long): List<MatrixReply> {
++    fun sealed(sync: JSONObject, rooms: Map<String, String>, me: String, now: Long): List<Sealed> {
+         val joined = sync.optJSONObject("rooms")?.optJSONObject("join") ?: return emptyList()
+-        val replies = ArrayList<MatrixReply>()
+-        for ((roomId, address) in rooms) {
++        val found = ArrayList<Sealed>()
++        for (roomId in rooms.keys) {
+             val events = joined.optJSONObject(roomId)?.optJSONObject("timeline")?.optJSONArray("events") ?: continue
+             for (i in 0 until events.length()) {
+                 val event = events.optJSONObject(i) ?: continue
+-                if (event.optString("type") != "m.room.message" || event.optString("sender") != me) continue
+-                val content = event.optJSONObject("content") ?: continue
+-                if (content.has(MARKER) || content.optString("msgtype") != "m.text") continue
+-                val relation = content.optJSONObject("m.relates_to")
+-                if (relation?.optString("rel_type") == "m.replace") continue
+-
+-                val eventId = event.optString("event_id")
+-                val raw = content.optString("body")
+-                val body = (if (relation?.has("m.in_reply_to") == true) withoutQuote(raw) else raw).trim()
+-                if (eventId.isEmpty() || body.isEmpty()) continue
+-
++                if (event.optString("type") != "m.room.encrypted" || event.optString("sender") != me) continue
++                // Deleted messages have no contents left.
++                if (event.optString("event_id").isEmpty() || event.optJSONObject("content")?.has("ciphertext") != true) continue
+                 val age = event.optJSONObject("unsigned")?.optLong("age", -1L)?.takeIf { it >= 0 }
+                     ?: (now - event.optLong("origin_server_ts", now)).coerceAtLeast(0)
+-                replies.add(MatrixReply(eventId, roomId, address, body, age))
++                found.add(Sealed(roomId, event, age))
+             }
+         }
+-        return replies
++        return found
++    }
++
++    /**
++     * What an opened message says, if it should go out as a text. Only plain text typed in a room
++     * this app made counts. Our own mirrored copies, notices, edits, reactions and files don't.
++     */
++    fun reply(sealed: Sealed, clear: JSONObject, address: String): MatrixReply? {
++        val content = clear.optJSONObject("content") ?: return null
++        if (clear.optString("type") != "m.room.message") return null
++        if (content.has(MARKER) || content.optString("msgtype") != "m.text") return null
++        // Apps put what a message relates to outside the encrypted part, so look at both.
++        val relations = listOfNotNull(
++            content.optJSONObject("m.relates_to"),
++            sealed.event.optJSONObject("content")?.optJSONObject("m.relates_to"),
++        )
++        if (content.has("m.new_content") || relations.any { it.optString("rel_type") == "m.replace" }) return null
++        val raw = content.optString("body")
++        val body = (if (relations.any { it.has("m.in_reply_to") }) withoutQuote(raw) else raw).trim()
++        if (body.isEmpty()) return null
++        return MatrixReply(sealed.event.getString("event_id"), fingerprint(sealed.event), sealed.roomId, address, body, sealed.ageMs)
++    }
++
++    /**
++     * Identifies the encrypted message itself. A server that delivers the same message again under
++     * a new event id can't change this, so it can't make a text go out twice.
++     */
++    fun fingerprint(event: JSONObject): String {
++        val text = event.getJSONObject("content").getString("ciphertext")
++        // Decoded first: the same bytes can be spelled in more than one way.
++        val bytes = runCatching { Base64.getDecoder().decode(text.trimEnd('=')) }.getOrElse { text.toByteArray() }
++        return Base64.getEncoder().withoutPadding()
++            .encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes).copyOf(15))
+     }
+ 
+     /** Rooms where the server left out messages because too many arrived while the phone was away. */
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+index b0fad5c5..02960ed3 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+@@ -1,7 +1,7 @@
+ // SuperAwesomeMagicalMobile: Matrix sign-in screen for SuperAwesomeMagical Messages (D83).
+ // A small, self-contained screen (built in code, so it doesn't depend on Fossify's layouts):
+-// homeserver, username, password, and Sign in / Sign out. Signing in turns the SMS->Matrix
+-// mirror on; signing out turns it off and forgets the session.
++// homeserver, username, password, and Sign in / Sign out. After signing in you verify this phone
++// (MatrixVerifyActivity), which turns the SMS->Matrix mirror on. Signing out forgets everything.
+ package org.fossify.messages.matrix
+ 
+ import android.content.Intent
+@@ -34,17 +34,6 @@ class MatrixSignInActivity : AppCompatActivity() {
+         refreshScreen()
+     }
+ 
+-    // The theme's status bar is bright green; make it match the screen instead.
+-    @Suppress("DEPRECATION")
+-    private fun matchStatusBar() {
+-        val colors = obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
+-        val background = colors.getColor(0, Color.BLACK)
+-        colors.recycle()
+-        window.statusBarColor = background
+-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
+-            ColorUtils.calculateLuminance(background) > 0.5
+-    }
+-
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         title = getString(R.string.sama_matrix_title)
+@@ -74,6 +63,7 @@ class MatrixSignInActivity : AppCompatActivity() {
+         val signIn = Button(this).apply { text = getString(R.string.sama_matrix_sign_in) }
+         val signOut = Button(this).apply { text = getString(R.string.sama_matrix_sign_out) }
+ 
++        val verify = Button(this).apply { text = getString(R.string.sama_matrix_verify) }
+         val replies = SwitchCompat(this).apply { text = getString(R.string.sama_matrix_replies) }
+         val repliesAbout = TextView(this).apply { text = getString(R.string.sama_matrix_replies_about) }
+         val battery = Button(this).apply { text = getString(R.string.sama_matrix_battery) }
+@@ -81,8 +71,13 @@ class MatrixSignInActivity : AppCompatActivity() {
+         fun refresh() {
+             val cfg = MatrixManager.config(this)
+             val on = MatrixManager.isEnabled(this)
+-            status.text = if (on && cfg != null) getString(R.string.sama_matrix_signed_in, cfg.userId)
+-                else getString(R.string.sama_matrix_signed_out)
++            val verified = MatrixManager.isVerified(this)
++            status.text = when {
++                !on || cfg == null -> getString(R.string.sama_matrix_signed_out)
++                verified -> getString(R.string.sama_matrix_signed_in, cfg.userId)
++                else -> getString(R.string.sama_matrix_not_verified, cfg.userId)
++            }
++            verify.visibility = if (on && !verified) View.VISIBLE else View.GONE
+             // Fill in the saved server, but never wipe one you typed (say, after a wrong password).
+             if (on || homeserver.text.isEmpty()) homeserver.setText(cfg?.homeserver ?: "")
+             signIn.isEnabled = !on
+@@ -92,7 +87,7 @@ class MatrixSignInActivity : AppCompatActivity() {
+             homeserver.isEnabled = !on
+             username.isEnabled = !on
+             password.isEnabled = !on
+-            replies.isEnabled = on
++            replies.isEnabled = verified
+             replies.isChecked = MatrixManager.sendsReplies(this)
+             val unrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+             battery.visibility = if (replies.isChecked && !unrestricted) View.VISIBLE else View.GONE
+@@ -111,6 +106,7 @@ class MatrixSignInActivity : AppCompatActivity() {
+                         Toast.LENGTH_LONG).show()
+                     password.setText("")
+                     refresh()
++                    if (ok && !isFinishing) startActivity(Intent(this, MatrixVerifyActivity::class.java))
+                 }
+             }
+         }
+@@ -119,6 +115,7 @@ class MatrixSignInActivity : AppCompatActivity() {
+             refresh()
+         }
+ 
++        verify.setOnClickListener { startActivity(Intent(this, MatrixVerifyActivity::class.java)) }
+         replies.setOnClickListener {
+             MatrixManager.setSendsReplies(this, replies.isChecked)
+             refresh()
+@@ -128,10 +125,23 @@ class MatrixSignInActivity : AppCompatActivity() {
+         }
+ 
+         val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = pad / 2 }
+-        listOf(status, intro, homeserver, username, password, signIn, replies, repliesAbout, battery, signOut).forEach { root.addView(it, lp) }
++        listOf(status, verify, intro, homeserver, username, password, signIn, replies, repliesAbout, battery, signOut).forEach { root.addView(it, lp) }
+         // Scrolls, because it's taller than a flip phone's screen.
+         setContentView(ScrollView(this).apply { addView(root) })
+         refreshScreen = ::refresh
+         refresh()
++        // The next step, one key press away.
++        if (verify.visibility == View.VISIBLE) verify.requestFocus()
+     }
+ }
++
++// The theme's status bar is bright green; make it match the screen instead.
++@Suppress("DEPRECATION")
++internal fun AppCompatActivity.matchStatusBar() {
++    val colors = obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
++    val background = colors.getColor(0, Color.BLACK)
++    colors.recycle()
++    window.statusBarColor = background
++    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
++        ColorUtils.calculateLuminance(background) > 0.5
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
+index cb240ba6..bb51fb59 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
+@@ -59,6 +59,7 @@ class MatrixSyncService : Service() {
+     override fun onDestroy() {
+         running = false
+         worker?.interrupt()
++        MatrixManager.cancelWait()
+         synchronized(retryLock) { retryLock.notifyAll() }
+         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
+         super.onDestroy()
+@@ -70,10 +71,10 @@ class MatrixSyncService : Service() {
+         var pause = MIN_PAUSE_MS
+         while (running && MatrixManager.sendsReplies(this)) {
+             val worked = try {
+-                MatrixManager.syncOnce(this) {
++                MatrixManager.syncOnce(this, onReplies = {
+                     // Stay awake only while texts are going out.
+                     wakeLock.acquire(WAKE_LIMIT_MS)
+-                }
++                })
+             } catch (e: Exception) {
+                 if (running) Log.w(TAG, "Matrix sync failed", e)
+                 false
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerification.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerification.kt
+new file mode 100644
+index 00000000..5399f182
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerification.kt
+@@ -0,0 +1,216 @@
++// SuperAwesomeMagicalMobile: verifying this phone against Element by comparing emoji (D83).
++// Both screens show the same seven pictures only if nobody is in between. After that, your account
++// vouches for this phone, and this phone knows which of your devices are really yours.
++package org.fossify.messages.matrix
++
++import android.content.Context
++import android.os.SystemClock
++import android.util.Log
++import org.matrix.rustcomponents.sdk.crypto.CancelInfo
++import org.matrix.rustcomponents.sdk.crypto.Sas
++import org.matrix.rustcomponents.sdk.crypto.SasState
++import org.matrix.rustcomponents.sdk.crypto.VerificationRequest
++
++/** One attempt. [show] is called from a background thread whenever there's something new to show. */
++internal class MatrixVerification(context: Context, private val show: (Step) -> Unit) {
++    sealed interface Step {
++        object Starting : Step
++        /** The account has no Matrix identity yet, so there's nothing to verify against. */
++        object NeedsElement : Step
++        object WaitingForElement : Step
++        class Compare(val emoji: List<Int>) : Step
++        object Finishing : Step
++        object Verified : Step
++        class Failed(val why: Why) : Step
++    }
++
++    enum class Why { NO_CONNECTION, CANCELLED, MISMATCH, TIMED_OUT }
++
++    private val app = context.applicationContext
++
++    @Volatile
++    private var stopped = false
++
++    @Volatile
++    private var over = false
++
++    @Volatile
++    private var request: VerificationRequest? = null
++
++    @Volatile
++    private var sas: Sas? = null
++
++    @Volatile
++    private var answered = false
++    private var shownEmoji = false
++
++    fun start() = background {
++        try {
++            run()
++        } catch (e: Exception) {
++            Log.w(TAG, "verification stopped", e)
++            finish(Step.Failed(Why.NO_CONNECTION))
++        }
++    }
++
++    /** "They match." */
++    fun confirm() {
++        if (answered) return
++        answered = true
++        show(Step.Finishing)
++        background {
++            try {
++                val crypto = MatrixManager.crypto(app) ?: return@background
++                val result = sas?.confirm() ?: return@background
++                result.requests.forEach(crypto::carry)
++                result.signatureRequest?.let { crypto.uploadSignatures(it.body) }
++            } catch (e: Exception) {
++                Log.w(TAG, "couldn't confirm", e)
++                finish(Step.Failed(Why.NO_CONNECTION))
++            }
++        }
++    }
++
++    /** "They don't match." Tells Element too, so neither side trusts the other. */
++    fun reject() {
++        if (answered) return
++        answered = true
++        finish(Step.Failed(Why.MISMATCH))
++        background { cancel("m.mismatched_sas") }
++    }
++
++    /** You left the screen. */
++    fun stop() {
++        if (stopped) return
++        stopped = true
++        // After "They match" it carries on by itself; before that, there's nothing left to wait for.
++        if (!answered && !over) background { cancel("m.user") }
++    }
++
++    private fun run() {
++        show(Step.Starting)
++        val crypto = MatrixManager.crypto(app) ?: return finish(Step.Failed(Why.NO_CONNECTION))
++        crypto.prepare()
++        if (!MatrixManager.syncOnce(app, 0)) return finish(Step.Failed(Why.NO_CONNECTION))
++        if (!crypto.hasIdentity()) return finish(Step.NeedsElement)
++        if (crypto.isVerified()) return verified(crypto)
++
++        val asked = crypto.machine.requestSelfVerification(METHODS) ?: return finish(Step.NeedsElement)
++        request = asked.verification
++        crypto.carry(asked.request)
++        show(Step.WaitingForElement)
++
++        val end = SystemClock.elapsedRealtime() + TIME_LIMIT_MS
++        while (!over && (!stopped || answered)) {
++            if (SystemClock.elapsedRealtime() > end) {
++                cancel("m.timeout")
++                return finish(Step.Failed(Why.TIMED_OUT))
++            }
++            if (!MatrixManager.syncOnce(app, POLL_MS)) {
++                if (!MatrixManager.isEnabled(app)) return finish(Step.Failed(Why.NO_CONNECTION))
++                Thread.sleep(RETRY_MS)
++            }
++            if (answered && crypto.isVerified()) return verified(crypto)
++            advance(crypto)
++        }
++    }
++
++    private fun advance(crypto: MatrixCrypto) {
++        val me = crypto.session.userId
++        // You may have pressed "Verify" in Element instead of accepting there. Follow that one.
++        if (sas == null) {
++            crypto.machine.getVerificationRequests(me)
++                .firstOrNull { !it.weStarted() && !it.isCancelled() && !it.isDone() && !it.isPassive() && !it.isReady() }
++                ?.let { theirs ->
++                    theirs.accept(METHODS)?.let(crypto::carry)
++                    request = theirs
++                }
++        }
++        val current = request ?: return
++        if (current.isCancelled()) {
++            val pictures = sas?.state() as? SasState.Cancelled
++            return finish(Step.Failed(whyCancelled(pictures?.cancelInfo ?: current.cancelInfo())))
++        }
++
++        // If both sides start at once, the library settles which one counts, so always ask it.
++        val active = crypto.machine.getVerification(me, current.flowId())?.asSas()
++            ?: if (current.isReady()) current.startSasVerification()?.let { crypto.carry(it.request); it.sas } else null
++        active ?: return
++        sas = active
++        if (!active.weStarted()) active.accept()?.let(crypto::carry)
++        when (val state = active.state()) {
++            is SasState.KeysExchanged -> {
++                val emoji = state.emojis
++                if (emoji == null) {
++                    cancel("m.unknown_method")
++                    finish(Step.Failed(Why.CANCELLED))
++                } else if (!shownEmoji) {
++                    shownEmoji = true
++                    show(Step.Compare(emoji))
++                }
++            }
++            is SasState.Cancelled -> finish(Step.Failed(whyCancelled(state.cancelInfo)))
++            else -> Unit
++        }
++    }
++
++    /** "They don't match", pressed on either side, must never look like an ordinary cancel. */
++    private fun whyCancelled(info: CancelInfo?) = when (info?.cancelCode) {
++        "m.mismatched_sas", "m.key_mismatch", "m.mismatched_commitment" -> Why.MISMATCH
++        "m.timeout" -> Why.TIMED_OUT
++        else -> Why.CANCELLED
++    }
++
++    private fun verified(crypto: MatrixCrypto) {
++        if (!MatrixManager.markVerified(app, crypto.session)) return
++        finish(Step.Verified)
++        // Element now hands over the key for your encrypted backup, if you have one. Listen for it.
++        try {
++            crypto.machine.queryMissingSecretsFromOtherSessions()
++            crypto.carryRequests()
++            repeat(SECRET_ROUNDS) { MatrixManager.syncOnce(app, POLL_MS) }
++        } catch (e: Exception) {
++            Log.w(TAG, "couldn't ask for the backup key", e)
++        }
++    }
++
++    private fun cancel(code: String) {
++        try {
++            val crypto = MatrixManager.crypto(app) ?: return
++            (sas?.cancel(code) ?: request?.cancel())?.let(crypto::carry)
++        } catch (e: Exception) {
++            Log.w(TAG, "couldn't tell Element it's cancelled", e)
++        }
++    }
++
++    private fun finish(step: Step) {
++        synchronized(this) {
++            if (over) return
++            over = true
++        }
++        show(step)
++    }
++
++    private fun background(work: () -> Unit) = Thread(work, "sama-matrix-verify").start()
++
++    companion object {
++        private const val TAG = "SamaMatrix"
++        private const val POLL_MS = 10_000
++        private const val RETRY_MS = 3_000L
++        private const val TIME_LIMIT_MS = 10 * 60_000L
++        private const val SECRET_ROUNDS = 3
++        private val METHODS = listOf("m.sas.v1")
++
++        /** The pictures and names every Matrix app uses, from the Matrix specification. */
++        val EMOJI = listOf(
++            "🐶 Dog", "🐱 Cat", "🦁 Lion", "🐎 Horse", "🦄 Unicorn", "🐷 Pig", "🐘 Elephant", "🐰 Rabbit",
++            "🐼 Panda", "🐓 Rooster", "🐧 Penguin", "🐢 Turtle", "🐟 Fish", "🐙 Octopus", "🦋 Butterfly", "🌷 Flower",
++            "🌳 Tree", "🌵 Cactus", "🍄 Mushroom", "🌏 Globe", "🌙 Moon", "☁️ Cloud", "🔥 Fire", "🍌 Banana",
++            "🍎 Apple", "🍓 Strawberry", "🌽 Corn", "🍕 Pizza", "🎂 Cake", "❤️ Heart", "😀 Smiley", "🤖 Robot",
++            "🎩 Hat", "👓 Glasses", "🔧 Spanner", "🎅 Santa", "👍 Thumbs Up", "☂️ Umbrella", "⌛ Hourglass", "⏰ Clock",
++            "🎁 Gift", "💡 Light Bulb", "📕 Book", "✏️ Pencil", "📎 Paperclip", "✂️ Scissors", "🔒 Lock", "🔑 Key",
++            "🔨 Hammer", "☎️ Telephone", "🏁 Flag", "🚂 Train", "🚲 Bicycle", "✈️ Aeroplane", "🚀 Rocket", "🏆 Trophy",
++            "⚽ Ball", "🎸 Guitar", "🎺 Trumpet", "🔔 Bell", "⚓ Anchor", "🎧 Headphones", "📁 Folder", "📌 Pin",
++        )
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt
+new file mode 100644
+index 00000000..6c9fe3aa
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt
+@@ -0,0 +1,113 @@
++// SuperAwesomeMagicalMobile: the "Verify this phone" screen for Matrix sync (D83).
++// One step at a time, and it works with keys only: Down scrolls, OK presses.
++package org.fossify.messages.matrix
++
++import android.os.Bundle
++import android.view.View
++import android.view.ViewGroup.LayoutParams.MATCH_PARENT
++import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
++import android.view.WindowManager
++import android.widget.Button
++import android.widget.LinearLayout
++import android.widget.ScrollView
++import android.widget.TextView
++import androidx.appcompat.app.AppCompatActivity
++import org.fossify.messages.R
++import org.fossify.messages.matrix.MatrixVerification.Step
++import org.fossify.messages.matrix.MatrixVerification.Why
++
++class MatrixVerifyActivity : AppCompatActivity() {
++    private var attempt: MatrixVerification? = null
++    private lateinit var text: TextView
++    private lateinit var pictures: TextView
++    private lateinit var yes: Button
++    private lateinit var no: Button
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        title = getString(R.string.sama_matrix_verify)
++        matchStatusBar()
++        // You'll be looking at the other screen for a while.
++        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
++
++        val pad = (resources.displayMetrics.density * 16).toInt()
++        text = TextView(this).apply { textSize = 16f }
++        pictures = TextView(this).apply { textSize = 22f }
++        yes = Button(this)
++        no = Button(this)
++        val column = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(pad, pad, pad, pad)
++            val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = pad / 2 }
++            listOf(text, pictures, yes, no).forEach { addView(it, lp) }
++        }
++        setContentView(ScrollView(this).apply { addView(column) })
++        begin()
++    }
++
++    override fun onDestroy() {
++        attempt?.stop()
++        super.onDestroy()
++    }
++
++    private fun begin() {
++        attempt?.stop()
++        lateinit var mine: MatrixVerification
++        mine = MatrixVerification(this) { step ->
++            runOnUiThread { if (attempt === mine && !isDestroyed) render(step) }
++        }
++        attempt = mine
++        mine.start()
++    }
++
++    private fun render(step: Step) {
++        pictures.visibility = View.GONE
++        yes.visibility = View.GONE
++        no.visibility = View.GONE
++        when (step) {
++            Step.Starting -> text.setText(R.string.sama_matrix_verify_starting)
++            Step.NeedsElement -> {
++                text.setText(R.string.sama_matrix_verify_needs_element)
++                button(yes, R.string.sama_matrix_verify_retry) { begin() }
++            }
++            Step.WaitingForElement -> {
++                text.setText(R.string.sama_matrix_verify_waiting)
++                button(no, android.R.string.cancel) { finish() }
++            }
++            is Step.Compare -> {
++                text.setText(R.string.sama_matrix_verify_compare)
++                pictures.text = step.emoji.joinToString("\n") { MatrixVerification.EMOJI[it] }
++                pictures.visibility = View.VISIBLE
++                button(yes, R.string.sama_matrix_verify_match) { attempt?.confirm() }
++                button(no, R.string.sama_matrix_verify_no_match) { attempt?.reject() }
++                // Start on the pictures, so OK can't say "They match" before you've looked.
++                pictures.isFocusable = true
++                pictures.isFocusableInTouchMode = true
++                pictures.requestFocus()
++            }
++            Step.Finishing -> text.setText(R.string.sama_matrix_verify_finishing)
++            Step.Verified -> {
++                text.setText(R.string.sama_matrix_verify_done)
++                button(yes, android.R.string.ok) { finish() }
++            }
++            is Step.Failed -> {
++                text.setText(
++                    when (step.why) {
++                        Why.NO_CONNECTION -> R.string.sama_matrix_verify_no_connection
++                        Why.CANCELLED -> R.string.sama_matrix_verify_cancelled
++                        Why.MISMATCH -> R.string.sama_matrix_verify_mismatch
++                        Why.TIMED_OUT -> R.string.sama_matrix_verify_timed_out
++                    }
++                )
++                button(yes, R.string.sama_matrix_verify_retry) { begin() }
++            }
++        }
++    }
++
++    private fun button(button: Button, label: Int, action: () -> Unit) {
++        button.setText(label)
++        button.visibility = View.VISIBLE
++        button.setOnClickListener { action() }
++        if (button === yes) button.requestFocus()
++    }
++}
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index ac813646..2edf3d98 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -190,7 +190,7 @@
+     <string name="sama_matrix_section">Matrix sync (SuperAwesomeMagical)</string>
+     <string name="sama_matrix_sync">Mirror texts to Matrix</string>
+     <string name="sama_matrix_title">Matrix sync</string>
+-    <string name="sama_matrix_intro">Mirror your texts into rooms on your own Matrix homeserver, so the same conversations show up on your other device and in Element. It stays off until you sign in, and your texts still send as normal SMS. This only syncs a copy. The rooms aren\'t end-to-end encrypted yet, so whoever runs the homeserver can read them.</string>
++    <string name="sama_matrix_intro">Mirror your texts into rooms on your own Matrix homeserver, so the same conversations show up on your other device and in Element. It stays off until you sign in, and your texts still send as normal SMS. This only syncs a copy. What the texts say is end-to-end encrypted: only devices you verified can read it. The homeserver can still see the phone numbers and the times.</string>
+     <string name="sama_matrix_homeserver">Homeserver (e.g. matrix.example.org)</string>
+     <string name="sama_matrix_username">Username</string>
+     <string name="sama_matrix_password">Password</string>
+@@ -198,17 +198,37 @@
+     <string name="sama_matrix_sign_out">Sign out</string>
+     <string name="sama_matrix_signed_in">Signed in as %1$s</string>
+     <string name="sama_matrix_signed_out">Not signed in</string>
+-    <string name="sama_matrix_sign_in_ok">Matrix sync is on.</string>
++    <string name="sama_matrix_sign_in_ok">Signed in. Next: verify this phone.</string>
++    <string name="sama_matrix_not_verified">Signed in as %1$s. One step left: verify this phone. Nothing is copied until then.</string>
++    <string name="sama_matrix_verify">Verify this phone</string>
++    <string name="sama_matrix_verify_starting">Getting ready…</string>
++    <string name="sama_matrix_verify_needs_element">Your Matrix account isn\'t set up for encryption yet.\n\n1. Open Element on your computer or tablet.\n2. Sign in with this account.\n3. Set up recovery if it asks.\n4. Come back here and try again.</string>
++    <string name="sama_matrix_verify_waiting">Now go to Element on your other device.\n\n1. It asks to verify a new device. Accept it.\n2. If it asks how, choose emoji.\n\nThen look here again. This can take a few seconds.</string>
++    <string name="sama_matrix_verify_compare">Does Element show the same pictures, in the same order?</string>
++    <string name="sama_matrix_verify_match">They match</string>
++    <string name="sama_matrix_verify_no_match">They don\'t match</string>
++    <string name="sama_matrix_verify_finishing">Almost done. Press \"They match\" in Element too, if you haven\'t yet.</string>
++    <string name="sama_matrix_verify_done">✓ This phone is verified. New texts are now copied to Matrix, encrypted.</string>
++    <string name="sama_matrix_verify_retry">Try again</string>
++    <string name="sama_matrix_verify_no_connection">Couldn\'t reach your homeserver. Check the connection, then try again.</string>
++    <string name="sama_matrix_verify_cancelled">It was cancelled in Element. Nothing changed. You can try again.</string>
++    <string name="sama_matrix_verify_mismatch">Not verified. The pictures should always match, so something may be wrong with the connection or the server. Try again on a network you trust. If it keeps happening, don\'t use this server.</string>
++    <string name="sama_matrix_verify_timed_out">Nothing happened for 10 minutes, so this stopped. You can try again.</string>
++    <string name="sama_matrix_verify_again_title">Verify this phone again</string>
++    <string name="sama_matrix_verify_again_text">Your Matrix identity changed, so copying texts is paused. Texts still work, and copies wait until you verify. If you didn\'t change it, check your account. Tap to verify again.</string>
+     <string name="sama_matrix_replies">Send my Matrix replies as texts</string>
+-    <string name="sama_matrix_replies_about">What you type in one of these rooms goes out as a normal text from this phone\'s number. Anyone who can use your Matrix account could then send texts as you. This phone has to be on and online. A reply that waits more than an hour isn\'t sent; the room tells you.</string>
++    <string name="sama_matrix_replies_about">What you type in one of these rooms goes out as a normal text from this phone\'s number. Anyone who can use one of your verified devices could then send texts as you. This phone has to be on and online. A reply that waits more than an hour isn\'t sent; the room tells you.</string>
+     <string name="sama_matrix_replies_running">Watching for your Matrix replies</string>
+     <string name="sama_matrix_battery">Replies slow? Let it run in the background</string>
+     <string name="sama_matrix_alerts">Matrix problems</string>
+     <string name="sama_matrix_ended_title">Matrix sync stopped</string>
+     <string name="sama_matrix_ended_text">Your homeserver signed this phone out. Texts still work. Tap to sign in again.</string>
+     <string name="sama_matrix_note_failed">⚠ That text didn\'t send. Open SAM Messages on the phone to try again.</string>
++    <string name="sama_matrix_late_copy">%1$s\n\n🕒 %2$s (copied late)</string>
+     <string name="sama_matrix_note_late">⚠ Not sent: \"%1$s\" waited more than an hour because the phone was offline. Send it again if you still want to.</string>
+     <string name="sama_matrix_note_no_replies">⚠ Not sent: this sender can\'t receive replies.</string>
++    <string name="sama_matrix_note_unreadable">⚠ Not sent: the phone never got the key to read a message here. Send it again if you still want to.</string>
++    <string name="sama_matrix_note_untrusted">⚠ Not sent: a message here came from a device you haven\'t verified. Verify that device in Element, then send it again.</string>
+     <string name="sama_matrix_note_gap">⚠ A lot was typed here while the phone was offline. Some of it may not have been sent as texts.</string>
+     <string name="sama_matrix_sign_in_failed">Couldn\'t sign in. Check the homeserver, username and password.</string>
+     <string name="sama_sending_as_sms">Sending as SMS</string>
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt
+new file mode 100644
+index 00000000..c44e2816
+--- /dev/null
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt
+@@ -0,0 +1,21 @@
++package org.fossify.messages.matrix
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class MatrixCopiesTest {
++    private fun copy(n: Int) = MatrixCopy("id$n", "+16035550142", "incoming", "text \"$n\"\n🎉", n.toLong())
++
++    @Test fun `nothing saved yet`() = assertEquals(emptyList<MatrixCopy>(), MatrixCopies.read(null))
++
++    @Test fun `copies come back the same, in order`() {
++        val all = (1..3).map(::copy)
++        assertEquals(all, MatrixCopies.read(MatrixCopies.write(all)))
++    }
++
++    @Test fun `past the limit the oldest go`() {
++        val back = MatrixCopies.read(MatrixCopies.write((1..600).map(::copy)))
++        assertEquals(500, back.size)
++        assertEquals("id600", back.last().id)
++    }
++}
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRepliesTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRepliesTest.kt
+index bffa3e26..2daf902d 100644
+--- a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRepliesTest.kt
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRepliesTest.kt
+@@ -3,25 +3,39 @@ package org.fossify.messages.matrix
+ import org.json.JSONArray
+ import org.json.JSONObject
+ import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNotEquals
+ import org.junit.Assert.assertTrue
+ import org.junit.Test
++import java.util.Base64
+ 
+ class MatrixRepliesTest {
+     private val me = "@me:example.org"
+     private val rooms = mapOf("!a:x" to "+15550100", "!b:x" to "+15550101")
+ 
+-    private fun event(body: String, sender: String = me, id: String = "\$1", age: Long? = 1000, edit: JSONObject.() -> Unit = {}) =
+-        JSONObject().put("type", "m.room.message").put("sender", sender).put("event_id", id)
++    /** What each fake "encrypted" text says once opened. */
++    private val opened = HashMap<String, JSONObject>()
++
++    /** An encrypted event. [edit] changes the inside; [outer] changes what the server sees. */
++    private fun event(body: String, sender: String = me, id: String = "\$1", age: Long? = 1000,
++                      outer: JSONObject.() -> Unit = {}, edit: JSONObject.() -> Unit = {}): JSONObject {
++        val ciphertext = Base64.getEncoder().withoutPadding().encodeToString("$id $body".toByteArray())
++        opened[ciphertext] = JSONObject().put("type", "m.room.message")
++            .put("content", JSONObject().put("msgtype", "m.text").put("body", body)).apply(edit)
++        return JSONObject().put("type", "m.room.encrypted").put("sender", sender).put("event_id", id)
+             .put("origin_server_ts", 1_000_000L)
+-            .put("content", JSONObject().put("msgtype", "m.text").put("body", body))
++            .put("content", JSONObject().put("algorithm", "m.megolm.v1.aes-sha2").put("ciphertext", ciphertext))
+             .apply { if (age != null) put("unsigned", JSONObject().put("age", age)) }
+-            .apply(edit)
++            .apply(outer)
++    }
+ 
+     private fun sync(vararg events: JSONObject, room: String = "!a:x", limited: Boolean = false) =
+         JSONObject().put("rooms", JSONObject().put("join", JSONObject().put(room, JSONObject()
+             .put("timeline", JSONObject().put("limited", limited).put("events", JSONArray(events.toList()))))))
+ 
+-    private fun parse(sync: JSONObject, now: Long = 2_000_000L) = MatrixReplies.parse(sync, rooms, me, now)
++    private fun parse(sync: JSONObject, now: Long = 2_000_000L) =
++        MatrixReplies.sealed(sync, rooms, me, now).mapNotNull {
++            MatrixReplies.reply(it, opened.getValue(it.event.getJSONObject("content").getString("ciphertext")), rooms.getValue(it.roomId))
++        }
+ 
+     @Test fun `my text goes to the right number`() {
+         val reply = parse(sync(event("On my way"), room = "!b:x")).single()
+@@ -48,7 +62,7 @@ class MatrixRepliesTest {
+     @Test fun `notices, pictures and deleted messages are ignored`() {
+         assertTrue(parse(sync(event("x") { getJSONObject("content").put("msgtype", "m.notice") })).isEmpty())
+         assertTrue(parse(sync(event("cat.jpg") { getJSONObject("content").put("msgtype", "m.image") })).isEmpty())
+-        assertTrue(parse(sync(event("x") { put("content", JSONObject()) })).isEmpty())
++        assertTrue(parse(sync(event("x", outer = { put("content", JSONObject()) }))).isEmpty())
+         assertTrue(parse(sync(event("   "))).isEmpty())
+     }
+ 
+@@ -79,4 +93,30 @@ class MatrixRepliesTest {
+         assertTrue(MatrixReplies.roomsWithGaps(one, rooms, 100).isEmpty())
+         assertEquals(listOf("!a:x"), MatrixReplies.roomsWithGaps(one, rooms, 1))
+     }
++
++    @Test fun `a message that isn't encrypted is never sent, the server could have written it`() =
++        assertTrue(parse(sync(JSONObject().put("type", "m.room.message").put("sender", me).put("event_id", "\$1")
++            .put("content", JSONObject().put("msgtype", "m.text").put("body", "send money")))).isEmpty())
++
++    @Test fun `edits and quotes marked on the outside count too`() {
++        val edit = event("* fixed", outer = {
++            getJSONObject("content").put("m.relates_to", JSONObject().put("rel_type", "m.replace"))
++        })
++        assertTrue(parse(sync(edit)).isEmpty())
++        val quote = event("> <@me:example.org> Dinner?\n\nYes", outer = {
++            getJSONObject("content").put("m.relates_to", JSONObject().put("m.in_reply_to", JSONObject().put("event_id", "\$0")))
++        })
++        assertEquals("Yes", parse(sync(quote)).single().body)
++    }
++
++    @Test fun `the same message under a new event id is recognised`() {
++        val first = event("hi")
++        val again = JSONObject(first.toString()).put("event_id", "\$2")
++        val padded = JSONObject(first.toString()).apply {
++            getJSONObject("content").put("ciphertext", getJSONObject("content").getString("ciphertext") + "=")
++        }
++        assertEquals(MatrixReplies.fingerprint(first), MatrixReplies.fingerprint(again))
++        assertEquals(MatrixReplies.fingerprint(first), MatrixReplies.fingerprint(padded))
++        assertNotEquals(MatrixReplies.fingerprint(first), MatrixReplies.fingerprint(event("hi", id = "\$3")))
++    }
+ }
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index df26f7c6..cd22afc0 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -30,6 +30,8 @@ app-build-javaVersion = "VERSION_17"
+ app-build-kotlinJVMTarget = "17"
+ #Helpers
+ ez-vcard = "0.12.2"
++#Matrix encryption (SuperAwesomeMagicalMobile)
++matrix-crypto = "26.12.17"
+ [libraries]
+ #AndroidX
+ androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "androidx-constraintlayout" }
+@@ -52,6 +54,8 @@ eventbus = { module = "org.greenrobot:eventbus", version.ref = "eventbus" }
+ ez-vcard = { module = "com.googlecode.ez-vcard:ez-vcard", version.ref = "ez-vcard" }
+ #Kotlin
+ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
++#Matrix encryption (SuperAwesomeMagicalMobile)
++matrix-crypto = { module = "org.matrix.rustcomponents:crypto-android", version.ref = "matrix-crypto" }
+ [bundles]
+ room = [
+     "androidx-room-ktx",
+-- 
+2.56.1
+

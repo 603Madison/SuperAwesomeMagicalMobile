@@ -1,0 +1,798 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sat, 26 Dec 2026 10:50:44 -0500
+Subject: [PATCH] Copy picture and group messages to Matrix
+
+Files are encrypted on the phone with their own key before the upload, and the
+key goes in the end-to-end encrypted message. A group gets one room, and a reply
+there goes to the whole group. A file that can't be copied becomes a note, so it
+never holds up the texts after it.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../fossify/messages/matrix/MatrixCopies.kt   |  23 ++-
+ .../fossify/messages/matrix/MatrixFiles.kt    | 111 ++++++++++++++
+ .../org/fossify/messages/matrix/MatrixHttp.kt |  17 ++-
+ .../fossify/messages/matrix/MatrixManager.kt  |  79 ++++++----
+ .../org/fossify/messages/matrix/MatrixMms.kt  | 137 ++++++++++++++++++
+ .../fossify/messages/matrix/MatrixTokens.kt   |  15 +-
+ .../messages/messaging/MessagingUtils.kt      |   5 +
+ .../fossify/messages/receivers/MmsReceiver.kt |   3 +
+ .../messages/receivers/MmsSentReceiver.kt     |   8 +
+ app/src/main/res/values/strings.xml           |   1 +
+ .../messages/matrix/MatrixCopiesTest.kt       |  17 +++
+ .../messages/matrix/MatrixFilesTest.kt        | 104 +++++++++++++
+ 12 files changed, 485 insertions(+), 35 deletions(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixFiles.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt
+ create mode 100644 app/src/test/kotlin/org/fossify/messages/matrix/MatrixFilesTest.kt
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
+index fea87452..ef176f08 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
+@@ -13,7 +13,19 @@ internal data class MatrixCopy(
+     val direction: String,
+     val text: String,
+     val at: Long,
+-)
++    /** Something other than text; then [text] is its caption. */
++    val file: MatrixFile? = null,
++    /** How often sending [file] went wrong. A file that never works mustn't hold up the texts after it. */
++    val tries: Int = 0,
++) {
++    /** Both, because the tries can be used up quickly while the server has a problem. */
++    fun isHopeless(now: Long) = tries >= MAX_TRIES && now - at > MAX_WAIT_MS
++
++    private companion object {
++        const val MAX_TRIES = 5
++        const val MAX_WAIT_MS = 30 * 60_000L
++    }
++}
+ 
+ /** The saved list. */
+ internal object MatrixCopies {
+@@ -25,13 +37,18 @@ internal object MatrixCopies {
+         return (0 until list.length()).map {
+             val one = list.getJSONObject(it)
+             MatrixCopy(one.getString("id"), one.getString("address"), one.getString("direction"),
+-                one.getString("text"), one.getLong("at"))
++                one.getString("text"), one.getLong("at"),
++                one.optJSONObject("file")?.let { file -> MatrixFile(file.getString("uri"), file.getString("mime"), file.getString("name")) },
++                one.optInt("tries"))
+         }
+     }
+ 
+     /** Past the limit, the oldest copies go. The texts themselves are still on the phone. */
+     fun write(copies: List<MatrixCopy>): String = JSONArray(copies.takeLast(LIMIT).map {
+         JSONObject().put("id", it.id).put("address", it.address).put("direction", it.direction)
+-            .put("text", it.text).put("at", it.at)
++            .put("text", it.text).put("at", it.at).apply {
++                it.file?.let { file -> put("file", JSONObject().put("uri", file.uri).put("mime", file.mime).put("name", file.name)) }
++                if (it.tries > 0) put("tries", it.tries)
++            }
+     }).toString()
+ }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixFiles.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixFiles.kt
+new file mode 100644
+index 00000000..4128a784
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixFiles.kt
+@@ -0,0 +1,111 @@
++// SuperAwesomeMagicalMobile: pictures and other files in Matrix (D83). Each file is encrypted on the
++// phone with its own key; the server only stores the result. The key travels inside the message,
++// which is end-to-end encrypted itself.
++// No Android code in here, so it can be tested on a computer.
++package org.fossify.messages.matrix
++
++import org.json.JSONArray
++import org.json.JSONObject
++import java.security.MessageDigest
++import java.security.SecureRandom
++import java.util.Base64
++import javax.crypto.Cipher
++import javax.crypto.spec.IvParameterSpec
++import javax.crypto.spec.SecretKeySpec
++
++/** A file of a picture message, still in the phone's message storage at [uri]. */
++internal data class MatrixFile(val uri: String, val mime: String, val name: String)
++
++internal object MatrixFiles {
++    const val PLAIN = "application/octet-stream"
++    private const val NAME_LIMIT = 100
++
++    /** [bytes] can go to the server. [keys] can't: they open it. */
++    class Sealed(val bytes: ByteArray, private val keys: JSONObject) {
++        /** The "file" part of the message, once the server has said where it put the file. */
++        fun at(url: String): JSONObject = JSONObject(keys.toString()).put("url", url)
++    }
++
++    /** Encrypts a file the way Matrix wants it (EncryptedFile, v2). */
++    fun seal(clear: ByteArray): Sealed {
++        val random = SecureRandom()
++        val key = ByteArray(32).also(random::nextBytes)
++        // The second half counts blocks and has to start at zero.
++        val iv = ByteArray(8).also(random::nextBytes).copyOf(16)
++        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
++        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
++        val bytes = cipher.doFinal(clear)
++        val base64 = Base64.getEncoder().withoutPadding()
++        return Sealed(bytes, JSONObject()
++            .put("v", "v2")
++            .put("key", JSONObject()
++                .put("kty", "oct")
++                .put("alg", "A256CTR")
++                .put("ext", true)
++                .put("key_ops", JSONArray().put("encrypt").put("decrypt"))
++                .put("k", Base64.getUrlEncoder().withoutPadding().encodeToString(key)))
++            .put("iv", base64.encodeToString(iv))
++            .put("hashes", JSONObject().put("sha256", base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes)))))
++    }
++
++    /** The message that shows the file. [size] is the picture's width and height, if known. */
++    fun content(file: MatrixFile, where: JSONObject, length: Int, size: Pair<Int, Int>?, caption: String): JSONObject {
++        val info = JSONObject().put("mimetype", file.mime).put("size", length)
++        size?.let { (width, height) -> info.put("w", width).put("h", height) }
++        return JSONObject()
++            .put("msgtype", type(file.mime))
++            // With a filename next to it, the body is a caption.
++            .put("body", caption.ifEmpty { file.name })
++            .put("filename", file.name)
++            .put("info", info)
++            .put("file", where)
++    }
++
++    private fun type(mime: String) = when (mime.substringBefore('/')) {
++        "image" -> "m.image"
++        "video" -> "m.video"
++        "audio" -> "m.audio"
++        else -> "m.file"
++    }
++
++    /** The type and the name come from whoever sent the message, so only keep them if they make sense. */
++    fun mime(claimed: String?): String =
++        claimed.orEmpty().substringBefore(';').trim().lowercase().takeIf(Regex("[a-z0-9]+/[a-z0-9.+-]+")::matches) ?: PLAIN
++
++    /** [kind] is the ending that fits the type, like jpg. */
++    fun name(claimed: String?, mime: String, kind: String?): String {
++        val name = claimed.orEmpty().substringAfterLast('/').substringAfterLast('\\')
++            .filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.trim().take(NAME_LIMIT)
++        if (name.any(Char::isLetterOrDigit)) return name
++        val what = when (type(mime)) {
++            "m.image" -> "picture"
++            "m.video" -> "video"
++            "m.audio" -> "sound"
++            else -> "file"
++        }
++        return if (kind.isNullOrEmpty()) what else "$what.$kind"
++    }
++}
++
++/** A conversation as a key for its room: one number, or everyone in a group. */
++internal object MatrixPeople {
++    private const val SEPARATOR = "|"
++
++    fun key(numbers: List<String>): String =
++        numbers.map { it.replace(SEPARATOR, "").trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(SEPARATOR)
++
++    fun numbers(key: String): List<String> = key.split(SEPARATOR).filter { it.isNotEmpty() }
++
++    fun isGroup(key: String) = SEPARATOR in key
++
++    /** Exactly the same people. [same] compares two numbers, which can be written differently. */
++    fun match(one: String, other: String, same: (String, String) -> Boolean): Boolean {
++        val left = numbers(other).toMutableList()
++        val all = numbers(one)
++        if (all.size != left.size) return false
++        return all.all { number ->
++            val at = left.indexOfFirst { it == number }.takeIf { it >= 0 } ?: left.indexOfFirst { same(it, number) }
++            (at >= 0).also { if (it) left.removeAt(at) }
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt
+index d7bec3c0..6810193a 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixHttp.kt
+@@ -47,6 +47,10 @@ internal object MatrixHttp {
+     fun ask(method: String, url: String, body: String?, token: String?, type: String = JSON): Answer =
+         orThrow(call(method, url, body, token, type = type), method, url)
+ 
++    /** Only the homeserver's own "no" is final. Anything else may be a proxy or a restart. */
++    fun isFinal(code: Int, errorCode: String) =
++        code in 400..499 && code !in setOf(401, 408, 429) && errorCode.startsWith("M_")
++
+     fun orThrow(answer: Answer, method: String, url: String): Answer {
+         if (answer.ok) return answer
+         // Matrix calls it errcode, OAuth calls it error.
+@@ -67,6 +71,17 @@ internal object MatrixHttp {
+         readTimeout: Int = 20_000,
+         type: String = JSON,
+         onOpen: (HttpURLConnection) -> Unit = {},
++    ): Answer = callBytes(method, url, body?.toByteArray(), token, readTimeout, type, onOpen)
++
++    /** [call] with something other than text to send. */
++    fun callBytes(
++        method: String,
++        url: String,
++        body: ByteArray?,
++        token: String?,
++        readTimeout: Int,
++        type: String,
++        onOpen: (HttpURLConnection) -> Unit = {},
+     ): Answer {
+         val conn = URL(url).openConnection() as HttpURLConnection
+         return try {
+@@ -78,7 +93,7 @@ internal object MatrixHttp {
+             if (body != null) {
+                 conn.setRequestProperty("Content-Type", type)
+                 conn.doOutput = true
+-                conn.outputStream.use { it.write(body.toByteArray()) }
++                conn.outputStream.use { it.write(body) }
+             }
+             val code = conn.responseCode
+             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index 30554191..7310975a 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -207,9 +207,12 @@ object MatrixManager {
+ 
+     /** Mirror an SMS you sent, so your own replies also appear in the room. A no-op until Matrix is on. */
+     fun mirrorOutgoing(context: Context, address: String, body: String, date: Long) {
+-        if (sendingReply.get() != true) mirror(context, address, body, incoming = false)
++        if (!isSendingReply()) mirror(context, address, body, incoming = false)
+     }
+ 
++    /** Whether this thread is sending what you typed in Matrix. */
++    internal fun isSendingReply() = sendingReply.get() == true
++
+     /** Says so in the room when a text didn't go out, because the copy there looks sent. */
+     fun noteSendFailed(context: Context, address: String) =
+         enqueue(context, address, MatrixCopies.STATUS, context.getString(R.string.sama_matrix_note_failed))
+@@ -219,14 +222,18 @@ object MatrixManager {
+     private fun mirror(context: Context, address: String, body: String, incoming: Boolean) =
+         if (incoming) enqueue(context, address, "incoming", body) else enqueue(context, address, "outgoing", "↩ $body")
+ 
+-    /** Writes a copy down, then tries to deliver it. If that fails, MatrixOutboxJob tries again. */
+-    private fun enqueue(context: Context, address: String, direction: String, text: String) {
+-        if (address.isBlank()) return
++    private fun enqueue(context: Context, address: String, direction: String, text: String) =
++        enqueue(context, address, direction, listOf(text to null))
++
++    /** Writes copies down, then tries to deliver them. If that fails, MatrixOutboxJob tries again. */
++    internal fun enqueue(context: Context, address: String, direction: String, parts: List<Pair<String, MatrixFile?>>) {
++        if (address.isBlank() || parts.isEmpty()) return
+         val app = context.applicationContext
+-        val copy = MatrixCopy("sama-${UUID.randomUUID()}", address, direction, text, System.currentTimeMillis())
++        val now = System.currentTimeMillis()
++        val new = parts.map { (text, file) -> MatrixCopy("sama-${UUID.randomUUID()}", address, direction, text, now, file) }
+         synchronized(syncLock) {
+             if (!keepsCopies(app)) return
+-            saveCopies(app, copies(app) + copy)
++            saveCopies(app, copies(app) + new)
+         }
+         deliverSoon(app)
+     }
+@@ -283,8 +290,7 @@ object MatrixManager {
+                 deliverTo(context, copy)
+             }
+         } catch (e: MatrixHttpException) {
+-            // Only the homeserver's own "no" is final. Anything else may be a proxy or a restart.
+-            if (e.code !in 400..499 || e.code in setOf(401, 408, 429) || !e.errorCode.startsWith("M_")) throw e
++            if (!MatrixHttp.isFinal(e.code, e.errorCode)) throw e
+             Log.w(TAG, "the homeserver refused a copy", e)
+         }
+     }
+@@ -294,15 +300,28 @@ object MatrixManager {
+         val roomId = if (status) knownRoom(context, copy.address) ?: return
+             else roomFor(context, copy.address) ?: throw IOException("couldn't make a room")
+         // Matrix shows when it got the copy, so a late one says when the text really came or went.
+-        val text = if (System.currentTimeMillis() - copy.at < LATE_COPY_MS) copy.text else
+-            context.getString(R.string.sama_matrix_late_copy, copy.text, DateUtils.formatDateTime(context, copy.at,
+-                DateUtils.FORMAT_SHOW_TIME or if (DateUtils.isToday(copy.at)) 0 else DateUtils.FORMAT_SHOW_DATE))
++        fun dated(text: String) = if (System.currentTimeMillis() - copy.at < LATE_COPY_MS) text else
++            context.getString(R.string.sama_matrix_late_copy, text, DateUtils.formatDateTime(context, copy.at,
++                DateUtils.FORMAT_SHOW_TIME or if (DateUtils.isToday(copy.at)) 0 else DateUtils.FORMAT_SHOW_DATE)).trim()
+         val marker = JSONObject().put("direction", copy.direction)
+         if (!status) marker.put("address", copy.address)
+-        send(context, roomId, JSONObject()
+-            .put("msgtype", if (status) "m.notice" else "m.text")
+-            .put("body", text)
+-            .put(MatrixReplies.MARKER, marker), copy.id)
++        val content = copy.file?.let { file ->
++            uploaded(context, copy, file, dated(copy.text)) ?: JSONObject().put("msgtype", "m.text")
++                .put("body", dated("${copy.text} ${context.getString(R.string.sama_matrix_file_not_copied, file.name)}".trim()))
++        } ?: JSONObject().put("msgtype", if (status) "m.notice" else "m.text").put("body", dated(copy.text))
++        send(context, roomId, content.put(MatrixReplies.MARKER, marker), copy.id)
++    }
++
++    /** The message for a file, or null if it can't be copied. Throws if it should be tried again later. */
++    private fun uploaded(context: Context, copy: MatrixCopy, file: MatrixFile, caption: String): JSONObject? {
++        if (copy.isHopeless(System.currentTimeMillis())) return null
++        val session = crypto(context)?.session ?: throw IOException("signed out")
++        val result = MatrixMms.upload(context, session, file, caption) {
++            synchronized(syncLock) {
++                saveCopies(context, copies(context).map { if (it.id == copy.id) it.copy(tries = it.tries + 1) else it })
++            }
++        }
++        return (result as? MatrixMms.Upload.Done)?.content
+     }
+ 
+     /** The room id for this SMS address, creating (and remembering) one the first time. */
+@@ -344,13 +363,14 @@ object MatrixManager {
+     private fun knownRoom(context: Context, address: String): String? {
+         val rooms = JSONObject(prefs(context).getString(KEY_ROOMS, "{}")!!)
+         rooms.optString(address, "").takeIf { it.isNotEmpty() }?.let { return it }
+-        if (!isFullNumber(address)) return null
+-        @Suppress("DEPRECATION")
+-        val same = rooms.keys().asSequence()
+-            .firstOrNull { isFullNumber(it) && PhoneNumberUtils.compare(it, address) } ?: return null
++        val same = rooms.keys().asSequence().firstOrNull { MatrixPeople.match(it, address, ::isSameNumber) } ?: return null
+         return rooms.getString(same)
+     }
+ 
++    @Suppress("DEPRECATION")
++    private fun isSameNumber(one: String, other: String) =
++        isFullNumber(one) && isFullNumber(other) && PhoneNumberUtils.compare(one, other)
++
+     // Short codes must match exactly: 12345 and 912345 are different senders.
+     private fun isFullNumber(address: String) =
+         address.none { it.isLetter() } && address.count { it.isDigit() } >= 7
+@@ -517,15 +537,17 @@ object MatrixManager {
+             notice(context, reply.roomId, context.getString(R.string.sama_matrix_note_late, reply.body.take(40)))
+             return
+         }
+-        if (isShortCodeWithLetters(reply.address)) {
++        val people = MatrixPeople.numbers(reply.address)
++        if (people.any(::isShortCodeWithLetters)) {
+             notice(context, reply.roomId, context.getString(R.string.sama_matrix_note_no_replies))
+             return
+         }
+         try {
+             sendingReply.set(true)
+-            val subId = simFor(context, reply.address)
+-            if (context.isLongMmsMessage(reply.body)) {
+-                context.sendMessageCompat(reply.body, listOf(reply.address), subId, emptyList())
++            val subId = simFor(context, people.first())
++            // A group gets the answer as a group, like on the conversation screen.
++            if (people.size > 1 || context.isLongMmsMessage(reply.body)) {
++                context.sendMessageCompat(reply.body, people, subId, emptyList())
+             } else {
+                 context.messagingUtils.sendSmsMessage(
+                     text = reply.body,
+@@ -541,7 +563,7 @@ object MatrixManager {
+             sendingReply.remove()
+         }
+         try {
+-            showInThread(context, reply.address)
++            showInThread(context, people)
+         } catch (e: Exception) {
+             Log.w(TAG, "couldn't refresh the conversation", e)
+         }
+@@ -559,8 +581,8 @@ object MatrixManager {
+     }
+ 
+     // Same steps as a reply from a notification: you answered, so the conversation is read.
+-    private fun showInThread(context: Context, address: String) {
+-        val threadId = context.getThreadId(address)
++    private fun showInThread(context: Context, people: List<String>) {
++        val threadId = context.getThreadId(people.toSet())
+         context.getMessages(threadId, includeScheduledMessages = false, limit = 1).lastOrNull()?.let {
+             context.messagesDB.insertOrUpdate(it)
+             context.updateLastConversationMessage(threadId)
+@@ -792,9 +814,10 @@ object MatrixManager {
+     /** Creates a private room named after the SMS address, for mirroring that thread. */
+     private fun createRoom(context: Context, address: String): String? {
+         val session = session(context) ?: return null
++        val who = MatrixPeople.numbers(address).joinToString()
+         val body = JSONObject()
+-            .put("name", "SMS · $address")
+-            .put("topic", "Texts with $address, mirrored by SAM Messages")
++            .put("name", "SMS · $who")
++            .put("topic", "Texts with $who, mirrored by SAM Messages")
+             .put("preset", "private_chat")
+             .put("is_direct", true)
+             .put("initial_state", JSONArray().put(JSONObject()
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt
+new file mode 100644
+index 00000000..e7ff5722
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt
+@@ -0,0 +1,137 @@
++// SuperAwesomeMagicalMobile: copies picture and group messages (MMS) to Matrix (D83).
++// The list of waiting copies only remembers where a file is; it's read when it can be sent.
++package org.fossify.messages.matrix
++
++import android.content.Context
++import android.graphics.BitmapFactory
++import android.media.ExifInterface
++import android.net.Uri
++import android.util.Log
++import android.webkit.MimeTypeMap
++import org.fossify.messages.extensions.getAddresses
++import org.fossify.messages.extensions.getMMS
++import org.fossify.messages.models.Message
++import java.io.ByteArrayInputStream
++import java.io.IOException
++
++object MatrixMms {
++    private const val TAG = "SamaMatrix"
++    private const val SIZE_LIMIT = 25 * 1024 * 1024L
++    private const val UPLOAD_TIMEOUT_MS = 120_000
++
++    /** A picture message or group message arrived. A no-op until Matrix is on. */
++    fun mirrorIncoming(context: Context, message: Message) = safely { mirror(context, message, incoming = true) }
++
++    /**
++     * The carrier took a message you sent, or refused it. A reply typed in Matrix is already in its
++     * room, so that one only gets a note if it failed.
++     */
++    fun sent(context: Context, uri: Uri, ok: Boolean, typedInMatrix: Boolean) {
++        if (ok == typedInMatrix || !MatrixManager.isEnabled(context)) return
++        safely {
++            val message = context.getMMS(uri) ?: return
++            if (ok) mirror(context, message, incoming = false) else MatrixManager.noteSendFailed(context, room(message))
++        }
++    }
++
++    /** The message itself comes first: its notification mustn't depend on the copy. */
++    private inline fun safely(copy: () -> Unit) = try {
++        copy()
++    } catch (e: Exception) {
++        Log.e(TAG, "couldn't copy a picture message", e)
++        Unit
++    }
++
++    private fun room(message: Message) =
++        MatrixPeople.key(message.participants.getAddresses()).ifEmpty { message.senderPhoneNumber }
++
++    private fun mirror(context: Context, message: Message, incoming: Boolean) {
++        if (!MatrixManager.isEnabled(context)) return
++        val room = room(message)
++        // In a group, say who wrote it.
++        val sender = message.senderName.ifBlank { message.senderPhoneNumber }
++        val caption = if (!incoming) "↩" else if (MatrixPeople.isGroup(room)) sender else ""
++        val files = message.attachment?.attachments.orEmpty().map {
++            val mime = MatrixFiles.mime(it.mimetype)
++            MatrixFile(it.uriString, mime, MatrixFiles.name(it.filename, mime, MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)))
++        }
++        val text = when {
++            message.body.isBlank() -> null
++            !incoming -> "↩ ${message.body}"
++            caption.isNotEmpty() -> "$caption: ${message.body}"
++            else -> message.body
++        }
++        MatrixManager.enqueue(context, room, if (incoming) "incoming" else "outgoing", files.map { caption to it } + listOfNotNull(text?.let { it to null }))
++    }
++
++    /** What sending a file came to. */
++    internal sealed interface Upload {
++        class Done(val content: org.json.JSONObject) : Upload
++        /** It won't work later either: it's gone from the phone, or the server doesn't want it. */
++        object Never : Upload
++    }
++
++    /**
++     * Encrypts the file and gives it to the homeserver. Throws if it should be tried again later.
++     * [onFailedTry] runs if the server could be reached, but the upload still went wrong. Being
++     * offline doesn't count, or a long outage would lose every picture.
++     */
++    internal fun upload(context: Context, session: MatrixSession, file: MatrixFile, caption: String, onFailedTry: () -> Unit): Upload {
++        val clear = read(context, file) ?: return Upload.Never
++        if (clear.size > minOf(SIZE_LIMIT, serverLimit(context, session))) return Upload.Never
++        return try {
++            upload(context, session, file, caption, clear)
++        } catch (e: IOException) {
++            onFailedTry()
++            throw e
++        }
++    }
++
++    private fun upload(context: Context, session: MatrixSession, file: MatrixFile, caption: String, clear: ByteArray): Upload {
++        val sealed = MatrixFiles.seal(clear)
++        val answer = MatrixTokens.upload(context, session, sealed.bytes, UPLOAD_TIMEOUT_MS)
++        if (!answer.ok) {
++            val error = answer.json?.optString("errcode").orEmpty()
++            Log.w(TAG, "uploading a file -> ${answer.code} $error")
++            // 413 can also come from a proxy in front of the server.
++            if (answer.code == 413 || MatrixHttp.isFinal(answer.code, error)) return Upload.Never
++            throw IOException("uploading a file -> ${answer.code}")
++        }
++        val url = answer.json?.optString("content_uri")?.takeIf { it.startsWith("mxc://") } ?: throw IOException("an upload without an address")
++        return Upload.Done(MatrixFiles.content(file, sealed.at(url), clear.size, size(file, clear), caption))
++    }
++
++    private fun read(context: Context, file: MatrixFile): ByteArray? = try {
++        context.contentResolver.openInputStream(Uri.parse(file.uri))?.use { it.readBytes() }?.takeIf { it.isNotEmpty() }
++    } catch (e: Exception) {
++        // You deleted the message, or this isn't the texting app any more.
++        Log.w(TAG, "couldn't read a file to copy: ${e.javaClass.simpleName}")
++        null
++    }
++
++    /** Throws unless the homeserver itself answers. Older ones don't know the question, which is fine. */
++    private fun serverLimit(context: Context, session: MatrixSession): Long {
++        val answer = MatrixTokens.call(context, session, "GET", "v1/media/config", null)
++        if (!answer.ok && !MatrixHttp.isFinal(answer.code, answer.json?.optString("errcode").orEmpty())) {
++            throw IOException("asking for the size limit -> ${answer.code}")
++        }
++        return answer.json?.optLong("m.upload.size", 0)?.takeIf { it > 0 } ?: Long.MAX_VALUE
++    }
++
++    /** Width and height the way you see it, so Element can keep the space free. */
++    private fun size(file: MatrixFile, bytes: ByteArray): Pair<Int, Int>? {
++        if (!file.mime.startsWith("image/")) return null
++        return try {
++            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
++            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
++            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
++            val turn = runCatching {
++                ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
++            }.getOrDefault(1)
++            // 5 to 8 are the ones on their side.
++            if (turn in 5..8) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
++        } catch (_: Exception) {
++            null
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixTokens.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixTokens.kt
+index e8667122..21215e15 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixTokens.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixTokens.kt
+@@ -62,11 +62,20 @@ internal object MatrixTokens {
+         onOpen: (HttpURLConnection) -> Unit = {},
+     ): MatrixHttp.Answer {
+         val url = "${session.base}/_matrix/client/$path"
++        return withToken(context, session) { MatrixHttp.call(method, url, body, it, readTimeout, onOpen = onOpen) }
++    }
++
++    /** Gives the homeserver a file to keep. It has to be encrypted already. */
++    fun upload(context: Context, session: MatrixSession, bytes: ByteArray, readTimeout: Int): MatrixHttp.Answer =
++        withToken(context, session) {
++            MatrixHttp.callBytes("POST", "${session.base}/_matrix/media/v3/upload", bytes, it, readTimeout, MatrixFiles.PLAIN)
++        }
++
++    private fun withToken(context: Context, session: MatrixSession, call: (String) -> MatrixHttp.Answer): MatrixHttp.Answer {
+         val token = current(context, session) ?: throw IOException("signed out")
+-        val answer = MatrixHttp.call(method, url, body, token, readTimeout, onOpen = onOpen)
++        val answer = call(token)
+         if (answer.code != 401) return answer
+-        val next = renew(context, session, token) ?: return answer
+-        return MatrixHttp.call(method, url, body, next, readTimeout, onOpen = onOpen)
++        return call(renew(context, session, token) ?: return answer)
+     }
+ 
+     /** Like [call], but anything except success throws. */
+diff --git a/app/src/main/kotlin/org/fossify/messages/messaging/MessagingUtils.kt b/app/src/main/kotlin/org/fossify/messages/messaging/MessagingUtils.kt
+index 66540abb..637c09d7 100644
+--- a/app/src/main/kotlin/org/fossify/messages/messaging/MessagingUtils.kt
++++ b/app/src/main/kotlin/org/fossify/messages/messaging/MessagingUtils.kt
+@@ -16,6 +16,8 @@ import org.fossify.commons.extensions.toast
+ import org.fossify.messages.extensions.getThreadId
+ import org.fossify.messages.extensions.isPlainTextMimeType
+ import org.fossify.messages.extensions.smsSender
++import org.fossify.messages.matrix.MatrixManager
++import org.fossify.messages.matrix.MatrixPeople
+ import org.fossify.messages.messaging.SmsException.Companion.ERROR_PERSISTING_MESSAGE
+ import org.fossify.messages.models.Attachment
+ import org.fossify.messages.receivers.MmsSentReceiver
+@@ -186,12 +188,15 @@ class MessagingUtils(val context: Context) {
+ 
+         val mmsSentIntent = Intent(context, MmsSentReceiver::class.java)
+         mmsSentIntent.putExtra(MmsSentReceiver.EXTRA_ORIGINAL_RESENT_MESSAGE_ID, messageId)
++        mmsSentIntent.putExtra(MmsSentReceiver.EXTRA_TYPED_IN_MATRIX, MatrixManager.isSendingReply())
+         transaction.setExplicitBroadcastForSentMms(mmsSentIntent)
+ 
+         try {
+             transaction.sendNewMessage(message)
+         } catch (e: Exception) {
+             context.showErrorToast(e)
++            // SuperAwesomeMagicalMobile (D83): you typed it in Matrix, so that's where you'd look.
++            if (MatrixManager.isSendingReply()) MatrixManager.noteSendFailed(context, MatrixPeople.key(addresses))
+         }
+     }
+ 
+diff --git a/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt b/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt
+index b7634807..78c681fc 100644
+--- a/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt
++++ b/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt
+@@ -23,6 +23,7 @@ import org.fossify.messages.extensions.updateConversationArchivedStatus
+ import org.fossify.messages.helpers.ReceiverUtils.isMessageFilteredOut
+ import org.fossify.messages.helpers.refreshConversations
+ import org.fossify.messages.helpers.refreshMessages
++import org.fossify.messages.matrix.MatrixMms
+ import org.fossify.messages.models.Message
+ 
+ class MmsReceiver : MmsReceivedReceiver() {
+@@ -52,6 +53,8 @@ class MmsReceiver : MmsReceivedReceiver() {
+         val address = mms.getSender()?.phoneNumbers?.firstOrNull()?.normalizedNumber ?: mms.senderPhoneNumber
+         val size = context.resources.getDimension(R.dimen.notification_large_icon_size).toInt()
+         ensureBackgroundThread {
++            // SuperAwesomeMagicalMobile (D83): copy it to Matrix (no-op until Matrix is signed in).
++            MatrixMms.mirrorIncoming(context, mms)
+             handleMmsMessage(context, mms, size, address)
+         }
+     }
+diff --git a/app/src/main/kotlin/org/fossify/messages/receivers/MmsSentReceiver.kt b/app/src/main/kotlin/org/fossify/messages/receivers/MmsSentReceiver.kt
+index 7b109083..0b963a37 100644
+--- a/app/src/main/kotlin/org/fossify/messages/receivers/MmsSentReceiver.kt
++++ b/app/src/main/kotlin/org/fossify/messages/receivers/MmsSentReceiver.kt
+@@ -14,6 +14,7 @@ import org.fossify.commons.extensions.toast
+ import org.fossify.messages.extensions.deleteMessage
+ import org.fossify.messages.helpers.refreshConversations
+ import org.fossify.messages.helpers.refreshMessages
++import org.fossify.messages.matrix.MatrixMms
+ import org.fossify.messages.messaging.getMmsSendingError
+ import java.io.File
+ 
+@@ -45,6 +46,12 @@ class MmsSentReceiver : SendStatusReceiver() {
+             context.showErrorToast(e)
+         }
+ 
++        // SuperAwesomeMagicalMobile (D83): copy it to Matrix (no-op until Matrix is signed in).
++        MatrixMms.sent(
++            context, uri, ok = receiverResultCode == Activity.RESULT_OK,
++            typedInMatrix = intent.getBooleanExtra(EXTRA_TYPED_IN_MATRIX, false)
++        )
++
+         // In case of resent message, delete original to prevent duplication
+         if (originalResentMessageId != -1L) {
+             context.deleteMessage(originalResentMessageId, true)
+@@ -64,6 +71,7 @@ class MmsSentReceiver : SendStatusReceiver() {
+     companion object {
+         private const val EXTRA_CONTENT_URI = "content_uri"
+         private const val EXTRA_FILE_PATH = "file_path"
++        const val EXTRA_TYPED_IN_MATRIX = "typed_in_matrix"
+         const val EXTRA_ORIGINAL_RESENT_MESSAGE_ID = "original_message_id"
+     }
+ }
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 6ab18810..e1eb5aff 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -225,6 +225,7 @@
+     <string name="sama_matrix_ended_text">Your homeserver signed this phone out. Texts still work. Tap to sign in again.</string>
+     <string name="sama_matrix_note_failed">⚠ That text didn\'t send. Open SAM Messages on the phone to try again.</string>
+     <string name="sama_matrix_late_copy">%1$s\n\n🕒 %2$s (copied late)</string>
++    <string name="sama_matrix_file_not_copied">📎 %1$s couldn\'t be copied. If you didn\'t delete it, it\'s still in SAM Messages on the phone.</string>
+     <string name="sama_matrix_note_late">⚠ Not sent: \"%1$s\" waited more than an hour because the phone was offline. Send it again if you still want to.</string>
+     <string name="sama_matrix_note_no_replies">⚠ Not sent: this sender can\'t receive replies.</string>
+     <string name="sama_matrix_note_unreadable">⚠ Not sent: the phone never got the key to read a message here. Send it again if you still want to.</string>
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt
+index c44e2816..6d649d02 100644
+--- a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt
+@@ -18,4 +18,21 @@ class MatrixCopiesTest {
+         assertEquals(500, back.size)
+         assertEquals("id600", back.last().id)
+     }
++
++    @Test fun `files and tries come back too`() {
++        val file = copy(1).copy(file = MatrixFile("content://mms/part/7", "image/jpeg", "a \"b\".jpg"), tries = 2)
++        assertEquals(listOf(file, copy(2)), MatrixCopies.read(MatrixCopies.write(listOf(file, copy(2)))))
++    }
++
++    @Test fun `a list saved by an older version can be read`() {
++        val old = """[{"id":"x","address":"1","direction":"incoming","text":"hi","at":5}]"""
++        assertEquals(listOf(MatrixCopy("x", "1", "incoming", "hi", 5)), MatrixCopies.read(old))
++    }
++
++    @Test fun `giving up takes both tries and time`() {
++        val later = 31 * 60_000L
++        assertEquals(false, copy(0).copy(tries = 4).isHopeless(later))
++        assertEquals(false, copy(0).copy(tries = 9).isHopeless(60_000))
++        assertEquals(true, copy(0).copy(tries = 5).isHopeless(later))
++    }
+ }
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixFilesTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixFilesTest.kt
+new file mode 100644
+index 00000000..c9e5e492
+--- /dev/null
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixFilesTest.kt
+@@ -0,0 +1,104 @@
++package org.fossify.messages.matrix
++
++import org.json.JSONObject
++import org.junit.Assert.assertArrayEquals
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNotEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import java.security.MessageDigest
++import java.util.Base64
++import javax.crypto.Cipher
++import javax.crypto.spec.IvParameterSpec
++import javax.crypto.spec.SecretKeySpec
++
++class MatrixFilesTest {
++    private val picture = MatrixFile("content://mms/part/7", "image/jpeg", "cat.jpg")
++
++    /** What Element does with it. */
++    private fun open(bytes: ByteArray, file: JSONObject): ByteArray {
++        val hash = Base64.getDecoder().decode(file.getJSONObject("hashes").getString("sha256"))
++        assertArrayEquals(hash, MessageDigest.getInstance("SHA-256").digest(bytes))
++        val key = Base64.getUrlDecoder().decode(file.getJSONObject("key").getString("k"))
++        val iv = Base64.getDecoder().decode(file.getString("iv"))
++        assertEquals(32, key.size)
++        assertArrayEquals(ByteArray(8), iv.copyOfRange(8, 16))
++        return Cipher.getInstance("AES/CTR/NoPadding")
++            .apply { init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv)) }.doFinal(bytes)
++    }
++
++    @Test fun `a file opens again with what's in the message`() {
++        val clear = ByteArray(100_003) { (it * 7).toByte() }
++        val sealed = MatrixFiles.seal(clear)
++        assertFalse(clear.contentEquals(sealed.bytes))
++        val file = MatrixFiles.content(picture, sealed.at("mxc://example.org/abc"), clear.size, 4 to 3, "").getJSONObject("file")
++        assertEquals("mxc://example.org/abc", file.getString("url"))
++        assertEquals("v2", file.getString("v"))
++        assertArrayEquals(clear, open(sealed.bytes, file))
++    }
++
++    @Test fun `the same file never looks the same twice`() {
++        val clear = ByteArray(64)
++        assertNotEquals(MatrixFiles.seal(clear).bytes.toList(), MatrixFiles.seal(clear).bytes.toList())
++    }
++
++    @Test fun `the message says what it is`() {
++        val where = JSONObject().put("url", "mxc://x/y")
++        val plain = MatrixFiles.content(picture, where, 9, 40 to 30, "")
++        assertEquals("m.image", plain.getString("msgtype"))
++        assertEquals("cat.jpg", plain.getString("body"))
++        assertEquals(40, plain.getJSONObject("info").getInt("w"))
++        assertFalse("never outside the encrypted file", plain.has("url"))
++        val caption = MatrixFiles.content(picture, where, 9, null, "Sam")
++        assertEquals("Sam", caption.getString("body"))
++        assertEquals("cat.jpg", caption.getString("filename"))
++        assertFalse(caption.getJSONObject("info").has("w"))
++        fun type(mime: String) = MatrixFiles.content(picture.copy(mime = mime), where, 9, null, "").getString("msgtype")
++        assertEquals(listOf("m.video", "m.audio", "m.file"), listOf("video/3gpp", "audio/amr", "text/x-vcard").map(::type))
++    }
++
++    @Test fun `types and names from the sender are checked`() {
++        assertEquals("image/jpeg", MatrixFiles.mime("Image/JPEG; name=\"x\""))
++        assertEquals("image/svg+xml", MatrixFiles.mime("image/svg+xml"))
++        listOf(null, "", "nonsense", "a/b\n c", "<b>/x").forEach { assertEquals(MatrixFiles.PLAIN, MatrixFiles.mime(it)) }
++        assertEquals("cat.jpg", MatrixFiles.name("../../cat.jpg", "image/jpeg", "jpg"))
++        assertEquals("cat.jpg", MatrixFiles.name("C:\\x\\c\u202Eat\n.jpg", "image/jpeg", "jpg"))
++        assertEquals("picture.jpg", MatrixFiles.name("", "image/jpeg", "jpg"))
++        assertEquals("sound", MatrixFiles.name("..", "audio/amr", null))
++        assertEquals(100, MatrixFiles.name("a".repeat(500), "image/jpeg", "jpg").length)
++    }
++}
++
++class MatrixPeopleTest {
++    private val a = "+16035550142"
++    private val b = "+16035550143"
++    private val c = "+16035550144"
++    private fun same(x: String, y: String) = x.takeLast(10) == y.takeLast(10)
++    private fun match(x: String, y: String) = MatrixPeople.match(x, y, ::same)
++
++    @Test fun `the order doesn't matter`() {
++        assertEquals(MatrixPeople.key(listOf(a, b)), MatrixPeople.key(listOf(b, a, b, " ")))
++        assertEquals(listOf(a, b), MatrixPeople.numbers(MatrixPeople.key(listOf(b, a))))
++    }
++
++    @Test fun `one person keeps the key from before groups`() {
++        assertEquals(a, MatrixPeople.key(listOf(a)))
++        assertFalse(MatrixPeople.isGroup(MatrixPeople.key(listOf(a))))
++        assertTrue(MatrixPeople.isGroup(MatrixPeople.key(listOf(a, b))))
++    }
++
++    @Test fun `a group never gets the room of one of its members`() {
++        val group = MatrixPeople.key(listOf(a, b))
++        assertFalse(match(group, a))
++        assertFalse(match(b, group))
++        assertFalse(match(group, MatrixPeople.key(listOf(a, c))))
++        assertFalse(match(group, MatrixPeople.key(listOf(a, b, c))))
++    }
++
++    @Test fun `the same people, written differently`() {
++        assertTrue(match("6035550142", a))
++        assertTrue(match(MatrixPeople.key(listOf("6035550143", a)), MatrixPeople.key(listOf("6035550142", b))))
++        assertFalse(match("$a|6035550142", "$a|$b"))
++    }
++}

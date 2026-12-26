@@ -276,13 +276,14 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 - [x] Pick the base: **Fossify Messages** (GPL-3.0) — GrapheneOS Messaging still unlicensed; RCS dropped by the owner 2026-12-17 (D83).
 - [~] Rebrand fully: name, icon, package name. *In progress (D83): apps/SamaMessages fork + build/build-messages; applicationId org.superawesomemagical.messages.*
-- [ ] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later".
-- [ ] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client.
+- [~] SMS/MMS extras: reply templates, scheduled send, an undo-send window, "read later". *Written in sama6 and tested on the flip emulator with keys only. Not tried on a real phone yet. sama13 fixes scheduled texts that were silently never sent (not built or tried yet).*
+- [~] **Matrix stage 1, SMS sync:** mirror SMS threads into encrypted Matrix rooms on your homeserver, and send replies from any Matrix client. *Works in sama7, end-to-end encrypted and verified by emoji: tested on the flip emulator with Element and a throwaway homeserver, not on a real phone yet. Builds before sama6 had no internet permission, so sync never worked in them. Picture and group messages are written in sama12: unit tests pass and Tuwunel takes the uploads, but it isn't built or tried yet.*
+- [~] Matrix sign-in with SSO in the browser, or by scanning a QR code (D101). *In sama9. The browser way, pairing by QR code, token renewal, signing out and verifying with Element passed on the emulators (also flip-sized, keys only) against a test Tuwunel 2.1.1. Left: a real phone with the owner's server.*
+- [~] Messages in the car: read aloud and answered by voice, and a reply to a group goes to the whole group. *Built in sama8; not tried on a car screen yet (see [`docs/android-auto.md`](docs/android-auto.md)).*
 - [ ] **Matrix stage 2:** full Matrix chats in the same inbox, using matrix-rust-sdk.
-- [ ] Push through UnifiedPush and your own ntfy server.
-- [ ] Always show the send channel ("Sending as SMS" or "Sending via Matrix"). The app never switches channels silently.
-- [ ] The Matrix part stays completely off until you sign in.
-- [ ] Android Auto support: messages read aloud and quick replies in the car (see [`docs/android-auto.md`](docs/android-auto.md)).
+- [ ] ⏳ Push through UnifiedPush and your own ntfy server. *Waiting on the owner (D110): a homeserver never sends a push for your own account's messages, so push can't replace the open connection yet. It fits stage 2.*
+- [~] Always show the send channel ("Sending as SMS" or "Sending via Matrix"). The app never switches channels silently. *"Sending as SMS" works in sama6; the MMS line isn't tested yet, and Matrix comes with stage 2.*
+- [x] The Matrix part stays completely off until you sign in. *Confirmed on the emulator: signed out, nothing is copied and nothing runs in the background.*
 
 ## Phase 8: AI integration
 
@@ -322,7 +323,9 @@ Our apps on the phone's own Android 11, installed over USB without wiping it (D8
 - [x] SAM Store for flip phones: install and update from trusted repos with keys only.
 - [x] TCL soft-key bar in Weather Mini 2.9.1 and Music Mini 1.36.16 (their repos). Still to check on the real phone.
 - [x] Mail key opens SAM Messages, and other spare keys can be taught (key helper). Tested on the emulator with hardware-level key presses; still to check on the real phone.
-- [ ] Mini versions of more of our apps (see flip2.md).
+- [x] Reminders and app limits inside SAM Home (0.4.0), and a clear highlight in SAM Messages' menus (sama4).
+- [~] SAM Wi-Fi: free Wi-Fi spots on the flip (D79), as its own app. *Emulator only so far; try it at a real shop.*
+- [ ] A VPN on the flip for open Wi-Fi, like the Pixel's Wi-Fi VPN rule.
 - [ ] Cross-device sync with the main phone: Matrix SMS sync (D83) first.
 
 ---
