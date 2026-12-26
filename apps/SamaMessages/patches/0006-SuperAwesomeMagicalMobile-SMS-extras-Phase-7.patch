@@ -1,0 +1,1017 @@
+From 0c2d51c4e7f4d62fca2ae1a99aa8a2f2d1249d53 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 14:12:06 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: SMS extras (Phase 7)
+
+Undo send (off by default, never for emergency numbers), quick replies,
+read later, a schedule-send menu item, and a line that always shows how
+a text will be sent. All usable with keys alone (D85).
+---
+ .../messages/activities/MainActivity.kt       |  42 +++++-
+ .../messages/activities/SettingsActivity.kt   |  28 ++++
+ .../messages/activities/ThreadActivity.kt     | 124 +++++++++++++++++-
+ .../adapters/BaseConversationsAdapter.kt      |   5 +
+ .../messages/adapters/ConversationsAdapter.kt |  21 +++
+ .../messages/dialogs/QuickRepliesDialog.kt    |  90 +++++++++++++
+ .../fossify/messages/extensions/Context.kt    |   1 +
+ .../org/fossify/messages/helpers/Config.kt    |  35 +++++
+ .../org/fossify/messages/helpers/Constants.kt |   3 +
+ .../fossify/messages/helpers/SendSafety.kt    |  41 ++++++
+ .../main/res/drawable/ic_bookmark_vector.xml  |   9 ++
+ app/src/main/res/layout/activity_settings.xml |  38 ++++++
+ .../main/res/layout/dialog_quick_reply.xml    |  26 ++++
+ app/src/main/res/layout/item_conversation.xml |  15 ++-
+ .../layout_thread_send_message_holder.xml     |  55 +++++++-
+ app/src/main/res/menu/cab_conversations.xml   |  10 ++
+ app/src/main/res/menu/menu_main.xml           |   5 +
+ app/src/main/res/menu/menu_thread.xml         |  15 +++
+ app/src/main/res/values/strings.xml           |  27 ++++
+ 19 files changed, 578 insertions(+), 12 deletions(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/dialogs/QuickRepliesDialog.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/helpers/SendSafety.kt
+ create mode 100644 app/src/main/res/drawable/ic_bookmark_vector.xml
+ create mode 100644 app/src/main/res/layout/dialog_quick_reply.xml
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+index ed15683b..144c1c1c 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+@@ -82,6 +82,8 @@ class MainActivity : SimpleActivity() {
+     private var storedTextColor = 0
+     private var storedFontSize = 0
+     private var lastSearchedText = ""
++    private var isShowingReadLater = false
++    private var storedReadLater: Set<String> = emptySet()
+     private var bus: EventBus? = null
+ 
+     private val binding by viewBinding(ActivityMainBinding::inflate)
+@@ -121,6 +123,12 @@ class MainActivity : SimpleActivity() {
+             }
+ 
+             updateDrafts()
++
++            // A thread can be marked or cleared from inside it, which the list can't see.
++            if (storedReadLater != config.readLaterConversations) {
++                storedReadLater = config.readLaterConversations
++                notifyDatasetChanged()
++            }
+         }
+ 
+         updateTextColors(binding.mainCoordinator)
+@@ -149,6 +157,9 @@ class MainActivity : SimpleActivity() {
+         return if (binding.mainMenu.isSearchOpen) {
+             binding.mainMenu.closeSearch()
+             true
++        } else if (isShowingReadLater) {
++            showReadLaterOnly(false)
++            true
+         } else {
+             appLockManager.lock()
+             false
+@@ -177,6 +188,7 @@ class MainActivity : SimpleActivity() {
+ 
+         binding.mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
+             when (menuItem.itemId) {
++                R.id.sama_show_read_later -> showReadLaterOnly(!isShowingReadLater)
+                 R.id.show_recycle_bin -> launchRecycleBin()
+                 R.id.show_archived -> launchArchivedConversations()
+                 R.id.settings -> launchSettings()
+@@ -187,8 +199,21 @@ class MainActivity : SimpleActivity() {
+         }
+     }
+ 
++    // SuperAwesomeMagicalMobile: only the threads marked "read later". Back shows everything again.
++    private fun showReadLaterOnly(show: Boolean) {
++        isShowingReadLater = show
++        binding.mainMenu.updateHintText(
++            getString(if (show) R.string.sama_read_later else org.fossify.commons.R.string.search)
++        )
++        refreshMenuItems()
++        initMessenger()
++    }
++
+     private fun refreshMenuItems() {
+         binding.mainMenu.requireToolbar().menu.apply {
++            findItem(R.id.sama_show_read_later).setTitle(
++                if (isShowingReadLater) R.string.sama_read_later_show_all else R.string.sama_read_later_show
++            )
+             findItem(R.id.show_recycle_bin).isVisible = config.useRecycleBin
+             findItem(R.id.show_archived).isVisible = config.isArchiveAvailable
+         }
+@@ -403,7 +428,14 @@ class MainActivity : SimpleActivity() {
+         conversations: ArrayList<Conversation>,
+         cached: Boolean = false,
+     ) {
+-        val sortedConversations = conversations
++        val readLater = config.readLaterConversations
++        val shownConversations = if (isShowingReadLater) {
++            conversations.filter { readLater.contains(it.threadId.toString()) }
++        } else {
++            conversations
++        }
++
++        val sortedConversations = shownConversations
+             .sortedWith(
+                 compareByDescending<Conversation> {
+                     config.pinnedConversations.contains(it.threadId.toString())
+@@ -416,7 +448,7 @@ class MainActivity : SimpleActivity() {
+             showOrHideProgress(conversations.isEmpty())
+         } else {
+             showOrHideProgress(false)
+-            showOrHidePlaceholder(conversations.isEmpty())
++            showOrHidePlaceholder(shownConversations.isEmpty())
+         }
+ 
+         try {
+@@ -445,8 +477,10 @@ class MainActivity : SimpleActivity() {
+     private fun showOrHidePlaceholder(show: Boolean) {
+         binding.conversationsFastscroller.beGoneIf(show)
+         binding.noConversationsPlaceholder.beVisibleIf(show)
+-        binding.noConversationsPlaceholder.text = getString(R.string.no_conversations_found)
+-        binding.noConversationsPlaceholder2.beVisibleIf(show)
++        binding.noConversationsPlaceholder.text = getString(
++            if (isShowingReadLater) R.string.sama_read_later_empty else R.string.no_conversations_found
++        )
++        binding.noConversationsPlaceholder2.beVisibleIf(show && !isShowingReadLater)
+     }
+ 
+     private fun fadeOutSearch() {
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/SettingsActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/SettingsActivity.kt
+index 52eb8784..beb576db 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/SettingsActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/SettingsActivity.kt
+@@ -32,6 +32,7 @@ import org.fossify.commons.models.RadioItem
+ import org.fossify.messages.R
+ import org.fossify.messages.databinding.ActivitySettingsBinding
+ import org.fossify.messages.dialogs.ExportMessagesDialog
++import org.fossify.messages.dialogs.QuickRepliesDialog
+ import org.fossify.messages.extensions.config
+ import org.fossify.messages.extensions.emptyMessagesRecycleBin
+ import org.fossify.messages.extensions.messagesDB
+@@ -108,6 +109,8 @@ class SettingsActivity : SimpleActivity() {
+         setupShowCharacterCounter()
+         setupUseSimpleCharacters()
+         setupSendOnEnter()
++        setupUndoSend()
++        setupQuickReplies()
+         setupEnableDeliveryReports()
+         setupSendLongMessageAsMMS()
+         setupGroupMessageAsMMS()
+@@ -279,6 +282,31 @@ class SettingsActivity : SimpleActivity() {
+         }
+     }
+ 
++    // SuperAwesomeMagicalMobile: hold a text for a few seconds so it can be taken back.
++    private fun setupUndoSend() = binding.apply {
++        settingsUndoSend.text = getUndoSendText(config.undoSendSeconds)
++        settingsUndoSendHolder.setOnClickListener {
++            val items = arrayListOf(0, 3, 5, 10)
++                .mapTo(ArrayList()) { RadioItem(it, getUndoSendText(it)) }
++            RadioGroupDialog(this@SettingsActivity, items, config.undoSendSeconds) {
++                config.undoSendSeconds = it as Int
++                settingsUndoSend.text = getUndoSendText(it)
++            }
++        }
++    }
++
++    private fun getUndoSendText(seconds: Int) = if (seconds == 0) {
++        getString(R.string.sama_undo_send_off)
++    } else {
++        resources.getQuantityString(R.plurals.sama_undo_send_seconds, seconds, seconds)
++    }
++
++    private fun setupQuickReplies() {
++        binding.settingsQuickRepliesHolder.setOnClickListener {
++            QuickRepliesDialog(this)
++        }
++    }
++
+     private fun setupEnableDeliveryReports() = binding.apply {
+         settingsEnableDeliveryReports.isChecked = config.enableDeliveryReports
+         settingsEnableDeliveryReportsHolder.setOnClickListener {
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+index ae78105b..8f26dbc8 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+@@ -12,6 +12,8 @@ import android.content.res.Configuration
+ import android.graphics.drawable.LayerDrawable
+ import android.net.Uri
+ import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
+ import android.provider.ContactsContract
+ import android.provider.DocumentsContract
+ import android.provider.MediaStore
+@@ -111,6 +113,7 @@ import org.fossify.messages.databinding.ActivityThreadBinding
+ import org.fossify.messages.databinding.ItemSelectedContactBinding
+ import org.fossify.messages.dialogs.GroupMessageSendDialog
+ import org.fossify.messages.dialogs.InvalidNumberDialog
++import org.fossify.messages.dialogs.QuickRepliesDialog
+ import org.fossify.messages.dialogs.RenameConversationDialog
+ import org.fossify.messages.dialogs.ScheduleMessageDialog
+ import org.fossify.messages.extensions.clearExpiredScheduledMessages
+@@ -171,6 +174,7 @@ import org.fossify.messages.helpers.PICK_SAVE_DIR_INTENT
+ import org.fossify.messages.helpers.PICK_SAVE_FILE_INTENT
+ import org.fossify.messages.helpers.PICK_VIDEO_INTENT
+ import org.fossify.messages.helpers.SEARCHED_MESSAGE_ID
++import org.fossify.messages.helpers.SendSafety
+ import org.fossify.messages.helpers.THREAD_ATTACHMENT_URI
+ import org.fossify.messages.helpers.THREAD_ATTACHMENT_URIS
+ import org.fossify.messages.helpers.THREAD_ID
+@@ -226,6 +230,12 @@ class ThreadActivity : SimpleActivity() {
+     private var isScheduledMessage: Boolean = false
+     private var isGroupMessageConfirmationVisible = false
+     private var messageToResend: Long? = null
++
++    // SuperAwesomeMagicalMobile: a text waiting out the "undo send" seconds. It stays in the
++    // message box (and is saved as a draft) until it really goes.
++    private class HeldSend(val text: String, val subscriptionId: Int, var secondsLeft: Int)
++    private var heldSend: HeldSend? = null
++    private val heldSendHandler = Handler(Looper.getMainLooper())
+     private var scheduledMessage: Message? = null
+     private lateinit var scheduledDateTime: DateTime
+ 
+@@ -322,6 +332,8 @@ class ThreadActivity : SimpleActivity() {
+ 
+     override fun onPause() {
+         super.onPause()
++        // Leaving the screen means "send it": a held text must never be forgotten.
++        sendHeldMessageNow()
+         saveDraftMessage()
+         bus?.post(Events.RefreshConversations())
+         isActivityVisible = false
+@@ -380,6 +392,14 @@ class ThreadActivity : SimpleActivity() {
+             findItem(R.id.manage_people).isVisible = !isSpecialNumber() && !isRecycleBin
+             findItem(R.id.mark_as_unread).isVisible = threadItems.isNotEmpty() && !isRecycleBin
+ 
++            val canReply = !isSpecialNumber() && !isRecycleBin
++            findItem(R.id.sama_quick_replies).isVisible = canReply
++            findItem(R.id.sama_schedule_send).isVisible = canReply
++            findItem(R.id.sama_read_later).isVisible = threadItems.isNotEmpty() && !isRecycleBin
++            findItem(R.id.sama_read_later).setTitle(
++                if (isReadLater()) R.string.sama_read_later_clear else R.string.sama_read_later_mark
++            )
++
+             // allow saving number in cases when we don't have it stored yet
+             findItem(R.id.add_number_to_contact).isVisible =
+                 participants.size == 1 && participants.first().name == firstPhoneNumber && !isRecycleBin
+@@ -409,6 +429,12 @@ class ThreadActivity : SimpleActivity() {
+             R.id.dial_number -> dialNumber()
+             R.id.manage_people -> managePeople()
+             R.id.mark_as_unread -> markAsUnread()
++            R.id.sama_quick_replies -> QuickRepliesDialog(this) { insertQuickReply(it) }
++            R.id.sama_schedule_send -> {
++                cancelHeldSend()
++                launchScheduleSendDialog(if (isScheduledMessage) scheduledDateTime else null)
++            }
++            R.id.sama_read_later -> toggleReadLater()
+             else -> return false
+         }
+ 
+@@ -886,7 +912,17 @@ class ThreadActivity : SimpleActivity() {
+                 sendMessage()
+             }
+ 
++            undoSendHolder.background.applyColorFilter(properPrimaryColor.darkenColor())
++            undoSendText.setTextColor(textColor)
++            undoSendButton.setTextColor(textColor)
++            undoSendButton.setOnClickListener {
++                cancelHeldSend()
++                threadTypeMessage.requestFocus()
++            }
++            sendChannel.setTextColor(textColor)
++
+             threadSendMessage.setOnLongClickListener {
++                cancelHeldSend()
+                 if (!isScheduledMessage) {
+                     launchScheduleSendDialog()
+                 }
+@@ -896,6 +932,7 @@ class ThreadActivity : SimpleActivity() {
+             threadSendMessage.isClickable = false
+             threadTypeMessage.onTextChangeListener {
+                 messageToResend = null
++                cancelHeldSend()
+                 checkSendMessageAvailability()
+                 val messageString = if (config.useSimpleCharacters) {
+                     it.normalizeString()
+@@ -1517,6 +1554,7 @@ class ThreadActivity : SimpleActivity() {
+             }
+         }
+ 
++        cancelHeldSend()
+         var adapter = getAttachmentsAdapter()
+         if (adapter == null) {
+             adapter = AttachmentsAdapter(
+@@ -1524,6 +1562,7 @@ class ThreadActivity : SimpleActivity() {
+                 recyclerView = binding.messageHolder.threadAttachmentsRecyclerview,
+                 onAttachmentsRemoved = {
+                     binding.messageHolder.threadAttachmentsRecyclerview.beGone()
++                    cancelHeldSend()
+                     checkSendMessageAvailability()
+                 },
+                 onReady = { checkSendMessageAvailability() }
+@@ -1590,7 +1629,79 @@ class ThreadActivity : SimpleActivity() {
+         updateMessageType()
+     }
+ 
++    private fun isReadLater() = config.readLaterConversations.contains(threadId.toString())
++
++    private fun toggleReadLater() {
++        config.setReadLater(listOf(threadId), !isReadLater())
++        refreshMenuItems()
++        refreshConversations()
++    }
++
++    /** Puts a saved reply where the cursor is. It's never sent by itself. */
++    private fun insertQuickReply(reply: String) {
++        binding.messageHolder.threadTypeMessage.apply {
++            val current = text ?: return
++            val start = minOf(selectionStart, selectionEnd).coerceIn(0, current.length)
++            val end = maxOf(selectionStart, selectionEnd).coerceIn(start, current.length)
++            val space = if (start > 0 && !current[start - 1].isWhitespace()) " " else ""
++            current.replace(start, end, space + reply)
++            requestFocus()
++        }
++    }
++
++    private fun sendOrHoldMessage(text: String, subscriptionId: Int) {
++        val seconds = config.undoSendSeconds
++        if (seconds <= 0 || SendSafety.mustSendNow(this, participants.getAddresses())) {
++            sendNormalMessage(text, subscriptionId)
++            return
++        }
++
++        saveDraftMessage()
++        heldSend = HeldSend(text, subscriptionId, seconds)
++        binding.messageHolder.undoSendHolder.beVisible()
++        if (resources.configuration.touchscreen == Configuration.TOUCHSCREEN_NOTOUCH) {
++            // Keypad phones: OK takes the text back.
++            binding.messageHolder.undoSendButton.requestFocus()
++        }
++        tickHeldSend()
++    }
++
++    private fun tickHeldSend() {
++        val held = heldSend ?: return
++        if (held.secondsLeft <= 0) {
++            sendHeldMessageNow()
++            return
++        }
++
++        binding.messageHolder.undoSendText.text =
++            getString(R.string.sama_undo_send_countdown, held.secondsLeft)
++        held.secondsLeft--
++        heldSendHandler.postDelayed(::tickHeldSend, 1000L)
++    }
++
++    private fun sendHeldMessageNow() {
++        val held = heldSend ?: return
++        cancelHeldSend()
++        sendNormalMessage(held.text, held.subscriptionId)
++    }
++
++    /** Stops the countdown. The text is still in the message box. */
++    private fun cancelHeldSend() {
++        if (heldSend == null) {
++            return
++        }
++        heldSend = null
++        heldSendHandler.removeCallbacksAndMessages(null)
++        binding.messageHolder.undoSendHolder.beGone()
++    }
++
+     private fun sendMessage() {
++        if (heldSend != null) {
++            // Send pressed again: no need to wait.
++            sendHeldMessageNow()
++            return
++        }
++
+         var text = binding.messageHolder.threadTypeMessage.value
+         if (text.isEmpty() && getAttachmentSelections().isEmpty()) {
+             showErrorToast(getString(org.fossify.commons.R.string.unknown_error_occurred))
+@@ -1606,7 +1717,7 @@ class ThreadActivity : SimpleActivity() {
+         if (isScheduledMessage) {
+             sendScheduledMessage(text, subscriptionId)
+         } else if (!confirmGroupMessageSendIfNeeded()) {
+-            sendNormalMessage(text, subscriptionId)
++            sendOrHoldMessage(text, subscriptionId)
+         }
+     }
+ 
+@@ -1924,12 +2035,13 @@ class ThreadActivity : SimpleActivity() {
+ 
+     private fun updateMessageType() {
+         val text = binding.messageHolder.threadTypeMessage.text.toString()
+-        val stringId = if (isMmsMessage(text)) {
+-            R.string.mms
+-        } else {
+-            R.string.sms
++        val isMms = isMmsMessage(text)
++        val channel = getString(if (isMms) R.string.sama_sending_as_mms else R.string.sama_sending_as_sms)
++        binding.messageHolder.apply {
++            threadSendMessage.setText(if (isMms) R.string.mms else R.string.sms)
++            threadSendMessage.contentDescription = channel
++            sendChannel.text = channel
+         }
+-        binding.messageHolder.threadSendMessage.setText(stringId)
+     }
+ 
+     private fun showScheduledMessageInfo(message: Message) {
+diff --git a/app/src/main/kotlin/org/fossify/messages/adapters/BaseConversationsAdapter.kt b/app/src/main/kotlin/org/fossify/messages/adapters/BaseConversationsAdapter.kt
+index 2d5c0857..c7ac948c 100644
+--- a/app/src/main/kotlin/org/fossify/messages/adapters/BaseConversationsAdapter.kt
++++ b/app/src/main/kotlin/org/fossify/messages/adapters/BaseConversationsAdapter.kt
+@@ -152,6 +152,11 @@ abstract class BaseConversationsAdapter(
+             )
+             pinIndicator.applyColorFilter(textColor)
+ 
++            readLaterIndicator.beVisibleIf(
++                activity.config.readLaterConversations.contains(conversation.threadId.toString())
++            )
++            readLaterIndicator.applyColorFilter(textColor)
++
+             conversationFrame.isSelected = selectedKeys.contains(conversation.hashCode())
+ 
+             conversationAddress.apply {
+diff --git a/app/src/main/kotlin/org/fossify/messages/adapters/ConversationsAdapter.kt b/app/src/main/kotlin/org/fossify/messages/adapters/ConversationsAdapter.kt
+index 489585d9..63e511f8 100644
+--- a/app/src/main/kotlin/org/fossify/messages/adapters/ConversationsAdapter.kt
++++ b/app/src/main/kotlin/org/fossify/messages/adapters/ConversationsAdapter.kt
+@@ -57,6 +57,12 @@ class ConversationsAdapter(
+             findItem(R.id.cab_mark_as_unread).isVisible = selectedItems.any { it.read }
+             findItem(R.id.cab_archive).isVisible = archiveAvailable
+             checkPinBtnVisibility(this)
++
++            val readLater = activity.config.readLaterConversations
++            findItem(R.id.cab_read_later).isVisible =
++                selectedItems.any { !readLater.contains(it.threadId.toString()) }
++            findItem(R.id.cab_read_later_clear).isVisible =
++                selectedItems.any { readLater.contains(it.threadId.toString()) }
+         }
+     }
+ 
+@@ -81,6 +87,8 @@ class ConversationsAdapter(
+             R.id.cab_mark_as_unread -> markAsUnread()
+             R.id.cab_pin_conversation -> pinConversation(true)
+             R.id.cab_unpin_conversation -> pinConversation(false)
++            R.id.cab_read_later -> setReadLater(true)
++            R.id.cab_read_later_clear -> setReadLater(false)
+             R.id.cab_select_all -> selectAll()
+         }
+     }
+@@ -296,6 +304,19 @@ class ConversationsAdapter(
+         refreshConversationsAndFinishActMode()
+     }
+ 
++    private fun setReadLater(readLater: Boolean) {
++        val conversations = getSelectedItems()
++        if (conversations.isEmpty()) {
++            return
++        }
++
++        activity.config.setReadLater(conversations.map { it.threadId }, readLater)
++        getSelectedItemPositions().forEach {
++            notifyItemChanged(it)
++        }
++        refreshConversationsAndFinishActMode()
++    }
++
+     private fun checkPinBtnVisibility(menu: Menu) {
+         val pinnedConversations = activity.config.pinnedConversations
+         val selectedConversations = getSelectedItems()
+diff --git a/app/src/main/kotlin/org/fossify/messages/dialogs/QuickRepliesDialog.kt b/app/src/main/kotlin/org/fossify/messages/dialogs/QuickRepliesDialog.kt
+new file mode 100644
+index 00000000..332bb366
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/dialogs/QuickRepliesDialog.kt
+@@ -0,0 +1,90 @@
++package org.fossify.messages.dialogs
++
++import androidx.appcompat.app.AlertDialog
++import org.fossify.commons.activities.BaseSimpleActivity
++import org.fossify.commons.extensions.getAlertDialogBuilder
++import org.fossify.commons.extensions.setupDialogStuff
++import org.fossify.commons.extensions.showKeyboard
++import org.fossify.commons.extensions.value
++import org.fossify.messages.R
++import org.fossify.messages.databinding.DialogQuickReplyBinding
++import org.fossify.messages.extensions.config
++
++/**
++ * SuperAwesomeMagicalMobile: saved replies. Plain list dialogs, so they work with keys alone.
++ *
++ * With [onPick], choosing a reply hands it back (it's put in the message box, never sent).
++ * Without it, choosing a reply edits it.
++ */
++class QuickRepliesDialog(
++    private val activity: BaseSimpleActivity,
++    private val onPick: ((String) -> Unit)? = null,
++) {
++    init {
++        showList(editing = onPick == null)
++    }
++
++    private fun showList(editing: Boolean) {
++        val replies = activity.config.quickReplies
++        val builder = activity.getAlertDialogBuilder()
++            .setTitle(if (editing) R.string.sama_quick_replies_edit else R.string.sama_quick_replies)
++            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
++            .setItems(replies.toTypedArray<CharSequence>()) { _, index ->
++                if (editing) {
++                    showEditor(index)
++                } else {
++                    onPick?.invoke(replies[index])
++                }
++            }
++
++        if (editing) {
++            builder.setPositiveButton(R.string.sama_quick_reply_add) { _, _ -> showEditor(null) }
++        } else {
++            builder.setNeutralButton(R.string.sama_quick_replies_edit) { _, _ -> showList(editing = true) }
++        }
++        builder.show()
++    }
++
++    private fun showEditor(index: Int?) {
++        val binding = DialogQuickReplyBinding.inflate(activity.layoutInflater)
++        val original = index?.let { activity.config.quickReplies.getOrNull(it) }
++        binding.quickReplyEdittext.setText(original.orEmpty())
++        binding.quickReplyEdittext.setSelection(original.orEmpty().length)
++
++        activity.getAlertDialogBuilder()
++            .setPositiveButton(org.fossify.commons.R.string.ok, null)
++            .setNegativeButton(org.fossify.commons.R.string.cancel) { _, _ -> showList(editing = true) }
++            .apply {
++                if (original != null) {
++                    setNeutralButton(org.fossify.commons.R.string.delete) { _, _ ->
++                        save(index, null)
++                        showList(editing = true)
++                    }
++                }
++
++                activity.setupDialogStuff(binding.root, this) { alertDialog ->
++                    alertDialog.showKeyboard(binding.quickReplyEdittext)
++                    alertDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
++                        val text = binding.quickReplyEdittext.value
++                        if (text.isNotEmpty()) {
++                            save(index, text)
++                        }
++                        alertDialog.dismiss()
++                        showList(editing = true)
++                    }
++                }
++            }
++    }
++
++    /** Adds ([index] null), changes, or removes ([text] null) one reply, keeping the order. */
++    private fun save(index: Int?, text: String?) {
++        val replies = activity.config.quickReplies.toMutableList()
++        when {
++            index == null -> text?.let { replies.add(it) }
++            index !in replies.indices -> return
++            text == null -> replies.removeAt(index)
++            else -> replies[index] = text
++        }
++        activity.config.quickReplies = replies
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt b/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
+index ff87347f..41aa19f2 100644
+--- a/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
++++ b/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
+@@ -882,6 +882,7 @@ fun Context.deleteConversation(threadId: Long) {
+     conversationsDB.deleteThreadId(threadId)
+     messagesDB.deleteThreadMessages(threadId)
+     MessagingCache.participantsCache.remove(threadId)
++    config.setReadLater(listOf(threadId), false)
+ 
+     if (config.customNotifications.contains(threadId.toString())) {
+         config.removeCustomNotificationsByThreadId(threadId)
+diff --git a/app/src/main/kotlin/org/fossify/messages/helpers/Config.kt b/app/src/main/kotlin/org/fossify/messages/helpers/Config.kt
+index 5161d98a..fd33992c 100644
+--- a/app/src/main/kotlin/org/fossify/messages/helpers/Config.kt
++++ b/app/src/main/kotlin/org/fossify/messages/helpers/Config.kt
+@@ -2,8 +2,11 @@ package org.fossify.messages.helpers
+ 
+ import android.content.Context
+ import org.fossify.commons.helpers.BaseConfig
++import org.fossify.messages.R
+ import org.fossify.messages.extensions.getDefaultKeyboardHeight
+ import org.fossify.messages.models.Conversation
++import org.json.JSONArray
++import org.json.JSONException
+ 
+ class Config(context: Context) : BaseConfig(context) {
+     companion object {
+@@ -79,6 +82,38 @@ class Config(context: Context) : BaseConfig(context) {
+             pinnedConversations.minus(conversations.map { it.threadId.toString() })
+     }
+ 
++    // SuperAwesomeMagicalMobile: threads marked to come back to.
++    var readLaterConversations: Set<String>
++        get() = prefs.getStringSet(READ_LATER_CONVERSATIONS, HashSet<String>())!!
++        set(readLaterConversations) = prefs.edit()
++            .putStringSet(READ_LATER_CONVERSATIONS, readLaterConversations).apply()
++
++    fun setReadLater(threadIds: List<Long>, readLater: Boolean) {
++        val ids = threadIds.map { it.toString() }.toSet()
++        readLaterConversations =
++            if (readLater) readLaterConversations.plus(ids) else readLaterConversations.minus(ids)
++    }
++
++    // SuperAwesomeMagicalMobile: seconds to hold a text so it can be taken back. 0 is off.
++    var undoSendSeconds: Int
++        get() = prefs.getInt(UNDO_SEND_SECONDS, 0)
++        set(undoSendSeconds) = prefs.edit().putInt(UNDO_SEND_SECONDS, undoSendSeconds).apply()
++
++    // SuperAwesomeMagicalMobile: saved replies, in the person's own order.
++    var quickReplies: List<String>
++        get() {
++            val saved = prefs.getString(QUICK_REPLIES, null)
++                ?: return context.resources.getStringArray(R.array.sama_quick_replies_default).toList()
++            return try {
++                val array = JSONArray(saved)
++                List(array.length()) { array.getString(it) }
++            } catch (_: JSONException) {
++                emptyList()
++            }
++        }
++        set(quickReplies) = prefs.edit()
++            .putString(QUICK_REPLIES, JSONArray(quickReplies).toString()).apply()
++
+     var blockedKeywords: Set<String>
+         get() = prefs.getStringSet(BLOCKED_KEYWORDS, HashSet<String>())!!
+         set(blockedKeywords) = prefs.edit().putStringSet(BLOCKED_KEYWORDS, blockedKeywords).apply()
+diff --git a/app/src/main/kotlin/org/fossify/messages/helpers/Constants.kt b/app/src/main/kotlin/org/fossify/messages/helpers/Constants.kt
+index 6ad407fe..81a2bdff 100644
+--- a/app/src/main/kotlin/org/fossify/messages/helpers/Constants.kt
++++ b/app/src/main/kotlin/org/fossify/messages/helpers/Constants.kt
+@@ -26,6 +26,9 @@ const val SEND_GROUP_MESSAGE_MMS = "send_group_message_mms"
+ const val MMS_FILE_SIZE_LIMIT = "mms_file_size_limit"
+ const val PINNED_CONVERSATIONS = "pinned_conversations"
+ const val BLOCKED_KEYWORDS = "blocked_keywords"
++const val READ_LATER_CONVERSATIONS = "sama_read_later_conversations"
++const val QUICK_REPLIES = "sama_quick_replies"
++const val UNDO_SEND_SECONDS = "sama_undo_send_seconds"
+ const val LAST_BLOCKED_KEYWORD_EXPORT_PATH = "last_blocked_keyword_export_path"
+ const val EXPORT_SMS = "export_sms"
+ const val EXPORT_MMS = "export_mms"
+diff --git a/app/src/main/kotlin/org/fossify/messages/helpers/SendSafety.kt b/app/src/main/kotlin/org/fossify/messages/helpers/SendSafety.kt
+new file mode 100644
+index 00000000..91d68193
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/helpers/SendSafety.kt
+@@ -0,0 +1,41 @@
++package org.fossify.messages.helpers
++
++import android.content.Context
++import android.telephony.PhoneNumberUtils
++import android.telephony.TelephonyManager
++import org.fossify.commons.helpers.isQPlus
++
++/**
++ * SuperAwesomeMagicalMobile: texts to emergency services are never held back by "undo send".
++ */
++object SendSafety {
++    // Checked as well as the phone's own list, which can be empty with no SIM. 988 is the US and
++    // Canadian crisis line: not an "emergency number" to Android, but a text to it shouldn't wait.
++    private val ALWAYS_IMMEDIATE = setOf("911", "112", "999", "000", "988")
++
++    fun mustSendNow(context: Context, addresses: List<String>) =
++        addresses.any { isEmergency(context, it) }
++
++    @Suppress("DEPRECATION")
++    private fun isEmergency(context: Context, address: String): Boolean {
++        val number = PhoneNumberUtils.stripSeparators(address).orEmpty()
++        if (number in ALWAYS_IMMEDIATE) {
++            return true
++        }
++
++        return try {
++            if (isQPlus()) {
++                context.getSystemService(TelephonyManager::class.java).isEmergencyNumber(number)
++            } else {
++                PhoneNumberUtils.isEmergencyNumber(number)
++            }
++        } catch (_: Exception) {
++            // No answer from the phone: PhoneNumberUtils needs no telephony service.
++            try {
++                PhoneNumberUtils.isEmergencyNumber(number)
++            } catch (_: Exception) {
++                false
++            }
++        }
++    }
++}
+diff --git a/app/src/main/res/drawable/ic_bookmark_vector.xml b/app/src/main/res/drawable/ic_bookmark_vector.xml
+new file mode 100644
+index 00000000..2d94c105
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_bookmark_vector.xml
+@@ -0,0 +1,9 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M17,3H7C5.9,3 5,3.9 5,5v16l7,-3l7,3V5C19,3.9 18.1,3 17,3z" />
++</vector>
+diff --git a/app/src/main/res/layout/activity_settings.xml b/app/src/main/res/layout/activity_settings.xml
+index b0b53dbf..37718ffb 100644
+--- a/app/src/main/res/layout/activity_settings.xml
++++ b/app/src/main/res/layout/activity_settings.xml
+@@ -286,6 +286,44 @@
+ 
+             </RelativeLayout>
+ 
++            <RelativeLayout
++                android:id="@+id/settings_undo_send_holder"
++                style="@style/SettingsHolderTextViewStyle"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content">
++
++                <org.fossify.commons.views.MyTextView
++                    android:id="@+id/settings_undo_send_label"
++                    style="@style/SettingsTextLabelStyle"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:text="@string/sama_undo_send" />
++
++                <org.fossify.commons.views.MyTextView
++                    android:id="@+id/settings_undo_send"
++                    style="@style/SettingsTextValueStyle"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:layout_below="@+id/settings_undo_send_label"
++                    tools:text="@string/sama_undo_send_off" />
++
++            </RelativeLayout>
++
++            <RelativeLayout
++                android:id="@+id/settings_quick_replies_holder"
++                style="@style/SettingsHolderTextViewOneLinerStyle"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content">
++
++                <org.fossify.commons.views.MyTextView
++                    android:id="@+id/settings_quick_replies"
++                    style="@style/SettingsTextLabelStyle"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:text="@string/sama_quick_replies" />
++
++            </RelativeLayout>
++
+             <RelativeLayout
+                 android:id="@+id/settings_enable_delivery_reports_holder"
+                 style="@style/SettingsHolderSwitchStyle"
+diff --git a/app/src/main/res/layout/dialog_quick_reply.xml b/app/src/main/res/layout/dialog_quick_reply.xml
+new file mode 100644
+index 00000000..fffdf201
+--- /dev/null
++++ b/app/src/main/res/layout/dialog_quick_reply.xml
+@@ -0,0 +1,26 @@
++<?xml version="1.0" encoding="utf-8"?>
++<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:id="@+id/dialog_holder"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:paddingTop="@dimen/activity_margin">
++
++    <org.fossify.commons.views.MyTextInputLayout
++        android:id="@+id/quick_reply_hint"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginStart="@dimen/activity_margin"
++        android:layout_marginEnd="@dimen/activity_margin"
++        android:hint="@string/sama_quick_reply_text">
++
++        <com.google.android.material.textfield.TextInputEditText
++            android:id="@+id/quick_reply_edittext"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:inputType="textCapSentences|textMultiLine"
++            android:maxLines="4"
++            android:textCursorDrawable="@null"
++            android:textSize="@dimen/bigger_text_size" />
++
++    </org.fossify.commons.views.MyTextInputLayout>
++</RelativeLayout>
+diff --git a/app/src/main/res/layout/item_conversation.xml b/app/src/main/res/layout/item_conversation.xml
+index 385e2d9b..0e593cb9 100644
+--- a/app/src/main/res/layout/item_conversation.xml
++++ b/app/src/main/res/layout/item_conversation.xml
+@@ -68,7 +68,7 @@
+         android:textDirection="locale"
+         android:textSize="@dimen/normal_text_size"
+         app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintEnd_toStartOf="@id/pin_indicator"
++        app:layout_constraintEnd_toStartOf="@id/read_later_indicator"
+         app:layout_constraintStart_toEndOf="@id/draft_indicator"
+         app:layout_constraintTop_toBottomOf="@id/conversation_address"
+         tools:text="Hey buddy!" />
+@@ -86,6 +86,19 @@
+         app:layout_constraintTop_toTopOf="@id/conversation_address"
+         tools:text="13:30" />
+ 
++    <ImageView
++        android:id="@+id/read_later_indicator"
++        android:layout_width="@dimen/small_icon_size"
++        android:layout_height="@dimen/small_icon_size"
++        android:alpha="0.7"
++        android:contentDescription="@string/sama_read_later"
++        android:padding="@dimen/tiny_margin"
++        android:src="@drawable/ic_bookmark_vector"
++        android:visibility="gone"
++        app:layout_constraintBottom_toBottomOf="@id/conversation_body_short"
++        app:layout_constraintEnd_toStartOf="@id/pin_indicator"
++        app:layout_constraintTop_toTopOf="@id/conversation_body_short" />
++
+     <ImageView
+         android:id="@+id/pin_indicator"
+         android:layout_width="@dimen/small_icon_size"
+diff --git a/app/src/main/res/layout/layout_thread_send_message_holder.xml b/app/src/main/res/layout/layout_thread_send_message_holder.xml
+index f09af48d..376333fe 100644
+--- a/app/src/main/res/layout/layout_thread_send_message_holder.xml
++++ b/app/src/main/res/layout/layout_thread_send_message_holder.xml
+@@ -66,6 +66,44 @@
+ 
+     </RelativeLayout>
+ 
++    <!-- SuperAwesomeMagicalMobile: a text held for a few seconds so it can be taken back. -->
++    <LinearLayout
++        android:id="@+id/undo_send_holder"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_marginStart="@dimen/normal_margin"
++        android:layout_marginTop="@dimen/medium_margin"
++        android:layout_marginEnd="@dimen/medium_margin"
++        android:background="@drawable/section_holder_stroke"
++        android:gravity="center_vertical"
++        android:orientation="horizontal"
++        android:visibility="gone"
++        app:layout_constraintBottom_toTopOf="@id/thread_attachments_recyclerview"
++        app:layout_constraintEnd_toEndOf="parent"
++        app:layout_constraintStart_toStartOf="parent"
++        app:layout_constraintTop_toTopOf="parent">
++
++        <org.fossify.commons.views.MyTextView
++            android:id="@+id/undo_send_text"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:paddingStart="@dimen/activity_margin"
++            android:paddingEnd="@dimen/small_margin"
++            android:textSize="@dimen/middle_text_size" />
++
++        <org.fossify.commons.views.MyButton
++            android:id="@+id/undo_send_button"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:background="?selectableItemBackground"
++            android:minHeight="@dimen/normal_icon_size"
++            android:paddingHorizontal="@dimen/activity_margin"
++            android:text="@string/sama_undo"
++            android:textAllCaps="false"
++            android:textSize="@dimen/middle_text_size" />
++    </LinearLayout>
++
+     <androidx.recyclerview.widget.RecyclerView
+         android:id="@+id/thread_attachments_recyclerview"
+         android:layout_width="0dp"
+@@ -79,7 +117,7 @@
+         android:scrollbars="none"
+         android:visibility="gone"
+         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+-        app:layout_constraintBottom_toTopOf="@id/thread_type_message"
++        app:layout_constraintBottom_toTopOf="@id/send_channel"
+         app:layout_constraintEnd_toEndOf="parent"
+         app:layout_constraintStart_toStartOf="parent"
+         app:layout_goneMarginTop="@dimen/medium_margin"
+@@ -87,6 +125,21 @@
+         tools:listitem="@layout/item_attachment_document_preview"
+         tools:visibility="visible" />
+ 
++    <!-- SuperAwesomeMagicalMobile: how this text will be sent, always in view. -->
++    <org.fossify.commons.views.MyTextView
++        android:id="@+id/send_channel"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_marginStart="@dimen/activity_margin"
++        android:layout_marginTop="@dimen/tiny_margin"
++        android:layout_marginEnd="@dimen/activity_margin"
++        android:alpha="0.7"
++        android:text="@string/sama_sending_as_sms"
++        android:textSize="@dimen/smaller_text_size"
++        app:layout_constraintBottom_toTopOf="@id/thread_type_message"
++        app:layout_constraintEnd_toEndOf="parent"
++        app:layout_constraintStart_toStartOf="parent" />
++
+     <ImageView
+         android:id="@+id/thread_add_attachment"
+         android:layout_width="@dimen/normal_icon_size"
+diff --git a/app/src/main/res/menu/cab_conversations.xml b/app/src/main/res/menu/cab_conversations.xml
+index e752b7eb..ac02d7fd 100644
+--- a/app/src/main/res/menu/cab_conversations.xml
++++ b/app/src/main/res/menu/cab_conversations.xml
+@@ -39,6 +39,16 @@
+         android:showAsAction="ifRoom"
+         android:title="@string/select_all"
+         app:showAsAction="ifRoom" />
++    <item
++        android:id="@+id/cab_read_later"
++        android:showAsAction="never"
++        android:title="@string/sama_read_later_mark"
++        app:showAsAction="never" />
++    <item
++        android:id="@+id/cab_read_later_clear"
++        android:showAsAction="never"
++        android:title="@string/sama_read_later_clear"
++        app:showAsAction="never" />
+     <item
+         android:id="@+id/cab_mark_as_read"
+         android:showAsAction="never"
+diff --git a/app/src/main/res/menu/menu_main.xml b/app/src/main/res/menu/menu_main.xml
+index 2ff1424b..dbd25ad6 100644
+--- a/app/src/main/res/menu/menu_main.xml
++++ b/app/src/main/res/menu/menu_main.xml
+@@ -3,6 +3,11 @@
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     xmlns:tools="http://schemas.android.com/tools"
+     tools:ignore="AppCompatResource,AlwaysShowAction">
++    <item
++        android:id="@+id/sama_show_read_later"
++        android:showAsAction="never"
++        android:title="@string/sama_read_later_show"
++        app:showAsAction="never" />
+     <item
+         android:id="@+id/show_recycle_bin"
+         android:showAsAction="never"
+diff --git a/app/src/main/res/menu/menu_thread.xml b/app/src/main/res/menu/menu_thread.xml
+index 4ae064ea..83b11193 100644
+--- a/app/src/main/res/menu/menu_thread.xml
++++ b/app/src/main/res/menu/menu_thread.xml
+@@ -21,6 +21,21 @@
+         android:showAsAction="always"
+         android:title="@string/unarchive"
+         app:showAsAction="always" />
++    <item
++        android:id="@+id/sama_quick_replies"
++        android:showAsAction="never"
++        android:title="@string/sama_quick_replies"
++        app:showAsAction="never" />
++    <item
++        android:id="@+id/sama_schedule_send"
++        android:showAsAction="never"
++        android:title="@string/schedule_send"
++        app:showAsAction="never" />
++    <item
++        android:id="@+id/sama_read_later"
++        android:showAsAction="never"
++        android:title="@string/sama_read_later_mark"
++        app:showAsAction="never" />
+     <item
+         android:id="@+id/manage_people"
+         android:showAsAction="never"
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index e22b1f6e..ad884093 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -200,4 +200,31 @@
+     <string name="sama_matrix_signed_out">Not signed in</string>
+     <string name="sama_matrix_sign_in_ok">Matrix sync is on.</string>
+     <string name="sama_matrix_sign_in_failed">Couldn\'t sign in. Check the homeserver, username and password.</string>
++    <string name="sama_sending_as_sms">Sending as SMS</string>
++    <string name="sama_sending_as_mms">Sending as MMS</string>
++    <string name="sama_undo_send">Undo send</string>
++    <string name="sama_undo_send_off">Off</string>
++    <plurals name="sama_undo_send_seconds">
++        <item quantity="one">%d second</item>
++        <item quantity="other">%d seconds</item>
++    </plurals>
++    <string name="sama_undo_send_countdown">Sending in %d…</string>
++    <string name="sama_undo">Undo</string>
++    <string name="sama_quick_replies">Quick replies</string>
++    <string name="sama_quick_replies_edit">Edit quick replies</string>
++    <string name="sama_quick_reply_add">Add</string>
++    <string name="sama_quick_reply_text">Reply</string>
++    <string-array name="sama_quick_replies_default">
++        <item>On my way</item>
++        <item>Running late</item>
++        <item>Can\'t talk right now. I\'ll text you later.</item>
++        <item>I saw this. I need some time to reply.</item>
++        <item>Texting is easier for me than calling.</item>
++    </string-array>
++    <string name="sama_read_later">Read later</string>
++    <string name="sama_read_later_mark">Mark to read later</string>
++    <string name="sama_read_later_clear">Done with read later</string>
++    <string name="sama_read_later_show">Show read later only</string>
++    <string name="sama_read_later_show_all">Show all conversations</string>
++    <string name="sama_read_later_empty">Nothing marked to read later</string>
+ </resources>
+-- 
+2.56.1
+
