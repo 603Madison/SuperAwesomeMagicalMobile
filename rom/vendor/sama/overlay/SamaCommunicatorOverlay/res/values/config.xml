@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menus show the keyboard shortcut next to each item. -->
+    <bool name="config_showMenuShortcutsWhenKeyboardPresent">true</bool>
+</resources>

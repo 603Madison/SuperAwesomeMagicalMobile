@@ -2,6 +2,11 @@
 # publish-ota: publish a signed Pixel release so phones' Updater offers it (D60).
 #
 #   build/publish-ota <release folder>     e.g. ~/projects/android/release/panther-20261128-0558
+#   build/publish-ota --test <release folder>
+#
+# --test is for phones nobody has tried our build on (D100). It makes a GitHub pre-release that says
+# so, with the files for a first install, and skips step 2: no phone is offered it as an update.
+# Phones that aren't in TESTED_DEVICES can only be published this way.
 #
 # 1. Creates a GitHub release on 603Madison/SuperAwesomeMagicalMobile with the OTA zip. GitHub
 #    refuses files of 2 GiB or more, so a bigger zip goes up in parts and the list points at our
@@ -27,12 +32,16 @@ OTA_PROXY="${OTA_PROXY:-https://ota.603norton.org}"
 MAX_ASSET=$(( 2 * 1024 * 1024 * 1024 - 16 * 1024 * 1024 ))
 PART_SIZE=1900M
 OTA_BRANCH=ota
+# Phones where someone has booted our build and used it. Only these get updates.
+TESTED_DEVICES=" panther "
 
 log() { echo "[$(date '+%F %T')] $*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
+test_only=
+if [ "${1:-}" = --test ]; then test_only=1; shift; fi
 dir="${1:-}"
-[ -d "$dir" ] || die "usage: $0 <release folder>"
+[ -d "$dir" ] || die "usage: $0 [--test] <release folder>"
 dir=$(cd "$dir" && pwd)
 zip=$(ls "$dir"/SuperAwesomeMagicalMobile-*-ota.zip 2>/dev/null | head -1)
 [ -s "$zip" ] || die "no OTA zip in $dir"
@@ -53,12 +62,17 @@ property_files=$(get ota-property-files)
 [[ $timestamp =~ ^[0-9]+$ && $sdk =~ ^[0-9]+$ ]] || die "the OTA metadata lacks a timestamp or SDK level"
 # LineageOS spreads its props over the partitions (ro.lineage.version and releasetype are in
 # product's build.prop), so read all of them.
-props=$(for f in SYSTEM/build.prop PRODUCT/etc/build.prop SYSTEM_EXT/etc/build.prop; do
-  unzip -p "$dir/signed-target_files.zip" "$f" 2>/dev/null || true
-done)
+# The build job saves them in the release folder; older releases still have the target files.
+if [ -s "$dir/build.prop" ]; then props=$(cat "$dir/build.prop"); else
+  props=$(for f in SYSTEM/build.prop PRODUCT/etc/build.prop SYSTEM_EXT/etc/build.prop; do
+    unzip -p "$dir/signed-target_files.zip" "$f" 2>/dev/null || true
+  done)
+fi
 prop() { sed -n "s/^$1=//p" <<<"$props" | head -1; }
 device=$(prop ro.lineage.device); version=$(prop ro.lineage.build.version); type=$(prop ro.lineage.releasetype)
-[ -n "$device" ] && [ -n "$version" ] && [ -n "$type" ] || die "couldn't read the device, version and type from the target files"
+[ -n "$device" ] && [ -n "$version" ] && [ -n "$type" ] || die "couldn't read the device, version and type from build.prop or the target files"
+[ -n "$test_only" ] || [[ $TESTED_DEVICES == *" $device "* ]] \
+  || die "nobody has tested our build on a $device, so phones can't be offered it. Use --test for a labelled test release"
 size=$(stat -c %s "$zip")
 sha=$(sha256sum "$zip" | cut -d' ' -f1)
 name=$(basename "$zip")
@@ -67,7 +81,21 @@ url="https://github.com/$OTA_REPO/releases/download/$tag/$name"
 log "publishing $name: $device, version $version ($type), security patch $patch, $(( size / 1048576 )) MB"
 
 # 1. The release (the zip). Re-running after a failed upload resumes instead of failing.
-if ! gh release view "$tag" -R "$OTA_REPO" >/dev/null 2>&1; then
+if [ -n "$test_only" ] && ! gh release view "$tag" -R "$OTA_REPO" >/dev/null 2>&1; then
+  gh release create "$tag" -R "$OTA_REPO" --prerelease --latest=false \
+    --title "UNTESTED: SuperAwesomeMagicalMobile $device $(date -u -d "@$timestamp" '+%Y-%m-%d')" \
+    --notes "**Nobody has run this build on a real phone.** It may not start. Our signature checks passed, and that's all we know.
+
+- Only for the \`$device\`. Check with \`fastboot getvar product\` first.
+- Installing it **wipes the phone**. Use one you can do without for a day.
+- **Never re-lock the bootloader** with this installed. It can leave the phone unable to start.
+- Nobody has checked emergency calls. Don't make this your only phone.
+- It gets no automatic updates.
+
+How to install it, and how to go back: [pixel-install.md](https://github.com/$OTA_REPO/blob/main/docs/pixel-install.md)
+
+Security patch level: $patch. OTA zip SHA-256: \`$sha\`. The other files are in SHA256SUMS."
+elif ! gh release view "$tag" -R "$OTA_REPO" >/dev/null 2>&1; then
   gh release create "$tag" -R "$OTA_REPO" --title "SuperAwesomeMagicalMobile $device $(date -u -d "@$timestamp" '+%Y-%m-%d')" \
     --notes "Automatic build for the $device. Security patch level: $patch. Install it from Settings > System > Updates, or sideload it from recovery. SHA-256: \`$sha\`" \
     --latest=false
@@ -128,6 +156,14 @@ PYEOF
   log "downloading the whole joined file to compare its SHA-256"
   got=$(curl -fsS --max-time 3600 "$url" | sha256sum | cut -d' ' -f1)
   [ "$got" = "$sha" ] || die "the joined download's SHA-256 is $got, expected $sha"
+fi
+
+if [ -n "$test_only" ]; then
+  for f in boot.img init_boot.img dtbo.img vendor_boot.img vendor_kernel_boot.img vbmeta.img SHA256SUMS; do
+    if [ -s "$dir/$f" ]; then upload "$dir/$f"; fi
+  done
+  log "test release: https://github.com/$OTA_REPO/releases/tag/$tag (OTA zip: $url). No phone is offered it as an update"
+  exit 0
 fi
 
 # 2. The update list, on its own branch.

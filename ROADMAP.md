@@ -294,15 +294,28 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 ## Phase 9: Clicks Communicator
 
-**Trigger:** someone else publishes a working ROM or device tree for it, or Clicks releases its kernel source *and* the bootloader is confirmed unlockable. Details in [`docs/devices.md`](docs/devices.md).
+**Trigger:** someone else publishes a working ROM or device tree for it, or Clicks releases its kernel source *and* the bootloader is confirmed unlockable. Details in [`docs/clicks-communicator.md`](docs/clicks-communicator.md).
 **Done when:** our ROM is your daily driver on the Communicator.
 
-- [ ] Before the trigger, optional: boot our ROM as a GSI (generic system image) on the Communicator.
+- [x] Stage it: a generic image for the phone, a read-only probe script, and a first-day checklist (D100). Not run on a Communicator.
+
+- [ ] When the phone arrives: run `tools/communicator-probe`, then go through "Before flashing". Optional: boot the generic image on it.
 - [ ] Device bring-up, starting from the community device tree.
 - [ ] Keyboard features: type-to-act from the home screen (search, launch, actions) and system-wide shortcuts.
 - [ ] Support the Signal Light, Prompt Key and privacy switch. These may need reverse-engineering.
 - [ ] Re-check the hardware security table: BTI/PAC (likely yes), MTE (unknown), re-locking with our keys (unknown).
 - [ ] Tune camera defaults for the Dimensity 8300.
+
+## More Pixels (D100)
+
+Codenames and status: [`build/devices`](build/devices). Details in [`docs/devices.md`](docs/devices.md#more-pixels).
+
+- [x] Build scripts take any Pixel (`SAMA_DEVICE`), fetch its firmware from Google, and leave out Google's AI apps.
+- [~] Build the Pixel 8, 8 Pro, 9, 9 Pro, 9 Pro XL, 10, 10 Pro and 10 Pro XL, and pass the verified-boot check on each. *Built and checked by 2026-12-24: 8, 8 Pro, 9, 9 Pro and 9 Pro XL. Not published, and never started on a real phone.*
+- [ ] Try each on a real phone: calls, texts, data, Wi-Fi, camera, fingerprint.
+- [x] A way to publish a build marked UNTESTED that no phone is offered as an update (`build/publish-ota --test`).
+- [ ] ⏳ Owner: put untested builds up that way, or wait for a tester per phone?
+- [ ] Pixel 11 family: once LineageOS has a device tree for it.
 
 ## Companion: flip phone (TCL Flip 2 / Dumbphone 2)
 

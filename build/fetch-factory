@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# fetch-factory: download a Pixel factory image from Google and check it (D60, D100).
+#
+#   build/fetch-factory <codename> <firmware>     e.g. build/fetch-factory shiba CP3A.261005.005
+#
+# The build takes the phone's own drivers and firmware from it. The owner accepted Google's terms for
+# this on 2026-11-28. The file goes to $SAMA_ROOT/factory; its SHA-256 has to match Google's page.
+# Only the newest image per phone is kept (each is about 4 GB). Does nothing if it's already there.
+set -euo pipefail
+
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+log() { echo "[$(date '+%F %T')] $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+device="${1:-}"; fw="${2:-}"
+[[ $device =~ ^[a-z]+$ && $fw =~ ^[A-Za-z0-9.]+$ ]] || die "usage: $0 <codename> <firmware>"
+fw_lc=$(tr 'A-Z' 'a-z' <<<"$fw")
+ls "$SAMA_ROOT"/factory/"$device-$fw_lc"-factory-*.zip >/dev/null 2>&1 && exit 0
+
+log "fetching Google's $device factory image $fw"
+page=$(mktemp); trap 'rm -f "$page"' EXIT
+curl -fsS --max-time 120 -b 'devsite_wall_acks=nexus-image-tos' -o "$page" https://developers.google.com/android/images \
+  || die "couldn't load Google's factory image page"
+read -r url sha < <(python3 -I - "$page" "$device-$fw_lc" <<'PYEOF'
+import re, sys
+html = open(sys.argv[1], encoding="utf-8", errors="ignore").read()
+m = re.search(r'(https://dl\.google\.com/dl/android/aosp/' + re.escape(sys.argv[2]) + r'-factory-[0-9a-f]{8}\.zip)', html)
+if m:
+    h = re.search(r'\b([0-9a-f]{64})\b', html[m.end():m.end() + 600])
+    print(m.group(1), h.group(1) if h else "")
+PYEOF
+) || true
+[ -n "${url:-}" ] && [[ ${sha:-} =~ ^[0-9a-f]{64}$ ]] || die "Google's page has no $device image $fw (yet)"
+[[ $(basename "$url") == *-factory-"${sha:0:8}".zip ]] || die "the image's name doesn't match its checksum"
+mkdir -p "$SAMA_ROOT/factory"
+out="$SAMA_ROOT/factory/$(basename "$url")"
+curl -fsSL --retry 4 -o "$out.part" "$url" || { rm -f "$out.part"; die "factory image download failed"; }
+echo "$sha  $out.part" | sha256sum -c --quiet - || { rm -f "$out.part"; die "factory image checksum mismatch"; }
+mv "$out.part" "$out"
+ls -t "$SAMA_ROOT"/factory/"$device"-*-factory-*.zip | tail -n +2 | xargs -r rm -f
+log "factory image ready: $(basename "$out")"

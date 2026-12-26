@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# build-devices: make releases for several Pixels, one after another (D100).
+#
+#   build/build-devices                    every phone marked "builds" in build/devices
+#   build/build-devices shiba tokay        just these
+#
+# Each build takes hours. A phone that fails is noted and the next one starts. It only builds: nothing
+# is published. To keep going after you log out:
+#   systemd-run --user --unit=sama-devices build/build-devices shiba tokay
+# Result: $SAMA_ROOT/logs/build-devices-latest.txt
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+export SAMA_ROOT
+main() {
+  local devices=("$@") d rc report
+  if [ $# -eq 0 ]; then
+    mapfile -t devices < <(sed -e '/^#/d' "$SCRIPT_DIR/devices" | awk -F'|' '$5 ~ /^ *builds *$/ { gsub(/ /, "", $1); print $1 }')
+  fi
+  report="$SAMA_ROOT/logs/build-devices-$(date +%Y%m%d-%H%M%S).txt"
+  mkdir -p "$SAMA_ROOT/logs"; : >"$report"
+  ln -sfn "$(basename "$report")" "$SAMA_ROOT/logs/build-devices-latest.txt"
+  for d in "${devices[@]}"; do
+    echo "$(date '+%F %T') $d: started" | tee -a "$report"
+    rc=0
+    if SAMA_DEVICE="$d" "$SCRIPT_DIR/sama-build" start pixel; then
+      rc=$(podman wait sama-pixel) || rc=unknown
+    else
+      rc="not started"
+    fi
+    if [ "$rc" = 0 ]; then
+      echo "$(date '+%F %T') $d: OK $(basename "$(ls -td "$SAMA_ROOT/release/$d"-*/ | head -1)")" | tee -a "$report"
+    else
+      echo "$(date '+%F %T') $d: FAILED ($rc), log $(readlink -f "$SAMA_ROOT/logs/pixel-latest.log")" | tee -a "$report"
+    fi
+  done
+  echo "$(date '+%F %T') done" | tee -a "$report"
+  ! grep -q ': FAILED' "$report"
+}
+main "$@"; exit $?
