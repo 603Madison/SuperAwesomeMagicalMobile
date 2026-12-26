@@ -881,15 +881,16 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 **TL;DR:** tap the microphone in an app, talk, and the words appear. It all happens on the phone. English only for now.
 
 - **The gap:** the keyboard could already type what you say (D50). But the microphone buttons *inside* apps had nothing to talk to, because on other phones Google does that part.
-- **What (2026-12-25, written; not built or tried on a phone yet):** SAM Voice (D64) can now listen, too. Apps can use it in two ways: with their own microphone button, or with a "Listening…" card from us that says which app gets the words.
+- **What (2026-12-26, in a full build on the emulator, tested with recordings; not yet: a real microphone or a real phone):** SAM Voice (D64) can now listen, too. Apps can use it in two ways: with their own microphone button, or with a "Listening…" card from us that says which app gets the words.
 - **Private:** SAM Voice has no internet permission. The sound is only kept in memory while you talk. Neither sound nor words are saved or logged.
 - **Apps still need the Microphone permission** to use their own button. With our card they don't, because you see the card and it only gives them the words.
 - **It waits for slow talkers:** it stops after 1.6 quiet seconds, not 1. In a test with 150 recordings, 1 second cut off up to 3 of them, and 1.6 seconds cut off none. Apps can ask for a different wait. You can talk for up to 3 minutes.
 - **The assistant** has a "Speak" button. Your words land in the question box, so you can check them before you send them.
 - **The model:** NVIDIA's Parakeet TDT 110M (CC BY 4.0, so we credit it in `NOTICE` and on the phone). It got 2.6% of the words wrong in 200 recordings of people reading aloud, and 3.1% with noise added. Moonshine base got 3.4% and 4.1%. It also stays silent when nobody talks, while the smallest Moonshine made up words from hiss. This was measured on the build computer, not on a phone.
-- **What it costs:** 137 MB of storage. While it listens it can use up to about 700 MB of memory (measured on the build computer), so it runs in its own process and lets go of the memory a minute later.
+- **What it costs:** 137 MB of storage. While it listens it can use up to about 700 MB of memory (measured on the build computer), so it runs in its own process and lets go of the memory a minute later. On the emulator it used about 440 MB while listening, and 220 MB a minute later.
+- **SAM Voice can see which apps are installed.** It has to: Android checks the asking app's Microphone permission by name. Without this, every normal app was refused (fixed in sama6, not rebuilt yet).
 - **Not included:** other languages, and reading commands like "new line".
-- **How:** `apps/SamaVoice/patches/0005`, with the rules for when someone is done talking in `SpeechEnds.kt` (unit-tested). Two values in `SamaFrameworkOverlay` make SAM Voice the phone's speech recognizer, which also gives it the Microphone permission.
+- **How:** `apps/SamaVoice/patches/0005` and `0006`, with the rules for when someone is done talking in `SpeechEnds.kt` (unit-tested). Two values in `SamaFrameworkOverlay` make SAM Voice the phone's speech recognizer, which also gives it the Microphone permission.
 
 ### D105: The assistant can do things on the phone 🏗
 **TL;DR:** ask the assistant for a timer, an app or the flashlight, and it does it. It asks you before each thing. Off until you turn it on.
