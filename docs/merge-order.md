@@ -27,6 +27,7 @@ Merge in this order:
 - [ ] **#17** Picture and group messages to Matrix
 - [ ] **#19** Scheduled texts no longer get lost
 - [ ] **#15** Everything new on the Pixel 7
+- [ ] **#28** The "What's new" text, and a switch for the question mark button
 
 Before merging:
 
@@ -35,8 +36,8 @@ Before merging:
 
 After merging, before the build:
 
-- [ ] Build SAM Messages and SAM Voice again as release apps. The ROM uses finished app files from the build machine, and those are still the old versions (sama5 and sama3). **Without this step, calls on both phones won't work.**
-- [ ] Update the "What's new" text
+- [ ] Build SAM Messages, SAM Voice and the Android Auto app again as release apps. The ROM uses finished app files from the build machine, and those are still the old versions (sama5, sama3, and Android Auto from December 12). **Without this step, calls on both phones and driving mode won't work.**
+- [ ] On the emulator: open "What's new", read the text, and try the question mark switch at the bottom
 
 On your phone afterwards:
 
@@ -79,7 +80,7 @@ Each one needs a full build, the boot test and the privacy check, and then a few
 ## How to merge (for whoever does it)
 
 - **Use "Create a merge commit".** Not squash and not rebase: the pull requests are stacked, and those two would break the ones on top.
-- **Change the base to `main` before merging the next one in a stack.** #10, #14, #17 and #19 each point at the branch below them. Merged as they are, they go into that branch, not into `main`.
+- **Change the base to `main` before merging the next one in a stack.** #10, #14, #17, #19 and #28 each point at the branch below them. Merged as they are, they go into that branch, not into `main`.
 - **Text clashes to expect,** all in docs:
 
 | When | File | What to do |
