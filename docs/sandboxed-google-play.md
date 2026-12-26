@@ -36,7 +36,7 @@
 
 - **Nothing Google is installed by default.**
 - **Setup asks one clear question:** *"Do you need Google apps? Most people don't."* The default is **No**. It can be changed later in Settings.
-- **"Google box" option:** install Play inside **Private Space** (Android 15+), so Google lives in a separate space you can lock or pause.
+- **"Google box" option:** install Play inside **Private Space** (Android 15+), so Google lives in a separate space you can lock or pause. See [Keep Google in its own space](#keep-google-in-its-own-space-d116) below.
 - **No special powers.** Play runs as a normal app, and its permissions are visible and revocable like any other app's.
 - **Clean exit:** uninstalling Play removes every trace.
 - **Location:** when an app asks Play services where you are, the request goes to Android instead, not to Google. This is on by default.
@@ -45,6 +45,48 @@
   - The app needs its own location permission. Play services doesn't need one.
   - If you give Play services "Allow all the time" location before its first request, the reroute starts off. You can change it in the compat layer's settings: "Reroute location requests to the OS".
 - **Honest copy:** setup says plainly that banking apps with strong integrity checks and Wallet tap-to-pay still won't work.
+
+## Keep Google in its own space (D116)
+
+**TL;DR:** put Google's apps in a private space, and the rest of the phone can't see them. Lock the space and Google stops. The catch: while it's locked, apps in there get no messages.
+
+**Set it up**
+1. On the phone: **Settings > Security & privacy > Private space**. Follow the steps. You don't need a Google account.
+2. Unlock the space: open the app drawer, scroll to the bottom, tap **Private**.
+3. On the computer, find the space's number:
+   ```
+   adb shell pm list users
+   ```
+   Look for `Private space`. The number before it is the one you need, for example `10` in `{10:Private space:...}`.
+4. Install Google Play services with that number, then the Play Store the same way:
+   ```
+   adb install-multiple --user 10 *.apk
+   ```
+   Run it in the folder with that app's APK files.
+   - **Don't leave out `--user`.** Without it, the app lands on both sides of the phone.
+   - If adb runs as root (test builds), run `adb unroot` first.
+5. Install the apps that need Google inside the space too. For each one, turn on **App info > Allow Google Play services**.
+
+**Pick when it locks:** Settings > Security & privacy > Private space > *Lock private space automatically*.
+
+| Choice | What happens to Google |
+|---|---|
+| Every time device locks (the default) | Stops each time you lock the phone. Most private, but no messages or calls from apps in the space until you unlock it. |
+| 5 minutes after screen timeout | Should stop a little later. We haven't watched it lock. |
+| Only after device restarts | Keeps running while the phone is locked, until you lock the space yourself or restart. Pick this if you need messages from an app in there. |
+
+**To get rid of it:** Private space > *Delete private space*. That removes Google's apps, the other apps in the space, and all their data.
+
+**Good to know**
+- Android Auto and Google Messages as your main texting app probably belong on the main side, not in the space. We haven't tried them in it.
+- The per-app switch and the location reroute work the same in the space.
+
+**Tested on the emulator (2026-12-26),** with real Play services and a small test app:
+- [x] The main side can't see Play services, even an app whose switch is on.
+- [x] Locking the space with the phone stops everything in it.
+- [x] Deleting the space leaves nothing of Google behind.
+- [ ] The Play Store, signing in, real apps, and a real phone.
+- [ ] The new wording in the setup screens (needs a full build).
 
 ## RCS path
 

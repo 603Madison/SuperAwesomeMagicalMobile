@@ -190,7 +190,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [ ] Google app source: our mirror, or bring your own. The OS only accepts APKs signed with Google's key.
 - [ ] Setup asks "Do you need Google apps? Most people don't." The default is **No**. *Waits for a way to get Google's apps without a computer (D94).*
 - [x] **Per-app switch (D76):** "Allow Google Play services" in each app's App info, off by default; apps with it off can't see Google's apps. A notification offers it after a Play Store install.
-- [ ] An option to install into Private Space (a "Google box").
+- [~] An option to install into Private Space (a "Google box"). *(D116: Android's Private Space already does the job, tested on the emulator 2026-12-26 with real Play services. We fixed the missing per-app switch and the misleading texts, and wrote a [guide](docs/sandboxed-google-play.md#keep-google-in-its-own-space-d116). Still to do: a full build, the Play Store, and a real phone. Installing without a computer waits for the app source question above.)*
 - [~] 🔒 Reroute Play's location requests to our network location. *(Comes with the GmsCompat port, on by default. Tested on the emulator 2026-12-25 with real Play services and a small test app: Android answered every location request, and Play services had no location permission. GPS gave the answers there; our network location, a real app and a real phone are still to test.)*
 
 **Car: AARE (the plan since 2026-11-19, D55)**

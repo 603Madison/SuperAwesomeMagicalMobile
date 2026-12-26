@@ -53,6 +53,8 @@ The compat layer allows Google's apps from the shell (adb), from a reserved "fir
 3. Open the Play Store and sign in. From then on the Play Store keeps both updated.
 4. Install **Google Messages** from the Play Store and make it the default SMS app. Turn on RCS in its settings.
 
+**Only in a private space?** Add `--user <number>` to every install; without it the app lands on both sides of the phone. Steps: [Keep Google in its own space](../../docs/sandboxed-google-play.md#keep-google-in-its-own-space-d116).
+
 Not needed: Google Services Framework (the compat layer refuses it; Play services covers it).
 
 ## Where it comes from

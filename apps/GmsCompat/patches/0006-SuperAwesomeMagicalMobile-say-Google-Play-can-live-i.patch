@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 15:16:01 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: say Google Play can live in a
+ private space (D116)
+
+The main side said Google wasn't on the phone, even with Play in the private
+space. The dialog now talks about this side only and leads to Security settings.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 8ab2c55..a00ce44 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -231,8 +231,9 @@ Some carriers require an entitlement check (GSMA TS.43 with EAP-AKA authenticati
+     <string name="notif_rcs_needs_baseline_perms_text_icc_and_other_perms">Your carrier may require ICC authentication for RCS setup, and other permissions are needed. Tap to open Play services special permissions for more information.</string>
+ 
+     <!-- SuperAwesomeMagicalMobile -->
+-    <string name="sama_not_installed_title">Google Play isn\'t installed</string>
+-    <string name="sama_not_installed_text">Google\'s apps aren\'t on this phone, and nothing from Google runs. If you want them, install Google Play services and the Play Store once (the phone only accepts them signed by Google). They run as ordinary apps, with no special access. After that, the Play Store keeps them updated, and you can install apps like Google Messages from it.</string>
++    <string name="sama_not_installed_title">Google Play isn\'t installed here</string>
++    <string name="sama_not_installed_text">This side of the phone has no Google apps, and nothing from Google runs here. Most people don\'t need them.\n\nIf you do, install Google Play services and the Play Store once. The phone only accepts them signed by Google, and they run as ordinary apps with no special access. After that, the Play Store keeps them updated.\n\nYou can also keep them only in a private space (Security settings, then Private space). Apps outside it can\'t see them, and Google stops when you lock it. You won\'t get messages from apps in there while it\'s locked.</string>
++    <string name="sama_open_security">Security settings</string>
+     <string name="sama_settings_summary">Google\'s apps as ordinary apps, only if you install them</string>
+     <string name="sama_allow_gp_channel">New apps from the Play Store</string>
+     <string name="sama_allow_gp_title">Let %1$s use Google Play services?</string>
+diff --git a/src/org/superawesomemagical/gmscompat/MainActivity.kt b/src/org/superawesomemagical/gmscompat/MainActivity.kt
+index 701a164..b15b728 100644
+--- a/src/org/superawesomemagical/gmscompat/MainActivity.kt
++++ b/src/org/superawesomemagical/gmscompat/MainActivity.kt
+@@ -55,6 +55,10 @@ class MainActivity : SettingsTransitionActivity() {
+                 .setTitle(R.string.sama_not_installed_title)
+                 .setMessage(R.string.sama_not_installed_text)
+                 .setPositiveButton(android.R.string.ok, null)
++                // Private space is set up there (D116). Its own page can't be opened from here.
++                .setNeutralButton(R.string.sama_open_security) { _, _ ->
++                    startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
++                }
+                 .setOnDismissListener { finishAndRemoveTask() }
+                 .show()
+             return
