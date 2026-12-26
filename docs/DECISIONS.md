@@ -109,6 +109,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D105 | The assistant can do things on the phone: eight things, asks before each one, off by default | 🏗 |
 | D106 | Speech to text on the phone itself, for the microphone buttons in apps and for our assistant (Parakeet, English) | 🏗 |
 | D107 | Quiet unknown callers: no ringing, a calm notification with "Reply with a text"; no AI, off by default | 🏗 |
+| D108 | Calls on both phones: the main phone carries calls for your other phone, over your own Matrix account | 🏗 |
 
 ---
 
@@ -844,6 +845,22 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
 - **Left out:** our own apps. They already explain themselves on the page.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D108: Calls on both phones 🏗
+**TL;DR:** a call to your main phone also rings on your other phone. Calls you make on the other phone come from the main phone's number. Off until you turn it on.
+
+- **Owner's choice (2026-12-25):** build it into the ROM and SAM Messages right away, without a separate test app, and try it live on the Pixel 7.
+- **Why:** living with two phones is easier when people only know one number. Texts already work that way (D83).
+- **How it works:** the main phone does the real call, on its own SIM. It passes the sound to the other phone and back. Matrix is only used to ring and to set up the connection. The sound goes straight between your phones, or through your own relay.
+- **The first phone to answer gets the call.** The main phone always rings as normal. You can take a call back on the main phone.
+- **Private:** only devices you verified on your own Matrix account can ring or answer. The sound is encrypted between your phones. Nothing is recorded.
+- **Emergency calls never use this.** They always go straight out from the phone in your hand. Each side checks this by itself.
+- **If the connection between your phones breaks,** they try to reconnect. If that fails, the call ends, so nobody is left in a silent call.
+- **What it costs:** the main phone has to be on, charged and online. There's a small delay when you talk. SAM Messages gets 6 to 13 MB bigger, for WebRTC.
+- **Away from home** you usually need a relay (TURN) server. See [calls-on-both-phones.md](calls-on-both-phones.md).
+- **Where:** main phone: Settings > Connected devices > *Calls on both phones*. Both phones: SAM Messages > Settings > Mirror texts to Matrix.
+- **Status (2026-12-25):** written. The rules have unit tests. On the emulator, a pretend call reached our service on the main phone's side. **Not tested:** the two phones talking to each other, sound, a full build, a real call.
+- **How:** `SamaCalls` (`SharedCallService.kt`, `Bridge.kt`) holds the call and its sound, Dialer patch 0002 shows "on your other phone", and SAM Messages patch 0012 does the rest (`BridgeCore.kt` is the rule).
 
 ### D107: Quiet unknown callers 🏗
 **TL;DR:** when someone who isn't in your contacts calls, the phone stays quiet. You get a calm notification with "Reply with a text" and "Call back". Off until you turn it on.

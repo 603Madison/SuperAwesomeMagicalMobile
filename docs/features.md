@@ -297,6 +297,7 @@ This is what sets the ROM apart; nobody else owns this niche.
 - **Help with time blindness:** visible countdown timers, and reminders that keep nagging until done or dismissed.
 - **Setup presets:** *Just make it work* / *Max privacy* / *Tinkerer*. Short, skippable, with a progress indicator and no dark patterns. *Written 2026-12-23 ([D94](DECISIONS.md)). The presets are tested on the emulator 2026-12-24, the step counter isn't yet.*
 - **Phone anxiety:** unknown callers can stay quiet, with quick "reply with a text" answers (D107).
+- **Two phones, one number:** calls to your main phone ring on both phones, and the other one can call from the main number (D108, [how to set it up](calls-on-both-phones.md)).
 - **Messages extras:** templates, scheduled send, an undo-send window, "read later" ([messaging.md](messaging.md)).
 - **Crashes explained in plain language** instead of apps silently vanishing (🔒 GrapheneOS crash reporting).
 
