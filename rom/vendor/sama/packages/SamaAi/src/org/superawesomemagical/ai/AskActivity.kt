@@ -417,9 +417,12 @@ class AskActivity : Activity() {
         })
     }
 
-    /** Scrolls along, unless someone scrolled up to read. */
+    /**
+     * Scrolls along, unless someone scrolled up to read. Not with fullScroll(): that also moves the
+     * focus to the last answer, and then nothing you type lands in the question box.
+     */
     private fun follow(always: Boolean) {
-        if (always || !scroll.canScrollVertically(1)) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        if (always || !scroll.canScrollVertically(1)) scroll.post { scroll.scrollTo(0, chat.height) }
     }
 
     private val night
