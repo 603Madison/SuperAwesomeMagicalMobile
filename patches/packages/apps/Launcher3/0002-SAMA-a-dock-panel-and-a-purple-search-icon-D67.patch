@@ -1,0 +1,309 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 16:13:15 -0500
+Subject: [PATCH] SAMA: a dock panel and a purple search icon (D67)
+
+The dock icons sit on a rounded panel in the greeting card's colour, and
+the app drawer's search field gets a purple icon with more room around it.
+Both follow Settings.Secure sama_home_look (on by default, D103).
+
+The panel is only for phones with the dock at the bottom: no side dock,
+large screen, taskbar or search bar in the dock. It stays inside the
+dock's own bounds, so app-opening animations don't cut it off.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: I9ed34715d4e25a0e0f0039cf34177a3a0d54b5e9
+
+diff --git a/res/values-night/sama_home_look.xml b/res/values-night/sama_home_look.xml
+new file mode 100644
+index 0000000..8555b92
+--- /dev/null
++++ b/res/values-night/sama_home_look.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <color name="sama_dock_panel">@android:color/system_neutral1_900</color>
++</resources>
+diff --git a/res/values/sama_home_look.xml b/res/values/sama_home_look.xml
+new file mode 100644
+index 0000000..7347a74
+--- /dev/null
++++ b/res/values/sama_home_look.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <!-- D67: the panel behind the dock icons. The same colour as SAM Home's greeting card. -->
++    <color name="sama_dock_panel">@android:color/system_neutral1_50</color>
++    <!-- D67: how much further the drawer's search icon and text sit from the round ends. -->
++    <dimen name="sama_search_extra_padding">8dp</dimen>
++</resources>
+diff --git a/src/com/android/launcher3/DockPanel.java b/src/com/android/launcher3/DockPanel.java
+new file mode 100644
+index 0000000..cd7100b
+--- /dev/null
++++ b/src/com/android/launcher3/DockPanel.java
+@@ -0,0 +1,50 @@
++// Copyright (C) 2026 SuperAwesomeMagicalMobile
++// SPDX-License-Identifier: Apache-2.0
++package com.android.launcher3;
++
++import static com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR;
++
++import android.content.Context;
++import android.graphics.Canvas;
++import android.graphics.Paint;
++import android.view.View;
++
++/**
++ * SuperAwesomeMagicalMobile: the rounded panel behind the dock icons (D67), in the same colour and
++ * with the same corners as the SAM greeting card. The gap around the icons is the same on all
++ * sides, and the panel never leaves the dock's own bounds, so animations can't cut it off.
++ */
++final class DockPanel {
++
++    private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final float mRadius;
++
++    DockPanel(Context context) {
++        mPaint.setColor(context.getColor(R.color.sama_dock_panel));
++        mRadius = context.getResources().getDimension(
++                android.R.dimen.system_app_widget_background_radius);
++    }
++
++    /** Phones with the dock at the bottom only: no side dock, taskbar or search bar in the dock. */
++    static boolean fits(DeviceProfile grid) {
++        return !grid.isVerticalBarLayout()
++                && !grid.isHotseatQsbEnabled()
++                && !grid.getDeviceProperties().isLargeScreen()
++                && !grid.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent();
++    }
++
++    void draw(Canvas canvas, CellLayout dock, DeviceProfile grid) {
++        View icons = dock.getShortcutsAndWidgets();
++        if (icons.getVisibility() != View.VISIBLE || icons.getAlpha() == 0) {
++            return;
++        }
++        float icon = ICON_VISIBLE_AREA_FACTOR * grid.getWorkspaceProfile().getIconSizePx();
++        // From the edge of the first and last cell to the icon, minus the gap above the icon.
++        float side = (dock.getCellWidth() - icon) / 2 - (icons.getHeight() - icon) / 2;
++        float left = Math.max(0, icons.getLeft() + side);
++        float right = Math.min(dock.getWidth(), icons.getRight() - side);
++        float radius = Math.min(mRadius, icons.getHeight() / 2f);
++        canvas.drawRoundRect(left, icons.getTop(), right, icons.getBottom(), radius, radius,
++                mPaint);
++    }
++}
+diff --git a/src/com/android/launcher3/Hotseat.java b/src/com/android/launcher3/Hotseat.java
+index 1fe1e93..dd3700b 100644
+--- a/src/com/android/launcher3/Hotseat.java
++++ b/src/com/android/launcher3/Hotseat.java
+@@ -19,12 +19,14 @@ package com.android.launcher3;
+ import static android.view.View.MeasureSpec.makeMeasureSpec;
+ 
+ import static com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X;
++import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
+ import static com.android.launcher3.util.MultiTranslateDelegate.INDEX_BUBBLE_ADJUSTMENT_ANIM;
+ 
+ import android.animation.AnimatorSet;
+ import android.animation.ObjectAnimator;
+ import android.animation.ValueAnimator;
+ import android.content.Context;
++import android.graphics.Canvas;
+ import android.graphics.Rect;
+ import android.util.AttributeSet;
+ import android.view.Gravity;
+@@ -50,6 +52,8 @@ import com.android.launcher3.util.MultiPropertyFactory;
+ import com.android.launcher3.util.MultiPropertyFactory.MultiProperty;
+ import com.android.launcher3.util.MultiTranslateDelegate;
+ import com.android.launcher3.util.MultiValueAlpha;
++import com.android.launcher3.util.SafeCloseable;
++import com.android.launcher3.util.SettingsCache;
+ import com.android.launcher3.views.ActivityContext;
+ import com.android.launcher3.widget.PendingAddWidgetInfo;
+ 
+@@ -99,6 +103,11 @@ public class Hotseat extends CellLayout implements Insettable {
+ 
+     private final @Nullable View mQsb;
+ 
++    // SuperAwesomeMagicalMobile: the panel behind the icons (D67) and its switch.
++    private final DockPanel mSamaPanel;
++    private boolean mSamaHomeLook;
++    private @Nullable SafeCloseable mSamaHomeLookListener;
++
+     public Hotseat(Context context) {
+         this(context, null);
+     }
+@@ -123,6 +132,37 @@ public class Hotseat extends CellLayout implements Insettable {
+                 VIEW_TRANSLATE_X, ICONS_TRANSLATION_X_CHANNELS_COUNT, Float::sum);
+         mQsbAlphaChannels = new MultiValueAlpha(mQsb, ALPHA_CHANNEL_CHANNELS_COUNT);
+         mQsbAlphaChannels.setUpdateVisibility(true);
++        mSamaPanel = new DockPanel(context);
++    }
++
++    @Override
++    protected void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        mSamaHomeLookListener = SettingsCache.INSTANCE.get(getContext())
++                .getListenableRef(SettingsCache.SAMA_HOME_LOOK_URI)
++                .forEach(MAIN_EXECUTOR, isOn -> {
++                    mSamaHomeLook = isOn;
++                    invalidate();
++                    return null;
++                });
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        super.onDetachedFromWindow();
++        if (mSamaHomeLookListener != null) {
++            mSamaHomeLookListener.close();
++            mSamaHomeLookListener = null;
++        }
++    }
++
++    @Override
++    protected void onDraw(Canvas canvas) {
++        DeviceProfile grid = mActivity.getDeviceProfile();
++        if (mSamaHomeLook && DockPanel.fits(grid)) {
++            mSamaPanel.draw(canvas, this, grid);
++        }
++        super.onDraw(canvas);
+     }
+ 
+     /** Provides translation X for hotseat icons for the channel. */
+@@ -391,6 +431,7 @@ public class Hotseat extends CellLayout implements Insettable {
+      */
+     public void setIconsAlpha(float alpha, @HotseatQsbAlphaId int channelId) {
+         getIconsAlpha(channelId).setValue(alpha);
++        invalidate(); // SuperAwesomeMagicalMobile: the panel hides with the icons.
+     }
+ 
+     /**
+diff --git a/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java b/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
+index 404943d..c4da5ee 100644
+--- a/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
++++ b/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
+@@ -21,9 +21,11 @@ import static android.view.View.MeasureSpec.makeMeasureSpec;
+ 
+ import static com.android.launcher3.Utilities.prefixTextWithIcon;
+ import static com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR;
++import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
+ 
+ import android.content.Context;
+ import android.content.Intent;
++import android.content.res.ColorStateList;
+ import android.graphics.Rect;
+ import android.text.Selection;
+ import android.text.SpannableStringBuilder;
+@@ -45,6 +47,9 @@ import com.android.launcher3.allapps.PrivateProfileManager;
+ import com.android.launcher3.allapps.SearchUiManager;
+ import com.android.launcher3.search.SearchCallback;
+ import com.android.launcher3.util.ApiWrapper;
++import com.android.launcher3.util.SafeCloseable;
++import com.android.launcher3.util.SettingsCache;
++import com.android.launcher3.util.Themes;
+ import com.android.launcher3.views.ActivityContext;
+ 
+ import java.util.ArrayList;
+@@ -65,6 +70,11 @@ public class AppsSearchContainerLayout extends ExtendedEditText
+     // The amount of pixels to shift down and overlap with the rest of the content.
+     private final int mContentOverlap;
+ 
++    // SuperAwesomeMagicalMobile: the padding from the layout file, and the home look switch (D67).
++    private final int mStockPaddingStart;
++    private final int mStockPaddingEnd;
++    private SafeCloseable mSamaHomeLookListener;
++
+     public AppsSearchContainerLayout(Context context) {
+         this(context, null);
+     }
+@@ -84,18 +94,41 @@ public class AppsSearchContainerLayout extends ExtendedEditText
+ 
+         mContentOverlap =
+                 getResources().getDimensionPixelSize(R.dimen.all_apps_search_bar_content_overlap);
++        mStockPaddingStart = getPaddingStart();
++        mStockPaddingEnd = getPaddingEnd();
++    }
++
++    /** SuperAwesomeMagicalMobile: a purple search icon, further from the round ends (D67). */
++    private void applySamaHomeLook(boolean isOn) {
++        int extra = isOn ? getResources().getDimensionPixelSize(R.dimen.sama_search_extra_padding)
++                : 0;
++        setPaddingRelative(mStockPaddingStart + extra, getPaddingTop(), mStockPaddingEnd + extra,
++                getPaddingBottom());
++        setCompoundDrawableTintList(ColorStateList.valueOf(isOn
++                ? getContext().getColor(R.color.materialColorPrimary)
++                : Themes.getAttrColor(getContext(), R.attr.allAppsSearchTextColor)));
+     }
+ 
+     @Override
+     protected void onAttachedToWindow() {
+         super.onAttachedToWindow();
+         mAppsView.getAppsStore().addUpdateListener(this);
++        mSamaHomeLookListener = SettingsCache.INSTANCE.get(getContext())
++                .getListenableRef(SettingsCache.SAMA_HOME_LOOK_URI)
++                .forEach(MAIN_EXECUTOR, isOn -> {
++                    applySamaHomeLook(isOn);
++                    return null;
++                });
+     }
+ 
+     @Override
+     protected void onDetachedFromWindow() {
+         super.onDetachedFromWindow();
+         mAppsView.getAppsStore().removeUpdateListener(this);
++        if (mSamaHomeLookListener != null) {
++            mSamaHomeLookListener.close();
++            mSamaHomeLookListener = null;
++        }
+     }
+ 
+     @Override
+@@ -113,7 +146,7 @@ public class AppsSearchContainerLayout extends ExtendedEditText
+                 Math.round(ICON_VISIBLE_AREA_FACTOR * dp.getWorkspaceProfile().getIconSizePx());
+         int iconPadding = cellWidth - iconVisibleSize;
+ 
+-        int myWidth = rowWidth - iconPadding + getPaddingLeft() + getPaddingRight();
++        int myWidth = rowWidth - iconPadding + mStockPaddingStart + mStockPaddingEnd;
+         super.onMeasure(makeMeasureSpec(myWidth, EXACTLY), heightMeasureSpec);
+     }
+ 
+diff --git a/src/com/android/launcher3/dagger/SettingsModule.kt b/src/com/android/launcher3/dagger/SettingsModule.kt
+index 47b34b4..f2c51be 100644
+--- a/src/com/android/launcher3/dagger/SettingsModule.kt
++++ b/src/com/android/launcher3/dagger/SettingsModule.kt
+@@ -20,6 +20,7 @@ import android.net.Uri
+ import com.android.launcher3.taskbar.TaskbarManagerImpl.ENABLE_TASKBAR_URI
+ import com.android.launcher3.taskbar.TaskbarManagerImpl.NAVIGATION_BAR_HINT_URI
+ import com.android.launcher3.util.SettingsCache.NOTIFICATION_BADGING_URI
++import com.android.launcher3.util.SettingsCache.SAMA_HOME_LOOK_URI
+ import com.android.launcher3.util.SettingsCache.TOUCHPAD_NATURAL_SCROLLING
+ import dagger.Module
+ import dagger.Provides
+@@ -43,6 +44,11 @@ object SettingsModule {
+     @Named("SETTINGS_ENABLED_BY_DEFAULT")
+     fun provideNotificationBadgingDefaults(): Uri = NOTIFICATION_BADGING_URI
+ 
++    @Provides
++    @IntoSet
++    @Named("SETTINGS_ENABLED_BY_DEFAULT")
++    fun provideSamaHomeLookDefaults(): Uri = SAMA_HOME_LOOK_URI
++
+     @Provides
+     @IntoSet
+     @Named("SETTINGS_ENABLED_BY_DEFAULT")
+diff --git a/src/com/android/launcher3/util/SettingsCache.java b/src/com/android/launcher3/util/SettingsCache.java
+index 5444582..cf8a306 100644
+--- a/src/com/android/launcher3/util/SettingsCache.java
++++ b/src/com/android/launcher3/util/SettingsCache.java
+@@ -81,6 +81,8 @@ public class SettingsCache extends ContentObserver {
+     /** Hidden field {@link Settings.System#TOUCHPAD_NATURAL_SCROLLING}. */
+     public static final Uri TOUCHPAD_NATURAL_SCROLLING = Settings.System.getUriFor(
+             "touchpad_natural_scrolling");
++    /** SuperAwesomeMagicalMobile (D67, D103): the dock panel and the purple search icon. */
++    public static final Uri SAMA_HOME_LOOK_URI = Settings.Secure.getUriFor("sama_home_look");
+ 
+     private static final String SYSTEM_URI_PREFIX = Settings.System.CONTENT_URI.toString();
+     private static final String GLOBAL_URI_PREFIX = Settings.Global.CONTENT_URI.toString();
