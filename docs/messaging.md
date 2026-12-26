@@ -118,7 +118,7 @@ On a phone without a touchscreen, the QR code comes first.
 
 #### Calls on both phones (D108)
 
-> **TL;DR:** a call to your main phone also rings on your other phone, and your other phone can call from the main one's number. Written in 1.10.3-sama10. Tested between two emulators through a relay: ringing, answering, sound both ways, hanging up from either end, declining, answering on the main phone, calling out, and 911 staying on the phone you dial it on. **Not tried on real phones or with a real call yet.** Off until you turn it on.
+> **TL;DR:** a call to your main phone also rings on your other phone, and your other phone can call from the main one's number. Written in 1.10.3-sama10; sama11 (not built yet) fixes *Main number* when Android had just stopped the app. Tested between two emulators through a relay: ringing, answering, sound both ways, taking the call back on the main phone, hanging up from either end, declining, answering on the main phone, missed calls, calling out, keypad tones, and 911 staying on the phone you dial it on. **Not tried on real phones or with a real call yet.** Off until you turn it on.
 
 It uses the same Matrix sign-in as the text sync, on the same account, and only between devices you verified. The main phone has to run our ROM. The other phone only needs SAM Messages.
 
