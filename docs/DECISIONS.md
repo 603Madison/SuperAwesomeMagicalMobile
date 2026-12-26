@@ -111,6 +111,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D107 | Quiet unknown callers: no ringing, a calm notification with "Reply with a text"; no AI, off by default | 🏗 |
 | D108 | Calls on both phones: the main phone carries calls for your other phone, over your own Matrix account | 🏗 |
 | D111 | Wait until I press Paste: apps can't see what you copied until you paste; off by default, with a switch per app | 🏗 |
+| D112 | Only run the code it came with: a switch per app that blocks code an app downloads or makes itself; off by default | 🏗 |
 
 ---
 
@@ -699,7 +700,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Levels only change settings that have their own switch elsewhere.** There's no hidden "mode". If your settings match no level, the screen says "Your own mix".
 - **Balanced is exactly what the ROM starts with.** If a default changes, `Levels.kt` has to change too.
 - **Preview and undo:** picking a level lists each old and new value first. Undo puts back only what that level changed.
-- **Only what works today is listed.** hardened_malloc, secure app spawning and dynamic code limits join when the ROM has them. See the table in [features.md](features.md#security-presets).
+- **Only what works today is listed.** hardened_malloc and secure app spawning join when the ROM has them. Dynamic code limits are a switch per app for now (D112). See the table in [features.md](features.md#security-presets).
 - **Never automatic:** Wipe PIN (it erases the phone), Fingerprint PIN, and a new Wi-Fi address per connection (that's set for each network).
 - **Only the phone's main user** can change the level. Skipping the setup page changes nothing.
 
@@ -866,6 +867,28 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Not tested yet, needs a full build:** Paste on the keyboard, Paste in browsers and other apps with their own text boxes, and the settings pages.
 - **The idea is from GrapheneOS** (September 2026). The code is our own.
 - **How:** frameworks/base patch 0154 (`ClipboardService` decides) and Settings patch 0047.
+
+### D112: Only run the code it came with 🏗
+**TL;DR:** some apps download more code after you install them, and break-ins often work that way too. With this on for an app, the phone only runs the code that came with it. Off until you turn it on.
+
+- **Where:** App info > *Only run the code it came with*. One switch per app. Changing it restarts the app.
+- **What it blocks:** code the app downloads, unpacks or writes to its own files, and code it makes in memory.
+- **What still works:** the app itself, the libraries it came with, and web pages inside it.
+- **Off by default (D17),** because some apps need more code to work: some games, some browsers, and some apps that use Google Play services. If an app crashes or loses features, turn it off again.
+- **It can be slower.** The phone can't speed up the app while it runs, so it prepares the whole app ahead of time instead. Right after you turn it on, the app is slow until that's done.
+- **Not for every app:** there's no switch for apps that came with the phone. It's greyed out for apps made for Android 9 or older.
+- **What it doesn't stop:**
+  - A break-in that already runs inside the app can still get around it. This makes that harder, not impossible.
+  - Web pages run in their own closed-off process, which this switch doesn't limit.
+  - Scripts that the app reads and carries out itself, such as JavaScript.
+- **No message yet when something is blocked.** You only see that the app misbehaves.
+- **Small side effect:** apps made for Android 10 to 12 lose a few old ways to look around the network and see which apps get installed.
+- **Correction:** the roadmap used to say that switches like this already existed. Only their names did; nothing was blocked.
+- **Status (2026-12-26):** written.
+  - **Works on the emulator,** with test copies of the security rules and the system service swapped in: every kind of machine code we tried is refused with the switch on and allowed with it off, web pages load, and the app gets prepared ahead of time when you turn it on. In our test, a heavy loop took 0.6 seconds instead of 2.6 once that was done (0.4 with the switch off).
+  - **Not tested yet, needs a full build:** the check for Android's own code files (dex) as part of the system, the settings pages, the security rules on the Pixel 7, and real apps.
+- **The idea is from GrapheneOS.** The code is our own.
+- **How:** a new app domain in `system/sepolicy` (patch 0001), a check in `libcore` (patch 0005), the flag and the ahead-of-time part in frameworks/base (patch 0155), and Settings patch 0048.
 
 ### D108: Calls on both phones 🏗
 **TL;DR:** a call to your main phone also rings on your other phone. Calls you make on the other phone come from the main phone's number. Off until you turn it on.

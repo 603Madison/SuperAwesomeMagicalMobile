@@ -1,0 +1,258 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:39:41 -0500
+Subject: [PATCH] App info: only run the code it came with (D112)
+
+Off by default. Not shown for system apps; greyed out for apps made for
+Android 9 or older.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: I9e336075e86aa45ba1e3d479b76abec146ac31c1
+
+diff --git a/res/values/sama_explanations.xml b/res/values/sama_explanations.xml
+index 9f3d5f3a2c..3997457e4f 100644
+--- a/res/values/sama_explanations.xml
++++ b/res/values/sama_explanations.xml
+@@ -79,6 +79,7 @@
+     <string name="sama_explain_show_secrets_touch">Shows each letter for a moment as you type a password on the screen. Easier to type, but someone looking over your shoulder can see it.</string>
+     <string name="sama_explain_show_secrets_physical">Shows each letter for a moment as you type a password on a real keyboard. Someone looking over your shoulder can see it.</string>
+     <string name="sama_explain_show_clip_access_notification">Shows a small message when an app reads something you copied. Useful for spotting nosy apps.</string>
++    <string name="sama_explain_only_own_code">Some apps download more code after you install them, so what you checked isn\'t what runs. Break-ins often work that way too. With this on, the phone only runs the code that came with the app. An app that needs more than that can crash or lose features, and it can be slower. If that happens, turn it off again. Web pages inside the app still work.</string>
+     <string name="sama_explain_secure_paste">Normally, any app you open can see what you copied last, even a password. With this on, an app only gets it when you press Paste. If an app has its own Paste button that stops working, use Paste on your keyboard, or press and hold in the text box.</string>
+     <string name="sama_explain_content_capture">Lets the system see what\'s on screen in your apps, to make suggestions. Turn it off if you don\'t want that.</string>
+     <string name="sama_explain_interact_across_profiles_privacy">Apps allowed here can share information between your personal and work sides.</string>
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 0eca8439d9..607d1635dd 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -158,6 +158,12 @@
+     <string name="sama_secure_paste_category">Copy and paste</string>
+     <string name="sama_secure_paste_app_on">On: this app can\'t see what you copied in another app until you press Paste.</string>
+     <string name="sama_secure_paste_app_off">Off: while it\'s open, this app can see what you copied in another app.</string>
++    <!-- D112: App info > Only run the code it came with -->
++    <string name="sama_only_own_code_title">Only run the code it came with</string>
++    <string name="sama_only_own_code_category">Code</string>
++    <string name="sama_only_own_code_on">On: this app can\'t run code that it downloads or makes itself. If it crashes or something is missing, turn this off. Changing this restarts the app.</string>
++    <string name="sama_only_own_code_off">Off: this app can also run code that it downloads or makes itself. Changing this restarts the app.</string>
++    <string name="sama_only_own_code_too_old">Not possible: this app was made for an old version of Android.</string>
+ 
+     <!-- Wi-Fi and Bluetooth settings: the auto-off timers (global settings wifi_off_timeout and
+          bluetooth_off_timeout, in milliseconds). -->
+diff --git a/res/xml/app_info_settings.xml b/res/xml/app_info_settings.xml
+index 033f6fb454..a7c8541409 100644
+--- a/res/xml/app_info_settings.xml
++++ b/res/xml/app_info_settings.xml
+@@ -173,6 +173,13 @@
+         android:summary="@string/sama_secure_paste_app_off"
+         settings:controller="com.android.settings.applications.appinfo.SamaSecurePastePreferenceController" />
+ 
++    <!-- SuperAwesomeMagicalMobile (D112): no code from downloads or made in memory, off by default -->
++    <SwitchPreferenceCompat
++        android:key="sama_only_own_code"
++        android:title="@string/sama_only_own_code_title"
++        android:summary="@string/sama_only_own_code_off"
++        settings:controller="com.android.settings.applications.appinfo.SamaOnlyOwnCodePreferenceController" />
++
+     <!-- Advanced apps settings -->
+     <PreferenceCategory
+         android:key="advanced_app_info"
+diff --git a/res/xml/sama_explanations.xml b/res/xml/sama_explanations.xml
+index b232fe3577..418c337108 100644
+--- a/res/xml/sama_explanations.xml
++++ b/res/xml/sama_explanations.xml
+@@ -82,6 +82,7 @@
+     <item key="show_secrets_physical" text="@string/sama_explain_show_secrets_physical" />
+     <item key="show_clip_access_notification" text="@string/sama_explain_show_clip_access_notification" />
+     <item key="sama_secure_paste" text="@string/sama_explain_secure_paste" />
++    <item key="sama_only_own_code" text="@string/sama_explain_only_own_code" />
+     <item key="content_capture" text="@string/sama_explain_content_capture" />
+     <item key="interact_across_profiles_privacy" text="@string/sama_explain_interact_across_profiles_privacy" />
+     <item key="assisted_gps" text="@string/sama_explain_assisted_gps" />
+diff --git a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+index 1b37d19415..73db17951b 100644
+--- a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
++++ b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+@@ -180,6 +180,8 @@ public class AppInfoDashboardFragment extends DashboardFragment
+         use(SamaGooglePlayPreferenceController.class).setParentFragment(this);
+         // SuperAwesomeMagicalMobile (D111)
+         use(SamaSecurePastePreferenceController.class).setParentFragment(this);
++        // SuperAwesomeMagicalMobile (D112)
++        use(SamaOnlyOwnCodePreferenceController.class).setParentFragment(this);
+         use(AppPermissionPreferenceController.class).setPackageName(packageName);
+         use(ManageAgentAppFunctionAccessPreferenceController.class).setParentFragment(this);
+         use(ManageTargetAppFunctionAccessPreferenceController.class).setParentFragment(this);
+diff --git a/src/com/android/settings/applications/appinfo/SamaOnlyOwnCodePreferenceController.java b/src/com/android/settings/applications/appinfo/SamaOnlyOwnCodePreferenceController.java
+new file mode 100644
+index 0000000000..0d210d538b
+--- /dev/null
++++ b/src/com/android/settings/applications/appinfo/SamaOnlyOwnCodePreferenceController.java
+@@ -0,0 +1,98 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.applications.appinfo;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.ext.settings.app.AswOnlyOwnCode;
++import android.os.UserHandle;
++
++import androidx.preference.Preference;
++import androidx.preference.TwoStatePreference;
++
++import com.android.settings.R;
++import com.android.settingslib.applications.ApplicationsState;
++
++/**
++ * SuperAwesomeMagicalMobile (D112): App info > Only run the code it came with. Off until it's turned
++ * on here. Not shown for system apps; greyed out for apps made for Android 9 or older, which can't
++ * be limited this way. Changing it restarts the app.
++ */
++public class SamaOnlyOwnCodePreferenceController extends AppInfoPreferenceControllerBase
++        implements Preference.OnPreferenceChangeListener {
++
++    public SamaOnlyOwnCodePreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    /** Read when needed: App info loads its app entry after the controllers are attached. */
++    private ApplicationInfo appInfo() {
++        ApplicationsState.AppEntry entry = mParent != null ? mParent.getAppEntry() : mAppEntry;
++        return entry != null ? entry.info : null;
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        ApplicationInfo ai = appInfo();
++        return ai == null || ai.isSystemApp() ? CONDITIONALLY_UNAVAILABLE : AVAILABLE;
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        // Hidden at first while the app entry was loading; show it once it's known to apply.
++        preference.setVisible(getAvailabilityStatus() == AVAILABLE);
++        ApplicationInfo ai = appInfo();
++        if (ai == null || !(preference instanceof TwoStatePreference p)) {
++            return;
++        }
++        boolean on = isOn(mContext, ai);
++        p.setEnabled(isPossible(mContext, ai));
++        p.setChecked(on);
++        p.setSummary(summary(mContext, ai, on));
++    }
++
++    @Override
++    public boolean onPreferenceChange(Preference preference, Object newValue) {
++        ApplicationInfo ai = appInfo();
++        if (ai == null || !set(ai, (Boolean) newValue)) {
++            return false;
++        }
++        preference.setSummary(summary(mContext, ai, (Boolean) newValue));
++        return true;
++    }
++
++    /** False for apps made for a version of Android that's too old. */
++    public static boolean isPossible(Context context, ApplicationInfo ai) {
++        int userId = UserHandle.getUserId(ai.uid);
++        return !AswOnlyOwnCode.I.isImmutable(context, userId, ai,
++                GosPackageState.get(ai.packageName, userId));
++    }
++
++    /** Whether the app may only run the code it came with. */
++    public static boolean isOn(Context context, ApplicationInfo ai) {
++        int userId = UserHandle.getUserId(ai.uid);
++        return AswOnlyOwnCode.I.get(context, userId, ai,
++                GosPackageState.get(ai.packageName, userId));
++    }
++
++    /** What the switch says below its title. */
++    public static int summary(Context context, ApplicationInfo ai, boolean on) {
++        if (!isPossible(context, ai)) {
++            return R.string.sama_only_own_code_too_old;
++        }
++        return on ? R.string.sama_only_own_code_on : R.string.sama_only_own_code_off;
++    }
++
++    /** The limit is set when a process starts, so the app has to restart. */
++    public static boolean set(ApplicationInfo ai, boolean on) {
++        GosPackageState.Editor ed =
++                GosPackageState.edit(ai.packageName, UserHandle.getUserId(ai.uid));
++        AswOnlyOwnCode.I.set(ed, on);
++        return ed.setKillUidAfterApply(true).apply();
++    }
++}
+diff --git a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+index c729e2d618..c26a358635 100644
+--- a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
++++ b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+@@ -194,6 +194,12 @@ private fun AppInfoSettings(packageInfoPresenter: PackageInfoPresenter) {
+                 SamaSecurePasteSwitchPreference(app)
+             }
+         }
++        // SuperAwesomeMagicalMobile (D112): no code from downloads or made in memory.
++        if (!app.isSystemApp) {
++            Category(title = stringResource(R.string.sama_only_own_code_category)) {
++                SamaOnlyOwnCodeSwitchPreference(app)
++            }
++        }
+         Category(title = stringResource(R.string.unused_apps_category)) {
+             HibernationSwitchPreference(app, isHibernationSwitchEnabledStateFlow)
+         }
+diff --git a/src/com/android/settings/spa/app/appinfo/SamaOnlyOwnCodeSwitchPreference.kt b/src/com/android/settings/spa/app/appinfo/SamaOnlyOwnCodeSwitchPreference.kt
+new file mode 100644
+index 0000000000..b9b58152e7
+--- /dev/null
++++ b/src/com/android/settings/spa/app/appinfo/SamaOnlyOwnCodeSwitchPreference.kt
+@@ -0,0 +1,48 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.spa.app.appinfo
++
++import android.content.pm.ApplicationInfo
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.platform.LocalContext
++import com.android.settings.R
++import com.android.settings.applications.appinfo.SamaOnlyOwnCodePreferenceController
++import com.android.settingslib.spa.widget.preference.SwitchPreference
++import com.android.settingslib.spa.widget.preference.SwitchPreferenceModel
++
++/**
++ * SuperAwesomeMagicalMobile (D112): App info > Only run the code it came with. Greyed out for apps
++ * made for Android 9 or older. The caller hides it for system apps.
++ */
++@Composable
++fun SamaOnlyOwnCodeSwitchPreference(app: ApplicationInfo) {
++    val context = LocalContext.current
++    var checked by remember(app) {
++        mutableStateOf(SamaOnlyOwnCodePreferenceController.isOn(context, app))
++    }
++    SwitchPreference(
++        remember(app) {
++            val possible = SamaOnlyOwnCodePreferenceController.isPossible(context, app)
++            object : SwitchPreferenceModel {
++                override val title = context.getString(R.string.sama_only_own_code_title)
++                override val summary = {
++                    context.getString(
++                        SamaOnlyOwnCodePreferenceController.summary(context, app, checked)
++                    )
++                }
++                override val changeable = { possible }
++                override val checked = { checked }
++                override val onCheckedChange: (Boolean) -> Unit = { on ->
++                    if (SamaOnlyOwnCodePreferenceController.set(app, on)) checked = on
++                }
++            }
++        }
++    )
++}
