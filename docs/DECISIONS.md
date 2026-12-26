@@ -113,6 +113,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D111 | Wait until I press Paste: apps can't see what you copied until you paste; off by default, with a switch per app | 🏗 |
 | D112 | Only run the code it came with: a switch per app that blocks code an app downloads or makes itself; off by default | 🏗 |
 | D113 | Kernel hardening on Google's kernel: scramble apps' own filters now; two boot options wait for a try on the phone | 🏗 |
+| D114 | Block dynamic code for the OS itself: looked into and measured; waits, because it needs a full build, a try on the phone and a way to switch it off | ⏸ |
 
 ---
 
@@ -868,6 +869,59 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Not tested yet, needs a full build:** Paste on the keyboard, Paste in browsers and other apps with their own text boxes, and the settings pages.
 - **The idea is from GrapheneOS** (September 2026). The code is our own.
 - **How:** frameworks/base patch 0154 (`ClipboardService` decides) and Settings patch 0047.
+
+### D114: Block dynamic code for the OS itself ⏸
+**TL;DR:** the goal is that built-in apps can only run code that came with the phone. We looked at what Android already blocks and measured the rest on the emulator. No code yet: the full version made apps start slower, it can't be switched off while the phone runs, and the parts that matter need a full build and a real Pixel. Here's what we found and the plan.
+
+**1. Already blocked by Android**
+- **The system server** (the heart of Android) can't make new memory that's both writable and runnable on a real phone. The emulator is an exception.
+- **Settings and other system and platform apps:** we found no rule that lets them run program files from an app's own folder. Privileged built-in apps can.
+
+**2. The gap**
+- Every built-in app may still make code in memory, and there are two ways to do it: plain memory (`execmem`) and a memory file (memfd).
+- When idle, all 54 app and system processes we looked at had runnable memory only for Android's own on-the-fly compiler (the **JIT**) and Android's own start-up code. Nothing else used it. This was the emulator, sitting idle.
+
+**3. What we tried on the emulator (2026-12-26)**
+
+| Try | Result |
+|---|---|
+| Block plain memory only, for 9 small background parts (phone, Bluetooth, secure element, permissions and similar) | Six of them started in a short test and kept running, JIT included. The other three didn't start, so they're untested. And code can still be made through a memory file. |
+| Block memory files too, JIT still on | Both ways are closed, but the four apps we tried crash at start. The JIT has to be off for them first. |
+| Turn the JIT off for the whole phone (`dalvik.vm.usejit=false`) | Android still sets the JIT's memory aside in every app, so this isn't enough. Apps have to be started with the JIT off one by one, as D112 does. |
+
+**Opening an app from scratch** (middle of 5 tries, in milliseconds; one round each, so only a rough guide):
+
+| | JIT on | JIT off | JIT on, compiled ahead | JIT off, compiled ahead |
+|---|---|---|---|---|
+| Settings | 2797 | 3622 | 1871 | 2798 |
+| Phone app | 1760 | 2608 | 1489 | 2078 |
+| SAM Home (Look page) | 1052 | 1512 | 976 | 1337 |
+
+- Compiling an app ahead of time didn't make up for the missing JIT here. We don't know why yet; code outside the app itself may be part of it.
+- The Pixel may behave differently. It has to be measured there.
+
+**4. Why there's no code yet**
+- **No off switch.** Android's security rules (SELinux) are fixed when the phone is built. D84 says every protection can be switched off.
+- **D112's trick doesn't carry over.** It gives an app a stricter twin of one rule set. Built-in apps use many rule sets, and each would need its own twin.
+- **The emulator can't test the screen parts.** Its software graphics need to make code in memory. The Pixel's graphics driver might too; we don't know.
+
+**5. The plan, one step per release**
+- [ ] First: D112 passes a full build and works on the phone. This builds on it.
+- [ ] Measure on the Pixel which built-in apps have runnable memory besides the JIT, especially anything that draws on the screen.
+- [ ] Block plain memory for the small background parts. The JIT stays on, so no slowdown is expected. The off switch is a build option, so turning it off takes an update. **The owner decides whether that's enough for D84.**
+- [ ] Compile built-in apps fully ahead of time and measure app starts, battery and storage on the Pixel.
+- [ ] Only if that's fast enough: JIT off and memory files blocked, again for the small background parts first. Screen parts (SystemUI, Settings, launcher) come last, if at all.
+
+**6. Never limited**
+- Anything that shows web pages, including WebView's own helper processes
+- Fennec, Android Auto (AARE), sandboxed Google Play and SAM Voice
+
+Some built-in apps contain web pages too, for example Phone, Settings, Contacts and the Wi-Fi sign-in page. They need their own test before any limit.
+
+**7. No switch for the JIT in web pages for now**
+- We found no supported setting for it in Android or in the WebView we ship. The WebView does contain an internal option (`jitless`), but we found no supported way for the system to set it.
+- GrapheneOS has this switch because it builds its own WebView, and some apps break with it.
+- So it waits for the question whether we build our own WebView (see Vanadium in [grapheneos-features.md](grapheneos-features.md)).
 
 ### D113: Kernel hardening on Google's kernel 🏗
 **TL;DR:** the kernel is the innermost part of the phone. Google's Pixel 7 kernel already has most of the protections we wanted. We found one real gap that we can close now, and two extra protections that need a try on the phone first. The rest needs a kernel of our own (D35).
