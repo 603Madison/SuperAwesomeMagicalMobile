@@ -579,6 +579,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **End-to-end encryption (2026-12-22, sama7):** matrix-rust-sdk's crypto library (`crypto-android`, Apache-2.0) does the cryptography; our own small HTTP code carries its requests. **Verified first:** nothing is copied until the phone and Element have compared emoji. Keys go only to devices the owner verified, and only encrypted messages from those devices can become texts. Phone numbers (room names) and times stay visible to the homeserver.
 - **Copies wait instead of getting lost (2026-12-22, sama7):** each copy is saved first and removed once the homeserver has it. Texts that arrive during a pause (identity reset) wait for the next verification; a phone that was never verified keeps no copies.
 - **Undo send (2026-12-22):** off by default. Emergency numbers always skip the wait.
+- **Late scheduled texts are sent, not deleted (2026-12-26):** Fossify deleted an overdue scheduled text without sending it or saying so. SAM Messages sends it as soon as it can, however late it is.
 
 ### D84: GrapheneOS wave-4 hardening ⏸
 - **What (owner, 2026-12-17):** "let's start adding these GrapheneOS features." Phase 5 wave 4 (grapheneos-features.md): hardened_malloc first, then the crash reporter, dynamic-code-loading block, zero-on-free, USB-while-locked, and the rest.
