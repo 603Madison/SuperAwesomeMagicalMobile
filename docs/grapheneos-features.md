@@ -63,7 +63,7 @@ Small patches that are invisible or nearly so. Cheap to carry forward.
 | Dynamic code loading blocked across the OS; ART JIT replaced by ahead-of-time compilation | On | On | Invisible. |
 | Per-app restrictions on dynamic code (memory, storage) and WebView JIT | Off (D112) | On | Our own version, one switch per app, called *Only run the code it came with*. Off by default because it breaks some apps. Not part of the Hardened preset yet, and there's no switch for WebView JIT yet. |
 | Zero freed memory; full GC after locking to clear credential remnants | On | On | |
-| Hardened kernel config and patches | On | On | Doable on the Pixel 7. The Communicator depends on its vendor kernel. |
+| Hardened kernel config and patches | On, partly (D113) | On | Google's Pixel 7 kernel already has most of it. We close one gap; two boot options wait for a try on the phone; the rest needs our own kernel. The Communicator depends on its vendor kernel. |
 | Anti-downgrade protection and fs-verity for system app updates | On | On | |
 | USB data blocked while locked (charging always works) | On | "Off" mode available | Needs kernel/HAL work per device. LineageOS's "Trust" has a version on some phones. Must not break wired Android Auto. |
 | Duress PIN/password (entering it wipes the phone) | Off | Suggested during setup | The wipe can't be undone, so the setup screens must be very clear. |

@@ -229,7 +229,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 - [~] Per-app switch: *Only run the code it came with*, off by default (D112). *Written 2026-12-26. The block works on the emulator with test copies swapped in; the check for Android's own code files (dex) and the settings pages need a full build.*
 - [ ] Block dynamic code loading for the OS itself: no code made in memory by built-in apps, and compiling ahead of time instead of while running (JIT). Also a switch for the JIT in web pages.
 - [~] Zero freed memory, and clear credential remnants from memory after locking. *Written (2026-12-22): SystemUI and the system server clean up their memory after each lock. Being tested on the emulator. To come: zeroing freed memory.*
-- [ ] Kernel hardening for the Pixel 7.
+- [~] Kernel hardening for the Pixel 7 (D113). *Written 2026-12-26. Google's kernel already has most of it. Apps' own kernel filters are now scrambled: works on the emulator with the loader swapped in, needs a full build. Two boot options are off until they've been tried on the phone. The rest needs our own kernel (D35).*
 - [ ] Anti-downgrade protection and verified (fs-verity) system app updates.
 - [~] Block USB data while locked; charging always works. Wired Android Auto keeps working. *Written (2026-12-22): new USB data connections need the phone unlocked, by default. A cable that was already connected keeps working. **Needs a test on the real Pixel** (the emulator has no USB port).*
 - [~] Duress PIN (opt-in), called **Wipe PIN** in Settings. *Written (2026-12-22), not built or tested yet. It only gets tested on a throwaway emulator.*
