@@ -256,6 +256,8 @@ AOSP already sends double-press power to a camera app, but which app is fixed wh
 
 **Principle:** users can turn it on, it's off by default, and it's as safe as we can make it.
 
+**The detailed design is in [root.md](root.md)** (2026-12-26, D115). It recommends a small tool of our own over KernelSU, and waits for the owner's answers. The goals below still hold.
+
 - **Built into our signed build, not patched in afterwards.** Magisk-style root modifies the boot image, so the bootloader has to stay unlocked. Building root support in means the Pixel can keep a **locked bootloader with our keys**, so verified boot still catches tampering. That's the biggest single win.
 - **Candidate: KernelSU** (root in the kernel). Its per-app profiles can confine an app's root to specific capabilities and SELinux rules. Evaluate it against a minimal root tool of our own.
 - **Off by default.** It's turned on from an advanced settings page with a plain explanation of the risks.

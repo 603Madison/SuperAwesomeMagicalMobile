@@ -33,6 +33,7 @@ A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by def
 |---|---|
 | [ROADMAP.md](ROADMAP.md) | Phases, checklists, risks |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision and why |
+| [docs/root.md](docs/root.md) | How optional root would work, and why not KernelSU |
 | [docs/homelab.md](docs/homelab.md) | Your own servers: homelab profile, update mirror, app repo |
 | [docs/features.md](docs/features.md) | Feature designs (de-Googling, design system, cellular, camera, root, ND UX, homelab, AI) |
 | [docs/grapheneos-features.md](docs/grapheneos-features.md) | What we borrow from GrapheneOS, and when |

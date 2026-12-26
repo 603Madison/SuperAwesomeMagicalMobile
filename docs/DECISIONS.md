@@ -114,6 +114,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D112 | Only run the code it came with: a switch per app that blocks code an app downloads or makes itself; off by default | 🏗 |
 | D113 | Kernel hardening on Google's kernel: scramble apps' own filters now; two boot options wait for a try on the phone | 🏗 |
 | D114 | Block dynamic code for the OS itself: looked into and measured; waits, because it needs a full build, a try on the phone and a way to switch it off | ⏸ |
+| D115 | Root: a small tool of our own that gives an app one job for a limited time, instead of KernelSU; design only, three questions for the owner | ⏳ |
 
 ---
 
@@ -281,7 +282,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D35: TTL rewrite and per-app root need our own kernel ✅
 - **What:** two requested features depend on kernel options the stock GKI kernel doesn't ship:
   - **Hotspot TTL 64/65** (to bypass tethering limits) needs the netfilter HL/TTL *target* (`CONFIG_NETFILTER_XT_TARGET_HL`); the stock kernel has only the match.
-  - **Per-app root** needs a kernel root solution (KernelSU is the candidate, D9).
+  - **Per-app root** needs a kernel root solution (KernelSU is the candidate, D9). *Update 2026-12-26: it doesn't have to. See D115.*
 - **Decision:** both wait for our own kernel build (Phase 5). The kernel config fragment is staged in `vendor/sama/kernel/`, and the Settings toggles will say "needs the SuperAwesomeMagical kernel" until then. They can't be tested in the prebuilt-kernel emulator.
 
 ### D36: Our own code lives in vendor/sama plus patches ✅
@@ -869,6 +870,17 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   - **Not tested yet, needs a full build:** Paste on the keyboard, Paste in browsers and other apps with their own text boxes, and the settings pages.
 - **The idea is from GrapheneOS** (September 2026). The code is our own.
 - **How:** frameworks/base patch 0154 (`ClipboardService` decides) and Settings patch 0047.
+
+### D115: How root will work ⏳
+**TL;DR:** D9 says what root must be like. This is how we'd build it. We recommend a small tool of our own over KernelSU. An app gets one named job for a limited time, not full root. Design only, no code. The full design is in [root.md](root.md).
+
+- **Why not KernelSU:** its root area isn't bound by Android's security rules, it changes those rules in the running kernel, and its module has to match every kernel update. The project itself says it needs an unlocked bootloader.
+- **Why limited:** we ran the build's own rule check on the Pixel 7's rules (2026-12-26). In a normal release it refuses a root tool that reads other apps' files, changes the system or loads new security rules. Firewall, logs and stopping apps are allowed. Full root would need holes in Android's rules on every phone.
+- **What we must block ourselves:** loading kernel modules, writing to the boot partition, and talking to the system server as root, which has nearly every permission. The build's check lets the first two through and doesn't stop the third.
+- **The price:** backup apps, modules and other apps that expect full root won't work.
+- **About D35:** per-app root turns out not to need our own kernel. The TTL rewrite still does.
+- **Pending, for the owner:** (1) what root is for, (2) whether limited root is enough, (3) whether modules can be dropped completely. We recommend yes for 2 and 3.
+- **Not tested:** anything running, on the emulator or a phone.
 
 ### D114: Block dynamic code for the OS itself ⏸
 **TL;DR:** the goal is that built-in apps can only run code that came with the phone. We looked at what Android already blocks and measured the rest on the emulator. No code yet: the full version made apps start slower, it can't be switched off while the phone runs, and the parts that matter need a full build and a real Pixel. Here's what we found and the plan.
