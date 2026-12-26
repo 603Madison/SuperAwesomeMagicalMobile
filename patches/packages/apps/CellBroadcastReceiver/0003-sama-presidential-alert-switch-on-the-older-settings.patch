@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 20:32:37 -0500
+Subject: [PATCH] sama: presidential alert switch on the older settings screen
+ too
+
+CellBroadcastSettings has two copies of its screen and picks one by theme. The
+switch only worked in one of them. All alerts stay on until you turn them off.
+
+Change-Id: Ia5098ff0df1a8ab059ae869e933fff199e7c99e1
+
+diff --git a/src/com/android/cellbroadcastreceiver/CellBroadcastSettings.java b/src/com/android/cellbroadcastreceiver/CellBroadcastSettings.java
+index 69b3427e..290277f7 100644
+--- a/src/com/android/cellbroadcastreceiver/CellBroadcastSettings.java
++++ b/src/com/android/cellbroadcastreceiver/CellBroadcastSettings.java
+@@ -1187,6 +1187,9 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
+             if (mAreaUpdateInfoCheckBox != null) {
+                 mAreaUpdateInfoCheckBox.setOnPreferenceChangeListener(startConfigServiceListener);
+             }
++            if (mPresidentialCheckBox != null) {
++                mPresidentialCheckBox.setOnPreferenceChangeListener(startConfigServiceListener);
++            }
+             if (mExtremeCheckBox != null) {
+                 mExtremeCheckBox.setOnPreferenceChangeListener(startConfigServiceListener);
+             }
+@@ -1300,7 +1303,9 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
+ 
+             if (mPresidentialCheckBox != null) {
+                 mPresidentialCheckBox.setVisible(
+-                        res.getBoolean(R.bool.show_presidential_alerts_settings));
++                        res.getBoolean(R.bool.show_presidential_alerts_settings)
++                        && !channelManager.getCellBroadcastChannelRanges(
++                                R.array.cmas_presidential_alerts_channels_range_strings).isEmpty());
+                 if (isWatch && !mPresidentialCheckBox.isVisible()) {
+                     preferenceScreen.removePreference(mPresidentialCheckBox);
+                 }
+@@ -1503,6 +1508,10 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
+             boolean resetCarrierDefault = res.getBoolean(
+                     R.bool.restore_sub_toggle_to_carrier_default);
+ 
++            if (mPresidentialCheckBox != null) {
++                mPresidentialCheckBox.setEnabled(alertsEnabled);
++                mPresidentialCheckBox.setChecked(alertsEnabled);
++            }
+             if (mSevereCheckBox != null) {
+                 mSevereCheckBox.setEnabled(alertsEnabled);
+                 mSevereCheckBox.setChecked(resetCarrierDefault ? alertsEnabled && res.getBoolean(

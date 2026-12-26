@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sat, 2 Mar 2024 13:44:46 +0200
+Subject: [PATCH] SettingsLib: add support for extending permission toggle UIs
+
+This change is required by Settings app commits that add extra items to "All files access" and
+"Install unknown apps" special access permission screens.
+
+diff --git a/packages/SettingsLib/SpaPrivileged/src/com/android/settingslib/spaprivileged/template/app/TogglePermissionAppInfoPage.kt b/packages/SettingsLib/SpaPrivileged/src/com/android/settingslib/spaprivileged/template/app/TogglePermissionAppInfoPage.kt
+index 6dd5e371d..ebdbe51ba 100644
+--- a/packages/SettingsLib/SpaPrivileged/src/com/android/settingslib/spaprivileged/template/app/TogglePermissionAppInfoPage.kt
++++ b/packages/SettingsLib/SpaPrivileged/src/com/android/settingslib/spaprivileged/template/app/TogglePermissionAppInfoPage.kt
+@@ -163,6 +163,9 @@ internal fun <T : AppRecord> TogglePermissionAppListModel<T>.TogglePermissionApp
+                 restrictionsProviderFactory = restrictionsProviderFactory,
+             )
+         }
++        Category {
++            extContent(record, this@AppInfoPage)
++        }
+     }
+ }
+ 
+diff --git a/packages/SettingsLib/SpaPrivileged/src/com/android/settingslib/spaprivileged/template/app/TogglePermissionAppList.kt b/packages/SettingsLib/SpaPrivileged/src/com/android/settingslib/spaprivileged/template/app/TogglePermissionAppList.kt
+index 478ff4c98..32ba49594 100644
+--- a/packages/SettingsLib/SpaPrivileged/src/com/android/settingslib/spaprivileged/template/app/TogglePermissionAppList.kt
++++ b/packages/SettingsLib/SpaPrivileged/src/com/android/settingslib/spaprivileged/template/app/TogglePermissionAppList.kt
+@@ -57,6 +57,10 @@ interface TogglePermissionAppListModel<T : AppRecord> {
+     val showSystemAppsInitially: Boolean
+         get() = false
+ 
++    // called after main switch, but before footer content
++    @Composable
++    fun extContent(record: T, pkgInfo: android.content.pm.PackageInfo) {}
++
+     /**
+      * Loads the extra info for the App List, and generates the [AppRecord] List.
+      *

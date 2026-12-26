@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Fri, 7 Aug 2026 12:28:52 +0000
+Subject: [PATCH] cscopes: use identity of the calling app for the filtered
+ query
+
+Query validation, projection mapping etc. depend on targetSdk of the calling app.
+
+diff --git a/src/com/android/providers/contacts/ScopedContactsProvider.java b/src/com/android/providers/contacts/ScopedContactsProvider.java
+index d5ef872..19ff226 100644
+--- a/src/com/android/providers/contacts/ScopedContactsProvider.java
++++ b/src/com/android/providers/contacts/ScopedContactsProvider.java
+@@ -92,13 +92,10 @@ public class ScopedContactsProvider extends RedirectedContentProvider {
+ 
+         ContactScopesStorage css = ContactScopesStorage.deserialize(callerPackageState);
+ 
+-        final long token = Binder.clearCallingIdentity();
+         try (Cursor c = queryFiltered(css, uri, projection, selection, selectionArgs, sortOrder)) {
+             // create a new cursor to prevent direct connection between the caller and contacts
+             // provider, and to remove cursor extras and other extraneous data
+             return cursorToMatrixCursor(c);
+-        } finally {
+-            Binder.restoreCallingIdentity(token);
+         }
+     }
+ 

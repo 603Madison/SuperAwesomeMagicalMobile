@@ -1,0 +1,40 @@
+// "What's running in the background": every app, system service and sensor that uses the battery
+// while the screen is off, in plain words, with a way to stop each one. Shown in Settings > Battery.
+// Our own code. It only reads Android's own battery records, and has no internet permission.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "SamaBackground",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    static_libs: [
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+        "androidx.preference_preference",
+        "androidx.recyclerview_recyclerview",
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibSettingsTheme",
+    ],
+    optimize: {
+        enabled: false,
+    },
+}
+
+// Checks the plain-language names:
+//   m SamaBackgroundPlainTest, then run it on the build machine (atest --host, or java -jar)
+java_test_host {
+    name: "SamaBackgroundPlainTest",
+    srcs: [
+        "src/org/superawesomemagical/background/Plain.kt",
+        "tests/**/*.kt",
+    ],
+    static_libs: ["junit"],
+    test_options: {
+        unit_test: true,
+    },
+}

@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Thu, 30 May 2024 16:48:15 +0300
+Subject: [PATCH] allow SYSTEM_UID to call EuiccCardController.resetMemory()
+
+Before this commit, only eUICC LPA was allowed to call that method.
+
+resetMemory() is now used in system_server to wipe eUICCs as part of the duress password feature
+implementation.
+
+diff --git a/src/java/com/android/internal/telephony/euicc/EuiccCardController.java b/src/java/com/android/internal/telephony/euicc/EuiccCardController.java
+index 4918b02..ad09695 100644
+--- a/src/java/com/android/internal/telephony/euicc/EuiccCardController.java
++++ b/src/java/com/android/internal/telephony/euicc/EuiccCardController.java
+@@ -31,6 +31,7 @@ import android.content.pm.PackageManager;
+ import android.os.Binder;
+ import android.os.Build;
+ import android.os.Handler;
++import android.os.Process;
+ import android.os.RemoteException;
+ import android.os.SystemProperties;
+ import android.preference.PreferenceManager;
+@@ -714,15 +715,17 @@ public class EuiccCardController extends IEuiccCardController.Stub {
+     @Override
+     public void resetMemory(String callingPackage, String cardId,
+             @EuiccCardManager.ResetOption int options, IResetMemoryCallback callback) {
+-        try {
+-            checkCallingPackage(callingPackage);
+-        } catch (SecurityException se) {
++        if (Binder.getCallingUid() != Process.SYSTEM_UID) {
+             try {
+-                callback.onComplete(EuiccCardManager.RESULT_CALLER_NOT_ALLOWED);
+-            } catch (RemoteException re) {
+-                loge("callback onComplete failure after checkCallingPackage.", re);
++                checkCallingPackage(callingPackage);
++            } catch (SecurityException se) {
++                try {
++                    callback.onComplete(EuiccCardManager.RESULT_CALLER_NOT_ALLOWED);
++                } catch (RemoteException re) {
++                    loge("callback onComplete failure after checkCallingPackage.", re);
++                }
++                return;
+             }
+-            return;
+         }
+ 
+         enforceTelephonyFeatureWithException(callingPackage, "resetMemory");

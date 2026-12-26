@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fred Underwood <underwoodfred@proton.me>
+Date: Sat, 5 Jul 2025 08:42:30 +1000
+Subject: [PATCH] add lockscreen synchronisation failsafe
+
+Upstream commit fae5190856cbe844b1a441d99215345953b32dac adds
+synchronisation to KeyguardSecurityViewFlipperController. This should
+not be needed, so it was removed as part of 2FA. This commit adds a
+failsafe in case we got it wrong.
+
+Note that upstream's synchronisation is not sufficient to prevent race
+conditions, so it is likely that they don't understand this code. They
+ae likely experiencing issues due to not properly clearing async
+inflation jobs in KSVFC#clearViews, and are incorrectly concluding that
+these are caused by KSVFC#getSecurityView being called from multiple
+threads.
+
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardSecurityViewFlipperController.java b/packages/SystemUI/src/com/android/keyguard/KeyguardSecurityViewFlipperController.java
+index ceff7b5c4..f91f843da 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardSecurityViewFlipperController.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardSecurityViewFlipperController.java
+@@ -20,6 +20,7 @@ import static android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+ 
+ import static com.android.systemui.flags.Flags.LOCKSCREEN_ENABLE_LANDSCAPE;
+ 
++import android.os.Looper;
+ import android.util.Log;
+ import android.view.LayoutInflater;
+ 
+@@ -103,6 +104,12 @@ public class KeyguardSecurityViewFlipperController
+     void getSecurityView(SecurityMode securityMode,
+             KeyguardSecurityCallback keyguardSecurityCallback,
+             OnViewInflatedCallback onViewInflatedCallback) {
++        if (!Looper.getMainLooper().isCurrentThread()) {
++            throw new IllegalStateException(
++                    "KeyguardSecurityViewFlipperController#getSecurityView must be called from main"
++                            + " thread");
++        }
++
+         for (KeyguardInputViewController<KeyguardInputView> child : mChildren) {
+             if (child.getSecurityMode() == securityMode) {
+                 onViewInflatedCallback.onViewInflated(child);

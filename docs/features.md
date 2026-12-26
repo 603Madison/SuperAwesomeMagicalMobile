@@ -29,10 +29,10 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 |---|---|---|
 | Captive-portal / connectivity check | Google (`connectivitycheck.gstatic.com`) | Our server, a homelab URL, or off |
 | Network time (NTP) | `time.android.com` | Our server (authenticated, 🔒 GrapheneOS) or a homelab one |
-| A-GPS (SUPL) | `supl.google.com` | A SUPL proxy we run, or off |
-| GNSS assistance data (PSDS/XTRA) | Vendor or Google | A proxy or mirror we run |
+| A-GPS (SUPL) | Your carrier's server, or `supl.google.com` | Off by default, except in emergency calls (D88). A proxy we run: maybe later |
+| GNSS assistance data (PSDS/XTRA) | On the Pixel: Broadcom, the GPS chip's maker | Not replaced yet (D88). A mirror we run, or off |
 | DNS fallback | Google DNS | None, or a homelab resolver |
-| Network location | None (or Google with GApps) | BeaconDB, or self-hosted |
+| Network location | None (or Google with GApps) | Off by default. BeaconDB, or self-hosted (D88) |
 | WebView | Chromium (open source) | Keep LineageOS's WebView for now; Vanadium is in the backlog |
 
 **Verification:** Phase 1's privacy check boots every build and fails if *any* Google domain is contacted.
@@ -41,7 +41,10 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 
 - **Default: Lexend** (OFL-1.1), designed to make reading easier.
 - **Alternatives** in setup and Settings: Atkinson Hyperlegible, OpenDyslexic, and Roboto (the AOSP default).
-- Implemented as a font overlay, so it applies system-wide, including in apps that use the system font.
+- **Where:** Settings > Display > Font, and a page of the setup wizard (`SamaFonts`, D90).
+- **When it changes:** apps you open afterwards use the new font. A restart changes everything.
+- **What it can't change:** most websites, and apps that bring their own font or read Android's font list themselves. Those that ask for the phone's default font that way get Lexend.
+- **Roboto** is the closest to what apps were designed for. **OpenDyslexic** is tall, so some text may be cut off.
 
 ## Design system and theme
 
@@ -83,7 +86,7 @@ LineageOS ships no Google apps. What's left is a short list of **endpoints** it 
 
 - **Design tokens** (colors, type scale, shapes, spacing, motion) are defined once in this repo. They generate both Android resource overlays (for the OS) and the Compose theme library (for SAM apps).
 - **Font overlay** for Lexend and its width variants. Material Symbols ships as an icon font.
-- **A "Wallpaper and style" picker** for palette, letter spacing, icon shape and clock face (Phase 6).
+- **A "Wallpaper & style" page** for wallpaper, color scheme, font, icon shape and lock screen clock (D98).
 - **Foundation in Phase 2** (tokens, Lexend, icons in SystemUI and Settings). **The full new look in Phase 6** (launcher, lock screen, picker).
 
 ## Stock apps
@@ -185,7 +188,7 @@ The network's own limits still apply. If the carrier blocks something on its end
 
 **Why it should work:** backup calling *is* Wi-Fi calling (IMS over IWLAN, through the carrier's ePDG gateway), except the internet connection is another carrier's mobile data instead of Wi-Fi. A carrier that supports Wi-Fi calling, as AT&T does, already accepts those connections from any internet provider.
 
-**How:** a carrier config preset sets `KEY_CARRIER_CROSS_SIM_IMS_AVAILABLE_BOOL = true` on that SIM, plus related keys as needed *(verify)*. The AOSP default is false, so carriers have to opt in. Once set, Android's own "Backup calling" setting appears and works normally.
+**How:** a carrier config preset sets `KEY_CARRIER_CROSS_SIM_IMS_AVAILABLE_BOOL = true` on that SIM, plus related keys as needed *(verify)*. The AOSP default is false, so carriers have to opt in. Android's own "Backup calling" switch is gone (see below), so we'd build the switch too. **⏳ Not built: it can change how a 911 call is sent, so the owner decides first (D86).**
 
 **Texts:**
 - **Plain SMS: yes, in principle.** Texts can travel over the same IMS connection as calls ("SMS over IMS"). That's how texting works over Wi-Fi calling with no cell signal, and backup calling uses the same path.
@@ -201,7 +204,7 @@ The network's own limits still apply. If the carrier blocks something on its end
 - Stock Pixel users report turning it on with the community "Pixel IMS" app (via Shizuku), which applies the same kind of override.
 - GrapheneOS users report mixed results: the toggle was missing on one Pixel 7 Pro, and some calls connected while later ones didn't.
 - Pixel's proprietary IMS service may have its own per-carrier rules we can't change. We'll find out in testing.
-- One forum comment claims Android 16 removed the Backup calling settings screen from AOSP *(unverified)*. If that's true, we build the toggle's UI ourselves. The cross-SIM plumbing itself is in Android's telephony code.
+- **Checked in the source (2026-12-22):** Android's Backup calling switch is gone. Settings now ties it to automatic data switching, behind a build option (`config_auto_data_switch_enables_cross_sim_calling`) that is off in our tree. The cross-SIM plumbing itself is still in Android's telephony code.
 
 **Prerequisites:**
 - Wi-Fi calling set up and working on that line. AT&T requires an emergency address for Wi-Fi calling.
@@ -234,6 +237,21 @@ AOSP already sends double-press power to a camera app, but which app is fixed wh
 4. **Lock screen:** on a locked phone Android asks for a "secure" camera, which many GCam ports don't support. A toggle chooses between "unlock first, then open [app]" and "use the built-in camera on the lock screen".
 5. **Photo requests from other apps:** since Android 11, only *preinstalled* camera apps can answer other apps' "take a photo" requests (`IMAGE_CAPTURE`). The camera-button choice also covers this, so a user-installed camera can answer those too.
 
+**Where it is (2026-12-23):** tested on the emulator, not on a real phone yet. The new-app question is a notification, not a pop-up, so it never interrupts. Uninstalling the chosen app brings the built-in camera back.
+
+**The built-in camera on a locked phone (fixed; tested on the emulator 2026-12-24, not on a real phone yet):** Open Camera has its own setting, "Show camera when locked", and it starts switched off. So pressing power twice on a locked phone opened the camera *behind* the lock screen, and you only saw the wallpaper.
+
+- Our fix switches that setting on the first time Open Camera starts. If you've set it yourself in the app, your choice stays.
+- Your photos stay private: opening the gallery or the camera's settings from a locked phone still needs your PIN. Photos you take while it's locked are saved as normal.
+- **On releases without the fix:** open Open Camera's settings and turn on "Show camera when locked".
+
+**If the chosen app crashes (tested on the emulator 2026-12-23):**
+
+- **Camera button or lock screen shortcut:** if the app crashes within 10 seconds of opening, the built-in camera opens instead, with a short message saying why. On a locked phone it's the locked-down kind that can't show older photos.
+- **Photo requests from other apps:** Android has already told the other app "no photo", so nothing can be reopened for it. A message says to try again, and the built-in camera answers for the next 5 minutes.
+- Your choice isn't changed. Next time, the button tries your app again.
+- **Not covered:** an app that freezes instead of crashing.
+
 ## Root
 
 **Principle:** users can turn it on, it's off by default, and it's as safe as we can make it.
@@ -249,13 +267,19 @@ AOSP already sends double-press power to a camera app, but which app is fixed wh
 
 ## Security presets
 
-Chosen in the setup wizard. Every individual setting can still be changed afterwards.
+Chosen in the setup wizard, or later in Settings > Security & privacy > More security & privacy > **Protection level** (our app `SamaProtection`, D89). Every individual setting can still be changed afterwards.
 
-| Preset | Who it's for | What it means |
-|---|---|---|
-| **Relaxed** | "I just want everything to work" | hardened_malloc only for the OS; auto-reboot off. |
-| **Balanced** (default) | Most people | GrapheneOS-derived protections that are invisible or nearly so. Obstructive ones are off: duress PIN, scrambled PIN, a new MAC every connection, secure spawning, per-app dynamic code restrictions. |
-| **Hardened** | Higher-risk users | Everything on, including the above. Shorter auto-reboot (18h). Setup offers a duress PIN and two-factor fingerprint. |
+| Setting | Relaxed | Balanced (default) | Hardened |
+|---|---|---|---|
+| Restart when locked | Never | After 72 hours | After 18 hours |
+| Mix up the PIN keys | Off | Off | On |
+| Motion sensors for new apps | Allowed | Allowed | Blocked |
+| Turn off unused Wi-Fi | Never | Never | After 15 minutes |
+| Turn off unused Bluetooth | Never | Never | After 15 minutes |
+
+- **You see every change first,** and one tap undoes the last one.
+- **Offered, never turned on for you:** Wipe PIN, Fingerprint PIN, and a new Wi-Fi address every time you connect.
+- **Not part of it yet,** because the ROM doesn't have them: hardened_malloc, secure app spawning, and per-app dynamic code limits.
 
 Full mapping in [grapheneos-features.md](grapheneos-features.md).
 
@@ -265,20 +289,23 @@ This is what sets the ROM apart; nobody else owns this niche.
 
 - **Predictability:** no surprise UI changes after updates. A plain-language "what changed" screen, and an option to put off visual changes until you're ready.
 - **Settings history with undo:** "You changed the APN at 3:12pm. Revert?" This makes tinkering safe instead of scary.
-- **"What does this do?"** under every toggle, especially advanced ones, in plain language with no jargon.
+- **"What does this do?"** under every toggle, especially advanced ones, in plain language with no jargon. *Written 2026-12-23 ([D99](DECISIONS.md)) as a question mark button on each settings page, tested on the emulator 2026-12-24. LineageOS's extra pages got it on 2026-12-25.*
 - **One-tap low-stimulation mode:** grayscale, no badges, reduced motion, quieter sounds and vibration.
 - **Sensory controls:** easy control over haptics, animation speed and notification sounds, with no surprise vibrations.
 - **Notification batching:** non-urgent notifications arrive as a digest at times you pick. Urgent ones (calls, chosen contacts) still come through.
-- **Focus tools that use friction, not hard blocks:** a pause, a breath, a "still want to open this?" prompt. Digital Wellbeing is Google-proprietary and not in AOSP, so this is our own implementation.
+- **Focus tools that use friction, not hard blocks:** a pause, a breath, a "still want to open this?" prompt. Digital Wellbeing is Google-proprietary and not in AOSP, so this is our own implementation. It has rules per app and per group, Focus and Bedtime (D49, D91).
 - **Help with time blindness:** visible countdown timers, and reminders that keep nagging until done or dismissed.
-- **Setup presets:** *Just make it work* / *Max privacy* / *Tinkerer*. Short, skippable, with a progress indicator and no dark patterns.
-- **Phone anxiety:** optional AI call screening through *your own* AI endpoint ([AI integration](#ai-integration)), plus quick "reply with text" templates.
+- **Setup presets:** *Just make it work* / *Max privacy* / *Tinkerer*. Short, skippable, with a progress indicator and no dark patterns. *Written 2026-12-23 ([D94](DECISIONS.md)). The presets are tested on the emulator 2026-12-24, the step counter isn't yet.*
+- **Phone anxiety:** unknown callers can stay quiet, with quick "reply with a text" answers (D107).
+- **Two phones, one number:** calls to your main phone ring on both phones, and the other one can call from the main number (D108, [how to set it up](calls-on-both-phones.md)).
 - **Messages extras:** templates, scheduled send, an undo-send window, "read later" ([messaging.md](messaging.md)).
 - **Crashes explained in plain language** instead of apps silently vanishing (🔒 GrapheneOS crash reporting).
 
 ## Homelab integration
 
 ### Homelab profile (one QR code or config file)
+
+*Written 2026-12-23 (D93). Tested on the emulator 2026-12-23 and 2026-12-24: the list, choosing what to set up, all the settings, reading the profile from a file, a picture, pasted text and a QR code in front of the camera, and joining a Wi-Fi network from the profile (with the home check and Private DNS that go with it). Not tested yet: scanning with a real phone's camera. How to make one: [homelab.md](homelab.md).*
 
 Scan once during setup (or later), and the phone is configured for:
 
@@ -296,24 +323,28 @@ Scan once during setup (or later), and the phone is configured for:
 
 Later, auto-discovery from just your domain (via `.well-known` files or DNS records) could replace the QR code.
 
-### Self-hosting docs to publish
+The calendar, push, Headscale, AI, backup and Matrix addresses are shown for you to fill in. The phone sets up the rest by itself.
+
+### Self-hosting docs
+
+In [homelab.md](homelab.md):
 
 - Running a mirror of our update (OTA) server.
-- Running our F-Droid repo, or adding your own.
-- A homelab profile generator: a small web page or script that makes the QR code.
+- Running your own F-Droid repo.
+- Making a homelab profile (`tools/homelab-profile.py`).
 
 ## Trusted networks and auto-VPN
 
-**What it does:** you mark networks as **trusted** (home, work) or **untrusted** (everything else). On an untrusted network your VPN connects automatically, and nothing leaves the phone until it's up. On a trusted network it switches off, or stays on if you prefer. Planned for Phase 3.
+**What it does:** you mark networks as **trusted** (home, work) or **untrusted** (everything else). On an untrusted network your VPN connects automatically, and nothing leaves the phone until it's up. On a trusted network it switches off, or stays on if you prefer. Written and tested on the emulator 2026-12-23 (D92).
 
 ### How it works for the user
 
-- It lives in **Settings → Network & internet → Network trust**.
-- **Every Wi-Fi network is untrusted unless you say otherwise.** Open (passwordless) Wi-Fi is always untrusted.
+- It lives in **SAM Network**, under "Trusted networks and exceptions".
+- **Every Wi-Fi network is untrusted unless you say otherwise,** and follows the Wi-Fi rule (which can also be "No VPN"). Open (passwordless) Wi-Fi is always untrusted.
 - **Trusting a network takes one tap:**
-  - a "This is my home or work network" checkbox when you first join a secured network
+  - a one-time "Is this your home or work Wi-Fi?" notice when you first join a secured network
   - a "Trust this network" quick-settings tile
-  - the list in Settings
+  - the list in SAM Network
 - **Mobile data has its own choice, per SIM.**
   - Default (Balanced): trusted, so the VPN stays off and saves battery.
   - Hardened preset: untrusted.
@@ -322,16 +353,16 @@ Later, auto-discovery from just your domain (via `.well-known` files or DNS reco
   - **built-in WireGuard profiles:** import a `.conf` file or scan a QR code (the homelab profile can include one), or
   - **any VPN app** (Tailscale with Headscale, OpenVPN, Mullvad, Proton…), which the system switches on and off for you.
   - One default VPN for untrusted networks, plus optional overrides per network (e.g. café Wi-Fi uses Mullvad, mobile data uses Tailscale).
-- **It's always clear what's happening:** a shield in the status bar and a quick-settings tile show "Trusted: Home" or "Untrusted: VPN on".
+- **It's always clear what's happening:** a quick settings tile shows "Trusted" or "Not trusted". A shield in the status bar comes later.
 
 ### Settings that follow the trust state
 
 | Setting | Trusted | Untrusted |
 |---|---|---|
 | VPN | Off (or on, your choice) | On |
-| Block all traffic until the VPN is up (kill switch) | Off | On |
-| Private DNS | Your home resolver (e.g. Pi-hole, AdGuard Home) | Through the VPN |
-| Wi-Fi MAC address | Stable, so DHCP reservations keep working | A new random address each connection |
+| Block all traffic until the VPN is up (kill switch) | On if you keep the VPN on here; can be turned off | On (one switch for all) |
+| Private DNS | Your choice: don't change it, the network's own (e.g. Pi-hole, AdGuard Home), or a provider | Your normal setting |
+| Wi-Fi MAC address | Stable, so DHCP reservations keep working | A new random address each connection, if you turn that on |
 | Local network access (casting, KDE Connect, file sharing) | Allowed | Blocked *(later; verify how far Android allows this)* |
 
 ### Smart trust: stopping look-alike networks
@@ -340,11 +371,11 @@ Later, auto-discovery from just your domain (via `.well-known` files or DNS reco
 
 Our checks, from basic to strongest:
 
-1. **Trust follows the saved network, not just the name.** Android already won't treat an open "HomeWiFi" as your saved, password-protected one, so trust is tied to the name, the security type and the saved password together.
-2. **Optional router pinning:** remember the access point's hardware address (BSSID), and warn if it changes.
-3. **Home check (the strongest):** a network only counts as trusted if a server on it (your router or homelab) answers with the certificate you pinned. An impostor network can't fake that. The homelab QR code can set this up.
+1. **Trust follows the saved network, not just the name.** Android already won't treat an open "HomeWiFi" as your saved, password-protected one, so trust is tied to the name, the security type together, and forgetting the network forgets its trust.
+2. **Optional router pinning:** remember the access point's hardware address (BSSID), and ask if it changes.
+3. **Home check (the strongest):** a network only counts as trusted if a server on it (your router or homelab) answers with the key you confirmed. An impostor network can't fake that. The homelab QR code can set this up (D93).
 
-If any check fails, the network is treated as untrusted and the VPN goes on.
+If any check fails, the network is treated like any other Wi-Fi, so your Wi-Fi rule applies.
 
 ### Things that need special handling
 
@@ -372,9 +403,25 @@ If any check fails, the network is treated as untrusted and the VPN goes on.
 - **Off by default.** Nothing is sent anywhere until you configure a provider.
 - **Per-app permission:** apps request access to the system AI service, and a log shows exactly what was sent where.
 - **Default assistant:** register as Android's assistant, so long-pressing power opens *your* AI.
-- **Phone actions over MCP:** expose phone actions (with permissions) so an AI like Claude can actually do things on the phone.
-- **Local speech:** speech-to-text (whisper.cpp) and text-to-speech (sherpa-onnx or similar). Without Google, AOSP has no good voice input or output, and this matters for accessibility.
-- **Optional AI call screening** through your own endpoint.
+
+*The first four (without on-device models) were written 2026-12-23 ([D95](DECISIONS.md)). Asking questions, your own server and the assistant button are tested on the emulator; the log page isn't yet.*
+
+**Set it up:**
+
+1. Open Settings > System > AI > AI provider.
+2. Pick your own server or the Anthropic API, and type the address and key.
+3. Pick a model.
+4. Optional: make it the phone's assistant, and turn on "hold power for the assistant". Both rows are on the same page.
+
+**Let the assistant do things (D105):** on the same page, open "Do things on the phone" and turn it on. Then you can ask for a timer, an alarm, the flashlight, an app, a settings page, a text message to send yourself, or another volume. It asks you before each thing, unless you change that. It can never call, send, pay, delete or install.
+
+**Talk instead of typing (D106):** tap "Speak", say your question, check the words, then tap Send. The phone understands them by itself: only the finished text goes to your AI. The microphone buttons in other apps work the same way. English only for now.
+
+**For app developers:** ask for the permission `org.superawesomemagical.permission.USE_AI`, then bind to the action `org.superawesomemagical.ai.SERVICE` in the package `org.superawesomemagical.ai`. The interface is in [`IAiService.aidl`](../rom/vendor/sama/packages/SamaAi/src/org/superawesomemagical/ai/IAiService.aidl). Text only for now.
+
+**Still to come:**
+
+- **The phone as an MCP server:** so an AI on your computer can use the phone's actions, too. This needs a decision first (D105).
 
 ## Clicks Communicator extras
 

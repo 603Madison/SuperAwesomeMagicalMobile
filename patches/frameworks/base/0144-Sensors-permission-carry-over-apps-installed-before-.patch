@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 14:26:42 -0500
+Subject: [PATCH] Sensors permission: carry over apps installed before it
+ existed
+
+Enforcing the Sensors permission would take the sensors away from every app
+that was installed before the permission existed, because apps only get it when
+they are installed. Give it to them once, except where someone said no.
+
+
+diff --git a/services/permission/java/com/android/server/permission/access/permission/PermissionService.kt b/services/permission/java/com/android/server/permission/access/permission/PermissionService.kt
+index 578417980..c01ed839a 100644
+--- a/services/permission/java/com/android/server/permission/access/permission/PermissionService.kt
++++ b/services/permission/java/com/android/server/permission/access/permission/PermissionService.kt
+@@ -2477,6 +2477,55 @@ class PermissionService(private val service: AccessCheckingService) :
+         virtualDeviceManagerInternal?.registerPersistentDeviceIdRemovedListener { deviceId ->
+             service.mutateState { with(devicePolicy) { onDeviceIdRemoved(deviceId) } }
+         }
++
++        carryOverSensorsPermission()
++    }
++
++    /**
++     * Apps get the Sensors permission when they are installed. Apps that were installed before the
++     * permission existed never got it, and would lose the sensors without anyone having asked for
++     * that. Give it to them, once. Apps that someone said no to are left alone. (System apps are
++     * taken care of in AppIdPermissionPolicy.)
++     */
++    private fun carryOverSensorsPermission() {
++        val resolver = context.contentResolver
++        if (Settings.Global.getInt(resolver, SENSORS_CARRIED_OVER, 0) != 0) {
++            return
++        }
++        val permissionName = Manifest.permission.OTHER_SENSORS
++        service.mutateState {
++            newState.externalState.packageStates.forEach { (_, packageState) ->
++                val androidPackage = packageState.androidPackage ?: return@forEach
++                if (packageState.isApex || permissionName !in androidPackage.requestedPermissions) {
++                    return@forEach
++                }
++                val appId = packageState.appId
++                newState.externalState.userIds.forEachIndexed { _, userId ->
++                    if (!packageState.getUserStateOrDefault(userId).isInstalled) {
++                        return@forEachIndexed
++                    }
++                    with(policy) {
++                        val flags = getPermissionFlags(appId, userId, permissionName)
++                        val isDecided =
++                            flags.hasAnyBit(
++                                PermissionFlags.USER_SET or
++                                    PermissionFlags.USER_FIXED or
++                                    PermissionFlags.POLICY_FIXED
++                            )
++                        if (!isDecided && !PermissionFlags.isPermissionGranted(flags)) {
++                            Slog.i(LOG_TAG, "Sensors carried over: ${packageState.packageName}")
++                            setPermissionFlags(
++                                appId,
++                                userId,
++                                permissionName,
++                                flags or PermissionFlags.RUNTIME_GRANTED,
++                            )
++                        }
++                    }
++                }
++            }
++        }
++        Settings.Global.putInt(resolver, SENSORS_CARRIED_OVER, 1)
+     }
+ 
+     override fun onUserCreated(userId: Int) {
+@@ -3140,6 +3189,9 @@ class PermissionService(private val service: AccessCheckingService) :
+ 
+         private val NOTIFICATIONS_PERMISSIONS = arraySetOf(Manifest.permission.POST_NOTIFICATIONS)
+ 
++        /** Set once [carryOverSensorsPermission] has run on this phone. */
++        private const val SENSORS_CARRIED_OVER = "sama_sensors_carried_over"
++
+         private const val REVIEW_REQUIRED_FLAGS =
+             PermissionFlags.LEGACY_GRANTED or PermissionFlags.IMPLICIT
+         private const val UNREQUESTABLE_MASK =

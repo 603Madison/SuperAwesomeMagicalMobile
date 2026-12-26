@@ -1,0 +1,678 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 09:00:50 -0500
+Subject: [PATCH] "What does this do?" on settings pages, in plain language
+
+Pages with at least one explained setting get a question mark button. It
+lists the settings showing on that page, with a few plain sentences each:
+what it does, and when to change it.
+
+Texts are looked up by preference key, so they work the same for pages
+defined in XML and in code. Pages without any text don't get the button.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/res/values/ids.xml b/res/values/ids.xml
+index 23492fe088..9988416e8d 100644
+--- a/res/values/ids.xml
++++ b/res/values/ids.xml
+@@ -18,6 +18,7 @@
+ -->
+ <resources>
+     <item type="id" name="preference_highlighted" />
++    <item type="id" name="sama_explain_menu" />
+ 
+     <item type="id" name="lock_none" />
+     <item type="id" name="lock_pin" />
+diff --git a/res/values/sama_explanations.xml b/res/values/sama_explanations.xml
+new file mode 100644
+index 0000000000..102de43295
+--- /dev/null
++++ b/res/values/sama_explanations.xml
+@@ -0,0 +1,155 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  Copyright (C) 2026 SuperAwesomeMagicalMobile
++  SPDX-License-Identifier: Apache-2.0
++-->
++<!-- "What does this do?" texts. Plain words, short sentences: what it does, then when to change it. -->
++<resources>
++    <string name="sama_explain_title">What does this do?</string>
++    <string name="sama_explain_close">Close</string>
++
++    <!-- Network -->
++    <string name="sama_explain_airplane_mode_on">Turns off the phone\'s radios: calls, texts and mobile data stop. You can turn Wi-Fi and Bluetooth back on while it\'s on.</string>
++    <string name="sama_explain_restrict_background">Apps you aren\'t looking at can\'t use mobile data. Saves data, but messages and updates may arrive late unless you allow that app.</string>
++    <string name="sama_explain_vpn_settings">A VPN sends your internet traffic through another computer first. Websites and your network see that computer instead of you. The VPN company can see which sites you connect to, so pick one you trust.</string>
++    <string name="sama_explain_private_dns_settings">Your phone looks up every website name before it opens a site. Private DNS encrypts that lookup, so the network you\'re on can\'t read it. If some networks stop working, try Automatic.</string>
++    <string name="sama_explain_adaptive_connectivity">Lets the phone manage its own connections to save battery, for example by switching between Wi-Fi and mobile data. Turn it off if your connection changes when you don\'t want it to.</string>
++    <string name="sama_explain_enable_wifi_wakeup">When Wi-Fi is off, it turns itself back on near a network you\'ve saved, like home. This needs location to be on.</string>
++    <string name="sama_explain_sama_wifi_auto_off">Turns Wi-Fi off by itself after a while with no network connected. A phone with Wi-Fi off can\'t be noticed by Wi-Fi equipment you walk past.</string>
++    <string name="sama_explain_sama_bluetooth_auto_off">Turns Bluetooth off by itself after a while with nothing connected. Fewer things around you can notice or reach the phone.</string>
++    <string name="sama_explain_bluetooth_auto_on_settings_toggle">If you turn Bluetooth off, it comes back on by itself tomorrow. Turn this off if you want Bluetooth to stay off.</string>
++    <string name="sama_explain_notify_open_networks">Tells you when a public Wi-Fi network without a password is nearby. It doesn\'t connect by itself.</string>
++    <string name="sama_explain_allow_wep_networks">WEP is a very old kind of Wi-Fi security that can be broken in minutes. Leave this off unless an old device gives you no choice.</string>
++    <string name="sama_explain_wifi_cellular_data_fallback">If Wi-Fi is connected but has no internet, the phone uses mobile data instead. This can use up your data plan.</string>
++    <string name="sama_explain_metered">Metered means data costs money or is limited, like a hotspot. Apps then hold back big downloads. Unmetered means they can use as much as they like.</string>
++    <string name="sama_explain_privacy">Every Wi-Fi device has a number called a MAC address. A random one stops networks from recognizing this phone in different places. Use the real one only if a network demands it.</string>
++    <string name="sama_explain_sama_custom_mac">Lets you type the number (MAC address) this phone shows to this one network. Most people never need this.</string>
++    <string name="sama_explain_auto_connect">The phone joins this network by itself when it\'s in range. Turn it off for networks you only want to use sometimes.</string>
++    <string name="sama_explain_wifi_tether">Shares this phone\'s internet with other devices over Wi-Fi. It uses your data plan and more battery.</string>
++    <string name="sama_explain_usb_tether_settings">Shares this phone\'s internet with a computer through the USB cable.</string>
++    <string name="sama_explain_enable_bluetooth_tethering">Shares this phone\'s internet over Bluetooth. Slower than Wi-Fi, but uses less battery.</string>
++    <string name="sama_explain_sama_route_as_phone_data">Makes traffic from devices on your hotspot look like the phone\'s own data. Your carrier\'s plan rules may still apply to you.</string>
++    <string name="sama_explain_tethering_allow_vpn_upstreams">Devices on your hotspot also go through this phone\'s VPN. When it\'s off, they connect without it.</string>
++    <string name="sama_explain_wifi_tether_auto_turn_off">Turns the hotspot off when no device is using it, to save battery.</string>
++    <string name="sama_explain_wifi_tether_maximize_compatibility">Helps older devices find your hotspot. It can make the hotspot slower for everyone.</string>
++
++    <!-- SIM -->
++    <string name="sama_explain_mobile_data_enable">Internet through your carrier when you\'re not on Wi-Fi. Calls and normal texts still work when it\'s off, but picture messages and group chats may not.</string>
++    <string name="sama_explain_auto_data_switch">With two SIMs, the phone uses the other SIM\'s data when that one works better. This can use data from both plans.</string>
++    <string name="sama_explain_button_roaming_key">Lets the phone use data on other carriers\' networks, for example in another country. This can be expensive, so check your plan first.</string>
++    <string name="sama_explain_wifi_calling">Makes calls over Wi-Fi when mobile signal is weak. Your carrier asks for an address so emergency services know where you are. Keep that address up to date.</string>
++    <string name="sama_explain_enhanced_4g_lte">Makes calls over 4G. They sound better and connect faster. Most carriers now need this for calls to work, so leave it on.</string>
++    <string name="sama_explain_nr_advanced_calling">Makes calls over 5G instead of 4G. If calls drop or don\'t connect, turn this off.</string>
++    <string name="sama_explain_enabled_networks_key">Which kinds of mobile network the phone may use. Newer kinds are faster. Pick an older one only if 5G is unreliable where you are.</string>
++    <string name="sama_explain_auto_select_key">The phone picks your carrier\'s network by itself. Leave this on. If you pick a network by hand, you may lose service when you travel.</string>
++    <string name="sama_explain_telephony_apn_key">Addresses the phone needs to reach your carrier\'s internet and picture messages. Your SIM normally fills these in. A wrong value stops mobile data.</string>
++    <string name="sama_explain_enable_2g">2G is an old network that is easy to fake, so someone nearby could listen in. This keeps the phone off 2G. Emergency calls can still use it.</string>
++    <string name="sama_explain_require_cellular_encryption">The phone refuses mobile networks that don\'t scramble your calls and data. You may lose signal in some places. Emergency calls always work.</string>
++    <string name="sama_explain_cellular_security_notifications">Tells you when a mobile network doesn\'t encrypt your connection, or asks for the number that identifies your phone or SIM.</string>
++    <string name="sama_explain_sama_carrier_name_key">Changes only the name shown on your screen. Your network and calls stay the same.</string>
++    <string name="sama_explain_sama_sim_reset_key">Lists what you changed for this SIM, and lets you go back to your carrier\'s own settings.</string>
++    <string name="sama_explain_sama_data_speed_limit_key">Slows mobile data down on purpose, so apps use less of it. Videos pick a lower quality by themselves. Wi-Fi isn\'t affected.</string>
++    <string name="sama_explain_sama_satellite_bypass_key">Treats a satellite connection as normal mobile data, so every app can use it. This is an experiment. Emergency calls and satellite SOS don\'t change.</string>
++    <string name="sama_explain_use_sim_switch">Turns this SIM on or off. When it\'s off, it can\'t call, text or use data, but it isn\'t erased.</string>
++    <string name="sama_explain_erase_sim">Deletes this eSIM from the phone. You\'ll need your carrier to get it back.</string>
++
++    <!-- Security -->
++    <string name="sama_explain_unlock_set_or_change">How you unlock the phone. It also protects your files: without a PIN, pattern or password, anyone who has the phone can read them. A longer one is safer.</string>
++    <string name="sama_explain_sama_auto_reboot">If the phone stays locked this long, it restarts itself. After a restart, your files stay scrambled until you type your PIN. This makes a stolen phone much harder to break into.</string>
++    <string name="sama_explain_duress_password">A second PIN that erases the phone as soon as someone types it. For when you\'re forced to unlock. It can\'t be undone.</string>
++    <string name="sama_explain_automatic_sim_lock_protection">Locks your SIM so a thief can\'t put it in another phone and get your calls and login codes.</string>
++    <string name="sama_explain_sim_lock_settings">Asks for a SIM PIN each time the phone starts. Too many wrong tries lock the SIM, and then only your carrier can help.</string>
++    <string name="sama_explain_manage_device_admin">Apps listed here have extra power, such as locking or erasing the phone. Only allow ones you know, like a work app.</string>
++    <string name="sama_explain_manage_trust_agents">Apps that can keep the phone unlocked when they think it\'s safe. Handy, but someone else could pick up an unlocked phone.</string>
++    <string name="sama_explain_encryption_and_credential">Certificates tell your phone which servers to trust. A bad one lets someone read your traffic. Only install one if you know who gave it to you and why.</string>
++    <string name="sama_explain_screen_pinning_settings">Keeps one app on the screen, so you can hand someone your phone without them opening anything else.</string>
++    <string name="sama_explain_memtag_page">Makes some kinds of hacking much harder by checking memory as apps run. The phone may be a bit slower, and a few apps may crash.</string>
++    <string name="sama_explain_sama_hide_from_apps">Some apps refuse to work when developer options are on. Apps you pick here are told they\'re off.</string>
++    <string name="sama_explain_security_display_lockscreen_bypass">After you unlock with your face, you go straight to the last screen you used and skip the lock screen.</string>
++    <string name="sama_explain_security_lockscreen_add_users_when_locked">Lets someone add a new user while the phone is locked. They can\'t see your things. Leave it off if you don\'t share the phone.</string>
++    <string name="sama_explain_lockscreen_privacy_wallet_switch">Shows your wallet on the lock screen. Anyone holding the phone can open that shortcut.</string>
++    <string name="sama_explain_lockscreen_privacy_controls_switch">Shows smart home controls on the lock screen, so you don\'t have to unlock first to see them.</string>
++    <string name="sama_explain_lockscreen_trivial_controls_switch">Lets anyone holding the locked phone use simple smart home controls, such as lights.</string>
++    <string name="sama_explain_lock_screen_show_qr_scanner">Puts a QR code scanner on the lock screen.</string>
++
++    <!-- Privacy -->
++    <string name="sama_explain_privacy_camera_toggle">Turning this off blocks the camera for every app. Apps see a black picture until you turn it on again.</string>
++    <string name="sama_explain_privacy_mic_toggle">Turning this off blocks the microphone for apps. They hear silence. Emergency calls still work.</string>
++    <string name="sama_explain_show_password">Shows each letter for a moment as you type a password. Easier to type, but someone looking over your shoulder can see it.</string>
++    <string name="sama_explain_show_secrets_touch">Shows each letter for a moment as you type a password on the screen. Easier to type, but someone looking over your shoulder can see it.</string>
++    <string name="sama_explain_show_secrets_physical">Shows each letter for a moment as you type a password on a real keyboard. Someone looking over your shoulder can see it.</string>
++    <string name="sama_explain_show_clip_access_notification">Shows a small message when an app reads something you copied. Useful for spotting nosy apps.</string>
++    <string name="sama_explain_content_capture">Lets the system see what\'s on screen in your apps, to make suggestions. Turn it off if you don\'t want that.</string>
++    <string name="sama_explain_interact_across_profiles_privacy">Apps allowed here can share information between your personal and work sides.</string>
++    <string name="sama_explain_assisted_gps">Downloads a small file that says where the satellites are, so the phone finds you in seconds instead of minutes. Turn it off and the first fix is slower. Emergency calls always use it.</string>
++    <string name="sama_explain_location_services_wifi_scanning">Lets apps look for Wi-Fi networks even when Wi-Fi is off, to work out where you are. Better location indoors, a bit less privacy.</string>
++    <string name="sama_explain_location_services_bluetooth_scanning">Lets apps look for Bluetooth devices even when Bluetooth is off, to work out where you are.</string>
++    <string name="sama_explain_app_level_permissions">Shows which apps can see where you are, and lets you change it.</string>
++
++    <!-- Notifications and sound -->
++    <string name="sama_explain_notification_history">Keeps a list of notifications from the last day, so you can find one you swiped away by accident.</string>
++    <string name="sama_explain_notification_bubbles">Lets chats float in a small circle on top of other apps. Turn it off if things popping up bother you.</string>
++    <string name="sama_explain_notification_access">Apps allowed here can read all your notifications, including messages and login codes. Only allow ones you trust.</string>
++    <string name="sama_explain_lock_screen_redact">Shows what private notifications say on the lock screen. Turn it off so people near you can\'t read your messages.</string>
++    <string name="sama_explain_polite_notifications_preference">When lots of notifications come at once, each one gets quieter. Calls and alarms stay loud.</string>
++    <string name="sama_explain_notification_badging">The small dots on app icons that mean something is waiting. Turn them off if they pull at your attention.</string>
++    <string name="sama_explain_silent_icons">Hides icons for silent notifications at the top of the screen, for less clutter. They still show when you swipe down.</string>
++    <string name="sama_explain_show_snooze_options">Adds a button to notifications that makes them come back later.</string>
++    <string name="sama_explain_separate_ring_volume">Gives calls and notifications their own volume. You can keep calls loud and everything else quiet.</string>
++    <string name="sama_explain_gesture_prevent_ringing_sound">Press power and volume up together to quickly stop the phone from ringing.</string>
++    <string name="sama_explain_bypass_dnd">This app\'s notifications come through even when Do Not Disturb is on. Use it for things you must not miss.</string>
++    <string name="sama_explain_app_and_notif_cell_broadcast_settings">Loud warnings from the government or your carrier, such as storms and missing children. You can choose which kinds you get.</string>
++
++    <!-- Screen -->
++    <string name="sama_explain_auto_brightness_entry">The screen gets brighter in sunlight and dimmer in the dark. It learns from the changes you make.</string>
++    <string name="sama_explain_ambient_display_always_on_screen">Shows the time and icons while the phone sleeps. Uses more battery.</string>
++    <string name="sama_explain_night_display">Makes the screen more orange in the evening. Some people find it easier on the eyes.</string>
++    <string name="sama_explain_screen_timeout">How long the screen stays on when you don\'t touch it. Shorter saves battery and locks the phone sooner.</string>
++    <string name="sama_explain_peak_refresh_rate">How many times a second the screen can redraw. Higher looks smoother. Lower uses less battery.</string>
++    <string name="sama_explain_min_refresh_rate">The slowest the screen may redraw. Raising it keeps movement smooth all the time, but uses more battery.</string>
++    <string name="sama_explain_proximity_on_wake">Checks that the phone isn\'t in a pocket or bag before the screen turns on.</string>
++    <string name="sama_explain_high_touch_sensitivity_enable">Makes the screen react to lighter touches. Helps with a screen protector or gloves.</string>
++    <string name="sama_explain_high_touch_polling_rate_enable">The screen checks for your finger more often, so it reacts a little faster. Uses more battery. Mostly for games.</string>
++    <string name="sama_explain_screensaver">Shows a clock, photos or something else while the phone charges.</string>
++
++    <!-- Battery -->
++    <string name="sama_explain_smart_battery_manager">Watches for apps that drain the battery and offers to limit them. Limited apps may send notifications late.</string>
++    <string name="sama_explain_battery_saver">Makes the battery last longer by holding back apps, sync and some effects. Notifications may come late.</string>
++    <string name="sama_explain_battery_saver_schedule">Turns Battery Saver on by itself when the battery gets low.</string>
++    <string name="sama_explain_battery_saver_sticky">Turns Battery Saver off by itself once the phone has charged enough.</string>
++    <string name="sama_explain_charging_control">Stops or slows charging before the battery is full. A battery that isn\'t always at 100% stays healthy for longer.</string>
++
++    <!-- Apps -->
++    <string name="sama_explain_hibernation_switch">If you don\'t open this app for a few months, it loses its permissions and stops running. It works again when you open it, but it may ask for permissions again.</string>
++    <string name="sama_explain_sama_allow_google_play">This app can use Google\'s services if you installed them. When it\'s off, the app thinks this phone has no Google.</string>
++    <string name="sama_explain_system_alert_window">Lets this app draw on top of other apps. Needed for bubbles and some tools, but a bad app could use it to trick you.</string>
++    <string name="sama_explain_write_settings_apps">Lets this app change settings such as brightness.</string>
++    <string name="sama_explain_install_other_apps">Lets this app install other apps. Harmful apps often get in this way, so allow only app stores and browsers you trust.</string>
++    <string name="sama_explain_alarms_and_reminders">Lets this app do things at an exact time. Clock and reminder apps need it.</string>
++    <string name="sama_explain_long_background_tasks">Lets this app keep working for a long time after you leave it. Can use more battery.</string>
++    <string name="sama_explain_picture_in_picture">Lets this app keep a small video on screen while you use other apps.</string>
++
++    <!-- Developer options -->
++    <string name="sama_explain_oem_unlock_enable">Lets a computer unlock the phone\'s startup software. Unlocking erases everything. If you don\'t know you need it, don\'t touch it.</string>
++    <string name="sama_explain_enable_adb">Lets a computer control this phone through the USB cable, once you say yes on the phone. Turn it off when you\'re done.</string>
++    <string name="sama_explain_toggle_adb_wireless">Lets a computer control this phone over Wi-Fi, once you pair them. Turn it off when you\'re done, especially on public Wi-Fi.</string>
++    <string name="sama_explain_clear_adb_keys">Forgets every computer you allowed to control this phone. They have to ask again.</string>
++    <string name="sama_explain_enable_adb_root">Gives a connected computer full control of the phone, past the normal safety limits. Leave it off unless you need it right now.</string>
++    <string name="sama_explain_adb_authorization_timeout">Normally the phone forgets a computer you haven\'t used for a week. Turning this on means it never forgets.</string>
++    <string name="sama_explain_verify_apps_over_usb">Checks apps for harmful behavior when a computer installs them. It needs an app on the phone that does the checking.</string>
++    <string name="sama_explain_keep_screen_on">The screen never turns off while charging. This can leave marks on the screen over time.</string>
++    <string name="sama_explain_default_usb_configuration">What happens when you plug into a computer, such as sharing files. The safest choice is to not share anything.</string>
++    <string name="sama_explain_mobile_data_always_on">Keeps mobile data ready while you\'re on Wi-Fi, so switching is quicker. Uses more battery.</string>
++    <string name="sama_explain_wifi_scan_throttling">Limits how often apps can search for Wi-Fi networks. Leave it on to save battery.</string>
++    <string name="sama_explain_wifi_non_persistent_mac_randomization">Uses a new random Wi-Fi number more often, so networks have a harder time recognizing you.</string>
++    <string name="sama_explain_window_animation_scale">How long windows take to open and close. Off means no movement. Good if motion bothers you.</string>
++    <string name="sama_explain_transition_animation_scale">How long it takes to move between screens. Off means no movement. Good if motion bothers you.</string>
++    <string name="sama_explain_animator_duration_scale_pref_key">How long small movements inside apps take. Off means no movement. Good if motion bothers you.</string>
++    <string name="sama_explain_force_resizable_activities">Lets every app be used in split screen, even ones that weren\'t made for it. Some may look broken.</string>
++    <string name="sama_explain_immediately_destroy_activities">Closes each screen as soon as you leave it. For testing apps. Apps lose your place, so leave it off.</string>
++    <string name="sama_explain_app_process_limit">How many apps may stay ready in the background. A lower number makes apps reload more and can delay messages.</string>
++    <string name="sama_explain_cached_apps_freezer">Pauses apps you aren\'t using, to save battery. Leave it on its normal setting.</string>
++    <string name="sama_explain_disable_screen_share_protections_for_apps_and_notifications">Normally the phone hides passwords and codes while you share your screen. This stops hiding them, so leave it off.</string>
++    <string name="sama_explain_mock_location_app">Lets one app you choose make up where the phone is.</string>
++    <string name="sama_explain_ota_disable_automatic_update">Installs a waiting system update when the phone restarts.</string>
++</resources>
+diff --git a/res/xml/sama_explanations.xml b/res/xml/sama_explanations.xml
+new file mode 100644
+index 0000000000..72526dc2c8
+--- /dev/null
++++ b/res/xml/sama_explanations.xml
+@@ -0,0 +1,157 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  Copyright (C) 2026 SuperAwesomeMagicalMobile
++  SPDX-License-Identifier: Apache-2.0
++-->
++<!-- Which text explains which setting. "key" is the preference's key on its page. -->
++<explanations>
++
++    <!-- Network -->
++    <item key="airplane_mode_on" text="@string/sama_explain_airplane_mode_on" />
++    <item key="restrict_background" text="@string/sama_explain_restrict_background" />
++    <item key="restrict_background_parent_entry" text="@string/sama_explain_restrict_background" />
++    <item key="vpn_settings" text="@string/sama_explain_vpn_settings" />
++    <item key="private_dns_settings" text="@string/sama_explain_private_dns_settings" />
++    <item key="adaptive_connectivity" text="@string/sama_explain_adaptive_connectivity" />
++    <item key="enable_wifi_wakeup" text="@string/sama_explain_enable_wifi_wakeup" />
++    <item key="sama_wifi_auto_off" text="@string/sama_explain_sama_wifi_auto_off" />
++    <item key="sama_bluetooth_auto_off" text="@string/sama_explain_sama_bluetooth_auto_off" />
++    <item key="bluetooth_auto_on_settings_toggle" text="@string/sama_explain_bluetooth_auto_on_settings_toggle" />
++    <item key="notify_open_networks" text="@string/sama_explain_notify_open_networks" />
++    <item key="allow_wep_networks" text="@string/sama_explain_allow_wep_networks" />
++    <item key="wifi_cellular_data_fallback" text="@string/sama_explain_wifi_cellular_data_fallback" />
++    <item key="metered" text="@string/sama_explain_metered" />
++    <item key="privacy" text="@string/sama_explain_privacy" />
++    <item key="sama_custom_mac" text="@string/sama_explain_sama_custom_mac" />
++    <item key="auto_connect" text="@string/sama_explain_auto_connect" />
++    <item key="wifi_tether" text="@string/sama_explain_wifi_tether" />
++    <item key="usb_tether_settings" text="@string/sama_explain_usb_tether_settings" />
++    <item key="enable_bluetooth_tethering" text="@string/sama_explain_enable_bluetooth_tethering" />
++    <item key="sama_route_as_phone_data" text="@string/sama_explain_sama_route_as_phone_data" />
++    <item key="tethering_allow_vpn_upstreams" text="@string/sama_explain_tethering_allow_vpn_upstreams" />
++    <item key="wifi_tether_auto_turn_off" text="@string/sama_explain_wifi_tether_auto_turn_off" />
++    <item key="wifi_tether_maximize_compatibility" text="@string/sama_explain_wifi_tether_maximize_compatibility" />
++
++    <!-- SIM -->
++    <item key="mobile_data_enable" text="@string/sama_explain_mobile_data_enable" />
++    <item key="auto_data_switch" text="@string/sama_explain_auto_data_switch" />
++    <item key="button_roaming_key" text="@string/sama_explain_button_roaming_key" />
++    <item key="wifi_calling" text="@string/sama_explain_wifi_calling" />
++    <item key="enhanced_4g_lte" text="@string/sama_explain_enhanced_4g_lte" />
++    <item key="4g_calling" text="@string/sama_explain_enhanced_4g_lte" />
++    <item key="advance_call" text="@string/sama_explain_enhanced_4g_lte" />
++    <item key="nr_advanced_calling" text="@string/sama_explain_nr_advanced_calling" />
++    <item key="enabled_networks_key" text="@string/sama_explain_enabled_networks_key" />
++    <item key="preferred_network_mode_key" text="@string/sama_explain_enabled_networks_key" />
++    <item key="auto_select_key" text="@string/sama_explain_auto_select_key" />
++    <item key="telephony_apn_key" text="@string/sama_explain_telephony_apn_key" />
++    <item key="enable_2g" text="@string/sama_explain_enable_2g" />
++    <item key="require_cellular_encryption" text="@string/sama_explain_require_cellular_encryption" />
++    <item key="cellular_security_notifications" text="@string/sama_explain_cellular_security_notifications" />
++    <item key="sama_carrier_name_key" text="@string/sama_explain_sama_carrier_name_key" />
++    <item key="sama_sim_reset_key" text="@string/sama_explain_sama_sim_reset_key" />
++    <item key="sama_data_speed_limit_key" text="@string/sama_explain_sama_data_speed_limit_key" />
++    <item key="sama_satellite_bypass_key" text="@string/sama_explain_sama_satellite_bypass_key" />
++    <item key="use_sim_switch" text="@string/sama_explain_use_sim_switch" />
++    <item key="erase_sim" text="@string/sama_explain_erase_sim" />
++
++    <!-- Security -->
++    <item key="unlock_set_or_change" text="@string/sama_explain_unlock_set_or_change" />
++    <item key="sama_auto_reboot" text="@string/sama_explain_sama_auto_reboot" />
++    <item key="duress_password" text="@string/sama_explain_duress_password" />
++    <item key="automatic_sim_lock_protection" text="@string/sama_explain_automatic_sim_lock_protection" />
++    <item key="sim_lock_settings" text="@string/sama_explain_sim_lock_settings" />
++    <item key="manage_device_admin" text="@string/sama_explain_manage_device_admin" />
++    <item key="manage_trust_agents" text="@string/sama_explain_manage_trust_agents" />
++    <item key="encryption_and_credential" text="@string/sama_explain_encryption_and_credential" />
++    <item key="screen_pinning_settings" text="@string/sama_explain_screen_pinning_settings" />
++    <item key="memtag_page" text="@string/sama_explain_memtag_page" />
++    <item key="sama_hide_from_apps" text="@string/sama_explain_sama_hide_from_apps" />
++    <item key="security_display_lockscreen_bypass" text="@string/sama_explain_security_display_lockscreen_bypass" />
++    <item key="security_lockscreen_add_users_when_locked" text="@string/sama_explain_security_lockscreen_add_users_when_locked" />
++    <item key="lockscreen_privacy_wallet_switch" text="@string/sama_explain_lockscreen_privacy_wallet_switch" />
++    <item key="lockscreen_privacy_controls_switch" text="@string/sama_explain_lockscreen_privacy_controls_switch" />
++    <item key="lockscreen_trivial_controls_switch" text="@string/sama_explain_lockscreen_trivial_controls_switch" />
++    <item key="lock_screen_show_qr_scanner" text="@string/sama_explain_lock_screen_show_qr_scanner" />
++
++    <!-- Privacy -->
++    <item key="privacy_camera_toggle" text="@string/sama_explain_privacy_camera_toggle" />
++    <item key="privacy_mic_toggle" text="@string/sama_explain_privacy_mic_toggle" />
++    <item key="show_password" text="@string/sama_explain_show_password" />
++    <item key="show_secrets_touch" text="@string/sama_explain_show_secrets_touch" />
++    <item key="show_secrets_physical" text="@string/sama_explain_show_secrets_physical" />
++    <item key="show_clip_access_notification" text="@string/sama_explain_show_clip_access_notification" />
++    <item key="content_capture" text="@string/sama_explain_content_capture" />
++    <item key="interact_across_profiles_privacy" text="@string/sama_explain_interact_across_profiles_privacy" />
++    <item key="assisted_gps" text="@string/sama_explain_assisted_gps" />
++    <item key="location_services_wifi_scanning" text="@string/sama_explain_location_services_wifi_scanning" />
++    <item key="location_services_bluetooth_scanning" text="@string/sama_explain_location_services_bluetooth_scanning" />
++    <item key="app_level_permissions" text="@string/sama_explain_app_level_permissions" />
++
++    <!-- Notifications and sound -->
++    <item key="notification_history" text="@string/sama_explain_notification_history" />
++    <item key="notification_bubbles" text="@string/sama_explain_notification_bubbles" />
++    <item key="notification_access" text="@string/sama_explain_notification_access" />
++    <item key="lock_screen_redact" text="@string/sama_explain_lock_screen_redact" />
++    <item key="polite_notifications_preference" text="@string/sama_explain_polite_notifications_preference" />
++    <item key="notification_badging" text="@string/sama_explain_notification_badging" />
++    <item key="silent_icons" text="@string/sama_explain_silent_icons" />
++    <item key="show_snooze_options" text="@string/sama_explain_show_snooze_options" />
++    <item key="separate_ring_volume" text="@string/sama_explain_separate_ring_volume" />
++    <item key="gesture_prevent_ringing_sound" text="@string/sama_explain_gesture_prevent_ringing_sound" />
++    <item key="bypass_dnd" text="@string/sama_explain_bypass_dnd" />
++    <item key="app_and_notif_cell_broadcast_settings" text="@string/sama_explain_app_and_notif_cell_broadcast_settings" />
++
++    <!-- Screen -->
++    <item key="auto_brightness_entry" text="@string/sama_explain_auto_brightness_entry" />
++    <item key="ambient_display_always_on_screen" text="@string/sama_explain_ambient_display_always_on_screen" />
++    <item key="night_display" text="@string/sama_explain_night_display" />
++    <item key="screen_timeout" text="@string/sama_explain_screen_timeout" />
++    <item key="peak_refresh_rate" text="@string/sama_explain_peak_refresh_rate" />
++    <item key="min_refresh_rate" text="@string/sama_explain_min_refresh_rate" />
++    <item key="proximity_on_wake" text="@string/sama_explain_proximity_on_wake" />
++    <item key="high_touch_sensitivity_enable" text="@string/sama_explain_high_touch_sensitivity_enable" />
++    <item key="high_touch_polling_rate_enable" text="@string/sama_explain_high_touch_polling_rate_enable" />
++    <item key="screensaver" text="@string/sama_explain_screensaver" />
++
++    <!-- Battery -->
++    <item key="smart_battery_manager" text="@string/sama_explain_smart_battery_manager" />
++    <item key="battery_saver" text="@string/sama_explain_battery_saver" />
++    <item key="battery_saver_schedule" text="@string/sama_explain_battery_saver_schedule" />
++    <item key="battery_saver_sticky" text="@string/sama_explain_battery_saver_sticky" />
++    <item key="charging_control" text="@string/sama_explain_charging_control" />
++
++    <!-- Apps -->
++    <item key="hibernation_switch" text="@string/sama_explain_hibernation_switch" />
++    <item key="sama_allow_google_play" text="@string/sama_explain_sama_allow_google_play" />
++    <item key="system_alert_window" text="@string/sama_explain_system_alert_window" />
++    <item key="write_settings_apps" text="@string/sama_explain_write_settings_apps" />
++    <item key="install_other_apps" text="@string/sama_explain_install_other_apps" />
++    <item key="alarms_and_reminders" text="@string/sama_explain_alarms_and_reminders" />
++    <item key="long_background_tasks" text="@string/sama_explain_long_background_tasks" />
++    <item key="picture_in_picture" text="@string/sama_explain_picture_in_picture" />
++
++    <!-- Developer options -->
++    <item key="oem_unlock_enable" text="@string/sama_explain_oem_unlock_enable" />
++    <item key="enable_adb" text="@string/sama_explain_enable_adb" />
++    <item key="toggle_adb_wireless" text="@string/sama_explain_toggle_adb_wireless" />
++    <item key="clear_adb_keys" text="@string/sama_explain_clear_adb_keys" />
++    <item key="enable_adb_root" text="@string/sama_explain_enable_adb_root" />
++    <item key="adb_authorization_timeout" text="@string/sama_explain_adb_authorization_timeout" />
++    <item key="verify_apps_over_usb" text="@string/sama_explain_verify_apps_over_usb" />
++    <item key="keep_screen_on" text="@string/sama_explain_keep_screen_on" />
++    <item key="default_usb_configuration" text="@string/sama_explain_default_usb_configuration" />
++    <item key="mobile_data_always_on" text="@string/sama_explain_mobile_data_always_on" />
++    <item key="wifi_scan_throttling" text="@string/sama_explain_wifi_scan_throttling" />
++    <item key="wifi_non_persistent_mac_randomization" text="@string/sama_explain_wifi_non_persistent_mac_randomization" />
++    <item key="window_animation_scale" text="@string/sama_explain_window_animation_scale" />
++    <item key="transition_animation_scale" text="@string/sama_explain_transition_animation_scale" />
++    <item key="animator_duration_scale_pref_key" text="@string/sama_explain_animator_duration_scale_pref_key" />
++    <item key="force_resizable_activities" text="@string/sama_explain_force_resizable_activities" />
++    <item key="immediately_destroy_activities" text="@string/sama_explain_immediately_destroy_activities" />
++    <item key="app_process_limit" text="@string/sama_explain_app_process_limit" />
++    <item key="cached_apps_freezer" text="@string/sama_explain_cached_apps_freezer" />
++    <item key="disable_screen_share_protections_for_apps_and_notifications" text="@string/sama_explain_disable_screen_share_protections_for_apps_and_notifications" />
++    <item key="mock_location_app" text="@string/sama_explain_mock_location_app" />
++    <item key="ota_disable_automatic_update" text="@string/sama_explain_ota_disable_automatic_update" />
++</explanations>
+diff --git a/src/com/android/settings/dashboard/DashboardFragment.java b/src/com/android/settings/dashboard/DashboardFragment.java
+index b55de4b744..45b7d3ef62 100644
+--- a/src/com/android/settings/dashboard/DashboardFragment.java
++++ b/src/com/android/settings/dashboard/DashboardFragment.java
+@@ -25,6 +25,9 @@ import android.preference.PreferenceManager.OnActivityResultListener;
+ import android.text.TextUtils;
+ import android.util.ArrayMap;
+ import android.util.Log;
++import android.view.Menu;
++import android.view.MenuInflater;
++import android.view.MenuItem;
+ import android.view.View;
+ 
+ import androidx.annotation.CallSuper;
+@@ -247,6 +250,40 @@ public abstract class DashboardFragment extends SettingsPreferenceFragment
+     public void onResume() {
+         super.onResume();
+         updatePreferenceStates();
++        final Activity activity = getActivity();
++        if (activity != null) {
++            // Which settings are showing can have changed, see onPrepareOptionsMenu.
++            activity.invalidateOptionsMenu();
++        }
++    }
++
++    @Override
++    public void onCreateOptionsMenu(@NonNull Menu menu, @NonNull MenuInflater inflater) {
++        super.onCreateOptionsMenu(menu, inflater);
++        if (menu.findItem(R.id.sama_explain_menu) != null) {
++            return;
++        }
++        menu.add(Menu.NONE, R.id.sama_explain_menu, Menu.NONE, R.string.sama_explain_title)
++                .setIcon(com.android.settingslib.widget.help.R.drawable.ic_help_actionbar)
++                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
++    }
++
++    @Override
++    public void onPrepareOptionsMenu(@NonNull Menu menu) {
++        super.onPrepareOptionsMenu(menu);
++        final MenuItem item = menu.findItem(R.id.sama_explain_menu);
++        final Context context = getContext();
++        if (item == null || context == null) {
++            return;
++        }
++        item.setVisible(!SettingExplanations.findExplained(context, getPreferenceScreen())
++                .isEmpty());
++        // A listener, because some pages don't pass clicks on to their parent class.
++        item.setOnMenuItemClickListener(clicked -> {
++            SettingExplanationsDialog.show(getChildFragmentManager(),
++                    SettingExplanations.findExplained(context, getPreferenceScreen()));
++            return true;
++        });
+     }
+ 
+     @Override
+diff --git a/src/com/android/settings/dashboard/SettingExplanations.java b/src/com/android/settings/dashboard/SettingExplanations.java
+new file mode 100644
+index 0000000000..1dcc0ce9d6
+--- /dev/null
++++ b/src/com/android/settings/dashboard/SettingExplanations.java
+@@ -0,0 +1,99 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.dashboard;
++
++import android.content.Context;
++import android.content.res.XmlResourceParser;
++import android.util.ArrayMap;
++import android.util.Log;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.annotation.StringRes;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceGroup;
++
++import com.android.settings.R;
++
++import org.xmlpull.v1.XmlPullParser;
++import org.xmlpull.v1.XmlPullParserException;
++
++import java.io.IOException;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Map;
++
++/** Plain-language texts for "What does this do?", looked up by preference key. */
++final class SettingExplanations {
++    private static final String TAG = "SettingExplanations";
++
++    /** Preference key to string resource. Only used on the main thread. */
++    @Nullable
++    private static Map<String, Integer> sTexts;
++
++    private SettingExplanations() {}
++
++    /** The settings on this page that are showing and have an explanation, top to bottom. */
++    @NonNull
++    static List<Preference> findExplained(@NonNull Context context,
++            @Nullable PreferenceGroup group) {
++        final List<Preference> found = new ArrayList<>();
++        if (group != null) {
++            collect(getTexts(context), group, found);
++        }
++        return found;
++    }
++
++    /** The explanation for a setting, or 0 if there is none. */
++    @StringRes
++    static int getText(@NonNull Context context, @Nullable String key) {
++        final Integer text = key == null ? null : getTexts(context).get(key);
++        return text == null ? 0 : text;
++    }
++
++    private static void collect(Map<String, Integer> texts, PreferenceGroup group,
++            List<Preference> found) {
++        for (int i = 0; i < group.getPreferenceCount(); i++) {
++            final Preference preference = group.getPreference(i);
++            if (!preference.isVisible()) {
++                continue;
++            }
++            if (preference.getKey() != null && texts.containsKey(preference.getKey())
++                    && preference.getTitle() != null) {
++                found.add(preference);
++            }
++            if (preference instanceof PreferenceGroup) {
++                collect(texts, (PreferenceGroup) preference, found);
++            }
++        }
++    }
++
++    private static Map<String, Integer> getTexts(Context context) {
++        if (sTexts != null) {
++            return sTexts;
++        }
++        final Map<String, Integer> texts = new ArrayMap<>();
++        try (XmlResourceParser parser =
++                context.getResources().getXml(R.xml.sama_explanations)) {
++            int type;
++            while ((type = parser.next()) != XmlPullParser.END_DOCUMENT) {
++                if (type != XmlPullParser.START_TAG || !"item".equals(parser.getName())) {
++                    continue;
++                }
++                final String key = parser.getAttributeValue(null, "key");
++                final int text = parser.getAttributeResourceValue(null, "text", 0);
++                if (key != null && text != 0) {
++                    texts.put(key, text);
++                }
++            }
++        } catch (XmlPullParserException | IOException e) {
++            // The page still works without explanations.
++            Log.e(TAG, "Can't read the explanations", e);
++        }
++        sTexts = texts;
++        return texts;
++    }
++}
+diff --git a/src/com/android/settings/dashboard/SettingExplanationsDialog.java b/src/com/android/settings/dashboard/SettingExplanationsDialog.java
+new file mode 100644
+index 0000000000..450d8afa9c
+--- /dev/null
++++ b/src/com/android/settings/dashboard/SettingExplanationsDialog.java
+@@ -0,0 +1,83 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.dashboard;
++
++import android.app.Dialog;
++import android.content.Context;
++import android.graphics.Typeface;
++import android.os.Bundle;
++import android.text.SpannableStringBuilder;
++import android.text.Spanned;
++import android.text.style.StyleSpan;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.appcompat.app.AlertDialog;
++import androidx.fragment.app.DialogFragment;
++import androidx.fragment.app.FragmentManager;
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/** Says in plain words what each setting on a page does. */
++public class SettingExplanationsDialog extends DialogFragment {
++    private static final String TAG = "SettingExplanations";
++    private static final String ARG_TITLES = "titles";
++    private static final String ARG_KEYS = "keys";
++
++    /** Shows the texts for these settings, in this order. */
++    static void show(@NonNull FragmentManager fragmentManager,
++            @NonNull List<Preference> preferences) {
++        if (preferences.isEmpty() || fragmentManager.isStateSaved()
++                || fragmentManager.findFragmentByTag(TAG) != null) {
++            return;
++        }
++        final ArrayList<String> titles = new ArrayList<>();
++        final ArrayList<String> keys = new ArrayList<>();
++        for (Preference preference : preferences) {
++            titles.add(preference.getTitle().toString());
++            keys.add(preference.getKey());
++        }
++        final Bundle args = new Bundle();
++        args.putStringArrayList(ARG_TITLES, titles);
++        args.putStringArrayList(ARG_KEYS, keys);
++        final SettingExplanationsDialog dialog = new SettingExplanationsDialog();
++        dialog.setArguments(args);
++        dialog.show(fragmentManager, TAG);
++    }
++
++    @NonNull
++    @Override
++    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
++        final Bundle args = requireArguments();
++        return new AlertDialog.Builder(requireContext())
++                .setTitle(R.string.sama_explain_title)
++                .setMessage(buildMessage(requireContext(), args.getStringArrayList(ARG_TITLES),
++                        args.getStringArrayList(ARG_KEYS)))
++                .setPositiveButton(R.string.sama_explain_close, null)
++                .create();
++    }
++
++    static CharSequence buildMessage(Context context, List<String> titles, List<String> keys) {
++        final SpannableStringBuilder message = new SpannableStringBuilder();
++        for (int i = 0; i < keys.size(); i++) {
++            final int text = SettingExplanations.getText(context, keys.get(i));
++            if (text == 0) {
++                continue;
++            }
++            if (message.length() > 0) {
++                message.append("\n\n");
++            }
++            message.append(titles.get(i), new StyleSpan(Typeface.BOLD),
++                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
++            message.append("\n").append(context.getText(text));
++        }
++        return message;
++    }
++}
+diff --git a/tests/robotests/src/com/android/settings/dashboard/SettingExplanationsTest.java b/tests/robotests/src/com/android/settings/dashboard/SettingExplanationsTest.java
+new file mode 100644
+index 0000000000..4e145fcb3d
+--- /dev/null
++++ b/tests/robotests/src/com/android/settings/dashboard/SettingExplanationsTest.java
+@@ -0,0 +1,73 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.dashboard;
++
++import static com.google.common.truth.Truth.assertThat;
++
++import android.content.Context;
++
++import androidx.preference.Preference;
++import androidx.preference.PreferenceCategory;
++import androidx.preference.PreferenceGroup;
++import androidx.preference.PreferenceManager;
++import androidx.preference.PreferenceScreen;
++import androidx.test.core.app.ApplicationProvider;
++
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.RobolectricTestRunner;
++
++import java.util.List;
++
++@RunWith(RobolectricTestRunner.class)
++public class SettingExplanationsTest {
++    private final Context mContext = ApplicationProvider.getApplicationContext();
++    private PreferenceScreen mScreen;
++
++    @Before
++    public void setUp() {
++        mScreen = new PreferenceManager(mContext).createPreferenceScreen(mContext);
++    }
++
++    @Test
++    public void findExplained_listsKnownVisibleSettings_inOrder() {
++        add(mScreen, "vpn_settings", true);
++        add(mScreen, "something_else", true);
++        final PreferenceCategory category = new PreferenceCategory(mContext);
++        mScreen.addPreference(category);
++        final Preference dns = add(category, "private_dns_settings", true);
++        add(category, "metered", false);
++
++        final List<Preference> found = SettingExplanations.findExplained(mContext, mScreen);
++
++        assertThat(found).containsExactly(mScreen.getPreference(0), dns).inOrder();
++    }
++
++    @Test
++    public void findExplained_noScreen_isEmpty() {
++        assertThat(SettingExplanations.findExplained(mContext, null)).isEmpty();
++    }
++
++    @Test
++    public void buildMessage_hasTitleAndText() {
++        final String message = SettingExplanationsDialog.buildMessage(
++                mContext, List.of("VPN"), List.of("vpn_settings")).toString();
++
++        assertThat(message).startsWith("VPN\n");
++        assertThat(message.length()).isGreaterThan(20);
++    }
++
++    private Preference add(PreferenceGroup group, String key,
++            boolean visible) {
++        final Preference preference = new Preference(mContext);
++        preference.setKey(key);
++        preference.setTitle(key);
++        preference.setVisible(visible);
++        group.addPreference(preference);
++        return preference;
++    }
++}

@@ -1,0 +1,198 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sun, 31 Jul 2022 10:06:14 +0300
+Subject: [PATCH] Wi-Fi auto turn off
+
+Co-authored-by: Pratyush <codelab@pratyush.dev>
+(cherry picked from commit 1923dafdd945bd59f1b3c2bf6ece4f9396e8f593)
+Change-Id: If459ec544fcb4af404ec21e818633f0ccb031da0
+
+diff --git a/core/java/android/ext/settings/ExtSettings.java b/core/java/android/ext/settings/ExtSettings.java
+index 7ed9bcffc..3e5a107f7 100644
+--- a/core/java/android/ext/settings/ExtSettings.java
++++ b/core/java/android/ext/settings/ExtSettings.java
+@@ -28,6 +28,10 @@ public class ExtSettings {
+     public static final BoolSetting AUTO_GRANT_OTHER_SENSORS_PERMISSION = new BoolSetting(
+             Setting.Scope.PER_USER, Settings.Secure.AUTO_GRANT_OTHER_SENSORS_PERMISSION, true);
+ 
++    // The amount of time in milliseconds before a disconnected Wi-Fi adapter is turned off
++    public static final IntSetting WIFI_AUTO_OFF = new IntSetting(
++            Setting.Scope.GLOBAL, Settings.Global.WIFI_AUTO_OFF, 0 /* off by default */);
++
+     // AppCompatConfig specifies which hardening features are compatible/incompatible with a
+     // specific app.
+     // This setting controls whether incompatible hardening features would be disabled by default
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 7ab7f4794..7a9fd9cd2 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -14460,6 +14460,10 @@ public final class Settings {
+         public static final String ALLOW_DISABLING_HARDENING_VIA_APP_COMPAT_CONFIG =
+                 "allow_automatic_pkg_hardening_config"; // historical name
+ 
++        /** @hide */
++        @Protected(readWrite = KnownSystemPackage.SETTINGS)
++        public static final String WIFI_AUTO_OFF = "wifi_off_timeout";
++
+         // ExtSettings END
+ 
+         // NOTE: If you add new settings here, be sure to add them to
+diff --git a/services/core/java/com/android/server/ext/SystemServerExt.java b/services/core/java/com/android/server/ext/SystemServerExt.java
+index df1138df0..011607ee0 100644
+--- a/services/core/java/com/android/server/ext/SystemServerExt.java
++++ b/services/core/java/com/android/server/ext/SystemServerExt.java
+@@ -34,6 +34,6 @@ public final class SystemServerExt {
+     }
+ 
+     void initBgThread() {
+-
++        WifiAutoOff.maybeInit(this);
+     }
+ }
+diff --git a/services/core/java/com/android/server/ext/WifiAutoOff.java b/services/core/java/com/android/server/ext/WifiAutoOff.java
+new file mode 100644
+index 000000000..220ca2784
+--- /dev/null
++++ b/services/core/java/com/android/server/ext/WifiAutoOff.java
+@@ -0,0 +1,141 @@
++package com.android.server.ext;
++
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.content.pm.PackageManager;
++import android.ext.settings.ExtSettings;
++import android.net.wifi.WifiManager;
++import android.os.Bundle;
++import android.os.HandlerExecutor;
++import android.util.Slog;
++
++import static android.net.wifi.WifiManager.WifiNetworkStateChangedListener;
++import static java.util.Objects.requireNonNull;
++
++class WifiAutoOff extends DelayedConditionalAction implements WifiNetworkStateChangedListener {
++    private static final String TAG = WifiAutoOff.class.getSimpleName();
++
++    private final WifiManager wifiManager;
++
++    private WifiAutoOff(SystemServerExt sse) {
++        super(sse, ExtSettings.WIFI_AUTO_OFF, sse.bgHandler);
++        wifiManager = sse.context.getSystemService(WifiManager.class);
++    }
++
++    static void maybeInit(SystemServerExt sse) {
++        if (sse.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI, 0)) {
++            new WifiAutoOff(sse).init();
++        }
++    }
++
++    @Override
++    protected boolean shouldScheduleAlarm() {
++        return isEligibleForAutoOff();
++    }
++
++    @Override
++    protected void alarmTriggered() {
++        if (isEligibleForAutoOff()) {
++            Slog.d(TAG, "setWifiEnabled(false)");
++            // setWifiEnabled() is not deprecated for system apps and components
++            // noinspection deprecation
++            wifiManager.setWifiEnabled(false);
++        }
++    }
++
++    private boolean isEligibleForAutoOff() {
++        boolean res = currentWifiState == WifiManager.WIFI_STATE_ENABLED
++                && !isConnectedOrConnectingNetworkState(currentWifiNetworkState);
++
++        Slog.d(TAG, "isEligibleForAutoOff: " + res
++                + "; wifiState: " + wifiStateToString(currentWifiState)
++                + ", wifiNetworkState: " + wifiNetworkStateToString(currentWifiNetworkState));
++
++        return res;
++    }
++
++    private static boolean isConnectedOrConnectingNetworkState(int state) {
++        switch (state) {
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_CONNECTING:
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_AUTHENTICATING:
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_OBTAINING_IPADDR:
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_CONNECTED:
++                return true;
++            default:
++                return false;
++        }
++    }
++
++    private int currentWifiState;
++    private int currentWifiNetworkState;
++
++    /** @see WifiNetworkStateChangedListener */
++    @Override
++    public void onWifiNetworkStateChanged(int cmmRole, int state) {
++        Slog.d(TAG, "onWifiNetworkStateChanged: cmmRole " + cmmRole +
++                ", state " + wifiNetworkStateToString(state));
++        if (cmmRole != WIFI_ROLE_CLIENT_PRIMARY) {
++            return;
++        }
++
++        currentWifiNetworkState = state;
++
++        if (!isConnectedOrConnectingNetworkState(state)) {
++            update();
++        }
++    }
++
++    @Override
++    protected void registerStateListener() {
++        var filter = new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION);
++        var receiver = new BroadcastReceiver() {
++            @Override
++            public void onReceive(Context context, Intent intent) {
++                Bundle extras = requireNonNull(intent.getExtras());
++                currentWifiState = requireNonNull(extras.getNumber(WifiManager.EXTRA_WIFI_STATE));
++                Slog.d(TAG, "WIFI_STATE_CHANGED broadcast, extras " + extras);
++
++                update();
++            }
++        };
++        sse.context.registerReceiver(receiver, filter, null, handler);
++        currentWifiState = wifiManager.getWifiState();
++
++        wifiManager.addWifiNetworkStateChangedListener(new HandlerExecutor(handler), this);
++        currentWifiNetworkState = wifiManager.getCurrentNetwork() != null ?
++                WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_CONNECTED :
++                WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_DISCONNECTED;
++    }
++
++    static String wifiStateToString(int state) {
++        return switch (state) {
++            case WifiManager.WIFI_STATE_DISABLING -> "DISABLING";
++            case WifiManager.WIFI_STATE_DISABLED -> "DISABLED";
++            case WifiManager.WIFI_STATE_ENABLING -> "ENABLING";
++            case WifiManager.WIFI_STATE_ENABLED -> "ENABLED";
++            case WifiManager.WIFI_STATE_UNKNOWN -> "UNKNOWN";
++            default -> throw new IllegalArgumentException(Integer.toString(state));
++        };
++    }
++
++    static String wifiNetworkStateToString(int state) {
++        return switch (state) {
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_IDLE -> "IDLE";
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_SCANNING -> "SCANNING";
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_CONNECTING -> "CONNECTING";
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_AUTHENTICATING -> "AUTHENTICATING";
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_OBTAINING_IPADDR -> "OBTAINING_IPADDR";
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_CONNECTED -> "CONNECTED";
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_DISCONNECTED -> "DISCONNECTED";
++            case WifiNetworkStateChangedListener.WIFI_NETWORK_STATUS_FAILED -> "FAILED";
++            default -> throw new IllegalArgumentException(Integer.toString(state));
++        };
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++}

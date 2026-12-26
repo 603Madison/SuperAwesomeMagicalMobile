@@ -41,7 +41,10 @@ class WellbeingStore private constructor(context: Context) {
     private val rules = HashMap<String, AppRule>()
     private val pending = HashMap<String, Pending>()
     private val allowUntil = HashMap<String, Long>()
-    private val suspended = HashSet<String>()
+    /** The apps we paused, each with what its pause dialog says. */
+    private val suspended = HashMap<String, String>()
+    /** When Focus ends: 0 = it's off, [FOCUS_NO_END] = when it's turned off. */
+    private var focusUntil = 0L
 
     /** "Take a break" friction prompts. Off by default (the owner asked for this). */
     var frictionPrompts = false
@@ -65,11 +68,20 @@ class WellbeingStore private constructor(context: Context) {
     // ---------------------------------------------------------------- rules
 
     @Synchronized
-    fun managedPackages(): Set<String> = rules.keys.toSet()
+    fun managedPackages(): Set<String> =
+        rules.keys.filter { AppRule.kindOf(it) == RuleKind.APP }.toSet()
 
-    /** The rule in force for [pkg] right now (ignores a not-yet-due pending loosening). */
+    /** The groups' ids, in name order. */
     @Synchronized
-    fun effectiveRule(pkg: String): AppRule? = rules[pkg]
+    fun groupIds(): List<String> = rules.keys.filter { AppRule.kindOf(it) == RuleKind.GROUP }
+        .sortedBy { displayedRule(it)?.name?.lowercase() ?: "" }
+
+    @Synchronized
+    fun hasRule(id: String) = rules.containsKey(id)
+
+    /** Every rule in force: apps, groups, Focus and Bedtime. */
+    @Synchronized
+    fun allRules(): List<AppRule> = rules.values.toList()
 
     /** The rule the user last set (what the editor should show), pending or not. */
     @Synchronized
@@ -96,7 +108,13 @@ class WellbeingStore private constructor(context: Context) {
             save()
             return now
         }
-        val at = now + loosenDelayHours.toLong() * 3600_000L
+        // The name, Do Not Disturb and gray screen don't let anyone into an app: no wait for them.
+        rules[newRule.packageName] = current.copy(
+            name = newRule.name, quiet = newRule.quiet, grayscale = newRule.grayscale)
+        // Saving again without relaxing it further keeps the wait that's already running.
+        val waiting = pending[newRule.packageName]
+            ?.takeIf { !it.remove && !newRule.isLooserThan(it.rule) }
+        val at = waiting?.effectiveAt ?: (now + loosenDelayHours.toLong() * 3600_000L)
         pending[newRule.packageName] = Pending(newRule, at)
         save()
         return at
@@ -105,7 +123,12 @@ class WellbeingStore private constructor(context: Context) {
     /** Stop managing [pkg]. Removing a rule is a loosening, so it waits too. */
     @Synchronized
     fun removeRule(pkg: String, now: Long = TrustedClock.now()): Long {
-        if (!rules.containsKey(pkg)) return now
+        val current = rules[pkg] ?: return now
+        pending[pkg]?.let { if (it.remove) return it.effectiveAt }
+        if (!current.restricts) {
+            rules.remove(pkg); pending.remove(pkg); save()
+            return now
+        }
         // Removing all limits is a loosening, so it waits like any other.
         val at = now + loosenDelayHours.toLong() * 3600_000L
         pending[pkg] = Pending(AppRule(pkg), at, remove = true)
@@ -137,6 +160,51 @@ class WellbeingStore private constructor(context: Context) {
     fun nextPendingAt(): Long? = (pending.values.map { it.effectiveAt } +
         listOfNotNull(pendingLoosenHours?.let { pendingLoosenAt })).minOrNull()
 
+    // ---------------------------------------------------------------- focus
+
+    @Synchronized
+    fun isFocusOn(now: Long = TrustedClock.now()) = focusUntil > now
+
+    /** When Focus ends (0 = off, [FOCUS_NO_END] = when it's turned off). */
+    @Synchronized
+    fun focusUntil(now: Long = TrustedClock.now()): Long = if (focusUntil > now) focusUntil else 0L
+
+    /** The Focus settings, also before they've ever been saved. */
+    @Synchronized
+    fun focusRule(): AppRule = rules[AppRule.FOCUS_ID] ?: AppRule.default(AppRule.FOCUS_ID)
+
+    /** Turn Focus on for the length in its settings. */
+    @Synchronized
+    fun startFocus(now: Long = TrustedClock.now()) {
+        if (isFocusOn(now)) return
+        val rule = focusRule()
+        rules[AppRule.FOCUS_ID] = rule
+        // "No way in" has no way out either, so it always needs an end.
+        val length = if (rule.lengthMinutes == 0 && rule.blockMode == BlockMode.HARD) 25
+        else rule.lengthMinutes
+        // End on a full minute, so every place that shows the time says the same one.
+        val end = now + length * 60_000L + 59_999L
+        focusUntil = if (length == 0) FOCUS_NO_END else end - end % 60_000L
+        save()
+    }
+
+    @Synchronized
+    fun endFocus() { focusUntil = 0L; save() }
+
+    /**
+     * Save the Focus settings. Focus only runs when the user starts it, so nothing waits 24 hours
+     * here; but while it's on it can't be made easier. Returns false if that's what was asked.
+     */
+    @Synchronized
+    fun setFocusRule(rule: AppRule, now: Long = TrustedClock.now()): Boolean {
+        if (isFocusOn(now) && rule.isLooserThan(focusRule())) return false
+        // A Focus that's on with no end, made "no way in", would never end.
+        if (focusUntil == FOCUS_NO_END && rule.blockMode == BlockMode.HARD) return false
+        rules[AppRule.FOCUS_ID] = rule
+        save()
+        return true
+    }
+
     // ---------------------------------------------------------------- transient allowances
 
     /** Let [pkg] run until [until] (a PIN or wait unlock); tightening is immediate elsewhere. */
@@ -153,13 +221,19 @@ class WellbeingStore private constructor(context: Context) {
 
     /** The apps we have suspended, so we can release one that stops being managed. */
     @Synchronized
-    fun suspendedSet(): Set<String> = suspended.toSet()
+    fun suspendedSet(): Set<String> = suspended.keys.toSet()
+
+    /** What [pkg]'s pause dialog says, or null if we haven't paused it. */
+    @Synchronized
+    fun suspendedText(pkg: String): String? = suspended[pkg]
 
     @Synchronized
-    fun markSuspended(pkg: String) { if (suspended.add(pkg)) save() }
+    fun markSuspended(pkg: String, text: String) {
+        if (suspended.put(pkg, text) != text) save()
+    }
 
     @Synchronized
-    fun markReleased(pkg: String) { if (suspended.remove(pkg)) save() }
+    fun markReleased(pkg: String) { if (suspended.remove(pkg) != null) save() }
 
     // ---------------------------------------------------------------- settings
 
@@ -261,9 +335,14 @@ class WellbeingStore private constructor(context: Context) {
             o.optJSONObject("allow")?.let { al ->
                 for (k in al.keys()) allowUntil[k] = al.getLong(k)
             }
+            // Older versions kept only the names.
             o.optJSONArray("suspended")?.let { a ->
-                for (i in 0 until a.length()) suspended.add(a.getString(i))
+                for (i in 0 until a.length()) suspended[a.getString(i)] = ""
             }
+            o.optJSONObject("paused")?.let { p ->
+                for (k in p.keys()) suspended[k] = p.getString(k)
+            }
+            focusUntil = o.optLong("focusUntil", 0L)
         } catch (e: Exception) {
             Log.e(TAG, "load failed", e)
         }
@@ -290,7 +369,8 @@ class WellbeingStore private constructor(context: Context) {
                 }
             })
             o.put("allow", JSONObject().apply { allowUntil.forEach { (k, v) -> put(k, v) } })
-            o.put("suspended", org.json.JSONArray().apply { suspended.forEach { put(it) } })
+            o.put("paused", JSONObject().apply { suspended.forEach { (k, v) -> put(k, v) } })
+            o.put("focusUntil", focusUntil)
             file.baseFile.parentFile?.mkdirs()
             val out = file.startWrite()
             try {
@@ -306,6 +386,7 @@ class WellbeingStore private constructor(context: Context) {
     companion object {
         private const val TAG = "SamaWellbeing"
         const val MIN_PIN = 4
+        const val FOCUS_NO_END = Long.MAX_VALUE
         private const val MAX_PIN_TRIES = 5
         fun isValidPin(pin: String) = pin.length >= MIN_PIN && pin.all { it.isDigit() }
         @Volatile private var instance: WellbeingStore? = null

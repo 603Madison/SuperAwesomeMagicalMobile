@@ -28,6 +28,7 @@ object WifiNetworks {
         return configs.groupBy { it.networkId }.map { (id, group) ->
             val keys = group.map { Rules.wifiKey(it.key) }.distinct().sorted()
             Rules.fold(context, keys.first(), keys.drop(1))
+            Trust.fold(context, keys.first(), keys.drop(1))
             SavedWifi(id, keys.first(), (group.first().SSID ?: "").trim('"'), group.none { hasPassword(it) })
         }.sortedBy { it.name.lowercase() }
     }

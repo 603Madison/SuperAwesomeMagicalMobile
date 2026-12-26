@@ -21,24 +21,31 @@ import android.os.Bundle
 import android.text.InputType
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
+import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
+import org.superawesomemagical.wellbeing.AppRule
+import org.superawesomemagical.wellbeing.FocusTile
 import org.superawesomemagical.wellbeing.R
+import org.superawesomemagical.wellbeing.RuleKind
 import org.superawesomemagical.wellbeing.Wellbeing
+import org.superawesomemagical.wellbeing.WellbeingEngine
 import org.superawesomemagical.wellbeing.WellbeingStore
 
+/** Where a page's list goes, below the title. */
+internal val CONTENT = com.android.settingslib.collapsingtoolbar.R.id.content_frame
+
 /** Wellbeing's home screen: the dashboard link, the managed apps, and the global settings. */
-class MainActivity : AppCompatActivity() {
+class MainActivity : CollapsingToolbarBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_fragment)
+        Wellbeing.apply(this) // Puts things right if anything was missed.
         if (savedInstanceState == null) {
             supportFragmentManager.beginTransaction()
-                .replace(R.id.fragment_container, MainFragment()).commit()
+                .replace(CONTENT, MainFragment()).commit()
         }
     }
 }
@@ -67,6 +74,50 @@ class MainFragment : PreferenceFragmentCompat() {
                 startActivity(Intent(ctx, DashboardActivity::class.java)); true
             }
             screen.addPreference(this)
+        }
+
+        PreferenceCategory(ctx).apply {
+            title = getString(R.string.modes)
+            screen.addPreference(this)
+            addPreference(Preference(ctx).apply {
+                title = getString(R.string.focus_title)
+                summary = getString(R.string.focus_summary,
+                    FocusTile.focusText(ctx, store.focusUntil()))
+                setOnPreferenceClickListener { openRule(AppRule.FOCUS_ID); true }
+            })
+            addPreference(Preference(ctx).apply {
+                title = getString(R.string.bedtime_title)
+                val on = liveRule(AppRule.BEDTIME_ID)?.enabled == true
+                summary = getString(R.string.bedtime_summary,
+                    getString(if (on) R.string.state_on else R.string.state_off)) +
+                    (pendingText(AppRule.BEDTIME_ID)?.let { "\n$it" } ?: "")
+                setOnPreferenceClickListener { openRule(AppRule.BEDTIME_ID); true }
+            })
+        }
+
+        PreferenceCategory(ctx).apply {
+            title = getString(R.string.groups)
+            screen.addPreference(this)
+            val groups = store.groupIds()
+            if (groups.isEmpty()) {
+                addPreference(Preference(ctx).apply {
+                    summary = getString(R.string.no_groups); isSelectable = false
+                })
+            }
+            for (id in groups) {
+                addPreference(Preference(ctx).apply {
+                    // A group that's on its way out has no "displayed" rule.
+                    title = (store.displayedRule(id) ?: store.allRules().first { it.packageName == id }).name
+                    summary = ruleSummary(id)
+                    setOnPreferenceClickListener { openRule(id); true }
+                })
+            }
+            addPreference(Preference(ctx).apply {
+                title = getString(R.string.add_group)
+                setOnPreferenceClickListener {
+                    AppPicker.askName(ctx, "") { openRule(AppRule.newGroupId(), it) }; true
+                }
+            })
         }
 
         PreferenceCategory(ctx).apply {
@@ -113,19 +164,29 @@ class MainFragment : PreferenceFragmentCompat() {
         }
     }
 
-    private fun ruleSummary(pkg: String): String {
-        val r = store.displayedRule(pkg) ?: return ""
-        val parts = ArrayList<String>()
-        if (r.hasSchedule) parts.add(getString(R.string.summary_scheduled, r.windows.size))
-        if (r.hasLimit) parts.add(getString(R.string.summary_limit, r.dailyLimitMinutes))
-        if (parts.isEmpty()) parts.add(getString(R.string.summary_no_limits))
-        store.pendingEffectiveAt(pkg)?.let { parts.add(getString(R.string.summary_pending)) }
-        return parts.joinToString(" · ")
+    /** The rule that counts right now, not the edit that's still waiting. */
+    private fun liveRule(id: String): AppRule? = store.allRules().firstOrNull { it.packageName == id }
+
+    private fun pendingText(id: String): String? = store.pendingEffectiveAt(id)?.let {
+        getString(if (store.displayedRule(id) == null) R.string.summary_removing
+            else R.string.summary_pending, WellbeingEngine(requireContext()).timeText(it))
     }
 
-    private fun openRule(pkg: String) {
+    private fun ruleSummary(pkg: String): String {
+        val r = liveRule(pkg) ?: return getString(R.string.summary_no_limits)
+        val parts = ArrayList<String>()
+        if (r.kind == RuleKind.GROUP) parts.add(getString(R.string.summary_apps, r.members.size))
+        if (r.hasSchedule) parts.add(resources.getQuantityString(
+            R.plurals.summary_scheduled, r.windows.size, r.windows.size))
+        if (r.hasLimit) parts.add(getString(R.string.summary_limit, r.dailyLimitMinutes))
+        if (parts.isEmpty()) parts.add(getString(R.string.summary_no_limits))
+        return parts.joinToString(" · ") + (pendingText(pkg)?.let { "\n$it" } ?: "")
+    }
+
+    private fun openRule(pkg: String, name: String? = null) {
         startActivity(Intent(requireContext(), AppRuleActivity::class.java)
-            .putExtra(AppRuleActivity.EXTRA_PACKAGE, pkg))
+            .putExtra(AppRuleActivity.EXTRA_PACKAGE, pkg)
+            .putExtra(AppRuleActivity.EXTRA_NAME, name))
     }
 
     private fun pickApp() {

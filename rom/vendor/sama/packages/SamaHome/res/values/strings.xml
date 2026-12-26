@@ -15,7 +15,9 @@
     <string name="greeting_with_name"><xliff:g id="greeting" example="Good evening">%1$s</xliff:g>, <xliff:g id="name" example="Madison">%2$s</xliff:g></string>
     <!-- Date under the greeting, shown in capitals: "SUNDAY • 29 NOV". -->
     <string name="date_format" translatable="false">EEEE • d MMM</string>
+    <string name="date_format_short" translatable="false">EEE d</string>
     <!-- "Next alarm 7:00 AM". -->
+    <string name="next_alarm_short">Alarm <xliff:g id="time" example="7:00 AM">%1$s</xliff:g></string>
     <string name="next_alarm">Next alarm <xliff:g id="time" example="7:00 AM">%1$s</xliff:g></string>
     <!-- Calm mode tile. -->
     <string name="calm_mode">Calm mode</string>
@@ -37,13 +39,19 @@
     <string name="whats_new_notification_title">Your phone updated</string>
     <string name="whats_new_notification_text">Tap to see what\'s new.</string>
     <string name="whats_new_security_only">A security update (patch level <xliff:g id="date" example="1 November 2026">%1$s</xliff:g>). Nothing else changed.</string>
+    <string name="whats_new_looks_wait">There are new looks. They stay off until you turn them on. Tap to see them.</string>
+    <string name="look_changes">How your phone looks</string>
+    <string name="look_change_next_up">New: your next event or reminder on the lock screen</string>
+    <string name="look_change_weather">New: the weather on the lock screen</string>
+    <string name="look_ask_first">Ask me before the look changes</string>
+    <string name="look_ask_first_note">When an update brings a new look, it stays off until you turn it on here. Fixes and security updates still arrive as usual.</string>
     <string name="whats_new_patch">Security patch level: <xliff:g id="date" example="1 November 2026">%1$s</xliff:g></string>
     <!-- Reminders (D72). -->
     <string name="reminders">Reminders</string>
     <string name="reminders_intro">Reminders that keep coming back until you tap Done. Swiping one away doesn\'t count: it comes back.</string>
     <string name="reminders_none">No reminders yet.</string>
     <string name="reminder_add">Add a reminder</string>
-    <string name="reminder_what">What should I remind you about?</string>
+    <string name="reminder_what">Remind me to…</string>
     <string name="reminder_default_text">Reminder</string>
     <string name="reminder_at">At <xliff:g id="time" example="8:00 PM">%1$s</xliff:g> (tap to change)</string>
     <string name="reminder_nag_question">If you don\'t tap Done, remind you again every:</string>
@@ -77,9 +85,37 @@
         <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> notification waiting until <xliff:g id="time" example="1:00 PM">%2$s</xliff:g></item>
         <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> notifications waiting until <xliff:g id="time" example="1:00 PM">%2$s</xliff:g></item>
     </plurals>
-    <!-- Colour scheme (D74). -->
-    <string name="color_scheme">Colour scheme</string>
-    <string name="color_scheme_summary">SuperAwesomeMagicalLinux\'s colours for the whole phone</string>
-    <string name="color_scheme_intro">The colours of SuperAwesomeMagicalLinux\'s schemes, for menus, quick settings, the lock screen and apps that follow the system colours. Changes apply in a moment.</string>
+    <!-- Color scheme (D74). -->
+    <string name="color_scheme">Color scheme</string>
+    <string name="color_scheme_summary">SuperAwesomeMagicalLinux\'s colors for the whole phone</string>
+    <string name="color_scheme_intro">The colors of SuperAwesomeMagicalLinux\'s schemes, for menus, quick settings, the lock screen and apps that follow the system colors. Changes apply in a moment.</string>
+    <!-- Next up on the lock screen (D97). -->
+    <string name="next_up">Greeting and next up</string>
+    <string name="next_up_summary">What the lock screen says under the clock</string>
+    <string name="next_up_greeting_switch">Greeting</string>
+    <string name="next_up_greeting_note">\"Good morning\", with your name.</string>
+    <string name="next_up_switch">Next up</string>
+    <string name="next_up_note">Your next calendar event or reminder, starting two hours before: \"In 25 min: Dentist\". While an event is on, it says when it ends.</string>
+    <string name="next_up_no_calendar">Only your reminders show now, because the calendar isn\'t allowed. This app can\'t use the internet, so your calendar stays on the phone.</string>
+    <string name="next_up_allow_calendar">Allow the calendar</string>
+    <string name="next_up_titles_hidden">Names are hidden, so it says \"In 25 min: calendar event\". To see names, let the lock screen show sensitive content. That shows the text of your notifications there too.</string>
+    <string name="next_up_weather_switch">Weather when nothing is next</string>
+    <string name="next_up_weather_note">\"54°. Rain from 3 PM.\" It\'s for the place you chose in SuperAwesomeMagicalWeather, which gets a new forecast every hour while this is on. The place\'s name is never shown.</string>
+    <string name="next_up_open_weather">Open the weather app</string>
+    <string name="next_up_lock_screen_settings">Lock screen notifications</string>
+    <!-- Everything about how the phone looks, in one place (D98). -->
+    <string name="look">Wallpaper &amp; style</string>
+    <string name="look_wallpaper">Wallpaper and lock screen clock</string>
+    <string name="look_wallpaper_summary">Pictures, live wallpapers, four clocks and lock screen shortcuts</string>
+    <string name="look_daily">Daily wallpaper</string>
+    <string name="look_daily_summary">A new picture every day, without the internet</string>
+    <string name="look_font">Font</string>
+    <string name="look_font_summary">The letters everywhere on the phone</string>
+    <string name="look_icons">App icons</string>
+    <string name="look_icons_summary">Their shape and colors on the home screen</string>
+    <string name="look_dark">Dark theme</string>
+    <string name="look_dark_summary">Light text on a dark background</string>
+    <string name="look_size">Text and display size</string>
+    <string name="look_size_summary">Bigger or smaller, and bold text</string>
     <string name="back">Back</string>
 </resources>

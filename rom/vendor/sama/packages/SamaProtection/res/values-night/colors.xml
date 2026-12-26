@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="card">@android:color/system_surface_container_high_dark</color>
+    <color name="card_chosen">@android:color/system_secondary_container_dark</color>
+    <color name="card_edge">@android:color/system_primary_dark</color>
+    <!-- The setup page's "Next" button. The setup library looks these up by name. -->
+    <color name="setup_compat_footer_primary_button_bg_color">@android:color/system_primary_dark</color>
+    <color name="setup_compat_footer_primary_button_text_color">@android:color/system_on_primary_dark</color>
+</resources>

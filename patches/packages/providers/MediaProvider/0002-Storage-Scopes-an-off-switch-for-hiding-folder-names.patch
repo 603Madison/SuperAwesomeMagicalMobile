@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 19:35:54 -0500
+Subject: [PATCH] Storage Scopes: an off switch for hiding folder names
+
+Change-Id: I953e5100c0add3c8d9829614b0de298e2eb4e5f1
+
+diff --git a/src/com/android/providers/media/MediaProvider.java b/src/com/android/providers/media/MediaProvider.java
+index 535ebf1f..1a06aa27 100644
+--- a/src/com/android/providers/media/MediaProvider.java
++++ b/src/com/android/providers/media/MediaProvider.java
+@@ -3386,7 +3386,15 @@ public class MediaProvider extends ContentProvider {
+ 
+             final LocalCallingIdentity callingIdentity = mCallingIdentity.get();
+ 
+-            if (relativePath.equals("Android/")
++            // SuperAwesomeMagicalMobile: an off switch for hiding folder names from apps without a
++            // storage permission, in case it breaks an app:
++            // adb shell settings put global sama_hide_folder_names 0
++            final boolean hideFolderNames = Settings.Global.getInt(
++                    getContext().getContentResolver(), "sama_hide_folder_names", 1) != 0
++                    || callingIdentity.getStorageScopes() != null;
++
++            if (!hideFolderNames
++                    || relativePath.equals("Android/")
+                     || callingIdentity.hasPermission(PERMISSION_READ_AUDIO)
+                     || callingIdentity.hasPermission(PERMISSION_READ_IMAGES)
+                     || callingIdentity.hasPermission(PERMISSION_READ_VIDEO))

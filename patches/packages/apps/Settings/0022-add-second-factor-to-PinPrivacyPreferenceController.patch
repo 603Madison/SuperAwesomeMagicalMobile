@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fred Underwood <underwoodfred@proton.me>
+Date: Mon, 23 Dec 2024 12:38:28 +1000
+Subject: [PATCH] add second factor to PinPrivacyPreferenceController
+
+
+diff --git a/src/com/android/settings/password/ChooseLockGeneric.java b/src/com/android/settings/password/ChooseLockGeneric.java
+index 1d7ae3205f..21088e8e02 100644
+--- a/src/com/android/settings/password/ChooseLockGeneric.java
++++ b/src/com/android/settings/password/ChooseLockGeneric.java
+@@ -29,6 +29,7 @@ import static android.app.admin.DevicePolicyResources.Strings.Settings.WORK_PROF
+ import static android.app.admin.DevicePolicyResources.Strings.Settings.WORK_PROFILE_IT_ADMIN_CANT_RESET_SCREEN_LOCK_ACTION;
+ import static android.app.admin.DevicePolicyResources.Strings.Settings.WORK_PROFILE_SCREEN_LOCK_SETUP_MESSAGE;
+ 
++import static com.android.internal.widget.LockDomain.Primary;
+ import static com.android.settings.biometrics.BiometricEnrollBase.BIOMETRIC_AUTH_REQUEST;
+ import static com.android.settings.password.ChooseLockPassword.ChooseLockPasswordFragment.RESULT_FINISHED;
+ import static com.android.settings.password.ChooseLockSettingsHelper.EXTRA_KEY_CALLER_APP_NAME;
+@@ -78,6 +79,7 @@ import androidx.preference.PreferenceScreen;
+ 
+ import com.android.internal.widget.LockPatternUtils;
+ import com.android.internal.widget.LockscreenCredential;
++import com.android.internal.widget.WrappedLockPatternUtils;
+ import com.android.settings.EventLogTags;
+ import com.android.settings.R;
+ import com.android.settings.SettingsActivity;
+@@ -712,7 +714,7 @@ public class ChooseLockGeneric extends SettingsActivity {
+             mUnlockSettingsControllers.add(new PatternDotsVisiblePreferenceController(
+                     getContext(), mUserId, mLockPatternUtils));
+             mUnlockSettingsControllers.add(new PinPrivacyPreferenceController(
+-                    getContext(), mUserId, mLockPatternUtils));
++                    getContext(), mUserId, new WrappedLockPatternUtils(mLockPatternUtils, Primary)));
+             mUnlockSettingsControllers.add(new PinScramblePreferenceController(
+                     getContext(), mUserId, mLockPatternUtils));
+             mUnlockSettingsControllers.add(new PowerButtonInstantLockPreferenceController(
+diff --git a/src/com/android/settings/security/screenlock/PinPrivacyPreferenceController.kt b/src/com/android/settings/security/screenlock/PinPrivacyPreferenceController.kt
+index 78656e8841..626a2b29bf 100644
+--- a/src/com/android/settings/security/screenlock/PinPrivacyPreferenceController.kt
++++ b/src/com/android/settings/security/screenlock/PinPrivacyPreferenceController.kt
+@@ -20,15 +20,15 @@ import android.content.Context
+ import android.provider.Settings
+ import androidx.preference.Preference
+ import androidx.preference.TwoStatePreference
+-import com.android.internal.widget.LockPatternUtils
+ import com.android.internal.widget.LockPatternUtils.*
++import com.android.internal.widget.WrappedLockPatternUtils
+ import com.android.settings.core.PreferenceControllerMixin
+ import com.android.settingslib.core.AbstractPreferenceController
+ 
+ class PinPrivacyPreferenceController(
+     context: Context,
+     private val userId: Int,
+-    private val lockPatternUtils: LockPatternUtils
++    private val lockPatternUtils: WrappedLockPatternUtils,
+ ) : AbstractPreferenceController(context), PreferenceControllerMixin,
+     Preference.OnPreferenceChangeListener {
+ 
+diff --git a/src/com/android/settings/security/screenlock/ScreenLockSettings.java b/src/com/android/settings/security/screenlock/ScreenLockSettings.java
+index 1c66b71138..b466a68d54 100644
+--- a/src/com/android/settings/security/screenlock/ScreenLockSettings.java
++++ b/src/com/android/settings/security/screenlock/ScreenLockSettings.java
+@@ -16,6 +16,8 @@
+ 
+ package com.android.settings.security.screenlock;
+ 
++import static com.android.internal.widget.LockDomain.Primary;
++
+ import android.app.Activity;
+ import android.app.settings.SettingsEnums;
+ import android.content.Context;
+@@ -25,6 +27,7 @@ import android.os.UserHandle;
+ import androidx.annotation.Nullable;
+ 
+ import com.android.internal.widget.LockPatternUtils;
++import com.android.internal.widget.WrappedLockPatternUtils;
+ import com.android.settings.R;
+ import com.android.settings.dashboard.DashboardFragment;
+ import com.android.settings.search.BaseSearchIndexProvider;
+@@ -81,7 +84,7 @@ public class ScreenLockSettings extends DashboardFragment
+         controllers.add(new PatternVisiblePreferenceController(
+                 context, MY_USER_ID, lockPatternUtils));
+         controllers.add(new PinPrivacyPreferenceController(
+-                context, MY_USER_ID, lockPatternUtils));
++                context, MY_USER_ID, new WrappedLockPatternUtils(lockPatternUtils, Primary)));
+         controllers.add(new PowerButtonInstantLockPreferenceController(
+                 context, MY_USER_ID, lockPatternUtils));
+         controllers.add(new LockAfterTimeoutPreferenceController(
+diff --git a/tests/robotests/src/com/android/settings/security/screenlock/PinPrivacyPreferenceControllerTest.java b/tests/robotests/src/com/android/settings/security/screenlock/PinPrivacyPreferenceControllerTest.java
+index f7bd108e79..85122928b5 100644
+--- a/tests/robotests/src/com/android/settings/security/screenlock/PinPrivacyPreferenceControllerTest.java
++++ b/tests/robotests/src/com/android/settings/security/screenlock/PinPrivacyPreferenceControllerTest.java
+@@ -29,7 +29,7 @@ import android.content.Context;
+ 
+ import androidx.preference.SwitchPreference;
+ 
+-import com.android.internal.widget.LockPatternUtils;
++import com.android.internal.widget.WrappedLockPatternUtils;
+ 
+ import org.junit.Before;
+ import org.junit.Ignore;
+@@ -46,7 +46,7 @@ public class PinPrivacyPreferenceControllerTest {
+     private static final int TEST_USER_ID = 0;
+ 
+     @Mock
+-    private LockPatternUtils mLockPatternUtils;
++    private WrappedLockPatternUtils mLockPatternUtils;
+     private Context mContext;
+     private PinPrivacyPreferenceController mController;
+     private SwitchPreference mPreference;

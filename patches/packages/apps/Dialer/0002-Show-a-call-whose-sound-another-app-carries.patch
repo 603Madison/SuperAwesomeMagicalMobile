@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 18:36:46 -0500
+Subject: [PATCH] Show a call whose sound another app carries
+
+Without this the in-call screen takes such a call for a dead one, and there is
+no way to see it or hang up. SuperAwesomeMagicalMobile uses it for calls taken
+on the owner's other phone (D108).
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/java/com/android/incallui/call/DialerCall.java b/java/com/android/incallui/call/DialerCall.java
+index 58e99f9..cb10a0b 100644
+--- a/java/com/android/incallui/call/DialerCall.java
++++ b/java/com/android/incallui/call/DialerCall.java
+@@ -393,8 +393,11 @@ public class DialerCall implements VideoTechListener {
+       case Call.STATE_PULLING_CALL:
+         return DialerCallState.PULLING;
+       case Call.STATE_RINGING:
++      case Call.STATE_SIMULATED_RINGING:
+         return DialerCallState.INCOMING;
+       case Call.STATE_ACTIVE:
++      // Another app carries the sound (a call taken on the owner's other phone). It's a live call.
++      case Call.STATE_AUDIO_PROCESSING:
+         return DialerCallState.ACTIVE;
+       case Call.STATE_HOLDING:
+         return DialerCallState.ONHOLD;

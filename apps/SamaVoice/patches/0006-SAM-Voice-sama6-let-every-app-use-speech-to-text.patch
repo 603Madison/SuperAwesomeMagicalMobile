@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sat, 26 Dec 2026 04:31:18 -0500
+Subject: [PATCH] SAM Voice sama6: let every app use speech to text
+
+Android checks the asking app's microphone permission by name, and that
+fails for apps we can't see. So every normal app was refused.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ android/SherpaOnnxTtsEngine/app/build.gradle.kts             | 4 ++--
+ android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml | 3 +++
+ 2 files changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/android/SherpaOnnxTtsEngine/app/build.gradle.kts b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+index e2f9b46..8ac7927 100644
+--- a/android/SherpaOnnxTtsEngine/app/build.gradle.kts
++++ b/android/SherpaOnnxTtsEngine/app/build.gradle.kts
+@@ -12,8 +12,8 @@ android {
+         applicationId = "org.superawesomemagical.voice"
+         minSdk = 21
+         targetSdk = 34
+-        versionCode = 20261225
+-        versionName = "2.0.3-sama5"
++        versionCode = 20261226
++        versionName = "2.0.3-sama6"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         ndk {
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml b/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
+index 8eadcff..3ac8f78 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
++++ b/android/SherpaOnnxTtsEngine/app/src/main/AndroidManifest.xml
+@@ -5,6 +5,9 @@
+ 
+     <!-- SuperAwesomeMagicalMobile: for turning speech into text (D106). Still no internet. -->
+     <uses-permission android:name="android.permission.RECORD_AUDIO" />
++    <!-- Android asks for apps in their name, so without this we would not see who is asking, and
++         Android would refuse them the microphone. This app has no internet. -->
++    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+     <uses-feature
+         android:name="android.hardware.microphone"
+         android:required="false" />

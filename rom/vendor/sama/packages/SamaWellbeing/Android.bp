@@ -28,6 +28,6 @@ android_app {
         enabled: false,
     },
     // The permissions it needs (SUSPEND_APPS, OBSERVE_APP_USAGE,
-    // PACKAGE_USAGE_STATS) are all signature-level, so platform signing grants
+    // PACKAGE_USAGE_STATS, MANAGE_NOTIFICATIONS) are all signature-level, so platform signing grants
     // them; no allowlist or default-permissions file is required.
 }

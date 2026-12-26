@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 21:21:50 -0500
+Subject: [PATCH] Setup: choose a font
+
+Adds a step for the "Font" app after the protection level. Only for
+the phone's owner. If the app isn't there, the wizard moves on by
+itself.
+
+
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 1bccc67..b048a9c 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -276,6 +276,19 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity
++            android:name=".user.FontActivity"
++            android:label="@string/activity_label_empty"
++            android:configChanges="mcc|mnc"
++            android:immersive="true"
++            android:exported="false"
++            android:windowSoftInputMode="stateAlwaysHidden">
++            <intent-filter>
++                <action android:name="org.lineageos.setupwizard.FONT" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++        </activity>
++
+         <activity
+             android:name=".user.ScreenLockActivity"
+             android:label="@string/activity_label_empty"
+diff --git a/app/src/main/java/org/lineageos/setupwizard/user/FontActivity.kt b/app/src/main/java/org/lineageos/setupwizard/user/FontActivity.kt
+new file mode 100644
+index 0000000..564f733
+--- /dev/null
++++ b/app/src/main/java/org/lineageos/setupwizard/user/FontActivity.kt
+@@ -0,0 +1,22 @@
++/*
++ * SPDX-FileCopyrightText: 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.lineageos.setupwizard.user
++
++import android.content.Intent
++import org.lineageos.setupwizard.base.SubBaseActivity
++
++/** Opens the "Font" app's setup page. Without that app, the wizard just moves on. */
++class FontActivity : SubBaseActivity() {
++
++    override fun onStartSubactivity() {
++        startSubactivity(Intent(ACTION_SETUP).setPackage(PACKAGE))
++    }
++
++    companion object {
++        private const val PACKAGE = "org.superawesomemagical.fonts"
++        private const val ACTION_SETUP = "$PACKAGE.SETUP"
++    }
++}
+diff --git a/app/src/main/res/raw/lineage_wizard_script.xml b/app/src/main/res/raw/lineage_wizard_script.xml
+index 00aeb10..3a54ff5 100644
+--- a/app/src/main/res/raw/lineage_wizard_script.xml
++++ b/app/src/main/res/raw/lineage_wizard_script.xml
+@@ -91,6 +91,12 @@
+     <WizardAction
+         id="protection_level"
+         wizard:uri="intent:#Intent;action=org.lineageos.setupwizard.PROTECTION_LEVEL;end">
++        <result wizard:action="font" />
++    </WizardAction>
++
++    <WizardAction
++        id="font"
++        wizard:uri="intent:#Intent;action=org.lineageos.setupwizard.FONT;end">
+         <result wizard:action="theme_settings" />
+     </WizardAction>
+ 

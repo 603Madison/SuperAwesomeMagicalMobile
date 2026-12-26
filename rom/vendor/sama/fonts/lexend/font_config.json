@@ -20,5 +20,32 @@
                 "supportedAxes": "wght"
             }
         ]
+    },
+    // The other fonts to choose from in Settings > Display > Font (D90). "roboto" is in
+    // external/roboto-fonts already.
+    {
+        "name": "atkinson-hyperlegible",
+        "fonts": [
+            {
+                "file": "AtkinsonHyperlegibleNext-VF.ttf",
+                "postScriptName": "AtkinsonHyperlegibleNext-Regular",
+                "supportedAxes": "wght"
+            }
+        ]
+    },
+    {
+        "name": "opendyslexic",
+        "fonts": [
+            {
+                "file": "OpenDyslexic-Regular.otf",
+                "weight": "400",
+                "style": "normal"
+            },
+            {
+                "file": "OpenDyslexic-Bold.otf",
+                "weight": "700",
+                "style": "normal"
+            }
+        ]
     }
 ]

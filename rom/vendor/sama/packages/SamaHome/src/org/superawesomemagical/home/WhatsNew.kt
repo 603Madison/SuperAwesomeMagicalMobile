@@ -45,7 +45,7 @@ object WhatsNew {
     fun hasNewNotes(context: Context): Boolean =
         notes(context).first != prefs(context).getString(KEY_NOTES, null)
 
-    private fun prefs(context: Context) = context.createDeviceProtectedStorageContext()
+    fun prefs(context: Context) = context.createDeviceProtectedStorageContext()
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** After each start: if this is a different build than last time, say so once. */
@@ -54,17 +54,17 @@ object WhatsNew {
         val last = prefs.getLong(KEY_BUILD, 0L)
         if (last == Build.TIME) return
         prefs.edit().putLong(KEY_BUILD, Build.TIME).apply()
-        if (last == 0L) {
-            // SAM Home's first start. On a new phone (its first boot) there's nothing "new" to
-            // tell. On a phone that just got the first update with SAM Home, there is.
-            val boots = android.provider.Settings.Global.getInt(
-                context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 1)
-            if (boots <= 1) {
-                prefs.edit().putString(KEY_NOTES, notes(context).first).apply()
-                return
-            }
+        // SAM Home's first start. On a new phone (its first boot) there's nothing "new" to tell.
+        // On a phone that just got the first update with SAM Home, there is.
+        val newPhone = last == 0L && android.provider.Settings.Global.getInt(
+            context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 1) <= 1
+        val newLooks = LookChanges.afterUpdate(context, newPhone)
+        if (newPhone) {
+            prefs.edit().putString(KEY_NOTES, notes(context).first).apply()
+            return
         }
-        notify(context, hasNewNotes(context))
+        notify(context, hasNewNotes(context) || newLooks > 0,
+            newLooks > 0 && LookChanges.askFirst(context))
     }
 
     /** The notes were shown: a later security-only update won't repeat them. */
@@ -73,13 +73,14 @@ object WhatsNew {
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
     }
 
-    private fun notify(context: Context, newNotes: Boolean) {
+    private fun notify(context: Context, newNotes: Boolean, looksWait: Boolean) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(
             CHANNEL, context.getString(R.string.whats_new_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0,
             Intent(context, WhatsNewActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val text = if (newNotes) context.getString(R.string.whats_new_notification_text)
+        val text = if (looksWait) context.getString(R.string.whats_new_looks_wait)
+            else if (newNotes) context.getString(R.string.whats_new_notification_text)
             else context.getString(R.string.whats_new_security_only, securityPatch())
         nm.notify(NOTIFICATION_ID, Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_recent_changes)

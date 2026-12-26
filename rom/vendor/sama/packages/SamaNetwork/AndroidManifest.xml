@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The home check (D92) asks a server on the Wi-Fi network itself, even while a VPN app is
+         on. Without this, Android only lets an app pick a network its VPN allows. -->
+    <uses-permission android:name="android.permission.CONNECTIVITY_USE_RESTRICTED_NETWORKS" />
+    <!-- Private DNS that follows trust (D92). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <!-- Android 17 blocks traffic to the local network without this. A WireGuard server on the
          home network (a homelab) is on the local network. Granted at first boot
          (default-permissions/sama-network.xml). -->
@@ -22,6 +27,8 @@
     <uses-permission android:name="android.permission.READ_PRIVILEGED_PHONE_STATE" />
     <!-- Listing apps for per-app VPN, and VPN apps to choose from. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- "VPN paused until 3:15" has to end at 3:15. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <!-- usesCleartextTraffic: Wi-Fi sign-in pages and Android's network check are plain http://
          (D79), as for Android's own sign-in app. The sign-in helper is SAM Network's only web
@@ -29,7 +36,7 @@
     <application
         android:name=".SamaNetworkApp"
         android:label="@string/app_name"
-        android:icon="@drawable/ic_vpn"
+        android:icon="@mipmap/ic_launcher"
         android:persistent="true"
         android:allowBackup="false"
         android:supportsRtl="true"
@@ -63,6 +70,17 @@
             android:name=".ProfileActivity"
             android:exported="false" />
 
+        <!-- One Wi-Fi network: whether it's trusted, how it proves it, and its rule (D92). -->
+        <activity
+            android:name=".NetworkActivity"
+            android:exported="false" />
+
+        <!-- What a homelab profile would change, before it changes anything (D93). Not exported, so
+             no other app can hand it a profile. -->
+        <activity
+            android:name=".HomelabActivity"
+            android:exported="false" />
+
         <activity
             android:name=".ScanActivity"
             android:exported="false"
@@ -89,6 +107,17 @@
             android:exported="true"
             android:icon="@drawable/ic_vpn"
             android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".TrustTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_trust"
+            android:label="@string/trust_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

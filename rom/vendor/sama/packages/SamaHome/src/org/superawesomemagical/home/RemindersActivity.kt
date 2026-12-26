@@ -13,7 +13,6 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -45,7 +44,7 @@ class RemindersActivity : Activity() {
     private fun show() {
         list.removeAllViews()
         list.addView(text(getString(R.string.reminders_intro), 15f, quiet = true))
-        list.addView(Button(this).apply {
+        list.addView(Screens.mainButton(this).apply {
             text = getString(R.string.reminder_add)
             setOnClickListener { addDialog() }
         }, wrap())
@@ -96,7 +95,7 @@ class RemindersActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
         form.addView(what)
-        val timeButton = Button(this, null, android.R.attr.borderlessButtonStyle)
+        val timeButton = Screens.smallButton(this)
         fun showTime() {
             val c = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute) }
             timeButton.text = getString(R.string.reminder_at, DateFormat.getTimeFormat(this).format(c.time))
@@ -108,12 +107,14 @@ class RemindersActivity : Activity() {
         }
         form.addView(timeButton, wrap())
         form.addView(text(getString(R.string.reminder_nag_question), 15f))
-        val nag = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        // One under the other: side by side they don't fit.
+        val nag = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         for (m in Reminders.NAG_CHOICES) {
             nag.addView(RadioButton(this).apply {
                 id = m
                 text = getString(R.string.reminder_minutes, m)
-            })
+            }, RadioGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         nag.check(10)
         form.addView(nag)
@@ -122,7 +123,7 @@ class RemindersActivity : Activity() {
 
         AlertDialog.Builder(this)
             .setTitle(R.string.reminder_add)
-            .setView(form)
+            .setView(ScrollView(this).apply { addView(form) })
             .setPositiveButton(R.string.reminder_save) { _, _ ->
                 val label = what.text.toString().trim().ifEmpty { getString(R.string.reminder_default_text) }
                 Reminders.add(this, label, Reminders.nextTime(hour, minute), nag.checkedRadioButtonId,
@@ -134,7 +135,7 @@ class RemindersActivity : Activity() {
     }
 
     private fun button(label: String, onClick: () -> Unit) =
-        Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+        Screens.smallButton(this).apply {
             text = label
             setOnClickListener { onClick() }
         }

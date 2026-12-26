@@ -1,0 +1,21 @@
+// OpenDyslexic 0.990, one of the fonts in Settings > Display > Font (D90). OFL-1.1, unchanged.
+// It's in the system's font list through ../lexend/font_config.json.
+package {
+    default_applicable_licenses: ["vendor_sama_opendyslexic_license"],
+}
+
+license {
+    name: "vendor_sama_opendyslexic_license",
+    license_kinds: ["SPDX-license-identifier-OFL"],
+    license_text: ["OFL.txt"],
+}
+
+prebuilt_font {
+    name: "OpenDyslexic-Regular.otf",
+    src: "OpenDyslexic-Regular.otf",
+}
+
+prebuilt_font {
+    name: "OpenDyslexic-Bold.otf",
+    src: "OpenDyslexic-Bold.otf",
+}

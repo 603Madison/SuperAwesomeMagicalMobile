@@ -22,6 +22,8 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import com.google.zxing.PlanarYUVLuminanceSource
@@ -29,7 +31,7 @@ import java.util.concurrent.Executors
 
 /**
  * Scans a WireGuard QR code (the kind `qrencode -t ansiutf8 < wg0.conf` or a VPN server's web
- * page shows). Returns the config text in [EXTRA_TEXT].
+ * page shows) or a homelab profile (D93). Returns the text in [EXTRA_TEXT].
  */
 class ScanActivity : ComponentActivity() {
     private lateinit var textureView: TextureView
@@ -83,7 +85,13 @@ class ScanActivity : ComponentActivity() {
                 pending = request
                 provide()
             }
+            // The default is 640 x 480. A homelab profile's code can be more than 130 squares wide,
+            // and at that size it's only read when it nearly fills the picture.
+            val sharp = ResolutionStrategy(
+                Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
             val analysis = ImageAnalysis.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder().setResolutionStrategy(sharp).build())
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
             analysis.setAnalyzer(analyzer) { image -> analyze(image) }
@@ -130,7 +138,7 @@ class ScanActivity : ComponentActivity() {
             val source = PlanarYUVLuminanceSource(
                 data, plane.rowStride, it.height, 0, 0, it.width, it.height, false)
             val text = QrCodes.decode(source) ?: return
-            if (Profiles.problem(text) != null) {
+            if (!HomelabProfile.looksLikeOne(text) && Profiles.problem(text) != null) {
                 runOnUiThread { hint.text = getString(R.string.scan_not_wireguard) }
                 return
             }

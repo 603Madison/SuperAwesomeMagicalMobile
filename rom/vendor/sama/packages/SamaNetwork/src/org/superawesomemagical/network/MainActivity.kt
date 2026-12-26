@@ -7,7 +7,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.net.VpnService
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import android.os.Bundle
@@ -41,12 +40,15 @@ class MainFragment : PreferenceFragmentCompat() {
     }
 
     private val scanQr = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringExtra(ScanActivity.EXTRA_TEXT)?.let { askForProfile(null, it) }
+        result.data?.getStringExtra(ScanActivity.EXTRA_TEXT)?.let { received(null, it) }
     }
 
     private val openQrPicture = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) importQrPicture(uri)
     }
+
+    /** Trust and rules can change under the open page, from the notification or the tile. */
+    private val watcher = Runnable { activity?.runOnUiThread { if (isResumed) rebuild() } }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext())
@@ -54,7 +56,13 @@ class MainFragment : PreferenceFragmentCompat() {
 
     override fun onResume() {
         super.onResume()
+        SamaNetworkApp.engine.watchers += watcher
         rebuild()
+    }
+
+    override fun onPause() {
+        SamaNetworkApp.engine.watchers -= watcher
+        super.onPause()
     }
 
     private fun rebuild() {
@@ -75,7 +83,7 @@ class MainFragment : PreferenceFragmentCompat() {
                 title = getString(R.string.resume_title)
                 setOnPreferenceClickListener { engine.resume(); rebuild(); true }
             })
-        } else if (key != null && Rules.engineEnabled(ctx) && Rules.forNetwork(ctx, key) != Rules.NONE) {
+        } else if (key != null && Rules.engineEnabled(ctx) && engine.usesVpnHere()) {
             screen.addPreference(Preference(ctx).apply {
                 title = getString(R.string.pause_here_title)
                 summary = getString(R.string.pause_here_summary)
@@ -117,7 +125,14 @@ class MainFragment : PreferenceFragmentCompat() {
         profiles.addPreference(Preference(ctx).apply {
             title = getString(R.string.profile_add)
             setIcon(R.drawable.ic_add)
-            setOnPreferenceClickListener { askHowToAdd(); true }
+            setOnPreferenceClickListener { askHowToAdd(false); true }
+        })
+
+        // One code or file for everything on someone's own servers (D93).
+        screen.addPreference(Preference(ctx).apply {
+            title = getString(R.string.homelab_title)
+            summary = getString(R.string.homelab_summary)
+            setOnPreferenceClickListener { askHowToAdd(true); true }
         })
 
         // Rules
@@ -129,9 +144,11 @@ class MainFragment : PreferenceFragmentCompat() {
         if (sims.size >= 2) {
             for ((id, name) in sims) {
                 rules.addPreference(rulePreference(ctx, Rules.simKey(id),
-                    getString(R.string.rule_mobile_sim, name), null))
+                    getString(R.string.rule_mobile_sim, name), null, getString(R.string.rule_same_mobile)))
             }
         }
+        rules.addPreference(rulePreference(ctx, Rules.ROAMING, getString(R.string.rule_roaming), null,
+            getString(R.string.rule_same_mobile)))
         rules.addPreference(rulePreference(ctx, Rules.WIFI_DEFAULT,
             getString(R.string.rule_wifi_default), getString(R.string.rule_wifi_default_summary)))
         rules.addPreference(SwitchPreferenceCompat(ctx).apply {
@@ -146,21 +163,35 @@ class MainFragment : PreferenceFragmentCompat() {
             }
         })
 
-        // Wi-Fi exceptions: saved networks with their own rule, and + to add one.
+        // Trusted networks (D92) and other Wi-Fi with its own rule, and + to add one.
         val exceptions = PreferenceCategory(ctx).apply { title = getString(R.string.exceptions_category) }
         screen.addPreference(exceptions)
         val saved = WifiNetworks.saved(ctx)
-        for (network in saved.filter { Rules.hasOwnRule(ctx, it.key) }) {
+        for (network in saved.filter { listed(ctx, it) }) {
+            val rule = RuleChoices.label(ctx, Rules.forNetwork(ctx, network.key))
             exceptions.addPreference(Preference(ctx).apply {
                 title = displayName(network)
-                summary = labelFor(ctx, Rules.get(ctx, network.key), ruleChoices(ctx))
-                setOnPreferenceClickListener { chooseException(network, isNew = false); true }
+                summary = if (!Trust.marked(ctx, network.key, network.open)) rule
+                else if (network.key == engine.networkKey && engine.trust.unproven) getString(TrustText.long(engine.trust))
+                else getString(R.string.trusted_with_rule, rule)
+                setOnPreferenceClickListener { open(network); true }
             })
         }
         exceptions.addPreference(Preference(ctx).apply {
             title = getString(R.string.exception_add)
             setIcon(R.drawable.ic_add)
             setOnPreferenceClickListener { askForException(); true }
+        })
+        exceptions.addPreference(SwitchPreferenceCompat(ctx).apply {
+            title = getString(R.string.mac_follows_title)
+            summary = getString(R.string.mac_follows_summary)
+            isPersistent = false
+            isChecked = Trust.macFollows(ctx)
+            setOnPreferenceChangeListener { _, on ->
+                Trust.setMacFollows(ctx, on as Boolean)
+                engine.trustChanged()
+                true
+            }
         })
         exceptions.addPreference(Preference(ctx).apply {
             summary = getString(R.string.rules_footer)
@@ -309,27 +340,43 @@ class MainFragment : PreferenceFragmentCompat() {
     private fun displayName(network: SavedWifi) =
         if (network.open) getString(R.string.wifi_open_name, network.name) else network.name
 
-    /** Lists the saved networks that don't have their own rule yet. */
+    private fun listed(ctx: Context, network: SavedWifi) =
+        Rules.hasOwnRule(ctx, network.key) || Trust.marked(ctx, network.key, network.open)
+
+    /** A network with a password has its own page; one without can't be trusted, only have a rule. */
+    private fun open(network: SavedWifi) {
+        if (network.open) chooseException(network, isNew = false)
+        else startActivity(NetworkActivity.intent(requireContext(), network))
+    }
+
+    /** Lists the saved networks that aren't in the list yet. */
     private fun askForException() {
         val ctx = requireContext()
         val saved = WifiNetworks.saved(ctx)
-        val candidates = saved.filterNot { Rules.hasOwnRule(ctx, it.key) }
+        val candidates = saved.filterNot { listed(ctx, it) }
         if (candidates.isEmpty()) {
             return toast(getString(if (saved.isEmpty()) R.string.exception_no_networks else R.string.exception_all_done))
         }
         AlertDialog.Builder(ctx)
             .setTitle(R.string.exception_pick_network)
             .setItems(candidates.map { displayName(it) }.toTypedArray()) { _, which ->
-                chooseException(candidates[which], isNew = true)
+                val network = candidates[which]
+                if (network.open) {
+                    chooseException(network, isNew = true)
+                } else {
+                    Trust.setTrusted(ctx, network.key, true)
+                    SamaNetworkApp.engine.trustChanged()
+                    open(network)
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
-    /** Picks the rule for one Wi-Fi exception, or removes it. */
+    /** Picks the rule for one Wi-Fi network without a password, or removes it. */
     private fun chooseException(network: SavedWifi, isNew: Boolean) {
         val ctx = requireContext()
-        val choices = ruleChoices(ctx)
+        val choices = RuleChoices.all(ctx)
         // A new exception suggests the first rule that differs from Wi-Fi's (usually No VPN).
         val wifiRule = Rules.get(ctx, Rules.WIFI_DEFAULT)
         val selected = if (isNew) {
@@ -369,82 +416,53 @@ class MainFragment : PreferenceFragmentCompat() {
             Tunnels.lastError != null -> getString(R.string.vpn_failed, Tunnels.lastError)
             engine.unreachable -> getString(R.string.vpn_unreachable, Tunnels.current ?: "")
             Tunnels.current != null -> getString(R.string.vpn_wireguard_on, Tunnels.current)
-            engine.alwaysOnPackage() != null -> appLabel(ctx, engine.alwaysOnPackage()!!)
+            engine.alwaysOnPackage() != null -> RuleChoices.appLabel(ctx, engine.alwaysOnPackage()!!)
             else -> getString(R.string.vpn_off)
         }
         return getString(R.string.status_line, network, vpn)
     }
 
-    /** A row that shows a network's rule and lets the person pick another. */
-    private fun rulePreference(ctx: Context, key: String, title: String, extra: String?) =
+    /**
+     * A row that shows a network's rule and lets the person pick another. [unset] is for networks
+     * that follow mobile data's rule until they have their own: what to call that choice.
+     */
+    private fun rulePreference(ctx: Context, key: String, title: String, extra: String?, unset: String? = null) =
         Preference(ctx).apply {
             this.title = title
-            val choices = ruleChoices(ctx)
-            val follows = key.startsWith("mobile:")
-            val current = if (follows && !Rules.hasOwnRule(ctx, key)) {
-                null // follows "Mobile data"
-            } else {
-                Rules.get(ctx, key)
-            }
-            val currentLabel = current?.let { c -> choices.firstOrNull { it.first == c }?.second }
-            summary = listOfNotNull(
-                currentLabel ?: (if (current == null) labelFor(ctx, Rules.forNetwork(ctx, key), choices) else null),
-                extra,
-            ).joinToString("\n")
+            val own = unset == null || Rules.hasOwnRule(ctx, key)
+            val current = if (own) Rules.get(ctx, key) else null
+            summary = listOfNotNull(current?.let { RuleChoices.label(ctx, it) } ?: unset, extra).joinToString("\n")
             setOnPreferenceClickListener {
-                val selected = choices.indexOfFirst { it.first == (current ?: Rules.forNetwork(ctx, key)) }
-                AlertDialog.Builder(ctx)
-                    .setTitle(title)
-                    .setSingleChoiceItems(choices.map { it.second }.toTypedArray(), selected) { d, which ->
-                        Rules.set(ctx, key, choices[which].first)
-                        SamaNetworkApp.engine.apply()
-                        d.dismiss()
-                        rebuild()
-                    }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
+                RuleChoices.ask(ctx, title, current, unset) { picked ->
+                    Rules.set(ctx, key, picked)
+                    SamaNetworkApp.engine.apply()
+                    rebuild()
+                }
                 true
             }
         }
 
-    private fun labelFor(ctx: Context, rule: String, choices: List<Pair<String, String>>) =
-        choices.firstOrNull { it.first == rule }?.second ?: getString(R.string.rule_none)
-
-    /** "No VPN", each WireGuard profile, then each installed VPN app. */
-    private fun ruleChoices(ctx: Context): List<Pair<String, String>> {
-        val list = mutableListOf(Rules.NONE to getString(R.string.rule_none))
-        Profiles.names(ctx).forEach { list += "wg:$it" to getString(R.string.rule_wireguard, it) }
-        ctx.packageManager.queryIntentServices(Intent(VpnService.SERVICE_INTERFACE), 0)
-            .map { it.serviceInfo.packageName }
-            .filter { it != ctx.packageName }
-            .distinct()
-            .sortedBy { appLabel(ctx, it).lowercase() }
-            .forEach { list += "app:$it" to getString(R.string.rule_app, appLabel(ctx, it)) }
-        return list
+    /** A homelab profile gets its own page; anything else has to be a WireGuard config. */
+    private fun received(name: String?, text: String) {
+        if (HomelabProfile.looksLikeOne(text)) startActivity(HomelabActivity.intent(requireContext(), text))
+        else askForProfile(name, text)
     }
 
-    private fun appLabel(ctx: Context, pkg: String): String =
-        try {
-            ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
-        } catch (e: Exception) {
-            pkg
-        }
-
-    private fun askHowToAdd() {
+    private fun askHowToAdd(homelab: Boolean) {
         val ctx = requireContext()
         val options = arrayOf(
             getString(R.string.profile_add_qr),
             getString(R.string.profile_add_qr_picture),
-            getString(R.string.profile_add_paste),
-            getString(R.string.profile_add_file),
+            getString(if (homelab) R.string.homelab_paste else R.string.profile_add_paste),
+            getString(if (homelab) R.string.homelab_file else R.string.profile_add_file),
         )
         AlertDialog.Builder(ctx)
-            .setTitle(R.string.profile_add)
+            .setTitle(if (homelab) R.string.homelab_title else R.string.profile_add)
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> scanQr.launch(Intent(ctx, ScanActivity::class.java))
                     1 -> openQrPicture.launch("image/*")
-                    2 -> askForProfile(null, "")
+                    2 -> if (homelab) askForHomelab() else askForProfile(null, "")
                     else -> openFile.launch(arrayOf("*/*"))
                 }
             }
@@ -460,8 +478,8 @@ class MainFragment : PreferenceFragmentCompat() {
         }
         when {
             text == null -> toast(getString(R.string.qr_none))
-            Profiles.problem(text) != null -> toast(getString(R.string.scan_not_wireguard))
-            else -> askForProfile(null, text)
+            HomelabProfile.looksLikeOne(text) || Profiles.problem(text) == null -> received(null, text)
+            else -> toast(getString(R.string.scan_not_wireguard))
         }
     }
 
@@ -478,7 +496,26 @@ class MainFragment : PreferenceFragmentCompat() {
         val text = bytes.decodeToString()
         val suggested = (uri.lastPathSegment ?: "").substringAfterLast('/').substringAfterLast(':')
             .removeSuffix(".conf").filter { it.isLetterOrDigit() || it in "_=+.-" }.take(15)
-        askForProfile(suggested, text)
+        received(suggested, text)
+    }
+
+    private fun askForHomelab() {
+        val ctx = requireContext()
+        val field = EditText(ctx).apply {
+            minLines = 6
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.homelab_title)
+            .setView(field)
+            .setPositiveButton(R.string.homelab_next) { _, _ ->
+                val text = field.text.toString()
+                if (HomelabProfile.looksLikeOne(text)) received(null, text)
+                else toast(getString(R.string.homelab_broken))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     /** Asks for a name (and the config text, when pasting), checks both, then saves. */

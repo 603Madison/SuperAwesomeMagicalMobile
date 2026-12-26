@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 20:24:05 -0500
+Subject: [PATCH] One random MAC address per network stays the default
+
+Change-Id: Ic8cceee21d98ee5df91d811b696dbe55f4985659
+
+diff --git a/libs/WifiTrackerLib/src/com/android/wifitrackerlib/StandardWifiEntry.java b/libs/WifiTrackerLib/src/com/android/wifitrackerlib/StandardWifiEntry.java
+index c715b0e..eba6bfe 100644
+--- a/libs/WifiTrackerLib/src/com/android/wifitrackerlib/StandardWifiEntry.java
++++ b/libs/WifiTrackerLib/src/com/android/wifitrackerlib/StandardWifiEntry.java
+@@ -609,7 +609,7 @@ public class StandardWifiEntry extends WifiEntry {
+                     return PRIVACY_RANDOMIZED_MAC;
+             }
+         } else {
+-            return PRIVACY_RANDOMIZATION_ALWAYS;
++            return PRIVACY_RANDOMIZED_MAC;
+         }
+     }
+ 
+@@ -628,11 +628,11 @@ public class StandardWifiEntry extends WifiEntry {
+     private static int translatePrivacyToWifiConfigurationValues(int privacyValue) {
+         switch (privacyValue) {
+             case PRIVACY_RANDOMIZED_MAC:
+-                return WifiConfiguration.RANDOMIZATION_PERSISTENT;
+-            case PRIVACY_DEVICE_MAC:
+-                return WifiConfiguration.RANDOMIZATION_NONE;
+-            default:
++                return WifiConfiguration.RANDOMIZATION_AUTO;
++            case PRIVACY_RANDOMIZATION_ALWAYS:
+                 return WifiConfiguration.RANDOMIZATION_ALWAYS;
++            default:
++                return WifiConfiguration.RANDOMIZATION_NONE;
+         }
+     }
+ 

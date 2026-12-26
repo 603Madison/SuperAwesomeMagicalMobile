@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 20:40:37 -0500
+Subject: [PATCH] panther: leave out carrier remote management (OMA-DM)
+
+Carrier Provisioning Service and its plugins let a carrier's server read and
+change phone settings over the network. The accounts built into it are for
+Sprint, Verizon and US Cellular. Verizon's app-directed SMS service, which
+can hide texts from the inbox and hand them to an app, goes too.
+
+My Verizon Services stays, because it sets the emergency address on Verizon.
+Wi-Fi calling, eSIM and carrier settings don't use the removed apps.
+
+Change-Id: I443d4fc9b1ee25820fee8ee6988fadcc6c0b2f13
+
+diff --git a/device-panther.mk b/device-panther.mk
+index cfce2d7..37941df 100644
+--- a/device-panther.mk
++++ b/device-panther.mk
+@@ -24,8 +24,6 @@ PRODUCT_PACKAGES += \
+     SystemUIGoogleOverlayVendorPantah
+ 
+ PRODUCT_PACKAGES += \
+-    DMServiceOverlayProductGs201 \
+-    DMServiceOverlayVendorPanther \
+     FrameworkResOverlayProductPanther \
+     FrameworkResOverlayVendorPanther \
+     HbmSVManagerOverlayProductPanther \
+diff --git a/panther/proprietary-files.txt b/panther/proprietary-files.txt
+index 86c69cb..e79d8ed 100644
+--- a/panther/proprietary-files.txt
++++ b/panther/proprietary-files.txt
+@@ -3,6 +3,10 @@
+ # SuperAwesomeMagicalMobile: Android System Intelligence (AiAi), Private Compute Services (Astrea),
+ # Now Playing (always-listening music detection) and the "OK Google" hotword apps are left out:
+ # they are Google services with no hardware role, and they run in the background.
++#
++# Also left out: carrier remote management (OMA-DM), which lets a carrier read and change phone settings
++# over the network, and Verizon's app-directed SMS service. The Wi-Fi calling, eSIM and carrier settings
++# apps stay, and so does My Verizon Services, which sets the emergency address on Verizon.
+ 
+ # product partition
+ 
+@@ -56,33 +60,16 @@ product/etc/sysconfig/pixel_experience_2022_midyear.xml
+ 
+ # Radio
+ product/etc/default-permissions/default-permissions_com.google.android.apps.carrier.carrierwifi.xml
+-product/etc/permissions/com.android.sdm.plugins.connmo.xml
+-product/etc/permissions/com.android.sdm.plugins.dcmo.xml
+-product/etc/permissions/com.android.sdm.plugins.diagmon.xml
+ product/etc/permissions/privapp-permissions_com.google.android.apps.carrier.carrierwifi.xml
+-product/lib/libdmengine.so;SYMLINK=product/priv-app/DMService/lib/arm/libdmengine.so
+-product/lib/libdmjavaplugin.so;SYMLINK=product/priv-app/DMService/lib/arm/libdmjavaplugin.so
+-product/lib64/libdmengine.so;SYMLINK=product/priv-app/DMService/lib/arm64/libdmengine.so
+-product/lib64/libdmjavaplugin.so;SYMLINK=product/priv-app/DMService/lib/arm64/libdmjavaplugin.so
+ product/priv-app/CarrierSettings/CarrierSettings.apk;PRESIGNED
+ product/priv-app/CarrierWifi/CarrierWifi.apk;PRESIGNED
+-product/priv-app/ConnMO/ConnMO.apk
+-product/priv-app/DCMO/DCMO.apk
+-product/priv-app/DMService/DMService.apk
+-product/priv-app/DiagMon/DiagMon.apk
+ product/priv-app/EuiccGoogle/EuiccGoogle.apk;PRESIGNED
+ product/priv-app/TetheringEntitlement/TetheringEntitlement.apk
+ 
+ # VZW
+ product/app/VZWAPNLib/VZWAPNLib.apk;PRESIGNED
+-product/etc/permissions/com.android.omadm.service.xml
+-product/etc/permissions/com.google.omadm.trigger.xml
+ product/etc/permissions/com.verizon.apn.xml
+-product/etc/permissions/com.verizon.services.xml
+ product/etc/permissions/features-verizon.xml
+-product/etc/sysconfig/allowlist_com.android.omadm.service.xml
+-product/priv-app/AppDirectedSMSService/AppDirectedSMSService.apk;PRESIGNED
+-product/priv-app/OemDmTrigger/OemDmTrigger.apk
+ product/priv-app/WfcActivation/WfcActivation.apk;PRESIGNED
+ 
+ # system_ext partition

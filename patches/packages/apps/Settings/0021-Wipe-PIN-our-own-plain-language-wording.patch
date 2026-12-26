@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 13:34:22 -0500
+Subject: [PATCH] Wipe PIN: our own plain-language wording
+
+Change-Id: I01758254e232ce131745bb5cd1c1df03044c2fb8
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index c3e999ec7a..9f90935949 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -183,7 +183,7 @@
+     <string name="user_settings_send_censored_notifications_to_current_summary">When someone else is using the phone and you are still signed in, they see that you got a notification. They see only your name, the app and the time, never what it says.</string>
+ 
+     <!-- Duress PIN and password: entering one wipes the phone [GrapheneOS port] -->
+-    <string name="duress_pwd_pref_title">Emergency wipe PIN</string>
++    <string name="duress_pwd_pref_title">Wipe PIN</string>
+     <string name="duress_pwd_description">"A second PIN and password that erase this phone.
+ 
+ If someone forces you to unlock your phone, type this one instead of your real one. It works anywhere the phone asks for your PIN or password.
+@@ -194,27 +194,27 @@ What happens right away:
+ • The phone turns off.
+ 
+ This is off until you set it up. You need both a PIN and a password, so it works whichever one the phone asks for."</string>
+-    <string name="duress_pwd_enter_pin">Emergency wipe PIN</string>
++    <string name="duress_pwd_enter_pin">Wipe PIN</string>
+     <string name="duress_pwd_confirm_pin">Type the PIN again</string>
+-    <string name="duress_pwd_enter_password">Emergency wipe password</string>
++    <string name="duress_pwd_enter_password">Wipe password</string>
+     <string name="duress_pwd_confirm_password">Type the password again</string>
+-    <string name="duress_pwd_action_add">Set up emergency wipe</string>
++    <string name="duress_pwd_action_add">Set up the wipe PIN</string>
+     <string name="duress_pwd_add_button">Set up</string>
+-    <string name="duress_pwd_toast_added">Emergency wipe is on</string>
+-    <string name="duress_pwd_toast_updated">Emergency wipe PIN and password changed</string>
++    <string name="duress_pwd_toast_added">The wipe PIN is on</string>
++    <string name="duress_pwd_toast_updated">Wipe PIN and password changed</string>
+     <string name="duress_pwd_update_button">Change</string>
+     <string name="duress_pwd_cancel_button">Cancel</string>
+     <string name="duress_pwd_proceed_button">I understand, turn it on</string>
+     <string name="duress_pwd_delete_button">Turn off</string>
+     <string name="duress_pwd_action_update">Change PIN and password</string>
+-    <string name="duress_pwd_action_delete">Turn off emergency wipe</string>
+-    <string name="duress_pwd_action_delete_confirmation">Turn off emergency wipe? The wipe PIN and password will stop working.</string>
++    <string name="duress_pwd_action_delete">Turn off the wipe PIN</string>
++    <string name="duress_pwd_action_delete_confirmation">Turn off the wipe PIN? The PIN and its password will stop working.</string>
+     <string name="duress_pwd_save_warning_title">This can\'t be undone</string>
+     <string name="duress_pwd_save_warning_text">"Typing this PIN or password erases the phone immediately. It won\'t ask \"are you sure?\".
+ 
+ Pick something you would never type by accident, and very different from your real PIN. Make sure you have a backup."</string>
+-    <string name="duress_pwd_save_error">Emergency wipe was not saved.\n\nDetails:\n%1$s</string>
+-    <string name="duress_pwd_delete_error">Emergency wipe was not turned off.\n\nDetails:\n%1$s</string>
++    <string name="duress_pwd_save_error">The wipe PIN was not saved.\n\nDetails:\n%1$s</string>
++    <string name="duress_pwd_delete_error">The wipe PIN was not turned off.\n\nDetails:\n%1$s</string>
+     <string name="duress_pwd_error_dialog_dismiss">Close</string>
+     <string name="duress_pwd_same_as_real">This is your real PIN or password. Pick a different one.</string>
+ </resources>
+diff --git a/src/com/android/settings/security/DuressPasswordSetupActivity.java b/src/com/android/settings/security/DuressPasswordSetupActivity.java
+index 4ab0c76d6c..99e45c92c4 100644
+--- a/src/com/android/settings/security/DuressPasswordSetupActivity.java
++++ b/src/com/android/settings/security/DuressPasswordSetupActivity.java
+@@ -137,7 +137,7 @@ public class DuressPasswordSetupActivity extends DuressPasswordActivity
+         LockscreenCredential password = DuressCredentialType.PASSWORD.createCredential(this);
+         LockPatternUtils lockPatternUtils = getLockPatternUtils();
+ 
+-        // The real credential always wins, so an identical emergency one would never do anything.
++        // The real credential always wins, so an identical wipe one would never do anything.
+         for (DuressCredentialType ct : DuressCredentialType.values()) {
+             EditText ed = requireViewById(ct.mainInputId);
+             if (ct.createCredential(this).equals(userCredential)) {

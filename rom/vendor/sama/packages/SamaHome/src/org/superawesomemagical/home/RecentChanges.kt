@@ -3,8 +3,10 @@
 
 package org.superawesomemagical.home
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -16,30 +18,56 @@ import org.json.JSONObject
  * names and values for each change, and putting a setting back to what it was.
  */
 object RecentChanges {
+    private const val APN = "apn"
+
     data class Change(
         val time: Long, val table: String, val name: String,
-        val old: String?, val new: String?, val pkg: String?,
-    )
+        val old: String?, val new: String?, val pkg: String?, val id: String? = null,
+    ) {
+        /** Every setting can go back. An APN change only if the Settings app kept the old one. */
+        val canUndo get() = table != APN || id != null
+    }
 
     /** Newest first. Empty if the history can't be read. */
     fun load(context: Context): List<Change> = try {
         val result = context.contentResolver.call(
             Settings.AUTHORITY, "SAMA_GET_SETTINGS_HISTORY", null, null)
         val array = JSONArray(result?.getString("history") ?: "[]")
-        (0 until array.length()).map { array.getJSONObject(it).toChange() }.reversed()
+        (0 until array.length()).map { array.getJSONObject(it).toChange() }
+            .filterNot { automatic(it) }.reversed()
     } catch (e: Exception) {
         android.util.Log.w("SamaRecentChanges", "Couldn't read the settings history", e)
         emptyList()
     }
 
+    /** Private DNS that follows a trusted network (D92): it switches by itself, all day long. */
+    private fun automatic(change: Change) =
+        change.pkg == "org.superawesomemagical.network" && change.name.startsWith("private_dns_")
+
     private fun JSONObject.toChange() = Change(
         getLong("time"), getString("table"), getString("name"),
         if (isNull("old")) null else getString("old"),
         if (isNull("new")) null else getString("new"),
-        if (isNull("package")) null else getString("package"))
+        if (isNull("package")) null else getString("package"),
+        if (isNull("id")) null else getString("id"))
 
-    /** Puts the setting back to its old value. */
-    fun undo(context: Context, change: Change): Boolean = try {
+    /** Puts the change back and says whether that worked, possibly a moment later. */
+    fun undo(context: Context, change: Change, done: (Boolean) -> Unit) {
+        if (change.table == APN) undoApn(context, change, done)
+        else done(undoSetting(context, change))
+    }
+
+    /** The Settings app puts APNs back itself: only it has the old one, password included. */
+    private fun undoApn(context: Context, change: Change, done: (Boolean) -> Unit) {
+        val intent = Intent().setClassName(
+            "com.android.settings", "com.android.settings.network.apn.SamaApnUndoReceiver")
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra("id", change.id)
+        context.sendOrderedBroadcast(intent, null, object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) = done(resultCode == 1)
+        }, null, 0, null, null)
+    }
+
+    private fun undoSetting(context: Context, change: Change): Boolean = try {
         val cr = context.contentResolver
         when (change.table) {
             "global" -> Settings.Global.putString(cr, change.name, change.old)
@@ -53,6 +81,7 @@ object RecentChanges {
 
     /** "Mobile data speed limit". Per-SIM settings (mobile_data2) drop their number. */
     fun title(change: Change): String {
+        if (change.table == APN) return "APN: " + change.name
         val base = change.name.trimEnd { it.isDigit() }.removeSuffix("_")
         return TITLES[change.name] ?: TITLES[base] ?: change.name.replace('_', ' ')
             .replaceFirstChar { it.uppercase() }
@@ -60,7 +89,20 @@ object RecentChanges {
 
     /** "Off → 1 Mbps". */
     fun describe(context: Context, change: Change) =
-        value(context, change, change.old) + "  →  " + value(context, change, change.new)
+        if (change.table == APN) describeApn(change.old.orEmpty(), change.new.orEmpty())
+        else value(context, change, change.old) + "  →  " + value(context, change, change.new)
+
+    /** One line per thing that changed: "Port: 80  →  8080". */
+    internal fun describeApn(old: String, new: String): String {
+        val before = old.lines()
+        val after = new.lines()
+        if (before.size != after.size) return "$old  →  $new"
+        return before.zip(after).joinToString("\n") { (a, b) ->
+            val label = a.substringBefore(": ", "")
+            if (label.isNotEmpty() && b.startsWith("$label: ")) "$a  →  ${b.removePrefix("$label: ")}"
+            else "$a  →  $b"
+        }
+    }
 
     /** "3:12 PM · by Settings", or "Yesterday 9:40 AM · by Android System". */
     fun detail(context: Context, change: Change): String {
@@ -161,14 +203,15 @@ object RecentChanges {
         "location_mode" to "Location",
         "lock_screen_show_notifications" to "Notifications on the lock screen",
         "lock_screen_allow_private_notifications" to "Private notifications on the lock screen",
-        "accessibility_display_daltonizer_enabled" to "Colour correction",
-        "accessibility_display_daltonizer" to "Colour correction type",
-        "accessibility_display_inversion_enabled" to "Colour inversion",
+        "accessibility_display_daltonizer_enabled" to "Color correction",
+        "accessibility_display_daltonizer" to "Color correction type",
+        "accessibility_display_inversion_enabled" to "Color inversion",
         "notification_badging" to "App icon badges",
         "default_input_method" to "Keyboard",
         "doze_always_on" to "Always-on display",
         "screensaver_enabled" to "Screen saver",
         "sama_lockscreen_greeting" to "Lock screen greeting",
+        "sama_lockscreen_next_up" to "Next up on the lock screen",
         "screen_off_timeout" to "Screen timeout",
         "font_scale" to "Text size",
         "accelerometer_rotation" to "Auto-rotate",
@@ -178,6 +221,6 @@ object RecentChanges {
         "dtmf_tone" to "Dial pad tones",
         "lockscreen_sounds_enabled" to "Screen lock sound",
         "vibrate_when_ringing" to "Vibrate for calls",
-        "sama_color_scheme" to "Colour scheme",
+        "sama_color_scheme" to "Color scheme",
     )
 }

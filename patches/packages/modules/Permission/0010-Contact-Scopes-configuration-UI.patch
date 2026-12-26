@@ -1,0 +1,885 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sun, 28 May 2023 20:48:40 +0300
+Subject: [PATCH] Contact Scopes configuration UI
+
+
+diff --git a/PermissionController/AndroidManifest.xml b/PermissionController/AndroidManifest.xml
+index 0112c15b1..b78fa383a 100644
+--- a/PermissionController/AndroidManifest.xml
++++ b/PermissionController/AndroidManifest.xml
+@@ -765,6 +765,12 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity
++            android:name="com.android.permissioncontroller.cscopes.ContactScopesActivity"
++            android:theme="@style/Theme.PermissionController.Settings.Expressive.FilterTouches"
++            android:permission="android.permission.WRITE_SECURE_SETTINGS"
++            android:exported="true" />
++
+         <service
+             android:name="com.android.permissioncontroller.permission.service.DeviceStateAppFunctionService"
+             android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
+diff --git a/PermissionController/res/drawable/ic_cscopes_contact.xml b/PermissionController/res/drawable/ic_cscopes_contact.xml
+new file mode 100644
+index 000000000..f10e2a3ec
+--- /dev/null
++++ b/PermissionController/res/drawable/ic_cscopes_contact.xml
+@@ -0,0 +1,11 @@
++<!-- "person" from Material Symbols -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960"
++    android:tint="?android:attr/colorControlNormal">
++  <path
++      android:fillColor="@android:color/white"
++      android:pathData="M480,480Q414,480 367,433Q320,386 320,320Q320,254 367,207Q414,160 480,160Q546,160 593,207Q640,254 640,320Q640,386 593,433Q546,480 480,480ZM160,800L160,688Q160,654 177.5,625.5Q195,597 224,582Q286,551 350,535.5Q414,520 480,520Q546,520 610,535.5Q674,551 736,582Q765,597 782.5,625.5Q800,654 800,688L800,800L160,800ZM240,720L720,720L720,688Q720,677 714.5,668Q709,659 700,654Q646,627 591,613.5Q536,600 480,600Q424,600 369,613.5Q314,627 260,654Q251,659 245.5,668Q240,677 240,688L240,720ZM480,400Q513,400 536.5,376.5Q560,353 560,320Q560,287 536.5,263.5Q513,240 480,240Q447,240 423.5,263.5Q400,287 400,320Q400,353 423.5,376.5Q447,400 480,400ZM480,320Q480,320 480,320Q480,320 480,320Q480,320 480,320Q480,320 480,320Q480,320 480,320Q480,320 480,320Q480,320 480,320Q480,320 480,320ZM480,720L480,720Q480,720 480,720Q480,720 480,720Q480,720 480,720Q480,720 480,720Q480,720 480,720Q480,720 480,720Q480,720 480,720Q480,720 480,720L480,720L480,720Z"/>
++</vector>
+diff --git a/PermissionController/res/drawable/ic_cscopes_email.xml b/PermissionController/res/drawable/ic_cscopes_email.xml
+new file mode 100644
+index 000000000..cde7d4c3e
+--- /dev/null
++++ b/PermissionController/res/drawable/ic_cscopes_email.xml
+@@ -0,0 +1,11 @@
++<!-- alternate_email from Material Symbols -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960"
++    android:tint="?android:attr/colorControlNormal">
++  <path
++      android:fillColor="@android:color/white"
++      android:pathData="M480,880Q398,880 325,848.5Q252,817 197.5,762.5Q143,708 111.5,635Q80,562 80,480Q80,397 111.5,324.5Q143,252 197.5,197.5Q252,143 325,111.5Q398,80 480,80Q563,80 635.5,111.5Q708,143 762.5,197.5Q817,252 848.5,324.5Q880,397 880,480L880,538Q880,597 839.5,638.5Q799,680 740,680Q704,680 673,664Q642,648 622,622Q595,649 558.5,664.5Q522,680 480,680Q397,680 338.5,621.5Q280,563 280,480Q280,397 338.5,338.5Q397,280 480,280Q563,280 621.5,338.5Q680,397 680,480L680,538Q680,567 698,583.5Q716,600 740,600Q764,600 782,583.5Q800,567 800,538L800,480Q800,349 705.5,254.5Q611,160 480,160Q349,160 254.5,254.5Q160,349 160,480Q160,611 254.5,705.5Q349,800 480,800L680,800L680,880L480,880ZM480,600Q530,600 565,565Q600,530 600,480Q600,430 565,395Q530,360 480,360Q430,360 395,395Q360,430 360,480Q360,530 395,565Q430,600 480,600Z"/>
++</vector>
+diff --git a/PermissionController/res/drawable/ic_cscopes_label.xml b/PermissionController/res/drawable/ic_cscopes_label.xml
+new file mode 100644
+index 000000000..f53bc8fed
+--- /dev/null
++++ b/PermissionController/res/drawable/ic_cscopes_label.xml
+@@ -0,0 +1,12 @@
++<!-- "label" from Material Symbols -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960"
++    android:tint="?android:attr/colorControlNormal"
++    android:autoMirrored="true">
++  <path
++      android:fillColor="@android:color/white"
++      android:pathData="M840,480L666,726Q655,742 637.5,751Q620,760 600,760L200,760Q167,760 143.5,736.5Q120,713 120,680L120,280Q120,247 143.5,223.5Q167,200 200,200L600,200Q620,200 637.5,209Q655,218 666,234L840,480ZM742,480L600,280Q600,280 600,280Q600,280 600,280L200,280Q200,280 200,280Q200,280 200,280L200,680Q200,680 200,680Q200,680 200,680L600,680Q600,680 600,680Q600,680 600,680L742,480ZM200,480L200,680Q200,680 200,680Q200,680 200,680L200,680Q200,680 200,680Q200,680 200,680L200,280Q200,280 200,280Q200,280 200,280L200,280Q200,280 200,280Q200,280 200,280L200,480Z"/>
++</vector>
+diff --git a/PermissionController/res/drawable/ic_cscopes_number.xml b/PermissionController/res/drawable/ic_cscopes_number.xml
+new file mode 100644
+index 000000000..5937db4d2
+--- /dev/null
++++ b/PermissionController/res/drawable/ic_cscopes_number.xml
+@@ -0,0 +1,11 @@
++<!-- "call" from Material Symbols -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960"
++    android:tint="?android:attr/colorControlNormal">
++  <path
++      android:fillColor="@android:color/white"
++      android:pathData="M798,840Q669,840 546.5,782.5Q424,725 329.5,630.5Q235,536 177.5,413.5Q120,291 120,162Q120,144 132,132Q144,120 162,120L324,120Q338,120 349,129Q360,138 362,152L388,292Q390,306 387.5,317.5Q385,329 376,338L279,436Q321,508 384.5,571Q448,634 524,680L618,586Q627,577 641.5,572.5Q656,568 670,570L808,598Q822,601 831,611.5Q840,622 840,636L840,798Q840,816 828,828Q816,840 798,840ZM241,360L307,294Q307,294 307,294Q307,294 307,294L290,200Q290,200 290,200Q290,200 290,200L201,200Q201,200 201,200Q201,200 201,200Q206,241 215,281Q224,321 241,360ZM599,718Q638,735 678.5,745Q719,755 760,758Q760,758 760,758Q760,758 760,758L760,670Q760,670 760,670Q760,670 760,670L666,651Q666,651 666,651Q666,651 666,651L599,718ZM241,360Q241,360 241,360Q241,360 241,360Q241,360 241,360Q241,360 241,360L241,360Q241,360 241,360Q241,360 241,360L241,360Q241,360 241,360Q241,360 241,360L241,360ZM599,718L599,718Q599,718 599,718Q599,718 599,718L599,718Q599,718 599,718Q599,718 599,718L599,718Q599,718 599,718Q599,718 599,718Q599,718 599,718Q599,718 599,718Z"/>
++</vector>
+diff --git a/PermissionController/res/navigation/nav_graph.xml b/PermissionController/res/navigation/nav_graph.xml
+index 667a6bd73..8b3f19907 100644
+--- a/PermissionController/res/navigation/nav_graph.xml
++++ b/PermissionController/res/navigation/nav_graph.xml
+@@ -195,4 +195,9 @@
+         android:name="com.android.permissioncontroller.sscopes.StorageScopesWrapperFragment"
+         android:label="StorageScopes"/>
+ 
++    <fragment
++        android:id="@+id/contact_scopes"
++        android:name="com.android.permissioncontroller.cscopes.ContactScopesWrapperFragment"
++        android:label="ContactScopes"/>
++
+ </navigation>
+diff --git a/PermissionController/res/values/strings_cscopes.xml b/PermissionController/res/values/strings_cscopes.xml
+new file mode 100644
+index 000000000..8560f9124
+--- /dev/null
++++ b/PermissionController/res/values/strings_cscopes.xml
+@@ -0,0 +1,54 @@
++<resources>
++    <string name="contact_scopes">Contact Scopes</string>
++    <string name="setup_contact_scopes">Setup Contact Scopes</string>
++
++    <string name="cscopes_enable">Enable Contact Scopes</string>
++    <string name="cscopes_toast_all_contacts_permissions_denied">Contacts permission is now denied</string>
++    <string name="cscopes_turn_off">Turn off</string>
++    <string name="cscopes_turn_off_confirmation">Turn off Contact Scopes? All added scopes will be removed.</string>
++
++    <string name="cscopes_btn_add_label">Label</string>
++    <string name="cscopes_btn_add_contact">Contact</string>
++    <string name="cscopes_btn_add_number">Number</string>
++    <string name="cscopes_btn_add_email">Email</string>
++
++    <string name="cscopes_labels">Labels</string>
++    <string name="cscopes_contacts">Contacts</string>
++    <string name="cscopes_numbers">Numbers</string>
++    <string name="cscopes_emails">Emails</string>
++
++    <string name="cscope_group_open">Open</string>
++    <string name="cscope_group_add_to_scopes">Add to the list of scopes</string>
++
++    <string name="cscope_btn_remove">Remove</string>
++
++    <string name="cscope_missing_item">Missing item, ID %1$s</string>
++
++    <string name="cscopes_pick_label">Pick a label</string>
++    <string name="cscopes_create_label">Create label</string>
++
++    <string name="cscopes_toast_contacts_app_not_found">Contacts app not found</string>
++    <plurals name="cscopes_toast_unknown_scope">
++        <item quantity="one">Unknown scope %1$s</item>
++        <item quantity="other">One or more of scopes is unknown: %1$s</item>
++    </plurals>
++    <string name="cscopes_toast_already_added">This scope is already added</string>
++
++    <string name="cscopes_disabled_footer">
++"Enabling Contact Scopes will make this app assume that it has the Contacts permission, despite not actually having it.
++
++It will not be able to access any contacts or to create new ones."
++    </string>
++    <string name="cscopes_empty_footer">
++"This app is not able to access any contacts or to create new ones (unless you've allowed it the Contacts permission in some other way).
++
++Optionally, you can allow this app read-only access to specific contacts data, contacts, or groups of contacts (labels)."
++    </string>
++
++    <string name="cscopes_settings">Settings</string>
++    <string name="cscopes_settings_dismiss">Dismiss</string>
++    <string name="cscopes_allow_custom_contacts_app">Allow to use a custom Contacts app for picking scopes</string>
++
++    <string name="cscopes_allow_contacts_permission_blocked_msg">Turn off Contact Scopes before allowing the Contacts permission.</string>
++
++</resources>
+diff --git a/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesActivity.kt b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesActivity.kt
+new file mode 100644
+index 000000000..2ccf09d60
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesActivity.kt
+@@ -0,0 +1,8 @@
++package com.android.permissioncontroller.cscopes
++
++import com.android.permissioncontroller.R
++import com.android.permissioncontroller.ext.PackageExtraConfigActivity
++
++class ContactScopesActivity : PackageExtraConfigActivity() {
++    override fun getNavGraphStart() = R.id.contact_scopes
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesFragment.kt b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesFragment.kt
+new file mode 100644
+index 000000000..76758807b
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesFragment.kt
+@@ -0,0 +1,506 @@
++package com.android.permissioncontroller.cscopes
++
++import android.app.Activity
++import android.content.ActivityNotFoundException
++import android.content.Context
++import android.content.Intent
++import android.content.pm.GosPackageState
++import android.content.pm.GosPackageStateFlag
++import android.ext.cscopes.ContactScope
++import android.ext.cscopes.ContactScopesApi
++import android.ext.cscopes.ContactScopesApi.SCOPED_CONTACTS_PROVIDER_AUTHORITY
++import android.ext.cscopes.ContactScopesStorage
++import android.ext.cscopes.ContactsGroup
++import android.net.Uri
++import android.os.Bundle
++import android.provider.ContactsContract
++import android.util.SparseArray
++import android.view.Menu
++import android.view.MenuInflater
++import android.view.MenuItem
++import androidx.activity.result.ActivityResultLauncher
++import androidx.activity.result.contract.ActivityResultContract
++import androidx.appcompat.app.AlertDialog
++import androidx.core.view.MenuProvider
++import androidx.preference.PreferenceCategory
++import com.android.permissioncontroller.R
++import com.android.permissioncontroller.cscopes.ContactScopesUtils.maybeSpecifyPackage
++import com.android.permissioncontroller.ext.PackageExtraConfigFragment
++import com.android.permissioncontroller.ext.PreferenceWithImageButton
++import com.android.permissioncontroller.ext.addMenuItem
++import com.android.permissioncontroller.ext.addOrRemove
++import com.android.permissioncontroller.ext.createCategory
++import com.android.permissioncontroller.ext.createFooterPreference
++import com.android.permissioncontroller.permission.ui.handheld.pressBack
++import com.android.settingslib.widget.ActionButtonsPreference
++import com.android.settingslib.widget.FooterPreference
++import com.android.settingslib.widget.MainSwitchPreference
++import java.util.function.Function
++
++class ContactScopesFragment : PackageExtraConfigFragment(), MenuProvider {
++    lateinit var mainSwitch: MainSwitchPreference
++    lateinit var actionButtons: ActionButtonsPreference
++
++    lateinit var categories: Array<PreferenceCategory>
++
++    lateinit var footer: FooterPreference
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++
++        mainSwitch = MainSwitchPreference(context_).apply {
++            setTitle(R.string.cscopes_enable)
++            setOnPreferenceChangeListener { _, newValue ->
++                if (newValue == true) {
++                    setContactScopesEnabled(true)
++                }
++                true
++            }
++        }
++
++        actionButtons = ActionButtonsPreference(context).apply {
++            setButton1Text(R.string.cscopes_btn_add_label)
++            setButton1Icon(R.drawable.ic_cscopes_label)
++            setButton1OnClickListener { _ ->
++                showContactGroupListDialog()
++            }
++
++            setButton2Text(R.string.cscopes_btn_add_contact)
++            setButton2Icon(R.drawable.ic_cscopes_contact)
++            setButton2OnClickListener {
++                launchPicker(ContactScope.TYPE_CONTACT)
++            }
++
++            setButton3Text(R.string.cscopes_btn_add_number)
++            setButton3Icon(R.drawable.ic_cscopes_number)
++            setButton3OnClickListener {
++                launchPicker(ContactScope.TYPE_NUMBER)
++            }
++
++            setButton4Text(R.string.cscopes_btn_add_email)
++            setButton4Icon(R.drawable.ic_cscopes_email)
++            setButton4OnClickListener {
++                launchPicker(ContactScope.TYPE_EMAIL)
++            }
++        }
++
++        categories = arrayOf(
++            createScopeTypeCategory(ContactScope.TYPE_GROUP, R.string.cscopes_labels),
++            createScopeTypeCategory(ContactScope.TYPE_CONTACT, R.string.cscopes_contacts),
++            createScopeTypeCategory(ContactScope.TYPE_NUMBER, R.string.cscopes_numbers),
++            createScopeTypeCategory(ContactScope.TYPE_EMAIL, R.string.cscopes_emails),
++        )
++
++        footer = createFooterPreference()
++
++        requireActivity().addMenuProvider(this, this)
++
++        update()
++    }
++
++    private fun createScopeTypeCategory(type: Int, label: Int): PreferenceCategory {
++        return createCategory(label).apply {
++            key = type.toString()
++        }
++    }
++
++    override fun update() {
++        val gosPackageState = getGosPackageState()
++        val enabled = gosPackageState.hasFlag(GosPackageStateFlag.CONTACT_SCOPES_ENABLED)
++
++        addOrRemove(mainSwitch, !enabled)
++        if (!enabled) {
++            mainSwitch.isChecked = false
++        }
++
++        addOrRemove(actionButtons, enabled)
++
++        categories.forEach { addOrRemove(it, enabled) }
++
++        if (enabled) {
++            updateCategories()
++        }
++
++        var footerSummary = 0
++
++        if (enabled) {
++            if (ContactScopesStorage.isEmpty(gosPackageState)) {
++                footerSummary = R.string.cscopes_empty_footer
++            }
++        } else {
++            footerSummary = R.string.cscopes_disabled_footer
++        }
++
++        if (footerSummary != 0) {
++            footer.setSummary(footerSummary)
++            footer.setLearnMoreAction {
++                val link = "https://grapheneos.org/usage#contact-scopes"
++                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
++            }
++        }
++
++        addOrRemove(footer, footerSummary != 0)
++
++        requireActivity().invalidateMenu()
++    }
++
++    fun updateCategories() {
++        val model = callScopedContactsProvider(ContactScopesApi.METHOD_GET_VIEW_MODEL, arg = pkgName)
++
++        if (model == null) {
++            pressBack()
++            return
++        }
++
++        for (category in categories) {
++            category.removeAll()
++
++            val typeStr: String = category.key
++            val scopes = model.getParcelableArrayList(typeStr, ContactScope::class.java)
++
++            category.isVisible = scopes != null
++
++            if (scopes == null) {
++                continue
++            }
++
++            val type = typeStr.toInt()
++
++            for (scope in scopes) {
++                PreferenceWithImageButton(context).apply {
++                    val scopeId = scope.id
++                    val scopeTitle = scope.title
++                    if (scopeTitle != null) {
++                        title = scopeTitle
++                        scope.summary?.let { summary = it }
++                    } else {
++                        title = getString(R.string.cscope_missing_item, scopeId)
++                    }
++                    setupButton(R.drawable.ic_item_remove, getText(R.string.cscope_btn_remove)) {
++                        removeScope(type, scopeId)
++                    }
++                    val detailsUri = scope.detailsUri
++                    if (detailsUri != null) {
++                        setOnPreferenceClickListener {
++                            if (type == ContactScope.TYPE_GROUP) {
++                                openGroup(scopeId)
++                            } else {
++                                launchIntentView(detailsUri, ContactsContract.Contacts.CONTENT_ITEM_TYPE)
++                            }
++                            true
++                        }
++                    } else {
++                        isSelectable = false
++                    }
++                    key = "${type}_${scopeId}"
++                }.let {
++                    category.addPreference(it)
++                }
++            }
++        }
++    }
++
++    fun openGroup(id: Long) {
++        val uri = ContactsContract.Groups.CONTENT_URI.buildUpon()
++                .appendPath(id.toString()).build()
++        launchIntentView(uri, ContactsContract.Groups.CONTENT_ITEM_TYPE)
++    }
++
++    fun launchIntentView(uri: Uri, type: String) {
++        Intent(Intent.ACTION_VIEW).run {
++            setDataAndType(uri, type)
++            maybeSpecifyPackage(context_, this)
++            startContactsActivityOrToast(this)
++        }
++    }
++
++    fun onPickerResult(type: Int, intent: Intent?) {
++        if (intent == null) {
++            return
++        }
++
++        val uris: List<Uri> = run {
++            val clipData = intent.clipData
++            if (clipData != null) {
++                val list = ArrayList<Uri>(clipData.itemCount)
++                for (i in 0 until clipData.itemCount) {
++                    val uri = clipData.getItemAt(i).uri ?: continue
++                    list.add(uri)
++                }
++                list
++            } else {
++                val uri = intent.data ?: return@onPickerResult
++                listOf(uri)
++            }
++        }
++
++        val ids = getIdsFromUris(type, uris)
++
++        if (ids == null) {
++            val template = resources.getQuantityText(R.plurals.cscopes_toast_unknown_scope, uris.size).toString()
++            val text = String.format(template, uris.joinToString())
++            toastManager.showToast(text)
++            return
++        }
++
++        updateStorage { css ->
++            var res = false
++            for (id in ids) {
++                if (css.count >= ContactScopesStorage.MAX_COUNT_PER_PACKAGE) {
++                    toastManager.showToast(R.string.scopes_list_is_full)
++                    break
++                }
++                if (addScope(css, type, id)) {
++                    res = true
++                }
++            }
++            res
++        }
++    }
++
++    fun getIdsFromUris(type: Int, uris: List<Uri>): LongArray? {
++         when (type) {
++            ContactScope.TYPE_CONTACT -> {
++                val args = Bundle().apply {
++                    putParcelableArray(ContactScopesApi.KEY_URIS, uris.toTypedArray())
++                }
++                val res = callScopedContactsProvider(ContactScopesApi.METHOD_GET_IDS_FROM_URIS, args)
++                if (res == null) {
++                    return null
++                }
++                return res.getLongArray(ContactScopesApi.KEY_IDS)!!
++            }
++            ContactScope.TYPE_NUMBER, ContactScope.TYPE_EMAIL -> {
++                return uris.map {
++                    it.lastPathSegment!!.toLong()
++                }.toLongArray()
++            }
++            else -> error(type)
++        }
++    }
++
++    fun callScopedContactsProvider(method: String, args: Bundle? = null, arg: String? = null): Bundle? {
++        return context_.contentResolver.call(SCOPED_CONTACTS_PROVIDER_AUTHORITY, method, arg, args)
++    }
++
++    fun addScope(css: ContactScopesStorage, type: Int, id: Long): Boolean {
++        check(css.count < ContactScopesStorage.MAX_COUNT_PER_PACKAGE)
++        return css.add(type, id)
++    }
++
++    fun removeScope(type: Int, id: Long) {
++        updateStorage {
++            val res = it.remove(type, id)
++            if (!res) {
++                // GosPackageState was racily modified elsewhere
++                update()
++            }
++            res
++        }
++    }
++
++    fun notifyContentObservers() {
++        val i = Intent(ContactScopesApi.ACTION_NOTIFY_CONTENT_OBSERVERS)
++        i.`package` = pkgName
++        context_.sendBroadcast(i)
++    }
++
++    fun updateStorage(action: Function<ContactScopesStorage, Boolean>) {
++        val packageState = getGosPackageState()
++        val css = ContactScopesStorage.deserialize(packageState)
++
++        if (!action.apply(css)) {
++            return
++        }
++
++        packageState.createEditor(pkgName, context_.user).run {
++            setContactScopes(css.serialize())
++            applyOrPressBack()
++        }
++
++        notifyContentObservers()
++    }
++
++    fun setContactScopesEnabled(enabled: Boolean) {
++        if (enabled) {
++            if (ContactScopesUtils.revokeContactPermissions(context_, pkgName)) {
++                toastManager.showToast(R.string.cscopes_toast_all_contacts_permissions_denied)
++            }
++        }
++
++        GosPackageState.edit(pkgName, context_.user).run {
++            setFlagState(GosPackageStateFlag.CONTACT_SCOPES_ENABLED, enabled)
++            setContactScopes(null)
++            setKillUidAfterApply(!enabled)
++            setNotifyUidAfterApply(true)
++            applyOrPressBack()
++        }
++    }
++
++    fun showContactGroupListDialog() {
++        AlertDialog.Builder(context_).run {
++            val groupsBundle = callScopedContactsProvider(ContactScopesApi.METHOD_GET_GROUPS)!!
++
++            val groups = groupsBundle.getParcelableArrayList(ContactScopesApi.KEY_RESULT, ContactsGroup::class.java)!!
++
++            val items = groups.map { it.title } + getString(R.string.cscopes_create_label)
++
++            setItems(items.toTypedArray()) { _, idx ->
++                if (idx < groups.size) {
++                    showContactGroupDialog(groups[idx])
++                } else {
++                    Intent(Intent.ACTION_INSERT).run {
++                        type = ContactsContract.Groups.CONTENT_TYPE
++                        maybeSpecifyPackage(context_, this)
++                        startContactsActivityOrToast(this)
++                    }
++                }
++            }
++
++            show()
++        }
++    }
++
++    fun showContactGroupDialog(group: ContactsGroup) {
++        val items: Array<Int> = arrayOf(
++                R.string.cscope_group_open,
++                R.string.cscope_group_add_to_scopes,
++        )
++
++        val dialog = AlertDialog.Builder(context_).run {
++            setTitle(group.title)
++            setItems(items.map { getText(it) }.toTypedArray(), null)
++            create()
++        }
++
++        dialog.listView.setOnItemClickListener { _, _, pos, _ ->
++            when (items[pos]) {
++                R.string.cscope_group_open -> {
++                    openGroup(group.id)
++                }
++                R.string.cscope_group_add_to_scopes -> {
++                    updateStorage {
++                        var res = false
++                        if (it.count < ContactScopesStorage.MAX_COUNT_PER_PACKAGE) {
++                            res = addScope(it, ContactScope.TYPE_GROUP, group.id)
++                        } else {
++                            toastManager.showToast(R.string.scopes_list_is_full)
++                        }
++                        res
++                    }
++
++                    dialog.cancel()
++                }
++            }
++        }
++
++        dialog.show()
++    }
++
++    override fun getTitle() = getText(R.string.contact_scopes)
++
++    class PickerActivityContract(val dataType: String, val scopeType: Int)
++        : ActivityResultContract<Unit, Intent?>() {
++        override fun createIntent(context: Context, input: Unit): Intent {
++            return Intent(Intent.ACTION_PICK).apply {
++                type = dataType
++                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
++                maybeSpecifyPackage(context, this)
++            }
++        }
++
++        override fun parseResult(resultCode: Int, intent: Intent?): Intent? {
++            return if (resultCode == Activity.RESULT_OK) intent!! else null
++        }
++    }
++
++    val pickerLaunchers = run {
++        val pairs = arrayOf(
++            ContactScope.TYPE_CONTACT to ContactsContract.Contacts.CONTENT_TYPE,
++            ContactScope.TYPE_NUMBER to ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE,
++            ContactScope.TYPE_EMAIL to ContactsContract.CommonDataKinds.Email.CONTENT_TYPE,
++        )
++
++        val launchers = SparseArray<ActivityResultLauncher<Unit>>()
++
++        pairs.forEach {
++            val scopeType = it.first
++            val dataType = it.second
++
++            val launcher = registerForActivityResult(PickerActivityContract(dataType, scopeType)) { intent ->
++                onPickerResult(scopeType, intent)
++            }
++
++            launchers.put(scopeType, launcher)
++        }
++
++        launchers
++    }
++
++    fun launchPicker(scopeType: Int) {
++        try {
++            pickerLaunchers[scopeType].launch(Unit)
++        } catch (e: ActivityNotFoundException) {
++            toastManager.showToast(R.string.cscopes_toast_contacts_app_not_found)
++        }
++    }
++
++    fun startContactsActivityOrToast(i: Intent) {
++        try {
++            startActivity(i)
++        } catch (e: ActivityNotFoundException) {
++            toastManager.showToast(R.string.cscopes_toast_contacts_app_not_found)
++        }
++    }
++
++    override fun onCreateMenu(menu: Menu, inflater: MenuInflater) {
++        if (mainSwitch.parent == null) {
++            val item = addMenuItem(R.string.cscopes_turn_off, menu)
++            item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
++        }
++
++        addMenuItem(R.string.cscopes_settings, menu)
++    }
++
++    override fun onMenuItemSelected(item: MenuItem): Boolean {
++        when (item.itemId) {
++            R.string.cscopes_turn_off -> {
++                val css = ContactScopesStorage.deserialize(getGosPackageState())
++                if (css.count == 0) {
++                    setContactScopesEnabled(false)
++                } else {
++                    AlertDialog.Builder(context_).run {
++                        setMessage(R.string.cscopes_turn_off_confirmation)
++                        setPositiveButton(R.string.cscopes_turn_off) { _, _ ->
++                            setContactScopesEnabled(false)
++                            requireActivity().invalidateOptionsMenu()
++                        }
++                        show()
++                    }
++                }
++            }
++
++            R.string.cscopes_settings -> {
++                AlertDialog.Builder(context_).run {
++                    setTitle(R.string.cscopes_settings)
++                    val items = arrayOf(
++                        getText(R.string.cscopes_allow_custom_contacts_app)
++                    )
++                    val checked = booleanArrayOf(
++                        ContactScopesUtils.isCustomContactsAppAllowed(context_)
++                    )
++                    setMultiChoiceItems(items, checked) { _, pos, isChecked ->
++                        check(pos == 0)
++                        ContactScopesUtils.setCustomContactsAppAllowed(context_, isChecked)
++                    }
++                    setNegativeButton(R.string.cscopes_settings_dismiss, null)
++                    show()
++                }
++            }
++
++            else -> return false
++        }
++
++        return true
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesLinks.kt b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesLinks.kt
+new file mode 100644
+index 000000000..726e3ae6c
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesLinks.kt
+@@ -0,0 +1,73 @@
++package com.android.permissioncontroller.cscopes
++
++import android.content.Context
++import android.content.pm.GosPackageState
++import android.ext.cscopes.ContactScopesApi
++import android.os.UserHandle
++import android.widget.Button
++import androidx.appcompat.app.AlertDialog
++import androidx.navigation.fragment.NavHostFragment
++import com.android.permissioncontroller.R
++import com.android.permissioncontroller.ext.PackageExtraConfigFragment
++import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity
++import com.android.permissioncontroller.permission.ui.handheld.ExtraPermissionLink
++
++object ContactScopesLinks : ExtraPermissionLink() {
++
++    override fun isVisible(ctx: Context, groupName: String, packageName: String, user: UserHandle): Boolean {
++        if (!ContactScopesUtils.isContactsPermissionGroup(groupName)) {
++            return false
++        }
++
++        return when (packageName) {
++            BUNDLED_CONTACTS_APP_PACKAGE,
++            // Google Contacts app connects to com.google.android.gms.people.gal.provider in GmsCore,
++            // which enforces the READ_CONTACTS permission.
++            // This is fundamentally incompatible with Contact Scopes
++            "com.google.android.contacts",
++            -> false
++
++            else -> true
++        }
++    }
++
++    override fun setupDialogButton(button: Button) {
++        button.setText(R.string.setup_contact_scopes)
++    }
++
++    override fun onDialogButtonClick(activity: GrantPermissionsActivity, packageName: String) {
++        val intent = ContactScopesApi.createConfigActivityIntent(packageName)
++        @Suppress("DEPRECATION")
++        activity.startActivityForResult(intent, GrantPermissionsActivity.REQ_CODE_SETUP_CONTACT_SCOPES)
++    }
++
++    override fun isAllowPermissionSettingsButtonBlocked(ctx: Context, packageName: String,
++                                                        user: UserHandle): Boolean {
++        return ContactScopesUtils.isContactScopesEnabled(packageName, user)
++    }
++
++    override fun onAllowPermissionSettingsButtonClick(ctx: Context) {
++        AlertDialog.Builder(ctx).run {
++            setMessage(R.string.cscopes_allow_contacts_permission_blocked_msg)
++            show()
++        }
++    }
++
++    override fun getSettingsDeniedRadioButtonSuffix(ctx: Context, packageState: GosPackageState): String? {
++        if (!ContactScopesUtils.isContactScopesEnabled(packageState)) {
++            return null
++        }
++
++        val cscopes = ctx.getString(R.string.contact_scopes)
++        return " (+ $cscopes)"
++    }
++
++    override fun getSettingsLinkText(ctx: Context): CharSequence {
++        return ctx.getText(R.string.contact_scopes)
++    }
++
++    override fun onSettingsLinkClick(ctx: Context, packageName: String, user: UserHandle) {
++        val intent = ContactScopesApi.createConfigActivityIntent(packageName)
++        ctx.startActivityAsUser(intent, user)
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesUtils.kt b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesUtils.kt
+new file mode 100644
+index 000000000..da4049817
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesUtils.kt
+@@ -0,0 +1,60 @@
++package com.android.permissioncontroller.cscopes
++
++import android.Manifest
++import android.content.Context
++import android.content.Intent
++import android.content.pm.GosPackageState
++import android.content.pm.GosPackageStateFlag
++import android.os.UserHandle
++import com.android.permissioncontroller.ext.ScopesUtils
++
++const val BUNDLED_CONTACTS_APP_PACKAGE = "com.android.contacts"
++
++private const val CSCOPES_PREFS_NAME = "cscopes"
++private const val PREF_KEY_ALLOW_CUSTOM_CONTACTS_APP = "custom_contacts_app_allowed"
++private const val PREF_DEFAULT_ALLOW_CUSTOM_CONTACTS_APP = false
++
++private val PERMISSION_GROUPS = setOf(
++        Manifest.permission_group.CONTACTS
++)
++
++object ContactScopesUtils {
++
++    fun isContactsPermissionGroup(name: String) = PERMISSION_GROUPS.contains(name)
++
++    @JvmStatic
++    fun isContactScopesEnabled(packageName: String, user: UserHandle): Boolean {
++        return isContactScopesEnabled(GosPackageState.get(packageName, user))
++    }
++
++    fun isContactScopesEnabled(ps: GosPackageState): Boolean {
++        return ps.hasFlag(GosPackageStateFlag.CONTACT_SCOPES_ENABLED)
++    }
++
++    private fun getPrefs(ctx: Context) = ctx.getSharedPreferences(CSCOPES_PREFS_NAME, Context.MODE_PRIVATE)
++
++    fun maybeSpecifyPackage(ctx: Context, i: Intent) {
++        if (!isCustomContactsAppAllowed(ctx)) {
++            i.`package` = BUNDLED_CONTACTS_APP_PACKAGE
++        }
++    }
++
++    fun isCustomContactsAppAllowed(ctx: Context): Boolean {
++        return getPrefs(ctx).getBoolean(
++                PREF_KEY_ALLOW_CUSTOM_CONTACTS_APP,
++                PREF_DEFAULT_ALLOW_CUSTOM_CONTACTS_APP
++        )
++    }
++
++    fun setCustomContactsAppAllowed(ctx: Context, v: Boolean) {
++        getPrefs(ctx).edit().run {
++            putBoolean(PREF_KEY_ALLOW_CUSTOM_CONTACTS_APP, v)
++            apply()
++        }
++    }
++
++    fun revokeContactPermissions(ctx: Context, pkgName: String): Boolean {
++        val perms = ScopesUtils.getGroupPerms(PERMISSION_GROUPS)
++        return ScopesUtils.revokePermissions(ctx, pkgName, perms)
++    }
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesWrapperFragment.kt b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesWrapperFragment.kt
+new file mode 100644
+index 000000000..fe5d9fd2d
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/cscopes/ContactScopesWrapperFragment.kt
+@@ -0,0 +1,8 @@
++package com.android.permissioncontroller.cscopes
++
++import androidx.preference.PreferenceFragmentCompat
++import com.android.permissioncontroller.permission.ui.handheld.PermissionsCollapsingToolbarBaseFragment
++
++class ContactScopesWrapperFragment : PermissionsCollapsingToolbarBaseFragment() {
++    override fun createPreferenceFragment(): PreferenceFragmentCompat = ContactScopesFragment()
++}
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java b/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
+index 05d15f1bb..16d81f9cb 100644
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
+@@ -87,6 +87,7 @@ import androidx.lifecycle.Lifecycle;
+ import com.android.modules.utils.build.SdkLevel;
+ import com.android.permissioncontroller.DeviceUtils;
+ import com.android.permissioncontroller.R;
++import com.android.permissioncontroller.cscopes.ContactScopesUtils;
+ import com.android.permissioncontroller.ecm.EnhancedConfirmationStatsLogUtils;
+ import com.android.permissioncontroller.permission.model.livedatatypes.LightPermGroupInfo;
+ import com.android.permissioncontroller.permission.ui.auto.GrantPermissionsAutoViewHandler;
+@@ -1030,6 +1031,7 @@ public class GrantPermissionsActivity extends FragmentActivity
+ 
+ 
+     public static final int REQ_CODE_SETUP_STORAGE_SCOPES = 100;
++    public static final int REQ_CODE_SETUP_CONTACT_SCOPES = 101;
+ 
+     @Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+@@ -1048,6 +1050,13 @@ public class GrantPermissionsActivity extends FragmentActivity
+             return;
+         }
+ 
++        if (requestCode == REQ_CODE_SETUP_CONTACT_SCOPES) {
++            if (ContactScopesUtils.isContactScopesEnabled(mTargetPackage, getUser())) {
++                setResultAndFinish();
++            }
++            return;
++        }
++
+         if (requestCode != APP_PERMISSION_REQUEST_CODE
+                 && requestCode != PHOTO_PICKER_REQUEST_CODE) {
+             return;

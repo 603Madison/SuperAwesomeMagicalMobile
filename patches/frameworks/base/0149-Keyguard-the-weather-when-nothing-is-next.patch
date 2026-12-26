@@ -1,0 +1,220 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 13:38:12 -0500
+Subject: [PATCH] Keyguard: the weather, when nothing is next
+
+SAM Home's list can now hold a weather text from SAM Weather. It shows in the
+"next up" line only when no event or reminder does, and until the forecast is
+too old. Watch SAM Weather for new forecasts; it may not be installed.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
+index 05520a17f..06539f64c 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
+@@ -213,6 +213,12 @@ public class KeyguardSliceProvider extends SliceProvider implements
+     public static final String KEYGUARD_SAMA_NEXT_UP_URI =
+             "content://com.android.systemui.keyguard/sama_next_up";
+     private static final String SAMA_NEXT_UP_SETTING = "sama_lockscreen_next_up";
++    // The weather, for when nothing is next (D102). SAM Home reads it from SAM Weather and puts it
++    // in the same list; this one is only watched, so a new forecast shows right away.
++    private static final String SAMA_WEATHER_SETTING = "sama_lockscreen_weather";
++    private static final Uri SAMA_WEATHER_SOURCE =
++            Uri.parse("content://app.northvane.weather.glance/now");
++    private boolean mSamaWeatherWatched;
+     private static final Uri SAMA_NEXT_UP_SOURCE =
+             Uri.parse("content://org.superawesomemagical.home.nextup/items");
+     /** The list covers a day, so this only has to catch what no change notice told us about. */
+@@ -408,9 +414,10 @@ public class KeyguardSliceProvider extends SliceProvider implements
+         final long now = System.currentTimeMillis();
+         final SamaNextUp.Item item = SamaNextUp.pick(mSamaNextUpItems, now);
+         if (item == null) return "";
++        if (item.kind == SamaNextUp.WEATHER) return item.title;
+         final String title;
+         if (item.title.isEmpty() || !maySamaShowTitles(userId)) {
+-            title = context.getString(item.reminder
++            title = context.getString(item.kind == SamaNextUp.REMINDER
+                     ? R.string.sama_next_up_reminder : R.string.sama_next_up_event);
+         } else {
+             title = item.title;
+@@ -437,9 +444,12 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                         ? "HH:mm" : "h:mm a", time).toString();
+     }
+ 
++    /** SAM Home leaves out whichever of the two is off. */
+     private boolean isSamaNextUpOn(int userId) {
+         return Settings.Secure.getIntForUser(getContext().getContentResolver(),
+-                SAMA_NEXT_UP_SETTING, 1, userId) != 0;
++                SAMA_NEXT_UP_SETTING, 1, userId) != 0
++                || Settings.Secure.getIntForUser(getContext().getContentResolver(),
++                SAMA_WEATHER_SETTING, 1, userId) != 0;
+     }
+ 
+     /** What an event is called is as private as a notification's text: the same settings decide. */
+@@ -475,6 +485,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                 mSamaNextUpUser = userId;
+             }
+             mSamaNextUpLoading.set(false);
++            watchSamaWeather();
+             notifyIfSamaNextUpChanged();
+             if (mSamaNextUpRefreshAt == 0) refreshSamaNextUp(false /* now */);
+         });
+@@ -492,7 +503,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                 final List<SamaNextUp.Item> items = new ArrayList<>();
+                 while (c.moveToNext()) {
+                     items.add(new SamaNextUp.Item(c.getString(0), c.getLong(1), c.getLong(2),
+-                            c.getInt(3) != 0));
++                            c.getInt(3)));
+                 }
+                 return items;
+             }
+@@ -532,6 +543,24 @@ public class KeyguardSliceProvider extends SliceProvider implements
+         refreshSamaNextUp(true /* now */);
+     }
+ 
++    /**
++     * SAM Weather may be missing, or too old to have this, and be installed or updated later: so
++     * this is tried again after each look, until it works.
++     */
++    private void watchSamaWeather() {
++        synchronized (this) {
++            if (mSamaWeatherWatched || mSamaNextUpObserver == null) return;
++            try {
++                getContext().getContentResolver().registerContentObserver(SAMA_WEATHER_SOURCE,
++                        true /* notifyForDescendants */, mSamaNextUpObserver,
++                        android.os.UserHandle.USER_ALL);
++                mSamaWeatherWatched = true;
++            } catch (SecurityException e) {
++                // Not there (yet).
++            }
++        }
++    }
++
+     /** A mode of the "Driving" type is on, e.g. AARE's while the phone is connected to the car. */
+     private boolean isSamaDrivingModeOn() {
+         final ZenModeConfig config = isDndOn() ? mZenModeController.getConfig() : null;
+@@ -648,6 +677,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
+             if (mSamaNextUpObserver != null) {
+                 getContext().getContentResolver().unregisterContentObserver(mSamaNextUpObserver);
+                 mSamaNextUpObserver = null;
++                mSamaWeatherWatched = false;
+             }
+             KeyguardSliceProvider.sInstance = null;
+         }
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/SamaNextUp.java b/packages/SystemUI/src/com/android/systemui/keyguard/SamaNextUp.java
+index 409194044..8ba3a0a91 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/SamaNextUp.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/SamaNextUp.java
+@@ -20,18 +20,26 @@ final class SamaNextUp {
+     /** Longer things (a work shift, a trip) don't sit on the lock screen all day. */
+     static final long LONGEST_NOW = 4 * 60 * MINUTE;
+ 
+-    /** A calendar event, or a reminder (which has no length). Empty title: private or no name. */
++    // What an item is. SAM Home's list uses the same numbers.
++    static final int EVENT = 0;
++    static final int REMINDER = 1;
++    static final int WEATHER = 2;
++
++    /**
++     * A calendar event, a reminder (which has no length), or the weather, which is worth showing
++     * from start to end. Empty title: private or no name.
++     */
+     static final class Item {
+         final String title;
+         final long start;
+         final long end;
+-        final boolean reminder;
++        final int kind;
+ 
+-        Item(String title, long start, long end, boolean reminder) {
++        Item(String title, long start, long end, int kind) {
+             this.title = title == null ? "" : title.trim();
+             this.start = start;
+             this.end = end;
+-            this.reminder = reminder;
++            this.kind = kind;
+         }
+ 
+         boolean isNow(long now) {
+@@ -43,13 +51,17 @@ final class SamaNextUp {
+ 
+     /**
+      * The one thing to show at {@code now}, or null: first what starts within half an hour, then
+-     * what's going on, then what starts within two hours.
++     * what's going on, then what starts within two hours. The weather only when there's none of
++     * those: it's one calm line, not a dashboard.
+      */
+     static Item pick(List<Item> items, long now) {
+         Item next = null;
+         Item current = null;
++        Item weather = null;
+         for (Item item : items) {
+-            if (item.start > now) {
++            if (item.kind == WEATHER) {
++                if (item.isNow(now) && !item.title.isEmpty()) weather = item;
++            } else if (item.start > now) {
+                 if (item.start - now <= AHEAD && (next == null || item.start < next.start)) {
+                     next = item;
+                 }
+@@ -59,7 +71,7 @@ final class SamaNextUp {
+             }
+         }
+         if (next != null && (current == null || next.start - now <= SOON)) return next;
+-        return current;
++        return current != null ? current : weather;
+     }
+ 
+     /** Whole minutes until {@code start}, rounded up: never "in 0 min". */
+diff --git a/packages/SystemUI/tests/src/com/android/systemui/keyguard/SamaNextUpTest.java b/packages/SystemUI/tests/src/com/android/systemui/keyguard/SamaNextUpTest.java
+index 7cb710706..0b49b39b8 100644
+--- a/packages/SystemUI/tests/src/com/android/systemui/keyguard/SamaNextUpTest.java
++++ b/packages/SystemUI/tests/src/com/android/systemui/keyguard/SamaNextUpTest.java
+@@ -21,12 +21,17 @@ public class SamaNextUpTest {
+ 
+     private static Item event(int startMinutes, int endMinutes) {
+         return new Item("e", NOW + startMinutes * SamaNextUp.MINUTE,
+-                NOW + endMinutes * SamaNextUp.MINUTE, false);
++                NOW + endMinutes * SamaNextUp.MINUTE, SamaNextUp.EVENT);
+     }
+ 
+     private static Item reminder(int minutes) {
+         final long at = NOW + minutes * SamaNextUp.MINUTE;
+-        return new Item("r", at, at, true);
++        return new Item("r", at, at, SamaNextUp.REMINDER);
++    }
++
++    private static Item weather(String text, int startMinutes, int endMinutes) {
++        return new Item(text, NOW + startMinutes * SamaNextUp.MINUTE,
++                NOW + endMinutes * SamaNextUp.MINUTE, SamaNextUp.WEATHER);
+     }
+ 
+     private static Item pick(Item... items) {
+@@ -93,4 +98,27 @@ public class SamaNextUpTest {
+         assertEquals(1, SamaNextUp.minutesUntil(NOW + SamaNextUp.MINUTE, NOW));
+         assertEquals(2, SamaNextUp.minutesUntil(NOW + SamaNextUp.MINUTE + 1, NOW));
+     }
++
++    @Test
++    public void weatherWhenNothingIsNext() {
++        final Item weather = weather("54\u00b0", -10, 600);
++        assertSame(weather, pick(weather));
++        assertSame(weather, pick(weather, event(121, 180)));
++    }
++
++    @Test
++    public void weatherGivesWay() {
++        final Item weather = weather("54\u00b0", -10, 60);
++        final Item now = event(-10, 50);
++        assertSame(now, pick(weather, now));
++        final Item later = reminder(119);
++        assertSame(later, pick(later, weather));
++    }
++
++    @Test
++    public void noOldOrEmptyWeather() {
++        assertNull(pick(weather("54\u00b0", -200, 0)));
++        assertNull(pick(weather(" ", -10, 60)));
++        assertNull(pick(weather("54\u00b0", 5, 60)));
++    }
+ }

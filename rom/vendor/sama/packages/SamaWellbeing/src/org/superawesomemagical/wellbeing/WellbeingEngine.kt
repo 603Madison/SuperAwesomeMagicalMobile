@@ -18,12 +18,18 @@ package org.superawesomemagical.wellbeing
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.SuspendDialogInfo
+import android.provider.AlarmClock
+import android.provider.Telephony
+import android.telecom.TelecomManager
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.util.Log
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -41,60 +47,98 @@ class WellbeingEngine(private val context: Context) {
     private val usage = context.getSystemService(UsageStatsManager::class.java)
     private val alarms = context.getSystemService(AlarmManager::class.java)
 
-    enum class Reason { SCHEDULE, LIMIT }
-
     /** Recompute every managed app's state and apply it. Call on every event. */
-    fun apply() {
+    fun apply() = synchronized(LOCK) {
         val now = TrustedClock.now()
         store.promoteDuePending(now)
         store.clearExpiredAllowances(now)
 
-        val usedToday = usageTodayMinutes()
-        val toBlock = ArrayList<String>()
-        val toRelease = ArrayList<String>()
+        val used = usageTodayMillis()
+        val rules = store.allRules()
+        val planner = Planner(rules, used, store.focusUntil(now), neverPause())
+        val blocked = ArrayList<String>()
+        val released = ArrayList<String>()
 
-        val managed = store.managedPackages()
-        // Release anything we had suspended that is no longer managed (rule removed).
-        for (pkg in store.suspendedSet() - managed) {
-            if (releaseIfNeeded(pkg)) toRelease.add(pkg) else store.markReleased(pkg)
+        val apps = planner.apps()
+        if (!leftoversChecked) {
+            leftoversChecked = true
+            released.addAll(releaseLeftovers(apps + store.suspendedSet()))
         }
-
-        for (pkg in managed) {
-            val rule = store.effectiveRule(pkg) ?: continue
-            val reason = blockReason(rule, usedToday[pkg] ?: 0, now)
-            if (reason != null && store.allowedUntil(pkg) <= now) {
-                if (suspendIfNeeded(pkg, rule, reason, now)) toBlock.add(pkg)
+        // Release anything we paused that no rule is about any more.
+        for (pkg in store.suspendedSet() - apps) {
+            if (releaseIfNeeded(pkg)) released.add(pkg) else store.markReleased(pkg)
+        }
+        for (pkg in apps) {
+            val verdict = planner.verdict(pkg, now)
+            // "Open with PIN / after a wait" lets an app in for a few minutes, but not past a
+            // rule with no way in.
+            val letIn = store.allowedUntil(pkg) > now && verdict?.rule?.blockMode != BlockMode.HARD
+            if (verdict != null && !letIn) {
+                if (suspendIfNeeded(pkg, verdict, planner, now)) blocked.add(pkg)
             } else {
-                if (releaseIfNeeded(pkg)) toRelease.add(pkg)
+                if (releaseIfNeeded(pkg)) released.add(pkg)
             }
         }
-        if (toBlock.isNotEmpty()) Log.i(TAG, "blocked: $toBlock")
-        if (toRelease.isNotEmpty()) Log.i(TAG, "released: $toRelease")
+        if (blocked.isNotEmpty()) Log.i(TAG, "blocked: $blocked")
+        if (released.isNotEmpty()) Log.i(TAG, "released: $released")
 
-        registerLimitObservers(usedToday, now)
-        scheduleNextWake(now)
+        registerLimitObservers(rules, planner)
+        scheduleNextWake(planner, apps, now)
+        ModeEffects(context).apply(rules, store.isFocusOn(now), now)
+        FocusTile.refresh(context)
     }
 
-    /** Why [rule] should be blocked now, or null if it is allowed. */
-    private fun blockReason(rule: AppRule, usedMin: Int, now: Long): Reason? {
-        val cal = Calendar.getInstance().apply { timeInMillis = now }
-        if (!rule.scheduleAllows(cal)) return Reason.SCHEDULE
-        if (rule.hasLimit && usedMin >= rule.dailyLimitMinutes) return Reason.LIMIT
-        return null
+    /** Why [pkg] should be paused right now, or null. */
+    fun verdict(pkg: String): Verdict? {
+        val now = TrustedClock.now()
+        return Planner(store.allRules(), usageTodayMillis(), store.focusUntil(now), neverPause())
+            .verdict(pkg, now)
+    }
+
+    /**
+     * Apps that groups, Focus and Bedtime never pause, even if picked: a paused app can't ring, so
+     * this keeps calls, texts and alarms working.
+     */
+    fun neverPause(): Set<String> {
+        val out = HashSet<String>()
+        out.add(context.packageName)
+        out.add("com.android.settings")
+        out.add("com.android.phone")
+        out.add("com.android.emergency")
+        try {
+            context.getSystemService(TelecomManager::class.java)?.let { t ->
+                t.defaultDialerPackage?.let { out.add(it) }
+                t.systemDialerPackage?.let { out.add(it) }
+            }
+            Telephony.Sms.getDefaultSmsPackage(context)?.let { out.add(it) }
+        } catch (e: Exception) {
+            Log.w(TAG, "default phone and texting apps not known yet", e)
+        }
+        // Every app that can handle these, so a second alarm app is safe too.
+        for (i in listOf(Intent(AlarmClock.ACTION_SET_ALARM), Intent(AlarmClock.ACTION_SHOW_ALARMS),
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))) {
+            pm.queryIntentActivities(i, PackageManager.MATCH_DIRECT_BOOT_AWARE or
+                PackageManager.MATCH_DIRECT_BOOT_UNAWARE)
+                .mapNotNullTo(out) { it.activityInfo?.packageName }
+        }
+        return out
     }
 
     // ---------------------------------------------------------------- suspend / release
 
-    private val suspendedByUs = HashSet<String>()
-
-    private fun suspendIfNeeded(pkg: String, rule: AppRule, reason: Reason, now: Long): Boolean {
-        if (isSuspendedByUs(pkg)) return false
-        val dialog = buildDialog(pkg, rule, reason, now) ?: return false
+    private fun suspendIfNeeded(pkg: String, v: Verdict, planner: Planner, now: Long): Boolean {
+        val message = message(pkg, v, planner, now)
+        // What the dialog says; if that changes while the app is paused, it's paused again so the
+        // dialog is right. (Pausing always sends a broadcast, so don't do it for nothing.)
+        val text = v.rule.blockMode.name + "|" + message
+        val already = isSuspendedByUs(pkg)
+        if (already && store.suspendedText(pkg) == text) return false
         return try {
-            val failed = pm.setPackagesSuspended(arrayOf(pkg), true, null, null, dialog)
+            val failed = pm.setPackagesSuspended(
+                arrayOf(pkg), true, null, null, buildDialog(pkg, v.rule, message))
             val ok = failed == null || !failed.contains(pkg)
-            if (ok) { suspendedByUs.add(pkg); store.markSuspended(pkg) }
-            ok
+            if (ok) store.markSuspended(pkg, text)
+            ok && !already
         } catch (e: Exception) {
             Log.e(TAG, "suspend $pkg failed", e); false
         }
@@ -104,9 +148,27 @@ class WellbeingEngine(private val context: Context) {
         if (!isSuspendedByUs(pkg)) return false
         return try {
             pm.setPackagesSuspended(arrayOf(pkg), false, null, null, null as SuspendDialogInfo?)
-            suspendedByUs.remove(pkg); store.markReleased(pkg); true
+            store.markReleased(pkg); true
         } catch (e: Exception) {
             Log.e(TAG, "release $pkg failed", e); false
+        }
+    }
+
+    /**
+     * Release apps we paused but have no note of, which happens when this app's data was cleared.
+     * Without this they'd stay paused forever. Only undoes our own pauses: Android keeps track of
+     * who paused what.
+     */
+    private fun releaseLeftovers(known: Set<String>): List<String> {
+        val left = pm.getInstalledPackages(0).map { it.packageName }
+            .filter { it !in known && isSuspendedByUs(it) }
+        if (left.isEmpty()) return left
+        return try {
+            pm.setPackagesSuspended(left.toTypedArray(), false, null, null,
+                null as SuspendDialogInfo?)
+            left
+        } catch (e: Exception) {
+            Log.e(TAG, "releasing leftovers failed", e); emptyList()
         }
     }
 
@@ -115,17 +177,28 @@ class WellbeingEngine(private val context: Context) {
         pm.isPackageSuspended(pkg)
     } catch (e: PackageManager.NameNotFoundException) { false }
 
-    private fun buildDialog(pkg: String, rule: AppRule, reason: Reason, now: Long): SuspendDialogInfo? {
+    private fun message(pkg: String, v: Verdict, planner: Planner, now: Long): String {
         val label = appLabel(pkg)
-        val message = when (reason) {
-            Reason.SCHEDULE -> {
-                val next = nextAllowed(rule, now)
-                if (next != null) context.getString(R.string.block_schedule_until, label, timeText(next))
+        val until = planner.nextFree(pkg, now)?.let { timeText(it) }
+        return when (v.reason) {
+            Reason.SCHEDULE ->
+                if (until != null) context.getString(R.string.block_schedule_until, label, until)
                 else context.getString(R.string.block_schedule, label)
-            }
             Reason.LIMIT ->
-                context.getString(R.string.block_limit, label, rule.dailyLimitMinutes)
+                context.getString(R.string.block_limit,
+                    if (v.rule.kind == RuleKind.GROUP) v.rule.name else label,
+                    v.rule.dailyLimitMinutes)
+            Reason.FOCUS ->
+                if (until != null) context.getString(R.string.block_focus_until, label, until)
+                else context.getString(R.string.block_focus, label)
+            Reason.BEDTIME ->
+                if (until != null) context.getString(R.string.block_bedtime_until, label, until)
+                else context.getString(R.string.block_bedtime, label)
         }
+    }
+
+    private fun buildDialog(pkg: String, rule: AppRule, message: String): SuspendDialogInfo {
+        val label = appLabel(pkg)
         // Android formats the title and message again with String.format, so a "%" in an app's
         // name (e.g. "100% Focus") would break the dialog. Escape it.
         val b = SuspendDialogInfo.Builder()
@@ -146,32 +219,45 @@ class WellbeingEngine(private val context: Context) {
 
     // ---------------------------------------------------------------- usage
 
-    /** Minutes of foreground time per package since midnight. Also powers the dashboard. */
-    fun usageTodayMinutes(): Map<String, Int> {
+    /** Milliseconds of foreground time per package since midnight. */
+    private fun usageTodayMillis(): Map<String, Long> {
         val start = startOfToday()
         val now = System.currentTimeMillis()
         return try {
             usage.queryAndAggregateUsageStats(start, now)
-                .mapValues { (it.value.totalTimeInForeground / 60000L).toInt() }
+                .mapValues { it.value.totalTimeInForeground + openFor(it.value, start, now) }
         } catch (e: Exception) {
             Log.e(TAG, "usage query failed", e); emptyMap()
         }
     }
 
-    private fun registerLimitObservers(usedToday: Map<String, Int>, now: Long) {
+    /**
+     * How long an app that's on screen right now has been there. Android only adds a visit to its
+     * total once it ends, so without this a limit would never stop the app you're in.
+     */
+    private fun openFor(stats: UsageStats, start: Long, now: Long): Long {
+        val open = (0 until stats.mActivities.size()).any {
+            stats.mActivities.valueAt(it) == UsageEvents.Event.ACTIVITY_RESUMED
+        }
+        return if (open) (now - maxOf(stats.lastTimeUsed, start)).coerceAtLeast(0L) else 0L
+    }
+
+    /** Whole minutes per package since midnight, for the dashboard. */
+    fun usageTodayMinutes(): Map<String, Int> =
+        usageTodayMillis().mapValues { (it.value / 60000L).toInt() }
+
+    private fun registerLimitObservers(rules: List<AppRule>, planner: Planner) {
         var id = 1
-        for (pkg in store.managedPackages()) {
-            val rule = store.effectiveRule(pkg) ?: continue
-            if (!rule.hasLimit) continue
-            val remaining = rule.dailyLimitMinutes - (usedToday[pkg] ?: 0)
+        for (rule in rules) {
+            if (!rule.hasLimit || rule.apps.isEmpty()) continue
+            val left = planner.limitLeft(rule)
             try {
                 usage.unregisterAppUsageObserver(id)
-                if (remaining > 0 && store.allowedUntil(pkg) <= now) {
-                    usage.registerAppUsageObserver(
-                        id, arrayOf(pkg), remaining.toLong(), TimeUnit.MINUTES, wakePending(REQ_LIMIT))
-                }
+                // Android wants at least a minute.
+                if (left > 0) usage.registerAppUsageObserver(id, rule.apps.toTypedArray(),
+                    left.coerceAtLeast(60_000L), TimeUnit.MILLISECONDS, wakePending(REQ_LIMIT))
             } catch (e: Exception) {
-                Log.e(TAG, "observer $pkg failed", e)
+                Log.e(TAG, "observer for ${rule.packageName} failed", e)
             }
             id++
         }
@@ -179,15 +265,11 @@ class WellbeingEngine(private val context: Context) {
 
     // ---------------------------------------------------------------- scheduling
 
-    private fun scheduleNextWake(now: Long) {
-        val candidates = ArrayList<Long>()
-        candidates.add(nextMidnight(now))
+    private fun scheduleNextWake(planner: Planner, apps: Set<String>, now: Long) {
+        val candidates = arrayListOf(Planner.nextMidnight(now))
         store.nextPendingAt()?.let { candidates.add(it) }
-        for (pkg in store.managedPackages()) {
-            val rule = store.effectiveRule(pkg) ?: continue
-            nextBoundary(rule, now)?.let { candidates.add(it) }
-            if (store.allowedUntil(pkg) > now) candidates.add(store.allowedUntil(pkg))
-        }
+        planner.nextChange(now)?.let { candidates.add(it) }
+        apps.mapTo(candidates) { store.allowedUntil(it) }
         // Decisions use trusted (network) time; the alarm runs on the phone's clock.
         val at = TrustedClock.toWallClock(candidates.filter { it > now }.minOrNull() ?: return)
         try {
@@ -197,59 +279,22 @@ class WellbeingEngine(private val context: Context) {
         }
     }
 
-    /** The next time this rule's allowed/blocked state flips, scanning the next 8 days. */
-    private fun nextBoundary(rule: AppRule, now: Long): Long? {
-        if (!rule.hasSchedule) return null
-        val cal = Calendar.getInstance().apply { timeInMillis = now }
-        var state = rule.scheduleAllows(cal)
-        // Step minute by minute is wasteful; step to each window edge within 8 days instead.
-        var t = now
-        val end = now + 8L * 24 * 3600_000L
-        val probe = Calendar.getInstance()
-        while (t < end) {
-            t += 60_000L
-            probe.timeInMillis = t
-            val s = rule.scheduleAllows(probe)
-            if (s != state) return t
-            state = s
-        }
-        return null
-    }
-
-    private fun nextAllowed(rule: AppRule, now: Long): Long? {
-        if (!rule.hasSchedule) return null
-        val probe = Calendar.getInstance()
-        var t = now
-        val end = now + 8L * 24 * 3600_000L
-        while (t < end) {
-            probe.timeInMillis = t
-            if (rule.scheduleAllows(probe)) return t
-            t += 60_000L
-        }
-        return null
-    }
-
     // ---------------------------------------------------------------- helpers
 
     fun appLabel(pkg: String): String = try {
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) { pkg }
 
-    private fun timeText(millis: Long): String {
-        val skeleton = if (DateFormat.is24HourFormat(context)) "EHm" else "Ehma"
+    fun timeText(millis: Long): String {
+        val time = if (DateFormat.is24HourFormat(context)) "Hm" else "hma"
+        // The weekday only helps when it isn't today.
+        val skeleton = if (DateUtils.isToday(millis)) time else "E$time"
         return DateFormat.format(
             DateFormat.getBestDateTimePattern(context.resources.configuration.locales[0], skeleton),
             millis).toString()
     }
 
     private fun startOfToday(): Long = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-
-    private fun nextMidnight(now: Long): Long = Calendar.getInstance().apply {
-        timeInMillis = now
-        add(Calendar.DAY_OF_YEAR, 1)
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
@@ -261,8 +306,12 @@ class WellbeingEngine(private val context: Context) {
     }
 
     companion object {
+        /** Once each time this app starts is enough. */
+        @Volatile private var leftoversChecked = false
         private const val TAG = "SamaWellbeing"
         const val ACTION_WAKE = "org.superawesomemagical.wellbeing.WAKE"
+        /** Alarms, limits and the screens can all ask at once; one at a time. */
+        private val LOCK = Any()
         private const val REQ_ALARM = 100
         private const val REQ_LIMIT = 200
     }

@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 20:54:16 -0500
+Subject: [PATCH] NtpTrustedTime: let "off" turn network time off
+
+SuperAwesomeMagicalMobile (D88): Settings > Network & internet > Servers this
+phone uses can turn network time off by saving "off" as the server.
+
+Change-Id: I8bd66dda5362a9153e8d81d0f0c6f13bdd1a1823
+
+diff --git a/core/java/android/util/NtpTrustedTime.java b/core/java/android/util/NtpTrustedTime.java
+index 3adbd686c..e090802b1 100644
+--- a/core/java/android/util/NtpTrustedTime.java
++++ b/core/java/android/util/NtpTrustedTime.java
+@@ -646,6 +646,12 @@ public abstract class NtpTrustedTime implements TrustedTime {
+             // The Settings value has priority over static config. Check settings first.
+             final String serverGlobalSetting =
+                     Settings.Global.getString(resolver, Settings.Global.NTP_SERVER);
++            // SuperAwesomeMagicalMobile: "off" means no time server is ever asked. Without this it
++            // would be taken for a server name and looked up. The mobile network can still set the
++            // clock, and removing the setting brings back the default servers.
++            if ("off".equals(serverGlobalSetting)) {
++                return null;
++            }
+             final List<URI> settingsServerUris = parseNtpServerSetting(serverGlobalSetting);
+ 
+             List<URI> ntpServerUris;

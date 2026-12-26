@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For an AI server on the home network (D95). Nothing is sent until one is set up. -->
+<exceptions>
+    <exception package="org.superawesomemagical.ai">
+        <permission name="android.permission.ACCESS_LOCAL_NETWORK" fixed="false" />
+    </exception>
+</exceptions>

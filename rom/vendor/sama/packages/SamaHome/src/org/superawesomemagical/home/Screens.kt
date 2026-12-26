@@ -5,11 +5,17 @@ package org.superawesomemagical.home
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
+import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -60,6 +66,39 @@ object Screens {
         }
         activity.setContentView(root)
     }
+
+    /** A button for a small action in a list: the accent colour on a faint pill of the same colour. */
+    fun smallButton(ctx: Context): Button {
+        val accent = ctx.getColor(resolveAttr(ctx, android.R.attr.colorAccent))
+        return pillButton(ctx, accent, faint(accent, 0x26), faint(accent, 0x40))
+    }
+
+    /** The one main button of a page: a filled pill in the accent colour. */
+    fun mainButton(ctx: Context): Button {
+        val accent = ctx.getColor(resolveAttr(ctx, android.R.attr.colorAccent))
+        val text = if (Color.luminance(accent) > 0.4f) 0xFF1B1B1F.toInt() else Color.WHITE
+        return pillButton(ctx, text, accent, faint(text, 0x40))
+    }
+
+    private fun pillButton(ctx: Context, text: Int, fill: Int, ripple: Int): Button {
+        fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
+        fun pill(color: Int) = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(24).toFloat()
+        }
+        return Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+            setTextColor(text)
+            minHeight = dp(48)
+            minWidth = 0
+            minimumWidth = 0
+            // Drawn a little smaller than the area that takes the tap, so it has space around it.
+            background = InsetDrawable(RippleDrawable(ColorStateList.valueOf(ripple),
+                pill(fill), pill(Color.WHITE)), 0, dp(5), dp(6), dp(5))
+            setPadding(dp(20), dp(10), dp(26), dp(10))
+        }
+    }
+
+    private fun faint(color: Int, alpha: Int) = (color and 0xFFFFFF) or (alpha shl 24)
 
     /** The theme's main text colour (plain TextViews default to the dimmer secondary one). */
     fun primaryText(ctx: Context): Int {

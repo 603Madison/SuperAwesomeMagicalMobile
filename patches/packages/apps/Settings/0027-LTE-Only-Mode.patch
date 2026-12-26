@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pratyush <codelab@pratyush.dev>
+Date: Fri, 19 Aug 2022 11:05:36 +0530
+Subject: [PATCH] LTE Only Mode
+
+Co-authored-by: inthewaves <inthewaves@pm.me>
+
+Squashed with: Fix LTE Only mode on World Mode
+Co-authored-by: flawedworld <flawedworld@flawed.world>
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 6872e128b4..54734d0a37 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -13248,6 +13248,8 @@
+     <string name="preferred_network_mode_cdma_evdo_gsm_wcdma_summary">Preferred network mode: CDMA/EvDo/GSM/WCDMA</string>
+     <!-- LTE [CHAR LIMIT=NONE] -->
+     <string name="preferred_network_mode_lte_summary">Preferred network mode: LTE </string>
++    <!-- LTE only [CHAR LIMIT=100] -->
++    <string name="preferred_network_mode_lte_only_summary">Preferred network mode: LTE only</string>
+     <!-- GSM/WCDMA/LTE [CHAR LIMIT=NONE] -->
+     <string name="preferred_network_mode_lte_gsm_wcdma_summary">Preferred network mode: GSM/WCDMA/LTE</string>
+     <!-- CDMA+LTE/EVDO [CHAR LIMIT=NONE] -->
+@@ -13313,8 +13315,12 @@
+     <string name="network_4G_pure" translatable="false">4G</string>
+     <!-- Text for Network lte [CHAR LIMIT=NONE] -->
+     <string name="network_lte">LTE (recommended)</string>
++    <!-- Text for Network lte only [CHAR LIMIT=NONE] -->
++    <string name="network_lte_only">LTE only</string>
+     <!-- Text for Network 4g [CHAR LIMIT=NONE] -->
+     <string name="network_4G">4G (recommended)</string>
++    <!-- Text for Network 4g only [CHAR LIMIT=NONE] -->
++    <string name="network_4G_only">4G only</string>
+     <!-- Text for Network 3g [CHAR LIMIT=NONE] -->
+     <string name="network_3G" translatable="false">3G</string>
+     <!-- Text for Network 2g [CHAR LIMIT=NONE] -->
+diff --git a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
+index ad0a018ef8..547fa9954f 100644
+--- a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
++++ b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
+@@ -156,7 +156,7 @@ public class EnabledNetworkModePreferenceController extends
+     @Override
+     public int getAvailabilityStatus() {
+         return getNetworkModePreferenceType(mContext, mSubId)
+-                == NetworkModePreferenceType.EnabledNetworkMode
++                != NetworkModePreferenceType.PreferredNetworkMode
+                 ? AVAILABLE : CONDITIONALLY_UNAVAILABLE;
+     }
+ 
+@@ -437,6 +437,7 @@ public class EnabledNetworkModePreferenceController extends
+         }
+ 
+         void setPreferenceEntries() {
++            boolean lteOnlyUnsupported = false;
+             mTelephonyManager = mTelephonyManager.createForSubscriptionId(mSubId);
+ 
+             clearAllEntries();
+@@ -452,6 +453,7 @@ public class EnabledNetworkModePreferenceController extends
+                             .addFormat(UiOptions.PresentFormat.addGlobalEntry);
+                     break;
+                 case ENABLED_NETWORKS_CDMA_NO_LTE_CHOICES:
++                    lteOnlyUnsupported = true;
+                     uiOptions = uiOptions
+                             .setChoices(R.array.enabled_networks_cdma_no_lte_values)
+                             .addFormat(UiOptions.PresentFormat.add3gEntry)
+@@ -471,6 +473,7 @@ public class EnabledNetworkModePreferenceController extends
+                             .addFormat(UiOptions.PresentFormat.add2gEntry);
+                     break;
+                 case ENABLED_NETWORKS_EXCEPT_GSM_LTE_CHOICES:
++                    lteOnlyUnsupported = true;
+                     uiOptions = uiOptions
+                             .setChoices(R.array.enabled_networks_except_gsm_lte_values)
+                             .addFormat(UiOptions.PresentFormat.add3gEntry);
+@@ -488,6 +491,7 @@ public class EnabledNetworkModePreferenceController extends
+                             .addFormat(UiOptions.PresentFormat.add3gEntry);
+                     break;
+                 case ENABLED_NETWORKS_EXCEPT_LTE_CHOICES:
++                    lteOnlyUnsupported = true;
+                     uiOptions = uiOptions
+                             .setChoices(R.array.enabled_networks_except_lte_values)
+                             .addFormat(UiOptions.PresentFormat.add3gEntry)
+@@ -536,6 +540,11 @@ public class EnabledNetworkModePreferenceController extends
+                 throw new IllegalArgumentException(
+                         uiOptions.getType().name() + " index error.");
+             }
++
++            if (!lteOnlyUnsupported) {
++                addLteOnlyEntry();
++            }
++
+             // Compose options based on given values and formats.
+             IntStream.range(0, formatList.size()).forEach(entryIndex -> {
+                 switch (formatList.get(entryIndex)) {
+@@ -725,6 +734,9 @@ public class EnabledNetworkModePreferenceController extends
+                         break;
+                     }
+                 case TelephonyManager.NETWORK_MODE_LTE_ONLY:
++                    setSummary(mShow4gForLTE
++                            ? R.string.network_4G_only : R.string.network_lte_only);
++                    break;
+                 case TelephonyManager.NETWORK_MODE_LTE_WCDMA:
+                     if (!mIsGlobalCdma) {
+                         setSelectedEntry(TelephonyManager.NETWORK_MODE_LTE_GSM_WCDMA);
+@@ -915,6 +927,16 @@ public class EnabledNetworkModePreferenceController extends
+             mEntriesValue.add(value);
+         }
+ 
++        private void addLteOnlyEntry() {
++            if (mShow4gForLTE) {
++                mEntries.add(mContext.getString(R.string.network_4G_only));
++                mEntriesValue.add(TelephonyManager.NETWORK_MODE_LTE_ONLY);
++            } else {
++                mEntries.add(mContext.getString(R.string.network_lte_only));
++                mEntriesValue.add(TelephonyManager.NETWORK_MODE_LTE_ONLY);
++            }
++        }
++
+         private void addCustomEntry(String name, int value) {
+             mEntries.add(name);
+             mEntriesValue.add(value);
+diff --git a/src/com/android/settings/network/telephony/PreferredNetworkModePreferenceController.java b/src/com/android/settings/network/telephony/PreferredNetworkModePreferenceController.java
+index 1ee1b31e4d..d70b1ed8b7 100644
+--- a/src/com/android/settings/network/telephony/PreferredNetworkModePreferenceController.java
++++ b/src/com/android/settings/network/telephony/PreferredNetworkModePreferenceController.java
+@@ -220,7 +220,7 @@ public class PreferredNetworkModePreferenceController extends BasePreferenceCont
+             case TelephonyManager.NETWORK_MODE_LTE_TDSCDMA:
+                 return R.string.preferred_network_mode_lte_tdscdma_summary;
+             case TelephonyManager.NETWORK_MODE_LTE_ONLY:
+-                return R.string.preferred_network_mode_lte_summary;
++                return R.string.preferred_network_mode_lte_only_summary;
+             case TelephonyManager.NETWORK_MODE_LTE_TDSCDMA_GSM:
+                 return R.string.preferred_network_mode_lte_tdscdma_gsm_summary;
+             case TelephonyManager.NETWORK_MODE_LTE_TDSCDMA_GSM_WCDMA:

@@ -90,6 +90,26 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D80 | Fennec (Firefox built by F-Droid) is the browser until SuperAwesomeMagicalBrowser is ready | ✅ |
 | D81 | AARE follows upstream's main at the touchscreen calibration merge until 1.7.0 is tagged | ✅ |
 | D82 | GSI builds (lineage_gsi_arm64) for Treble phones beyond the Pixel 7 | 🏗 |
+| D86 | Carrier overrides: a short fixed list, applied live, one reset per SIM (backup calling: ⏳) | 🏗 |
+| D87 | No carrier remote management (OMA-DM) on the Pixel (My Verizon Services: ⏳) | 🏗 |
+| D88 | "Servers this phone uses": ours, yours or off; network location off by default (own A-GPS server: ⏳) | 🏗 |
+| D89 | "Protection level": Relaxed, Balanced or Hardened in one tap, with a preview and undo | 🏗 |
+| D90 | Font picker: the system font service swaps the font, not an overlay | 🏗 |
+| D91 | Wellbeing groups, Focus and Bedtime: the strictest rule wins; phone, texts and alarms are never paused by them | 🏗 |
+| D92 | Trusted networks: trust follows the saved network, with optional router and home checks; a failed check means the normal Wi-Fi rule | 🏗 |
+| D93 | Homelab profile: one QR code or file, previewed first; updates can come from your own server | 🏗 |
+| D94 | Setup presets: "Just make it work", "Max privacy", "Tinkerer"; every setup page shows "Step 3 of 9" | 🏗 |
+| D95 | AI: one provider for the whole phone, apps ask first, everything sent is listed; a plain chat as the assistant | 🏗 |
+| D96 | Driving mode: AARE turns on an Android mode; non-urgent notifications wait until you arrive | 🏗 |
+| D97 | Next up on the lock screen: the next event or reminder, with how long until it starts | 🏗 |
+| D98 | Four lock screen clocks, and one "Wallpaper & style" page for everything about the look | 🏗 |
+| D99 | "What does this do?": a question mark button on settings pages, with plain-language texts | 🏗 |
+| D102 | The weather on the lock screen, when nothing is next | 🏗 |
+| D103 | Putting off visual changes: a switch for each new look in What's new, and "Ask me before the look changes" | 🏗 |
+| D105 | The assistant can do things on the phone: eight things, asks before each one, off by default | 🏗 |
+| D106 | Speech to text on the phone itself, for the microphone buttons in apps and for our assistant (Parakeet, English) | 🏗 |
+| D107 | Quiet unknown callers: no ringing, a calm notification with "Reply with a text"; no AI, off by default | 🏗 |
+| D108 | Calls on both phones: the main phone carries calls for your other phone, over your own Matrix account | 🏗 |
 
 ---
 
@@ -276,8 +296,9 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Changed 2026-11-19 (D51):** sign-in pages no longer pause the VPN. Pausing it turned the kill switch off for every network, which the security review rated High. Now only Android's sign-in page skips the VPN, and a notice points to it.
 - **Changed 2026-12-03 (owner's request):** one **Wi-Fi** rule covers every Wi-Fi network, and **Add an exception (+)** picks a saved network to give its own rule (usually No VPN for home). The old screen listed every saved network, each one twice: Android lists a network saved as WPA2 *and* WPA3 once per security type. Those now count as one network, and a rule saved under either name is kept. Adding the first WireGuard profile makes it the Wi-Fi rule, unless a Wi-Fi rule was already picked; existing rules don't change.
 - **Added 2026-12-03, the "VPN can't connect" escape hatch:** WireGuard has no "connected" state, so SAM Network watches the tunnel's traffic. When the phone keeps sending and nothing comes back (and there's been no handshake for 3 minutes), a notice says "VPN can't connect on <network>", with **Try again** and **Pause for 1 hour**. Pausing turns the VPN off on *that network only*, needs the phone unlocked (so nobody can do it from the lock screen), and ends by itself; *Turn back on* ends it early. The main screen has the same pause and resume.
+- **Fixed 2026-12-23 (found testing on the emulator):** a pause could last up to 1 hour 45 minutes, because Android ran its alarm late, and a restart lost the alarm. It now ends on time, also after a restart, and setting the clock back ends it instead of making it longer.
 - **Fixed 2026-12-03 (found testing the escape hatch):** when Android started SAM Network as the always-on VPN, the rules re-applied and restarted the tunnel that was already up, which could close it, leaving the network with no internet under the kill switch. Re-applying the same profile with the same config now does nothing, and a tunnel that stopped counts as "can't connect" right away (notice, Try again).
-- **Later:** the kernel WireGuard backend (faster, easier on the battery), the status-bar shield, and the smarter trust checks from D26 (router pinning, the homelab certificate check).
+- **Later:** the kernel WireGuard backend (faster, easier on the battery), the status-bar shield, and the smarter trust checks from D26 (router pinning, the homelab certificate check). *(The trust checks are D92.)*
 
 ### D38: A custom MAC address for each saved Wi-Fi network ✅
 - **What:** each saved Wi-Fi network gets a "Custom MAC address" setting. When it's set, that network sees exactly that MAC instead of the randomized or device MAC.
@@ -325,7 +346,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | `download.lineageos.org` | LineageOS's Updater looking for LineageOS builds, which can't install over ours | **Removed.** It returns, pointed at our server, with OTA updates. |
 | `8.8.8.8`, `8.8.4.4` (not seen, found in the code) | The hotspot's DNS when the upstream network gives none | **Cloudflare**, `1.1.1.1` and `1.0.0.1`. An empty list would stop the hotspot. |
 
-- **Yours or off:** the network check and the time server can be pointed at a homelab or turned off without a rebuild (global settings `captive_portal_http_url`, `captive_portal_https_url`, `captive_portal_mode`, `ntp_server`, `auto_time`). We changed the built-in *defaults*, not the overlay hooks, because the hooks would win over those settings. A Settings screen for this comes later.
+- **Yours or off:** the network check and the time server can be pointed at a homelab or turned off without a rebuild (global settings `captive_portal_http_url`, `captive_portal_https_url`, `captive_portal_mode`, `ntp_server`, `auto_time`). We changed the built-in *defaults*, not the overlay hooks, because the hooks would win over those settings. The Settings screen for it is D88.
 - **How:** patches to `packages/modules/NetworkStack` and `packages/modules/Connectivity` (both build from source here), `config_ntpServers` in SamaFrameworkOverlay, `init.sama.rc` clears `remote_provisioning.hostname` at boot (a product build property would clash with the device's), and patches to `packages/apps/LineageParts`, `packages/apps/SetupWizard` and `vendor/lineage`.
 - **The server's setup:** it must answer plain HTTP without redirecting, so the zone's *Always Use HTTPS* must leave this hostname alone. Steps in `infra/connectivitycheck/README.md`.
 - **Still open:** A-GPS (SUPL) and GNSS assistance (PSDS) live in the Pixel's vendor config, so they're done with the Pixel 7 build.
@@ -354,7 +375,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Can't undo on impulse:** making a rule stricter applies at once; **relaxing or removing a rule only takes effect after a delay** (default 24 h).
 - **How:** a platform-signed system_ext app holding signature-level `SUSPEND_APPS`, `OBSERVE_APP_USAGE` and `PACKAGE_USAGE_STATS`. The engine blocks an app by suspending it with a custom pause dialog; it's driven by schedule-boundary alarms, daily-limit usage observers and a direct-boot `BootReceiver`, so blocks hold from boot. State is JSON in device-protected storage.
 - **Verified** in the emulator: an app opened outside its allowed window is paused at boot with "… is outside its allowed hours. Available again at …".
-- **Next slice:** app groups and focus / bedtime modes (the model and engine are built to add them cleanly).
+- **Next slice:** app groups, Focus and Bedtime: see D91.
 - **Hardened 2026-11-19 (security review):** the "Open with PIN / after a wait" button works (it never opened before); every kind of loosening waits (moving an allowed window, a shorter wait time, a weaker block mode, a shorter delay setting); time comes from the network clock, so changing the phone's clock doesn't open apps; the PIN needs 4+ digits, slows down after 5 wrong tries, and changing it needs the old one; Wellbeing's data can't be wiped with "Clear storage".
 
 ### D50: FUTO Keyboard is the standard keyboard ✅
@@ -451,6 +472,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Licences:** no GPL code ships (piper-phonemize is left out; espeak-ng only runs at build time).
 - **No app icon (owner, 2026-11-29):** the meditations play in an app that uses the system voice, so SAM Voice has no icon in the app list. Its voice and pace screen opens from Settings → Text-to-speech output → the engine's gear.
 - **Your own words (2026-12-02):** a list of words and names with how they sound in everyday spelling ("Thich Nhat Hanh" → "tick not hawn"), applied to everything SAM Voice reads, including apps using the system voice. Whole words, any case, longest first. Settings → Text-to-speech output → the engine's gear → *Your own words*, with Listen for each.
+- **Loads in the background, keeps quiet (2026-12-24, 2.0.3-sama4, not built yet):** the voice takes seconds to load, and that used to happen where Android expects an instant answer ("SAM Voice isn't responding" on a busy phone). It now loads on its own thread and reading waits for it. The text being read, and unknown words (often names), are no longer written to the system log.
 
 ### D65: Fossify Clock defaults ✅
 - **What (owner, 2026-11-28):** Clock starts with **notifications allowed** and **battery Unrestricted**, so alarms and timers are reliable. Both stay changeable.
@@ -473,7 +495,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 
 ### D68: Carrier name of your choosing ✅
 - **What (owner, 2026-11-28):** each SIM's page gets **Carrier name**: type anything (the owner's example: "Cingular") and it shows as that SIM's carrier on the lock screen, in the shade and on the mobile data tile. "Use carrier's name" goes back.
-- **How:** Settings writes `sama_carrier_name_<subId>`; our CarrierConfigLoader patch applies it as the carrier's display name (`KEY_CARRIER_NAME_OVERRIDE_BOOL`/`KEY_CARRIER_NAME_STRING`) after the carrier's values, then telephony reloads that SIM's settings.
+- **How:** Settings writes `sama_carrier_name_<subId>`; our CarrierConfigLoader patch applies it as the carrier's display name (`KEY_CARRIER_NAME_OVERRIDE_BOOL`/`KEY_CARRIER_NAME_STRING`) after the carrier's values, then telephony reloads that SIM's settings. An opt/telephony patch (0005) shows the new name at once; before, it waited for the phone to reconnect.
 - **Rule:** display only. The network, calls and emergency calling don't change.
 
 ### D69: Calm mode, one-tap low stimulation ✅
@@ -484,11 +506,15 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (2026-12-02, ROADMAP Phase 6):** *Settings → System → Recent changes* lists the settings changed lately, newest first, in plain words ("Mobile data speed limit: Off → 1 Mbps · 3:12 PM · by Settings"), each with **Undo** (after a confirmation).
 - **What's recorded:** only settings people change on purpose: airplane mode, Wi-Fi, Bluetooth, mobile data and roaming, Private DNS, location, Do Not Disturb, Battery Saver, screen timeout, text size, auto-rotate, colour correction, keyboard, touch sounds and vibration, animation speed, developer options and USB debugging, and our own (speed limit, carrier name, satellite bypass, lock screen greeting). Not volume or brightness (they change all the time), and nothing private. The last 200 changes, kept on the phone.
 - **How:** Android's settings storage (SettingsProvider) notes each change with the app that made it, writing its small file in the background; every failure is caught so settings keep working. SAM Home reads it through a call that needs the protected-settings permission, and Undo writes the old value back.
+- **APNs too (2026-12-23, tested on the emulator 2026-12-24):** adding, changing, deleting, choosing or resetting an APN shows up as "APN: <name>", with what changed.
+  - **Undo:** the Settings app puts the APN back itself, because only it kept the old one (the last 50 changes). A deleted APN comes back, and so do your own APNs after "Reset to default".
+  - **Private:** the list never shows a user name or password, only that it changed. The old values stay in the Settings app's own storage on the phone.
+  - **Emergency:** changes to an APN used for emergency calls are listed, but have no Undo button.
 
 ### D71: What's new after an update ✅
 - **What (2026-12-02, ROADMAP Phase 6, predictable updates):** after each update, one quiet notification, "Your phone updated", opens a plain-language list of what changed, with the security patch level. Also in Settings → System → *What's new*. A security-only update says just that. A new phone's first start says nothing.
 - **How:** the notes are `rom/vendor/sama/packages/SamaHome/res/raw/whats_new.txt` (first line `id: <date>`), written for each release with features in plain words. SAM Home compares the build time after each start; automatic security updates reuse the last notes' id, so they only show the patch level.
-- **Rule:** **update `whats_new.txt` (and its id) whenever a release changes something people can see.**
+- **Rule:** **update `whats_new.txt` (and its id) whenever a release changes something people can see.** New looks also need a switch (D103).
 
 ### D72: Reminders that nag until done ✅
 - **What (2026-12-02, ROADMAP Phase 6, help with time blindness):** a *Reminders* app (in SAM Home). Type what, pick a time, choose how often to nag (5, 10, 15 or 30 minutes), optionally every day. At the time it rings with **Done** and **Snooze 10 min**; ignored or swiped away, it comes back every few minutes until Done. Daily ones then move to tomorrow.
@@ -581,7 +607,81 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **What (owner, 2026-12-17):** "let's start adding these GrapheneOS features." Phase 5 wave 4 (grapheneos-features.md): hardened_malloc first, then the crash reporter, dynamic-code-loading block, zero-on-free, USB-while-locked, and the rest.
 - **hardened_malloc plan:** [hardened-malloc.md](hardened-malloc.md). Bring in `external/hardened_malloc` (GrapheneOS, version matched to Android 17 bionic), point bionic's libc at it, raise `vm.max_map_count` to 1048576, boot-test on the emulator **before any phone**. On in Balanced/Hardened, OS-only in Relaxed.
 - **Status (2026-12-19): on the backlog (owner).** The first Pixel build bootlooped the Pixel 7 (not published; recovered by sideloading the previous release). **Cause:** the stock Pixel kernel is `CONFIG_ARM64_VA_BITS=39` (512 GiB per process); hardened_malloc's default `CONFIG_CLASS_REGION_SIZE` (32 GiB x 2 x 49 size classes) reserves about 3 TiB, so every 64-bit process failed at start. Its README says the defaults need a 48-bit kernel (GrapheneOS builds its own). The emulator passed because x86_64 gives 128 TiB. The patches are out of the build; the fix plan is in [hardened-malloc.md](hardened-malloc.md#the-39-bit-problem-and-the-fix).
+- **First small batch (2026-12-22, being tested):** ported from GrapheneOS, original authors kept in each patch:
+  - The **Allow** button in the USB debugging pop-up waits a moment before it can be pressed.
+  - SystemUI and the system server clear leftovers (like your PIN) from memory after the phone locks.
+  - Wi-Fi and Bluetooth can turn themselves off when nothing is connected. **Off by default**; the switches are ours, in the Wi-Fi and Bluetooth settings.
+  - **Network** and **Sensors** get their own permission screens in App info.
+    - *Fixed 2026-12-23, not built yet:* the Sensors switch had no effect, because the sensor service never checked it. It does now. Apps installed before the permission existed keep their sensors (one-time step), unless someone said no.
+  - Browsers that come with the phone no longer get location without asking.
+- **USB while locked (2026-12-22):** we use LineageOS's own Trust setting and change its default to "only when unlocked". Charging always works, and a connection made while unlocked stays up after locking. **Wired Android Auto:** unlock the phone once when you plug it in. Not tested on a real phone yet.
+- **Second batch (2026-12-22, tested on the emulator 2026-12-24 except the Wipe PIN, which isn't tested yet):**
+  - **SAM Logs** (`rom/vendor/sama/packages/SamaLogs`): our own app in Settings > System. It explains crashes and freezes in plain language and shows the system log. Crash pop-ups get a **Show details** button that opens it. It has no internet permission, so nothing leaves the phone unless you share it yourself. We didn't use GrapheneOS's LogViewer because it has no license file.
+  - **Notification forwarding:** one user can send a "you have a notification" note to the user currently on screen. **Off by default**, switched on per user.
+  - **Wipe PIN** (GrapheneOS calls it a duress PIN): typing it wherever the phone asks for your PIN erases the phone's keys and eSIMs, then powers it off. **It can't be undone.** Off until you set it up. If it ever matches your real PIN, the real PIN wins. We call it "Wipe PIN" so nobody confuses it with emergency calling, which it doesn't touch.
+  - **Fingerprint PIN** (GrapheneOS calls it a second factor PIN): the lock screen asks for a short PIN after your fingerprint. **Off** until you set it, in the fingerprint settings. Your normal PIN or password still works by itself, and the Wipe PIN works here too. We left out GrapheneOS's scrambled keypad because LineageOS already has one.
+- **Third batch (2026-12-22, tested on the emulator 2026-12-24):** ported from GrapheneOS with our own wording, original authors kept in each patch:
+  - **Storage Scopes:** an app thinks it can see all your files, but sees only its own plus the ones you pick. **Off** until you turn it on for an app.
+  - **Contact Scopes:** an app thinks it can see your contacts, but sees only the numbers, emails, people or labels you pick, and can never change them. It also gets an empty SIM card phonebook. **Off** until you turn it on for an app.
+  - **Folder names:** apps without a storage permission can no longer read the names of folders that aren't theirs. This one is on for every app. If it breaks something: `adb shell settings put global sama_hide_folder_names 0`.
+  - **End session:** the user switcher can sign a user out, which locks away that user's files again.
+  - **LTE only:** one more choice in Preferred network type, off unless you pick it. Normal calls then need VoLTE. It only sets the preferred network and doesn't touch emergency calling.
+- **Wi-Fi privacy (2026-12-22, tested on the emulator 2026-12-24):** ported from GrapheneOS, with a different default.
+  - **New choice for each network:** "New random address every time you connect". The network can't recognize the phone next time. It also asks for a fresh IP address instead of reusing the old one.
+  - **The default stays one random address per network.** GrapheneOS's default is a new one each time, but then hotel and cafe Wi-Fi asks you to log in again on every connection.
+  - **The phone no longer tells new networks its name** (the "send device name" switch starts off). Networks you already saved keep their setting.
+  - A custom MAC address you typed in still wins over all of this.
+  - Passpoint networks (sign-in by SIM or profile) don't get the new choice, because Android can't save it for them.
+- **Background activity (2026-12-22, was called "What's running in the background", which got cut off; opens and lists apps, parts of Android and sensors on the emulator, real battery numbers need a phone):** our own app, `SamaBackground`, in Settings > Battery.
+  - It shows what each app and part of Android did since the last charge: battery with the screen off, time it kept the phone awake, sensors, and background use of the microphone, camera or location.
+  - It only reads Android's own records. It has no internet permission and never reads a sensor itself.
+  - **Stopping an app happens in Android's own battery page**, one tap away, because that page already knows which apps must not be restricted.
+- **Emergency alerts (2026-12-22, tested on the emulator 2026-12-24 with made-up alerts):** ported from GrapheneOS. Every type of alert can be turned off, including presidential alerts. **All of them stay on until you turn them off.** This only covers alerts sent *to* the phone. It doesn't touch emergency calls or satellite SOS.
 - **Rule:** every hardening feature passes the emulator boot test, ships alone (not bundled with other risky work), and stays behind the Balanced preset so it can be turned off.
+
+### D86: Carrier config overrides 🏗
+- **What (2026-12-22, tested on the emulator 2026-12-24, not on a real SIM yet):** a change to a SIM's carrier settings applies right away, also when you press Undo in Recent changes. The SIM's page gets **"Your changes to this SIM"**, which lists what you changed and puts it back.
+- **A short fixed list, not an open editor.** The phone process only accepts the settings on its own list. Today that's the carrier name. (The satellite bypass, D48, has its own code and is on the same reset.)
+- **Never on the list:** anything emergency calling or satellite SOS reads. That includes the switches that say whether a carrier has VoLTE or Wi-Fi calling.
+- **⏳ Owner question: backup calling (D21).** We planned a switch that forces it on. Android's code shows a catch:
+  - When a 911 call finds no cell signal, Android can send it over Wi-Fi calling, and it counts backup calling as Wi-Fi calling (`maybeDialOverWlan` in `EmergencyCallDomainSelector`, for carriers set up that way).
+  - So forcing it on can add a 911 route the carrier didn't set up. It's only used after the normal search for a cell network, but the dispatcher may get your saved Wi-Fi calling address instead of where you are.
+  - That breaks our rule that overrides never change emergency calls. **Not built until the owner decides:** leave it out, or allow this one exception.
+
+### D87: No carrier remote management on the Pixel 🏗
+- **What (2026-12-22, written, not built or tested yet):** Google's Pixel files include apps that let a carrier's server read and change phone settings over the network (OMA-DM). We leave them out.
+- **Gone:** Carrier Provisioning Service (`DMService`) with its helpers (`ConnMO`, `DCMO`, `DiagMon`, `OemDmTrigger`), and Verizon's `AppDirectedSMSService`, which hands some texts to an app instead of your inbox. The accounts built into Carrier Provisioning Service are for Sprint, Verizon and US Cellular.
+- **Kept, because calling needs it:** Wi-Fi calling setup, eSIM, carrier settings, and the calling service itself. We found nothing in them that uses the removed apps.
+- **Small known risk:** a few carriers' settings say VoLTE must be switched on by the carrier first. One of them, Mediacom Mobile (US, runs on Verizon), lists no other way to do that. If VoLTE stays off there, this is the first thing to check. Verizon itself doesn't need it.
+- **⏳ Owner question: My Verizon Services.** It's Verizon's own app, so it's junk for everyone else. But it's also where a Verizon customer enters the address used for 911 over Wi-Fi. Removing it could change emergency calling, so it stays until the owner decides.
+- **Building:** `sama-build` now pulls the Pixel files out again whenever our list of files changes, not only when Google's image does.
+- **Other Pixels (2026-12-24, written, not built yet):** the same apps are left out on the 7 Pro, 8, 9 and 10 families (branch `claude/more-devices-omadm`).
+
+### D88: "Servers this phone uses" 🏗
+- **What (2026-12-22; the location service works on the emulator, using your own update server isn't tested yet):** a screen in Settings > Network & internet that says which servers the phone talks to by itself, and lets you pick **ours, yours or off**. Our own app, `SamaServers`.
+
+| Row | Default | Choices |
+|---|---|---|
+| Internet check | Ours | Ours, yours, off |
+| Clock | Cloudflare, then the NTP Pool | That, yours, off |
+| Location from Wi-Fi and cell towers | **Off** | BeaconDB, yours, off |
+| GPS help (A-GPS) | Off (Android's own switch) | Shown here, changed in Location settings |
+| GPS satellite forecasts (Pixel) | Broadcom | Shown only |
+| System updates | GitHub and `ota.603norton.org` | Ours, yours (D93) |
+
+- **Your server is tried before it's saved** (internet check and clock). You can save it anyway.
+- **Clock off** needed a small patch to `NtpTrustedTime`: the word `off` as the server name means "ask nobody". The mobile network can still set the clock.
+- **Network location** is our own code, not microG:
+  - It asks only while an app you allowed wants your location, at most every 30 seconds, and not again while the same networks are around.
+  - It sends the hardware addresses, signal strength and frequency of nearby Wi-Fi networks. Cell towers only if there are too few networks. **Never network names.**
+  - Left out: hidden networks, names ending in `_nomap`, and made-up addresses (mostly phone hotspots). One network alone is never sent.
+  - Always https, no redirects, and the server is told not to guess from your internet address.
+  - **It never answers emergency location requests,** so emergency calls find the phone exactly as before.
+- **GPS fills in when this has no answer** (fixed 2026-12-24, patch 0148). Android uses GPS for "balanced" requests only if the phone has no network location service. Ours is always there but starts switched off, so apps like Fennec waited for a place that never came. Now GPS answers until network location gives a place. Tested on the emulator both ways: off (GPS answers) and on (GPS stops).
+- **BeaconDB's own words (read 2026-12-22):** it doesn't record what's asked, but keeps server logs (internet address, time, app name) for 28 days. The screen says so before you turn it on. We send a plain app name with nothing about the ROM.
+- **A-GPS** is already off by default. When it's on, it asks the carrier's server, or Google's if the carrier has none. Android sends no SIM number with it, except in an emergency.
+- **⏳ Owner question: an A-GPS server of our own.** It would need a server that's always up, and the same setting is used during emergency calls. Not built.
+- **Still open: GPS satellite forecasts.** The Pixel's GPS chip downloads them from Broadcom over plain http. It can only be changed when building, by turning it off (GPS starts slower) or pointing it at a mirror we'd have to run.
 
 ### D85: Flip companion phone: our apps on the stock OS, not a ROM 🏗
 - **What (owner, 2026-12-19):** put our launcher, apps and feature set on the TCL Flip 2 / Dumbphone 2 (the companion phone in the main + mini setup) without wiping it. A full ROM if possible. Everything must work with the D-pad, because there's no touchscreen.
@@ -592,3 +692,243 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Key helper (2026-12-22):** the phone opens its own app for the mail key before any app sees the press, so catching it needs an accessibility service that filters keys. Ours asks for keys only (it can't read the screen), acts only on taught keys, stores nothing, and does nothing while the phone is locked. Call, end call, numbers, power, volume, D-pad, OK, soft keys, Back and Home can never be taught. Setup asks before turning it on, and `--restore` turns it off.
 - **What can't move over:** anything that needs platform signing or our system patches (SAM Wellbeing's app pausing, location spoofing, the telephony/satellite/hotspot changes, system-wide theming).
 - **Status (2026-12-19):** SAM Home (flip) built and tested on the emulator with keys only. SAM Messages installs and becomes the texting app, but needs the focus ring and the Commons fix (see [flip2.md](flip2.md#known-problems)) before it's usable without a touchscreen.
+
+### D89: "Protection level" 🏗
+- **What (2026-12-22, tested on the emulator 2026-12-24):** the three levels from D17, as our own app `SamaProtection`. It's in Settings > Security & privacy > More security & privacy, and a page of the setup wizard after the screen lock.
+- **Levels only change settings that have their own switch elsewhere.** There's no hidden "mode". If your settings match no level, the screen says "Your own mix".
+- **Balanced is exactly what the ROM starts with.** If a default changes, `Levels.kt` has to change too.
+- **Preview and undo:** picking a level lists each old and new value first. Undo puts back only what that level changed.
+- **Only what works today is listed.** hardened_malloc, secure app spawning and dynamic code limits join when the ROM has them. See the table in [features.md](features.md#security-presets).
+- **Never automatic:** Wipe PIN (it erases the phone), Fingerprint PIN, and a new Wi-Fi address per connection (that's set for each network).
+- **Only the phone's main user** can change the level. Skipping the setup page changes nothing.
+
+### D90: Font picker 🏗
+- **What (2026-12-22, tested on the emulator 2026-12-24):** Lexend, Atkinson Hyperlegible, OpenDyslexic or Roboto (D6), in our own app `SamaFonts`. It's in Settings > Display > Font, and a page of the setup wizard after the protection level. Each choice is written in its own font.
+- **How:** all four are named families in the system's font list. The system's font service makes the chosen one the default "sans-serif" (`SamaFont.java`). An overlay would miss apps that ask for "sans-serif" by name.
+- **Restart:** apps opened afterwards use the new font right away. Things that are already running, like the lock screen, need a restart. The screen says so and has a "Restart now" button.
+- **Google's font names (2026-12-23):** setup, fingerprint, battery and many other pages ask for "google-sans" or "variable-…" by name, so they showed Google Sans. Those names now give Lexend, or the font you picked. The Google Sans file is left out of the image.
+- **Limits:** web pages, and some apps, read Android's font list themselves, so their default stays Lexend.
+- **One font for the whole phone.** Only its main user can change it. Lexend stays the default, and skipping the setup page changes nothing.
+- **Files are unchanged from their makers:** Atkinson Hyperlegible Next 2.001 and OpenDyslexic 0.990, both OFL-1.1.
+- **Tall fonts:** OpenDyslexic lines are about half again as tall as Lexend's. That cut off the digits on the PIN pad and some buttons and cards. Fixed 2026-12-24 (frameworks/base patch 0147 and our own apps); the fixes still need a full build to confirm.
+
+### D91: Wellbeing groups, Focus and Bedtime 🏗
+- **What (2026-12-22, tested on the emulator 2026-12-23):** the second slice of D49, in `SamaWellbeing`.
+  - **Groups:** several apps share one time limit, or the same allowed hours.
+  - **Focus:** pauses the apps you picked, for 15 minutes to 2 hours or until you end it. It has a quick settings tile.
+  - **Bedtime:** pauses the apps you picked during your bedtime hours.
+  - **Focus and Bedtime can also** turn on Do Not Disturb and make the screen gray.
+- **If several rules cover an app, the strictest one wins.**
+- **Never paused by a group, Focus or Bedtime:** the phone and texting apps, alarm apps, Settings, the home screen and emergency info. Alarms ring during their Do Not Disturb.
+- **Changing your mind:**
+  - Groups and Bedtime follow D49: stricter applies now, looser waits.
+  - Focus can be edited freely while it's off. While it's on, it can't be made easier. Ending it early takes the PIN or the wait.
+  - "No way in" Focus always has an end time, so it can't lock you out for good.
+- **Off until you set it up**, like the rest of Wellbeing.
+- **How:** `Planner.kt` makes the decisions without touching Android, so it has its own tests (`tests/`). Do Not Disturb and gray go through Android's own modes, so they show up in Settings > Modes.
+
+### D92: Trusted networks 🏗
+- **What (2026-12-23, tested on the emulator, not on a phone yet):** in SAM Network, a saved Wi-Fi network can be marked as **trusted** (home, work). It adds to the rules from D37 and doesn't replace them. No VPN rule changes by itself.
+- **Three ways to trust a network:** a one-time notice when you first join one (only if other Wi-Fi uses a VPN), a quick settings tile, and the list in SAM Network. All of them need an unlocked phone.
+- **Trust follows the saved network** (name and security type), not just the name. Networks without a password can't be trusted. Forgetting a network in Settings also forgets its trust and its rule.
+- **On a trusted network you can choose:** the VPN (off unless you pick one), the kill switch, and Private DNS (don't change it, the network's own, or a provider). Private DNS goes back to what it was when you leave.
+- **Two optional checks that it's really your network:**
+  - **Routers:** only trust routers you've added. A new one asks first. This stops simple copies only, because a router's address can be faked.
+  - **Home check:** a server on the network must answer with the key you confirmed. A copy of your network can't fake that. The server has to be on the local network, and shouldn't be reachable from the internet. A new key on the server means setting the check up again.
+- **If a check fails or is still running,** the network gets the same VPN rule as other Wi-Fi. If that rule is "No VPN", a failed check changes only the DNS and the Wi-Fi address.
+- **Wi-Fi address:** an optional switch gives the phone a new address each time it joins a network you don't trust. Off by default (D17), because some networks then ask you to sign in again. An address you picked yourself (D38) always wins.
+- **Roaming** can have its own rule. Without one it follows mobile data.
+- **Existing exceptions with "No VPN"** count as trusted, because that's what they were for. Others don't.
+- **Known limit:** when the phone moves to a router that has passed the home check before, trust stays on for the few seconds the check takes to run again. Otherwise the connection would drop in every room of the house.
+- **How:** `TrustLogic.kt` makes the decisions without touching Android, so it has its own tests (`tests/`). The home check looks names up with the network's own DNS, so names like `nas.lan` work.
+- **Later:** a shield in the status bar, and blocking local network access on networks you don't trust.
+- The home check can also come from a homelab profile (D93).
+
+### D93: Homelab profile 🏗
+- **What (2026-12-23, tested on the emulator with a file; not yet: scanning, and joining its Wi-Fi):** one QR code or file that sets the phone up for your own servers. It's in SAM Network, and [homelab.md](homelab.md) has the format and the how-to.
+- **The phone sets up:** a WireGuard VPN and its rules, your trusted home Wi-Fi with its home check, Private DNS, the network check, clock, location and update servers.
+- **Shown for you to finish:** calendar, push, Headscale, AI, backups and Matrix. Those belong to other apps, or have no setting yet.
+- **A profile is never trusted by itself,** because anyone can print a QR code. You see every change first (now and new), each with its own switch. It can't be opened by another app, and the page can't be in screenshots.
+- **What can't be used is listed, not ignored.** A home check that can't be read drops the whole Wi-Fi part, so a network is never trusted without the check it was meant to have.
+- **Plain JSON, not signed or encrypted.** Easy to make by hand, with `tools/homelab-profile.py`, or in a browser with `tools/homelab-profile.html`. The price: a profile with a VPN key in it has to be kept private.
+- **Updates from your own server:** a small patch to the Updater reads the address from the global setting `sama_update_server` (https only). Updates still have to carry our signature, so a server can hold them back but can't change them. `tools/mirror-updates.py` keeps the copy.
+  - *Tested on the emulator 2026-12-24* with a made-up https server: the list loads, a signed update downloads and verifies, an unsigned one is refused and deleted. It found two bugs, both fixed: the Updater wasn't allowed to reach the home network (Updater patch 0002), and its download folder was missing (D60). Not in a full build yet. The test certificate needed Android's certificate-transparency check turned off, which a public certificate doesn't.
+- **The web page (2026-12-25)** is one file without a server part, so your VPN key never leaves your browser. It makes the QR code itself. Tested in Chromium: its codes match those of a second QR program in all 40 sizes, and the phone's own code reads its profiles. *Not tested yet: scanning it with a real phone, and other browsers.*
+- **Later:** a page in the setup wizard, and finding the servers from just your domain.
+
+### D94: Setup presets and a step counter 🏗
+- **What (2026-12-23; the presets were tested on the emulator 2026-12-24, the step counter not yet):** right after the language, setup asks "How do you want to use this phone?" There are three answers, or Skip.
+
+| | Protection level | Also changes | Setup pages left out |
+|---|---|---|---|
+| **Just make it work** | Balanced | Nothing | Protection level, font, colors, navigation |
+| **Max privacy** | Hardened | Location off, notification text hidden on the lock screen | Protection level |
+| **Tinkerer** | Balanced | Developer options and the advanced restart menu on | Protection level |
+
+- **Nothing is marked in advance.** Next only works after you pick a card. Skip keeps our usual settings and shows every page.
+- **Changing your mind is safe.** Go back and pick another one: what the first one changed is put back, except settings you changed yourself in between.
+- **Tinkerer doesn't turn on USB debugging.** That stays your own choice, because it lets a computer into the phone.
+- **Max privacy doesn't touch emergency calls or assisted GPS.** It only sets the ordinary location switch, which the location page then shows as off.
+- **Developer options are always turned off again** when you drop Tinkerer. Android 17 tells every app except its own core that they are off, so we can't check whether you changed that one yourself.
+- **"Step 3 of 9"** in the corner counts only the pages your phone will really show. Since 2026-12-25 the pages from Android's own Settings (Internet, screen lock) show it too. The total can change when a SIM is found or after you pick a preset.
+- **How:** the page is in `SamaProtection`; SetupWizard patch 0004 opens it, leaves pages out and counts. Patch 0005 passes the step to Settings (Settings patch 0046) and makes Back work between two pages from other apps.
+- **Waiting:** "Do you need Google apps?" isn't asked yet. Google's apps can only be put on the phone from a computer for now (D54), so a "yes" would lead nowhere.
+
+### D95: The AI provider, its permission, its log and the assistant 🏗
+**TL;DR:** you pick one AI in Settings > System > AI. Apps have to ask before they may use it. A list shows exactly what was sent. Off until you set it up (D18).
+
+- **What (2026-12-23, tested on the emulator with our own server; not yet: the log page and a real Anthropic key):** a new app, `SamaAi`, with four parts.
+  1. **The provider.** Your own server (anything "OpenAI-compatible": Ollama, OpenWebUI, LibreChat, LM Studio, vLLM) or the Anthropic API. You give an address and a key, and pick a model from the server's own list. AI turns on only after that.
+  2. **A permission, "ask your AI".** It's a normal Android permission, so Android's own pop-up asks, and Android's own page takes it back.
+  3. **What was sent.** The exact text, the app, the time, the server and the model. It's written *before* sending: if it can't be written, nothing is sent. Kept for 7 days at most, only on the phone. The key is never in it.
+  4. **Ask the AI.** A plain chat that can be the phone's assistant (hold the power button). It can't see the screen. It can do a few things on the phone if you turn that on (D105).
+- **We never make it the default assistant or change the power button for you.** Two rows open Android's pages for that.
+- **Plain http:// only at home:** private addresses, names like `ai.lan`, and Tailscale/Headscale numbers. Everywhere else it must be https, because the key and the questions would be readable.
+- **No redirects.** Otherwise a server could send your key and question somewhere else.
+- **If the AI declines a question,** the assistant says so and leaves that question out of the rest of the chat. We don't use Anthropic's option to let another model answer instead: you picked the model, so only that one answers.
+- **Limits:** two questions at a time for each app, and 200,000 letters for each question.
+- **The assistant's standing instructions** ("plain words, short sentences") go along with every question you ask there. You can read and change them.
+- **The key** is in the app's own storage, encrypted until you unlock the phone, and left out of backups.
+- **Later:** models on the phone itself, and filling in the AI address from a homelab profile (D93).
+
+### D96: Driving mode 🏗
+**TL;DR:** when the car connects, the phone goes quiet and dim. What isn't urgent waits out of sight and shows up when you arrive.
+
+- **What (2026-12-23, written, not tested yet):** AARE turns on an Android mode called "Driving" when the car connects, and turns it off when the drive ends. If AARE crashes mid-drive, the mode ends the next time AARE starts.
+- **Still comes through:** calls from anyone, alarms, reminders, calendar events, media, texts from starred people, and priority conversations.
+- **Your texts still show on the car screen.** They only stay off the phone's screen. Navigation stays visible too.
+- **The lock screen** dims the wallpaper, doesn't light up by itself, and says "Quiet while you drive".
+- **You can change it.** The mode is in Settings > Modes. AARE never overwrites your changes. The switch in AARE turns it off completely.
+- **On by default** where AARE already has Do Not Disturb access: new phones have it, updated phones give it once from AARE's checklist. If you ever used AARE's switch, your choice stays.
+- **Why a mode and not our notification digest (D73):** the digest puts notifications away completely, so your texts would disappear from the car screen as well.
+- **Also fixed:** the lock screen no longer says "All caught up" while a mode hides notifications, because some may be waiting.
+- **Only AARE does this for now.** Google's own Android Auto (in the Play sandbox) doesn't turn it on.
+- **How:** AARE patch 0003 and frameworks/base patch 0136.
+
+### D97: Next up on the lock screen 🏗
+**TL;DR:** the lock screen tells you what's next and how long you have: "In 25 min: Dentist".
+
+- **What (2026-12-23, tested on the emulator 2026-12-24; the always-on display isn't checked yet):** one calm line under the date, for calendar events and our Reminders app.
+- **What it picks, in this order:**
+  1. Something that starts within 30 minutes.
+  2. An event that's on now: "Until 3:00 PM: Meeting". Events longer than 4 hours don't count, so a work shift doesn't sit there all day.
+  3. Something that starts within 2 hours.
+  4. The weather, if there is any (D102). Otherwise there's nothing there.
+- **Why "in 25 min" and not just the time:** it helps with time blindness. The always-on display shows the start time instead ("2:30 PM: Dentist"), so it stays still.
+- **Left out:** all-day events, events you declined, cancelled events and hidden calendars.
+- **Private:** names show only if you let the lock screen show sensitive notifications. Otherwise it says "In 25 min: calendar event". Events marked private never show their name. Nobody else can read it: only the system may ask SAM Home, and SAM Home has no internet access.
+- **On by default.** Settings > Display > Lock screen > *Greeting and next up* turns it off. The greeting finally has its switch there too.
+- **Timers** already show as a notification, so they aren't repeated. **Weather** came later (D102).
+- **How:** SAM Home (`NextUp.kt`) reads the calendar and reminders; frameworks/base patch 0137 picks one and draws the line.
+
+### D98: Lock screen clocks, and one page for the look 🏗
+**TL;DR:** pick from four clocks. Everything about how the phone looks is now in Settings > Wallpaper & style.
+
+- **What (2026-12-23, tested on the emulator 2026-12-24):** four lock screen clocks.
+  1. **Two colors** (the default): Lexend, purple hours and green minutes.
+  2. **One color:** the same clock in a single colour, for less going on.
+  3. **Easy to read:** Atkinson Hyperlegible, where similar digits look clearly different.
+  4. **OpenDyslexic:** heavier at the bottom, so digits don't seem to flip.
+- **How thick:** a slider sets the thickness. OpenDyslexic has only one, so it has no slider.
+- **Fixed:** the clock ignored the colour you picked for it. Now a picked colour wins over purple and green.
+- **One page:** wallpaper and clock, daily wallpaper, colour scheme, font, app icons, dark theme, text size, and the lock screen greeting. Each row opens the page that was already there, so nothing moved.
+- **Holding a finger on the home screen** still opens Android's own picker directly.
+- **How:** frameworks/base patch 0138 (clocks), SAM Home's `LookActivity` (the page), Settings patch 0037 (opens it, or Android's picker if SAM Home is switched off).
+
+### D99: "What does this do?" on settings pages 🏗
+**TL;DR:** tap the question mark at the top of a settings page. It says in plain words what each setting there does.
+
+- **What (2026-12-23, tested on the emulator 2026-12-24):** 131 settings have a text: network, SIM, security, privacy, notifications, sound, screen, battery, app pages and developer options.
+- **Each text says** what the setting does, then when you'd want to change it. No jargon.
+- **One button, not a line under every switch.** Extra text under every switch makes the pages longer and busier. This way the help is there when you want it.
+- **Only settings you can see** on the page are listed. A page with no texts has no button.
+- **LineageOS's extra pages too (2026-12-25):** status bar, network traffic monitor, buttons, power menu, LiveDisplay, rotation, Trust and charging. Tested on the emulator, except charging: that page needs hardware the emulator doesn't have.
+- **Left out:** our own apps. They already explain themselves on the page.
+- **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D108: Calls on both phones 🏗
+**TL;DR:** a call to your main phone also rings on your other phone. Calls you make on the other phone come from the main phone's number. Off until you turn it on.
+
+- **Owner's choice (2026-12-25):** build it into the ROM and SAM Messages right away, without a separate test app, and try it live on the Pixel 7.
+- **Why:** living with two phones is easier when people only know one number. Texts already work that way (D83).
+- **How it works:** the main phone does the real call, on its own SIM. It passes the sound to the other phone and back. Matrix is only used to ring and to set up the connection. The sound goes straight between your phones, or through your own relay.
+- **The first phone to answer gets the call.** The main phone always rings as normal. You can take a call back on the main phone.
+- **Private:** only devices you verified on your own Matrix account can ring or answer. The sound is encrypted between your phones. Nothing is recorded.
+- **Emergency calls never use this.** They always go straight out from the phone in your hand. Each side checks this by itself.
+- **If the connection between your phones breaks,** they try to reconnect. If that fails, the call ends, so nobody is left in a silent call.
+- **What it costs:** the main phone has to be on, charged and online. There's a small delay when you talk. SAM Messages gets 6 to 13 MB bigger, for WebRTC.
+- **Away from home** you usually need a relay (TURN) server. See [calls-on-both-phones.md](calls-on-both-phones.md).
+- **Where:** main phone: Settings > Connected devices > *Calls on both phones*. Both phones: SAM Messages > Settings > Mirror texts to Matrix.
+- **Status (2026-12-25):** written. The rules have unit tests. On the emulator, a pretend call reached our service on the main phone's side. **Not tested:** the two phones talking to each other, sound, a full build, a real call.
+- **How:** `SamaCalls` (`SharedCallService.kt`, `Bridge.kt`) holds the call and its sound, Dialer patch 0002 shows "on your other phone", and SAM Messages patch 0012 does the rest (`BridgeCore.kt` is the rule).
+
+### D107: Quiet unknown callers 🏗
+**TL;DR:** when someone who isn't in your contacts calls, the phone stays quiet. You get a calm notification with "Reply with a text" and "Call back". Off until you turn it on.
+
+- **What (2026-12-25, owner's choice; in a full build on the emulator, tested with pretend calls 2026-12-26; not yet: a real phone):** no ringing, no buzzing, and the screen stays off. The caller hears normal ringing, then voicemail.
+- **No AI.** Nobody is recorded, and nothing leaves the phone. The other option was an AI that answers and talks. The owner picked the quiet one.
+- **You're still in charge.** You can answer from the notification while it rings.
+- **"Reply with a text"** offers four texts you can change. It opens the messages app with the text filled in. You send it.
+- **These still ring:** your contacts, numbers you called in the last 30 days (can be turned off), and, if you want, anyone who calls twice within 15 minutes.
+- **Emergency calls aren't touched.** Android doesn't screen emergency callbacks it knows about. On top of that, we let every call ring for 24 hours after a call to an emergency number, and while Android's own pause on blocking lasts.
+- **When in doubt, it rings:** no permission, no answer in time, a crash, or a phone that hasn't been unlocked since it started.
+- **No beep during another call** either: Android skipped the ringtone for a silent call but not the call waiting tone. (Compiled only: the emulator can't do two calls at once.)
+- **Where:** Phone app > Settings > *Quiet unknown callers*, and Settings > Notifications.
+- **Later:** numbers you texted could ring too. That needs permission to read messages.
+- **How:** new app `SamaCalls` (`Ring.kt` is the rule, with unit tests), Dialer patch 0001 for the notifications, Telecomm patch 0001 for the tone.
+
+### D106: Speech to text on the phone itself 🏗
+**TL;DR:** tap the microphone in an app, talk, and the words appear. It all happens on the phone. English only for now.
+
+- **The gap:** the keyboard could already type what you say (D50). But the microphone buttons *inside* apps had nothing to talk to, because on other phones Google does that part.
+- **What (2026-12-26, in a full build on the emulator, tested with recordings; not yet: a real microphone or a real phone):** SAM Voice (D64) can now listen, too. Apps can use it in two ways: with their own microphone button, or with a "Listening…" card from us that says which app gets the words.
+- **Private:** SAM Voice has no internet permission. The sound is only kept in memory while you talk. Neither sound nor words are saved or logged.
+- **Apps still need the Microphone permission** to use their own button. With our card they don't, because you see the card and it only gives them the words.
+- **It waits for slow talkers:** it stops after 1.6 quiet seconds, not 1. In a test with 150 recordings, 1 second cut off up to 3 of them, and 1.6 seconds cut off none. Apps can ask for a different wait. You can talk for up to 3 minutes.
+- **The assistant** has a "Speak" button. Your words land in the question box, so you can check them before you send them.
+- **The model:** NVIDIA's Parakeet TDT 110M (CC BY 4.0, so we credit it in `NOTICE` and on the phone). It got 2.6% of the words wrong in 200 recordings of people reading aloud, and 3.1% with noise added. Moonshine base got 3.4% and 4.1%. It also stays silent when nobody talks, while the smallest Moonshine made up words from hiss. This was measured on the build computer, not on a phone.
+- **What it costs:** 137 MB of storage. While it listens it can use up to about 700 MB of memory (measured on the build computer), so it runs in its own process and lets go of the memory a minute later. On the emulator it used about 440 MB while listening, and 220 MB a minute later.
+- **SAM Voice can see which apps are installed.** It has to: Android checks the asking app's Microphone permission by name. Without this, every normal app was refused (fixed in sama6, not rebuilt yet).
+- **Not included:** other languages, and reading commands like "new line".
+- **How:** `apps/SamaVoice/patches/0005` and `0006`, with the rules for when someone is done talking in `SpeechEnds.kt` (unit-tested). Two values in `SamaFrameworkOverlay` make SAM Voice the phone's speech recognizer, which also gives it the Microphone permission.
+
+### D105: The assistant can do things on the phone 🏗
+**TL;DR:** ask the assistant for a timer, an app or the flashlight, and it does it. It asks you before each thing. Off until you turn it on.
+
+- **What (2026-12-25, in a full build on the emulator, tested with a stand-in AI server 2026-12-26; not yet: a real AI model, a real phone):** eight things: flashlight, timer, alarm, open an app, open a settings page, write a text message, media volume, and the phone's status (date and time, battery, silent or not).
+- **It asks each time.** A card says what will happen, with "Don't" and "Do it". For each thing you can pick "Ask me every time", "Do it without asking" or "Never".
+- **"Without asking" only counts while you're looking at the chat.** If you switched to something else, it waits and asks.
+- **What it can never do:** call anyone, send a message, pay, delete or install things, or change security settings. It can't read your messages, contacts, notifications or screen. For a text message it only opens the messages app with the text filled in. You send it.
+- **What the AI finds out:** whether each thing worked. That goes to your AI's server like everything else, so it's in the list of what was sent. It never gets the list of your apps: it says a name, and the phone looks for it.
+- **Only our own chat.** Other apps that ask the AI can't do any of this.
+- **Limits:** five things at a time, and eight rounds for each question. After that it stops by itself.
+- **No accidental taps:** the card closes the keyboard, and its buttons work only after a moment. They don't work while another app covers them.
+- **Not every AI model can do this.** The error says so, and what to do about it.
+- **About MCP:** the eight things have a name, a description and a list of inputs, the same three parts as a tool in MCP. But today only our own assistant can use them.
+- **⏳ Owner decision:** should the phone also be an MCP server, so an AI on your computer or homelab can use it? That means the phone listens for connections on the network, so it isn't built.
+- **How:** `SamaAi`: `ActionList.kt` is the list and its checks (with unit tests), `Phone.kt` does the things, `AskActivity.kt` asks you, `ActionsActivity.kt` is the settings page.
+
+### D103: Putting off visual changes 🏗
+**TL;DR:** when an update changes how the phone looks, *What's new* has a switch for each change. Turn on "Ask me before the look changes", and new looks wait until you want them.
+
+- **What (2026-12-25, tested on the emulator with a pretend update; not with a real one yet):** *What's new* ends with "How your phone looks": one switch per new look, so you can undo it right there.
+- **"Ask me before the look changes"** is off by default. When it's on, new looks stay off after an update, and the update notification says they're waiting.
+- **Your choices win.** If you already switched something on or off yourself, an update leaves it alone. A new phone has nothing "new", so it lists nothing.
+- **Never put off:** fixes and security updates.
+- **First two:** the next event or reminder on the lock screen (D97), and the weather there (D102).
+- **Rule:** **a change people see without asking for it needs a Settings.Secure switch and a line in `LookChanges.kt`.** Without that it can't be put off. Changes LineageOS or Android make themselves aren't covered.
+- **How:** SAM Home: `LookPlan.kt` decides (with unit tests), `LookChanges.kt` holds the list, `WhatsNewActivity.kt` shows the switches.
+
+### D102: Weather on the lock screen 🏗
+**TL;DR:** when no event or reminder is coming up, the "next up" line shows the weather: "54°. Rain from 3 PM".
+
+- **What (2026-12-25):** the same single line as D97. Events and reminders always win, so the lock screen never gets busier.
+- **The text** comes from SuperAwesomeMagicalWeather: the temperature now, and its one-sentence summary of what's coming. It's for the place you chose there.
+- **Private:** the place's name is never shown, so the line shows even when notifications are hidden. Only the system may ask the weather app. SAM Home still has no internet access.
+- **It uses some data:** while this is on, the weather app gets a new forecast about once an hour, like its widget does. Without a place set, it does nothing.
+- **Old forecasts disappear** instead of showing wrong weather.
+- **On by default.** Settings > Display > Lock screen > *Greeting and next up* > *Weather when nothing is next* turns it off.
+- **If the weather app is missing, stuck or crashes,** the line is empty, and events and reminders still work.
+- **Tested on the emulator** with a stand-in for the weather app: a new text shows right away, a too-old one goes away, and a stuck app doesn't hold anything up. The always-on display isn't checked yet.
+- **The weather app's own side** (`app.northvane.weather.glance`) is written and passed on the emulator 2026-12-26. It isn't released yet. Until a version with it is on the phone, nothing shows.
+- **How:** SAM Home (`WeatherGlance.kt`) asks the weather app and adds the text to its list; frameworks/base patch 0149 shows it.

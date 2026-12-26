@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: inthewaves <inthewaves@pm.me>
+Date: Wed, 7 Oct 2026 15:07:52 -0700
+Subject: [PATCH] fixup! add second factor UI
+
+The biometric second factor UI preloads an inactive PIN view even when the feature is disabled. Its
+focus request during inflation can displace the active PIN field when the view is attached,
+preventing keyboard input from unlocking the device.
+
+The TODO from the original commit described a crude fix that wasn't implemented:
+
+    TODO: This preloading causes a focus issue for BiometricSecondFactorPin because the
+    #onViewAttached of the primary runs (in the background) after #onResume of the
+    BiometricSecondFactorPin. Issue occurs at mView.addView(view) in KSVFC. Crude fix is making the
+    PasswordEntry not focusable until the call to #onResume, which won't occur for the background
+    mode.
+
+This commit implements the TODO's crude fix by keeping the PIN entry nonfocusable during inflation
+and restore focusability in onResume(), which is not called for an inactive preload.
+
+This fixes these CtsWindowManagerDeviceKeyguard KeyguardLockedTests failures:
+
+- testDismissKeyguard
+- testLockAndUnlockWithStateListener
+- testKeyguardStaysLocked_afterWrongCredentials
+- testImeShowsAfterLockScreenOnEditorTap
+- testEnterPipOverKeyguard
+- testDismissKeyguardActivity_method
+
+Test: atest CtsWindowManagerDeviceKeyguard:android.server.wm.keyguard.KeyguardLockedTests
+
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardPinBasedInputView.java b/packages/SystemUI/src/com/android/keyguard/KeyguardPinBasedInputView.java
+index 2880bcce9..c72ad94f9 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardPinBasedInputView.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardPinBasedInputView.java
+@@ -254,7 +254,8 @@ public abstract class KeyguardPinBasedInputView extends KeyguardAbsKeyInputView
+             button.setRoot(this);
+         }
+ 
+-        mPasswordEntry.requestFocus();
++        // Preloaded PIN views must not take focus before their controller resumes.
++        mPasswordEntry.setFocusable(false);
+         super.onFinishInflate();
+         reloadColors();
+     }
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardPinBasedInputViewController.java b/packages/SystemUI/src/com/android/keyguard/KeyguardPinBasedInputViewController.java
+index a774ea3cf..ae22f6e16 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardPinBasedInputViewController.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardPinBasedInputViewController.java
+@@ -259,6 +259,8 @@ public abstract class KeyguardPinBasedInputViewController<T extends KeyguardPinB
+     @Override
+     public void onResume(int reason) {
+         super.onResume(reason);
++        // This also restores focusability disabled during inflation.
++        mPasswordEntry.setFocusableInTouchMode(true);
+         // It's possible to reach a state here where mPasswordEntry believes it is focused
+         // but it is not actually focused. This state will prevent the view from gaining focus,
+         // as requestFocus will no-op since the focus flag is already set. By clearing focus first,

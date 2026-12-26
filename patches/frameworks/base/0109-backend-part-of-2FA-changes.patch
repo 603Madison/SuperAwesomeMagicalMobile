@@ -1,0 +1,3467 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 12 Nov 2025 16:07:24 +0200
+Subject: [PATCH] backend part of 2FA changes
+
+Change-Id: Ie4051714b5cf388a3dc85117f9020c9057ac141d
+
+diff --git a/core/java/android/app/admin/DevicePolicyManager.java b/core/java/android/app/admin/DevicePolicyManager.java
+index 04fb2b8ab..2f2bd247d 100644
+--- a/core/java/android/app/admin/DevicePolicyManager.java
++++ b/core/java/android/app/admin/DevicePolicyManager.java
+@@ -74,6 +74,7 @@ import static android.net.NetworkCapabilities.NET_ENTERPRISE_ID_1;
+ import static android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE;
+ 
+ import static com.android.internal.util.function.pooled.PooledLambda.obtainMessage;
++import static com.android.internal.widget.LockDomain.Primary;
+ 
+ import android.Manifest.permission;
+ import android.accounts.Account;
+@@ -172,6 +173,7 @@ import com.android.internal.os.BackgroundThread;
+ import com.android.internal.os.Zygote;
+ import com.android.internal.util.ArrayUtils;
+ import com.android.internal.util.Preconditions;
++import com.android.internal.widget.LockDomain;
+ import com.android.org.conscrypt.TrustedCertificateStore;
+ 
+ import java.io.ByteArrayInputStream;
+@@ -6372,10 +6374,15 @@ public class DevicePolicyManager {
+      */
+     @UnsupportedAppUsage
+     public int getCurrentFailedPasswordAttempts(int userHandle) {
++        return getCurrentFailedPasswordAttempts(userHandle, Primary);
++    }
++
++    /** @hide */
++    public int getCurrentFailedPasswordAttempts(int userHandle, LockDomain lockDomain) {
+         if (mService != null) {
+             try {
+                 return mService.getCurrentFailedPasswordAttempts(
+-                        mContext.getPackageName(), userHandle, mParentInstance);
++                        mContext.getPackageName(), lockDomain, userHandle, mParentInstance);
+             } catch (RemoteException e) {
+                 throw e.rethrowFromSystemServer();
+             }
+@@ -9902,9 +9909,18 @@ public class DevicePolicyManager {
+      */
+     @RequiresFeature(PackageManager.FEATURE_SECURE_LOCK_SCREEN)
+     public void reportPasswordChanged(PasswordMetrics metrics, @UserIdInt int userId) {
++        reportPasswordChanged(metrics, userId, Primary);
++    }
++
++    /**
++     * @hide
++     */
++    @RequiresFeature(PackageManager.FEATURE_SECURE_LOCK_SCREEN)
++    public void reportPasswordChanged(PasswordMetrics metrics, @UserIdInt int userId,
++            LockDomain lockDomain) {
+         if (mService != null) {
+             try {
+-                mService.reportPasswordChanged(metrics, userId);
++                mService.reportPasswordChanged(metrics, userId, lockDomain);
+             } catch (RemoteException e) {
+                 throw e.rethrowFromSystemServer();
+             }
+@@ -9917,9 +9933,18 @@ public class DevicePolicyManager {
+     @UnsupportedAppUsage
+     @RequiresFeature(PackageManager.FEATURE_SECURE_LOCK_SCREEN)
+     public void reportFailedPasswordAttempt(int userHandle) {
++        reportFailedPasswordAttempt(userHandle, Primary);
++    }
++
++    /**
++     * @hide
++     */
++    @RequiresFeature(PackageManager.FEATURE_SECURE_LOCK_SCREEN)
++    public void reportFailedPasswordAttempt(int userHandle, LockDomain lockDomain) {
+         if (mService != null) {
+             try {
+-                mService.reportFailedPasswordAttempt(userHandle, mParentInstance);
++                mService.reportFailedPasswordAttempt(userHandle, lockDomain,
++                        mParentInstance);
+             } catch (RemoteException e) {
+                 throw e.rethrowFromSystemServer();
+             }
+@@ -9932,9 +9957,17 @@ public class DevicePolicyManager {
+     @UnsupportedAppUsage
+     @RequiresFeature(PackageManager.FEATURE_SECURE_LOCK_SCREEN)
+     public void reportSuccessfulPasswordAttempt(int userHandle) {
++        reportSuccessfulPasswordAttempt(userHandle, Primary);
++    }
++
++    /**
++     * @hide
++     */
++    @RequiresFeature(PackageManager.FEATURE_SECURE_LOCK_SCREEN)
++    public void reportSuccessfulPasswordAttempt(int userHandle, LockDomain lockDomain) {
+         if (mService != null) {
+             try {
+-                mService.reportSuccessfulPasswordAttempt(userHandle);
++                mService.reportSuccessfulPasswordAttempt(userHandle, lockDomain);
+             } catch (RemoteException e) {
+                 throw e.rethrowFromSystemServer();
+             }
+diff --git a/core/java/android/app/admin/IDevicePolicyManager.aidl b/core/java/android/app/admin/IDevicePolicyManager.aidl
+index be9d83c1e..abd1b0182 100644
+--- a/core/java/android/app/admin/IDevicePolicyManager.aidl
++++ b/core/java/android/app/admin/IDevicePolicyManager.aidl
+@@ -61,6 +61,7 @@ import com.android.internal.infra.AndroidFuture;
+ import android.app.admin.DevicePolicyState;
+ import android.app.admin.EnforcingAdmin;
+ import android.app.admin.PolicyValueTransport;
++import com.android.internal.widget.LockDomain;
+ 
+ import java.util.List;
+ 
+@@ -111,7 +112,7 @@ interface IDevicePolicyManager {
+     int getRequiredPasswordComplexity(String callerPackageName, boolean parent);
+     int getAggregatedPasswordComplexityForUser(int userId, boolean deviceWideOnly);
+     boolean isUsingUnifiedPassword(in ComponentName admin);
+-    int getCurrentFailedPasswordAttempts(String callerPackageName, int userHandle, boolean parent);
++    int getCurrentFailedPasswordAttempts(String callerPackageName, in LockDomain lockDomain, int userHandle, boolean parent);
+     int getProfileWithMinimumFailedPasswordsForWipe(int userHandle, boolean parent);
+ 
+     void setMaximumFailedPasswordsForWipe(
+@@ -178,9 +179,9 @@ interface IDevicePolicyManager {
+     void clearMultiuserDeviceManagement(in String deviceControllerPackageName);
+     boolean hasGrantedPolicy(in ComponentName policyReceiver, int usesPolicy, int userHandle);
+ 
+-    void reportPasswordChanged(in PasswordMetrics metrics, int userId);
+-    void reportFailedPasswordAttempt(int userHandle, boolean parent);
+-    void reportSuccessfulPasswordAttempt(int userHandle);
++    void reportPasswordChanged(in PasswordMetrics metrics, int userId, in LockDomain lockDomain);
++    void reportFailedPasswordAttempt(int userHandle, in LockDomain lockDomain, boolean parent);
++    void reportSuccessfulPasswordAttempt(int userHandle, in LockDomain lockDomain);
+     void reportFailedBiometricAttempt(int userHandle);
+     void reportSuccessfulBiometricAttempt(int userHandle);
+     void reportKeyguardDismissed(int userHandle);
+diff --git a/core/java/android/hardware/fingerprint/FingerprintManager.java b/core/java/android/hardware/fingerprint/FingerprintManager.java
+index 8007eb3e8..198e24e50 100644
+--- a/core/java/android/hardware/fingerprint/FingerprintManager.java
++++ b/core/java/android/hardware/fingerprint/FingerprintManager.java
+@@ -33,7 +33,9 @@ import static android.hardware.fingerprint.FingerprintSensorProperties.TYPE_POWE
+ import static com.android.internal.util.FrameworkStatsLog.AUTH_DEPRECATED_APIUSED__DEPRECATED_API__API_FINGERPRINT_MANAGER_AUTHENTICATE;
+ import static com.android.internal.util.FrameworkStatsLog.AUTH_DEPRECATED_APIUSED__DEPRECATED_API__API_FINGERPRINT_MANAGER_HAS_ENROLLED_FINGERPRINTS;
+ import static com.android.internal.util.FrameworkStatsLog.AUTH_DEPRECATED_APIUSED__DEPRECATED_API__API_FINGERPRINT_MANAGER_IS_HARDWARE_DETECTED;
++import static java.util.Objects.requireNonNull;
+ 
++import android.annotation.CheckResult;
+ import android.annotation.FlaggedApi;
+ import android.annotation.IntDef;
+ import android.annotation.NonNull;
+@@ -681,6 +683,45 @@ public class FingerprintManager implements BiometricAuthenticator, BiometricFing
+         }
+     }
+ 
++    /** @hide */ public static final int SUCCESS = 0;
++    /** @hide */ public static final int ERROR_NO_PENDING_AUTH_TOKEN = 1;
++    /** @hide */ public static final int ERROR_UNABLE_TO_ADD_AUTH_TOKEN_TO_KEYSTORE = 2;
++
++    /** @hide */
++    @IntDef({SUCCESS, ERROR_NO_PENDING_AUTH_TOKEN, ERROR_UNABLE_TO_ADD_AUTH_TOKEN_TO_KEYSTORE})
++    @Retention(RetentionPolicy.SOURCE)
++    public @interface AddPendingAuthTokenResult {}
++
++    /**
++     * Add a pending hardware auth token to KeyStore. This should only be called after biometric
++     * second factor has succeeded.
++     * @hide
++     */
++    @RequiresPermission(USE_BIOMETRIC_INTERNAL)
++    @CheckResult
++    public @AddPendingAuthTokenResult int addPendingAuthTokenToKeyStore(final int userId) {
++        IFingerprintService service = requireNonNull(mService, "mService");
++        try {
++            return service.addPendingAuthTokenToKeyStore(userId);
++        } catch (RemoteException e) {
++            throw e.rethrowFromSystemServer();
++        }
++    }
++
++    /**
++     * Clear all pending auth tokens.
++     * @hide
++     */
++    @RequiresPermission(USE_BIOMETRIC_INTERNAL)
++    public void clearPendingAuthTokens() {
++        IFingerprintService service = requireNonNull(mService, "mService");
++        try {
++            service.clearPendingAuthTokens();
++        } catch (RemoteException e) {
++            throw e.rethrowFromSystemServer();
++        }
++    }
++
+     /**
+      * Uses the fingerprint hardware to detect for the presence of a finger, without giving details
+      * about accept/reject/lockout.
+diff --git a/core/java/android/hardware/fingerprint/IFingerprintService.aidl b/core/java/android/hardware/fingerprint/IFingerprintService.aidl
+index 370f097b6..2b3916c2f 100644
+--- a/core/java/android/hardware/fingerprint/IFingerprintService.aidl
++++ b/core/java/android/hardware/fingerprint/IFingerprintService.aidl
+@@ -61,6 +61,15 @@ interface IFingerprintService {
+     long authenticate(IBinder token, long operationId, IFingerprintServiceReceiver receiver,
+             in FingerprintAuthenticateOptions options);
+ 
++    // Add a pending hardware auth token to KeyStore. This should only be called after biometric
++    // second factor has succeeded.
++    @EnforcePermission("USE_BIOMETRIC_INTERNAL")
++    int addPendingAuthTokenToKeyStore(int userId);
++
++    // Clear all pending auth tokens.
++    @EnforcePermission("USE_BIOMETRIC_INTERNAL")
++    void clearPendingAuthTokens();
++
+     // Uses the fingerprint hardware to detect for the presence of a finger, without giving details
+     // about accept/reject/lockout. A requestId is returned that can be used to cancel this
+     // operation.
+diff --git a/core/java/com/android/internal/widget/ILockSettings.aidl b/core/java/com/android/internal/widget/ILockSettings.aidl
+index c2a5bf958..b26782cf0 100644
+--- a/core/java/com/android/internal/widget/ILockSettings.aidl
++++ b/core/java/com/android/internal/widget/ILockSettings.aidl
+@@ -29,6 +29,7 @@ import android.security.keystore.recovery.RecoveryCertPath;
+ import com.android.internal.widget.ICheckCredentialProgressCallback;
+ import com.android.internal.widget.IWeakEscrowTokenActivatedListener;
+ import com.android.internal.widget.IWeakEscrowTokenRemovedListener;
++import com.android.internal.widget.LockDomain;
+ import com.android.internal.widget.LockscreenCredential;
+ import com.android.internal.widget.VerifyCredentialResponse;
+ 
+@@ -49,18 +50,18 @@ interface ILockSettings {
+     long getLong(in String key, in long defaultValue, in int userId);
+     @UnsupportedAppUsage
+     String getString(in String key, in String defaultValue, in int userId);
+-    boolean setLockCredential(in LockscreenCredential credential, in LockscreenCredential savedCredential, int userId);
++    boolean setLockCredential(in LockscreenCredential credential, in LockscreenCredential savedCredential, in LockDomain lockDomain, int userId);
+     void resetKeyStore(int userId);
+     void prepareToVerifyCredential(int userId);
+-    VerifyCredentialResponse checkCredential(in LockscreenCredential credential, int userId,
++    VerifyCredentialResponse checkCredential(in LockscreenCredential credential, in LockDomain lockDomain, int userId,
+             in ICheckCredentialProgressCallback progressCallback);
+-    VerifyCredentialResponse verifyCredential(in LockscreenCredential credential, int userId, int flags);
++    VerifyCredentialResponse verifyCredential(in LockscreenCredential credential, in LockDomain lockDomain, int userId, int flags);
+     VerifyCredentialResponse verifyTiedProfileChallenge(in LockscreenCredential credential, int userId, int flags);
+     VerifyCredentialResponse verifyGatekeeperPasswordHandle(long gatekeeperPasswordHandle, long challenge, int userId);
+     void removeGatekeeperPasswordHandle(long gatekeeperPasswordHandle);
+-    int getCredentialType(int userId);
+-    int getPinLength(int userId);
+-    boolean refreshStoredPinLength(int userId);
++    int getCredentialType(int userId, in LockDomain lockDomain);
++    int getPinLength(int userId, in LockDomain lockDomain);
++    boolean refreshStoredPinLength(int userId, in LockDomain lockDomain);
+     byte[] getHashFactor(in LockscreenCredential currentCredential, int userId);
+     void setSeparateProfileChallengeEnabled(int userId, boolean enabled, in LockscreenCredential managedUserPassword);
+     boolean isUseOneLockSettingEnabled(int userId);
+@@ -73,7 +74,7 @@ interface ILockSettings {
+     void userPresent(int userId);
+     int getStrongAuthForUser(int userId);
+     boolean hasPendingEscrowToken(int userId);
+-    ParcelDuration getLockoutEndTime(int userId);
++    ParcelDuration getLockoutEndTime(int userId, in LockDomain lockDomain);
+ 
+     // Keystore RecoveryController methods.
+     // {@code ServiceSpecificException} may be thrown to signal an error, which caller can
+diff --git a/core/java/com/android/internal/widget/LockDomain.aidl b/core/java/com/android/internal/widget/LockDomain.aidl
+new file mode 100644
+index 000000000..6ee4d5913
+--- /dev/null
++++ b/core/java/com/android/internal/widget/LockDomain.aidl
+@@ -0,0 +1,3 @@
++package com.android.internal.widget;
++
++parcelable LockDomain;
+diff --git a/core/java/com/android/internal/widget/LockDomain.java b/core/java/com/android/internal/widget/LockDomain.java
+new file mode 100644
+index 000000000..46f7e9f02
+--- /dev/null
++++ b/core/java/com/android/internal/widget/LockDomain.java
+@@ -0,0 +1,40 @@
++package com.android.internal.widget;
++
++import android.os.Parcel;
++import android.os.Parcelable;
++
++/**
++ * Using this type as an argument for methods that require secondary handling is safer and more
++ * future proof given that we rebase on top of upstream.
++ *
++ * Consider that if we add secondary handling to a method by overloading with a boolean
++ * isPrimary, then upstream could add a conflicting overload.
++ *
++ * Also consider that if we have foo(boolean) and its overload foo(boolean, boolean), adding an
++ * additional boolean argument, isPrimary, to both could result in future callers silently calling
++ * the wrong method.
++ */
++public enum LockDomain implements Parcelable {
++    Primary, Secondary;
++
++    @Override
++    public int describeContents() {
++        return 0;
++    }
++
++    @Override
++    public void writeToParcel(@androidx.annotation.NonNull Parcel dest, int flags) {
++        dest.writeInt(ordinal());
++    }
++
++    public static final Parcelable.Creator<LockDomain> CREATOR
++            = new Parcelable.Creator<>() {
++        public LockDomain createFromParcel(Parcel in) {
++            return LockDomain.values()[in.readInt()];
++        }
++
++        public LockDomain[] newArray(int size) {
++            return new LockDomain[size];
++        }
++    };
++}
+\ No newline at end of file
+diff --git a/core/java/com/android/internal/widget/LockPatternChecker.java b/core/java/com/android/internal/widget/LockPatternChecker.java
+index c73658cf1..b2dfcaeab 100644
+--- a/core/java/com/android/internal/widget/LockPatternChecker.java
++++ b/core/java/com/android/internal/widget/LockPatternChecker.java
+@@ -1,6 +1,7 @@
+ package com.android.internal.widget;
+ 
+ import static com.android.internal.widget.flags.Flags.runCheckCredentialWithHigherPriority;
++import static com.android.internal.widget.LockDomain.Primary;
+ 
+ import android.annotation.NonNull;
+ import android.os.AsyncTask;
+@@ -89,6 +90,13 @@ public final class LockPatternChecker {
+         return task;
+     }
+ 
++    public static AsyncTask<?, ?, ?> checkCredential(LockPatternUtils utils,
++            final LockscreenCredential credential,
++            final int userId,
++            final OnCheckCallback callback) {
++        return checkCredential(utils, Primary, credential, userId, callback);
++    }
++
+     /**
+      * Checks a lockscreen credential asynchronously.
+      *
+@@ -98,6 +106,7 @@ public final class LockPatternChecker {
+      * @param callback The callback to be invoked with the check result.
+      */
+     public static AsyncTask<?, ?, ?> checkCredential(final LockPatternUtils utils,
++            final LockDomain lockDomain,
+             final LockscreenCredential credential,
+             final int userId,
+             final OnCheckCallback callback) {
+@@ -118,7 +127,8 @@ public final class LockPatternChecker {
+                                             + "priority display", e);
+                         }
+                     }
+-                    return utils.checkCredential(credentialCopy, userId, callback::onEarlyMatched);
++                    return utils.checkCredential(credentialCopy, lockDomain, userId,
++                            callback::onEarlyMatched);
+                 } finally {
+                     if (runCheckCredentialWithHigherPriority()
+                         && originalPriority != INVALID_PRIORITY) {
+diff --git a/core/java/com/android/internal/widget/LockPatternUtils.java b/core/java/com/android/internal/widget/LockPatternUtils.java
+index 132659b58..752ea220c 100644
+--- a/core/java/com/android/internal/widget/LockPatternUtils.java
++++ b/core/java/com/android/internal/widget/LockPatternUtils.java
+@@ -23,6 +23,10 @@ import static android.app.admin.DevicePolicyManager.PASSWORD_QUALITY_NUMERIC_COM
+ import static android.app.admin.DevicePolicyManager.PASSWORD_QUALITY_SOMETHING;
+ import static android.app.admin.DevicePolicyManager.PASSWORD_QUALITY_UNSPECIFIED;
+ import static android.security.Flags.shouldTrustManagerListenForPrimaryAuth;
++import static com.android.internal.widget.LockDomain.Primary;
++import static com.android.internal.widget.LockDomain.Secondary;
++import static com.android.internal.widget.LockPatternUtils.ThrowIfUserNotExist.DoNotThrow;
++import static com.android.internal.widget.LockPatternUtils.ThrowIfUserNotExist.DoThrow;
+ 
+ import static com.android.internal.widget.flags.Flags.enableDefaultVisibilityForSensitiveInputs;
+ 
+@@ -44,6 +48,7 @@ import android.content.ComponentName;
+ import android.content.ContentResolver;
+ import android.content.Context;
+ import android.content.pm.UserInfo;
++import android.content.pm.UserProperties;
+ import android.os.Build;
+ import android.os.Handler;
+ import android.os.Looper;
+@@ -212,6 +217,8 @@ public class LockPatternUtils {
+             Settings.Secure.LOCK_SCREEN_OWNER_INFO_ENABLED;
+ 
+     private static final String LOCK_PIN_ENHANCED_PRIVACY = "pin_enhanced_privacy";
++    private static final String LOCK_PIN_ENHANCED_PRIVACY_SECONDARY =
++            "pin_enhanced_privacy_secondary";
+ 
+     private static final String LOCK_SCREEN_DEVICE_OWNER_INFO = "lockscreen.device_owner_info";
+ 
+@@ -220,8 +227,9 @@ public class LockPatternUtils {
+     private static final String IS_TRUST_USUALLY_MANAGED = "lockscreen.istrustusuallymanaged";
+ 
+     public static final String AUTO_PIN_CONFIRM = "lockscreen.auto_pin_confirm";
++    public static final String AUTO_PIN_CONFIRM_SECONDARY = "lockscreen.auto_pin_confirm_secondary";
+ 
+-    public static final String CURRENT_LSKF_BASED_PROTECTOR_ID_KEY = "sp-handle";
++    public static final String CURRENT_LSKF_BASED_PROTECTOR_ID_KEY_BASE = "sp-handle";
+     public static final String PASSWORD_HISTORY_DELIMITER = ",";
+ 
+     private static final String GSI_RUNNING_PROP = "ro.gsid.image_running";
+@@ -384,22 +392,37 @@ public class LockPatternUtils {
+ 
+     @UnsupportedAppUsage
+     public void reportFailedPasswordAttempt(int userId) {
++        reportFailedPasswordAttempt(userId, Primary);
++    }
++
++    public void reportFailedPasswordAttempt(int userId, LockDomain lockDomain) {
+         if (isSpecialUserId(mContext, userId, /* checkDeviceSupported= */ true)) {
+-            return;
++            if (lockDomain == Primary) {
++                return;
++            }
++            throw new SecondaryForSpecialUserException();
+         }
+-        getDevicePolicyManager().reportFailedPasswordAttempt(userId);
+-        if (!shouldTrustManagerListenForPrimaryAuth()) {
++
++        getDevicePolicyManager().reportFailedPasswordAttempt(userId, lockDomain);
++        if (lockDomain == Primary && !shouldTrustManagerListenForPrimaryAuth()) {
+             getTrustManager().reportUnlockAttempt(/* authenticated= */ false, userId);
+         }
+     }
+ 
+     @UnsupportedAppUsage
+     public void reportSuccessfulPasswordAttempt(int userId) {
++        reportSuccessfulPasswordAttempt(userId, Primary);
++    }
++
++    public void reportSuccessfulPasswordAttempt(int userId, LockDomain lockDomain) {
+         if (isSpecialUserId(mContext, userId, /* checkDeviceSupported= */ true)) {
+-            return;
++            if (lockDomain == Primary) {
++                return;
++            }
++            throw new SecondaryForSpecialUserException();
+         }
+-        getDevicePolicyManager().reportSuccessfulPasswordAttempt(userId);
+-        if (!shouldTrustManagerListenForPrimaryAuth()) {
++        getDevicePolicyManager().reportSuccessfulPasswordAttempt(userId, lockDomain);
++        if (lockDomain == Primary && !shouldTrustManagerListenForPrimaryAuth()) {
+             getTrustManager().reportUnlockAttempt(/* authenticated= */ true, userId);
+         }
+     }
+@@ -408,10 +431,19 @@ public class LockPatternUtils {
+      * Reports a password lockout to services that need to be aware of it.
+      */
+     public void reportPasswordLockout(Duration timeout, int userId) {
++        reportPasswordLockout(timeout, userId, Primary);
++    }
++
++    public void reportPasswordLockout(Duration timeout, int userId, LockDomain lockDomain) {
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return;
++        }
+         if (isSpecialUserId(mContext, userId, /* checkDeviceSupported= */ true)) {
+             return;
+         }
+-        getTrustManager().reportUnlockLockout(clamp(timeout), userId);
++        if (lockDomain == Primary) {
++            getTrustManager().reportUnlockLockout(clamp(timeout), userId);
++        }
+     }
+ 
+     /**
+@@ -429,10 +461,17 @@ public class LockPatternUtils {
+ 
+ 
+     public int getCurrentFailedPasswordAttempts(int userId) {
++        return getCurrentFailedPasswordAttempts(userId, Primary);
++    }
++
++    public int getCurrentFailedPasswordAttempts(int userId, LockDomain lockDomain) {
+         if (isSpecialUserId(mContext, userId, /* checkDeviceSupported= */ true)) {
+-            return 0;
++            if (lockDomain == Primary) {
++                return 0;
++            }
++            throw new SecondaryForSpecialUserException();
+         }
+-        return getDevicePolicyManager().getCurrentFailedPasswordAttempts(userId);
++        return getDevicePolicyManager().getCurrentFailedPasswordAttempts(userId, lockDomain);
+     }
+ 
+     public int getMaximumFailedPasswordsForWipe(int userId) {
+@@ -470,10 +509,16 @@ public class LockPatternUtils {
+     @NonNull
+     public VerifyCredentialResponse verifyCredential(@NonNull LockscreenCredential credential,
+             int userId, @VerifyFlag int flags) {
++        return verifyCredential(credential, Primary, userId, flags);
++    }
++
++    @NonNull
++    public VerifyCredentialResponse verifyCredential(@NonNull LockscreenCredential credential,
++            LockDomain lockDomain, int userId, @VerifyFlag int flags) {
+         throwIfCalledOnMainThread();
+         try {
+             final VerifyCredentialResponse response = getLockSettings().verifyCredential(
+-                    credential, userId, flags);
++                    credential, lockDomain, userId, flags);
+             if (response == null) {
+                 return VerifyCredentialResponse.OTHER_ERROR;
+             } else {
+@@ -541,11 +586,16 @@ public class LockPatternUtils {
+             @NonNull LockscreenCredential credential,
+             int userId,
+             @Nullable CheckCredentialProgressCallback progressCallback) {
++        return checkCredential(credential, Primary, userId, progressCallback);
++    }
++
++    public VerifyCredentialResponse checkCredential(@NonNull LockscreenCredential credential, LockDomain lockDomain,
++            int userId, @Nullable CheckCredentialProgressCallback progressCallback) {
+         throwIfCalledOnMainThread();
+         try {
+             final VerifyCredentialResponse response =
+                     getLockSettings()
+-                            .checkCredential(credential, userId, wrapCallback(progressCallback));
++                            .checkCredential(credential, lockDomain, userId, wrapCallback(progressCallback));
+             return requireNonNullElse(response, VerifyCredentialResponse.OTHER_ERROR);
+         } catch (RemoteException re) {
+             Log.e(TAG, "failed to check credential", re);
+@@ -641,8 +691,12 @@ public class LockPatternUtils {
+      *       B. PIN_LENGTH_UNAVAILABLE if it is not available or if an exception occurs
+      */
+     public int getPinLength(int userId) {
++        return getPinLength(userId, Primary);
++    }
++
++    public int getPinLength(int userId, LockDomain lockDomain) {
+         try {
+-            return getLockSettings().getPinLength(userId);
++            return getLockSettings().getPinLength(userId, lockDomain);
+         } catch (RemoteException e) {
+             Log.e(TAG, "Could not fetch PIN length " + e);
+             return PIN_LENGTH_UNAVAILABLE;
+@@ -659,8 +713,12 @@ public class LockPatternUtils {
+      * @return true/false depending on whether PIN length has been saved or not
+      */
+     public boolean refreshStoredPinLength(int userId) {
++        return refreshStoredPinLength(userId, Primary);
++    }
++
++    public boolean refreshStoredPinLength(int userId, LockDomain lockDomain) {
+         try {
+-            return getLockSettings().refreshStoredPinLength(userId);
++            return getLockSettings().refreshStoredPinLength(userId, lockDomain);
+         } catch (RemoteException e) {
+             Log.e(TAG, "Could not store PIN length on disk " + e);
+             return false;
+@@ -674,7 +732,18 @@ public class LockPatternUtils {
+      */
+     @UnsupportedAppUsage
+     public int getActivePasswordQuality(int userId) {
+-        return getKeyguardStoredPasswordQuality(userId);
++        return getActivePasswordQuality(userId, Primary);
++    }
++
++    public int getActivePasswordQuality(int userId, LockDomain lockDomain) {
++        return getKeyguardStoredPasswordQuality(userId, lockDomain);
++    }
++
++    public boolean isBiometricSecondFactorEnabled(int userId) {
++        if (!checkUserSupportsBiometricSecondFactor(userId, false)) {
++            return false;
++        }
++        return getActivePasswordQuality(userId, Secondary) == PASSWORD_QUALITY_NUMERIC;
+     }
+ 
+     /**
+@@ -708,9 +777,22 @@ public class LockPatternUtils {
+      */
+     @UnsupportedAppUsage
+     public boolean isLockScreenDisabled(int userId) {
+-        if (isSecure(userId)) {
++        return isLockScreenDisabled(userId, Primary);
++    }
++
++    public boolean isLockScreenDisabled(int userId, LockDomain lockDomain) {
++        if (isSecure(userId, lockDomain)) {
+             return false;
+         }
++
++        if (lockDomain == Secondary) {
++            // When primary is !secure, the lockscreen is either enabled ("Swipe") or disabled
++            // ("None"). For secondary there is no situation where swipe makes sense, so always
++            // disable it. Don't need to implement setLockScreenDisabled for secondary as it is
++            // just a way for caller to set swipe/none.
++            return true;
++        }
++
+         boolean disabledByDefault = mContext.getResources().getBoolean(
+                 com.android.internal.R.bool.config_disableLockscreenByDefault);
+         UserInfo userInfo = getUserManager().getUserInfo(userId);
+@@ -727,7 +809,15 @@ public class LockPatternUtils {
+      * @param userId user ID of the user this has effect on
+      */
+     public void setAutoPinConfirm(boolean enabled, int userId) {
+-        setBoolean(AUTO_PIN_CONFIRM, enabled, userId);
++        setAutoPinConfirm(enabled, userId, Primary);
++    }
++
++    public void setAutoPinConfirm(boolean enabled, int userId, LockDomain lockDomain) {
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return;
++        }
++        String key = lockDomain == Primary ? AUTO_PIN_CONFIRM : AUTO_PIN_CONFIRM_SECONDARY;
++        setBoolean(key, enabled, userId);
+     }
+ 
+     /**
+@@ -738,7 +828,15 @@ public class LockPatternUtils {
+      * @return true, if the entered pin should be auto confirmed
+      */
+     public boolean isAutoPinConfirmEnabled(int userId) {
+-        return getBoolean(AUTO_PIN_CONFIRM, /* defaultValue= */ false, userId);
++        return isAutoPinConfirmEnabled(userId, Primary);
++    }
++
++    public boolean isAutoPinConfirmEnabled(int userId, LockDomain lockDomain) {
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return false;
++        }
++        String key = lockDomain == Primary ? AUTO_PIN_CONFIRM : AUTO_PIN_CONFIRM_SECONDARY;
++        return getBoolean(key, /* defaultValue= */ false, userId);
+     }
+ 
+     /** Returns if the given quality maps to an alphabetic password */
+@@ -795,13 +893,25 @@ public class LockPatternUtils {
+      */
+     public boolean setLockCredential(@NonNull LockscreenCredential newCredential,
+             @NonNull LockscreenCredential savedCredential, int userHandle) {
++        return setLockCredential(newCredential, savedCredential, Primary, userHandle);
++    }
++
++    /**
++     * @param newCredential Can only be of type CREDENTIAL_TYPE_PIN, or CREDENTIAL_TYPE_NONE if
++     *                      lockDomain is Secondary.
++     * @param savedCredential Must be primary credential, even if setting secondary.
++     * @param lockDomain Whether setting primary or biometric second factor credential.
++     */
++    public boolean setLockCredential(@NonNull LockscreenCredential newCredential,
++            @NonNull LockscreenCredential savedCredential, LockDomain lockDomain, int userHandle) {
+         if (!hasSecureLockScreen() && newCredential.getType() != CREDENTIAL_TYPE_NONE) {
+             throw new UnsupportedOperationException(
+                     "This operation requires the lock screen feature.");
+         }
+ 
+         try {
+-            if (!getLockSettings().setLockCredential(newCredential, savedCredential, userHandle)) {
++            if (!getLockSettings().setLockCredential(newCredential, savedCredential, lockDomain,
++                    userHandle)) {
+                 return false;
+             }
+         } catch (RemoteException e) {
+@@ -881,7 +991,12 @@ public class LockPatternUtils {
+     @UnsupportedAppUsage
+     @Deprecated
+     public int getKeyguardStoredPasswordQuality(int userHandle) {
+-        return credentialTypeToPasswordQuality(getCredentialTypeForUser(userHandle));
++        return getKeyguardStoredPasswordQuality(userHandle, Primary);
++    }
++
++    @Deprecated
++    public int getKeyguardStoredPasswordQuality(int userHandle, LockDomain lockDomain) {
++        return credentialTypeToPasswordQuality(getCredentialTypeForUser(userHandle, lockDomain));
+     }
+ 
+     /**
+@@ -896,7 +1011,7 @@ public class LockPatternUtils {
+      */
+     public void setSeparateProfileChallengeEnabled(int userHandle, boolean enabled,
+             LockscreenCredential profilePassword) {
+-        if (!isCredentialShareableWithParent(userHandle)) {
++        if (!isCredentialShareableWithParent(userHandle, DoNotThrow)) {
+             return;
+         }
+         try {
+@@ -917,7 +1032,7 @@ public class LockPatternUtils {
+      * credential.
+      */
+     public boolean isSeparateProfileChallengeEnabled(int userHandle) {
+-        return isCredentialShareableWithParent(userHandle)
++        return isCredentialShareableWithParent(userHandle, DoNotThrow)
+                 && !isUseOneLockSettingEnabled(userHandle);
+     }
+ 
+@@ -934,7 +1049,7 @@ public class LockPatternUtils {
+      * being the state of "Use one lock" itself which matters if a credential is set again later.
+      */
+     public boolean isProfileWithUnifiedChallenge(int userHandle) {
+-        return isCredentialShareableWithParent(userHandle)
++        return isCredentialShareableWithParent(userHandle, DoNotThrow)
+                 && isUseOneLockSettingEnabled(userHandle);
+     }
+ 
+@@ -961,13 +1076,75 @@ public class LockPatternUtils {
+         return info != null && info.isManagedProfile();
+     }
+ 
+-    private boolean isCredentialShareableWithParent(int userHandle) {
++    public enum ThrowIfUserNotExist {
++        DoThrow, DoNotThrow
++    }
++
++    public boolean isCredentialShareableWithParent(int userHandle,
++            ThrowIfUserNotExist throwIfUserNotExist) {
++        UserProperties props;
++        try {
++            props = getUserManager().getUserProperties(UserHandle.of(userHandle));
++        } catch (IllegalArgumentException e) {
++            if (throwIfUserNotExist == DoThrow) {
++                throw e;
++            }
++            return false;
++        }
++        return props.isCredentialShareableWithParent();
++    }
++
++    public static class SecondaryForCredSharableUserException extends IllegalArgumentException {
++        public SecondaryForCredSharableUserException() {
++            super("Credential sharable users do not support biometric second factor");
++        }
++    }
++
++    public static class SecondaryForSpecialUserException extends IllegalArgumentException {
++        public SecondaryForSpecialUserException() {
++            super("Special users do not support biometric second factor");
++        }
++    }
++
++    /**
++     * @return True if user supports biometric second factor, or false if user does not exist.
++     * @throws IllegalArgumentException If user does not support biometric second factor.
++     */
++    public boolean checkUserSupportsBiometricSecondFactor(int userId) {
++        return checkUserSupportsBiometricSecondFactor(userId, true);
++    }
++
++    public boolean checkUserSupportsBiometricSecondFactor(int userId, boolean throwIfNotSupport) {
++        // LockSettingsService/LockSettingsStorage don't use checkDeviceSupported argument.
++        if (isSpecialUserId(userId)) {
++            if (throwIfNotSupport) {
++                throw new SecondaryForSpecialUserException();
++            }
++            return false;
++        }
++
++        boolean sharable;
+         try {
+-            return getUserManager().getUserProperties(UserHandle.of(userHandle))
+-                    .isCredentialShareableWithParent();
++            sharable = isCredentialShareableWithParent(userId, DoThrow);
+         } catch (IllegalArgumentException e) {
+             return false;
+         }
++
++        if (sharable) {
++            if (throwIfNotSupport) {
++                throw new SecondaryForCredSharableUserException();
++            }
++            return false;
++        }
++        return true;
++    }
++
++    public boolean checkUserSupportsBiometricSecondFactorIfSecondary(int userId,
++            LockDomain lockDomain) {
++        if (lockDomain == Primary) {
++            return true;
++        }
++        return checkUserSupportsBiometricSecondFactor(userId);
+     }
+ 
+     /**
+@@ -1028,22 +1205,27 @@ public class LockPatternUtils {
+     /**
+      * Retrieve the credential type of a user.
+      */
+-    private final PropertyInvalidatedCache.QueryHandler<Integer, Integer> mCredentialTypeQuery =
+-            new PropertyInvalidatedCache.QueryHandler<>() {
+-                @Override
+-                public Integer apply(Integer userHandle) {
+-                    try {
+-                        return getLockSettings().getCredentialType(userHandle);
+-                    } catch (RemoteException re) {
+-                        Log.e(TAG, "failed to get credential type", re);
+-                        return CREDENTIAL_TYPE_NONE;
+-                    }
+-                }
+-                @Override
+-                public boolean shouldBypassCache(Integer userHandle) {
+-                    return isSpecialUserId(userHandle);
+-                }
+-            };
++    class CredendialTypeQueryHandler extends PropertyInvalidatedCache.QueryHandler<Integer, Integer> {
++        private final LockDomain mLockDomain;
++
++        CredendialTypeQueryHandler(LockDomain lockDomain) {
++            this.mLockDomain = lockDomain;
++        }
++
++        @Override
++        public Integer apply(Integer userHandle) {
++            try {
++                return getLockSettings().getCredentialType(userHandle, mLockDomain);
++            } catch (RemoteException re) {
++                Log.e(TAG, "failed to get credential type", re);
++                return CREDENTIAL_TYPE_NONE;
++            }
++        }
++        @Override
++        public boolean shouldBypassCache(Integer userHandle) {
++            return isSpecialUserId(userHandle);
++        }
++    };
+ 
+     /**
+      * The API that is cached.
+@@ -1053,9 +1235,17 @@ public class LockPatternUtils {
+     /**
+      * Cache the credential type of a user.
+      */
+-    private final PropertyInvalidatedCache<Integer, Integer> mCredentialTypeCache =
++    private final PropertyInvalidatedCache<Integer, Integer> mPrimaryCredentialTypeCache =
++            // TODO: maxEntires should be maximum number of concurrent users allowed.
++            new PropertyInvalidatedCache<>(4, PropertyInvalidatedCache.MODULE_SYSTEM,
++                    CREDENTIAL_TYPE_API, CREDENTIAL_TYPE_API,
++                    new CredendialTypeQueryHandler(Primary));
++
++    private final PropertyInvalidatedCache<Integer, Integer> mSecondaryCredentialTypeCache =
++            // TODO: maxEntires should be maximum number of concurrent users allowed.
+             new PropertyInvalidatedCache<>(4, PropertyInvalidatedCache.MODULE_SYSTEM,
+-                    CREDENTIAL_TYPE_API, CREDENTIAL_TYPE_API, mCredentialTypeQuery);
++                    CREDENTIAL_TYPE_API, CREDENTIAL_TYPE_API + "_secondary",
++                    new CredendialTypeQueryHandler(Secondary));
+ 
+     /**
+      * Invalidate the credential type cache
+@@ -1072,7 +1262,12 @@ public class LockPatternUtils {
+      * {@link #CREDENTIAL_TYPE_PASSWORD}
+      */
+     public @CredentialType int getCredentialTypeForUser(int userHandle) {
+-        return mCredentialTypeCache.query(userHandle);
++        return getCredentialTypeForUser(userHandle, Primary);
++    }
++
++    public @CredentialType int getCredentialTypeForUser(int userHandle, LockDomain lockDomain) {
++        var cache = lockDomain == Primary ? mPrimaryCredentialTypeCache : mSecondaryCredentialTypeCache;
++        return cache.query(userHandle);
+     }
+ 
+     /**
+@@ -1115,7 +1310,11 @@ public class LockPatternUtils {
+      */
+     @UnsupportedAppUsage
+     public boolean isSecure(int userId) {
+-        int type = getCredentialTypeForUser(userId);
++        return isSecure(userId, Primary);
++    }
++
++    public boolean isSecure(int userId, LockDomain lockDomain) {
++        int type = getCredentialTypeForUser(userId, lockDomain);
+         return type != CREDENTIAL_TYPE_NONE;
+     }
+ 
+@@ -1164,6 +1363,13 @@ public class LockPatternUtils {
+      * @return Whether enhanced pin privacy is enabled.
+      */
+     public boolean isPinEnhancedPrivacyEnabled(int userId) {
++        return isPinEnhancedPrivacyEnabled(userId, Primary);
++    }
++
++    public boolean isPinEnhancedPrivacyEnabled(int userId, LockDomain lockDomain) {
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return true;
++        }
+         boolean defaultValue = false;
+         if (enableDefaultVisibilityForSensitiveInputs()) {
+             defaultValue =
+@@ -1172,30 +1378,49 @@ public class LockPatternUtils {
+                                     com.android.internal.R.bool
+                                             .config_lockPinEnhancedPrivacyDefault);
+         }
+-        return getBoolean(LOCK_PIN_ENHANCED_PRIVACY, defaultValue, userId);
++        String key = lockDomain == Primary ? LOCK_PIN_ENHANCED_PRIVACY : LOCK_PIN_ENHANCED_PRIVACY_SECONDARY;
++        return getBoolean(key, defaultValue, userId);
+     }
+ 
+     /**
+      * Set whether enhanced pin privacy is enabled.
+      */
+     public void setPinEnhancedPrivacyEnabled(boolean enabled, int userId) {
+-        setBoolean(LOCK_PIN_ENHANCED_PRIVACY, enabled, userId);
++        setPinEnhancedPrivacyEnabled(enabled, userId, Primary);
++    }
++
++    public void setPinEnhancedPrivacyEnabled(boolean enabled, int userId, LockDomain lockDomain) {
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return;
++        }
++        String key = lockDomain == Primary ? LOCK_PIN_ENHANCED_PRIVACY : LOCK_PIN_ENHANCED_PRIVACY_SECONDARY;
++        setBoolean(key, enabled, userId);
+     }
+ 
+     /**
+      * @return Whether enhanced pin privacy was ever chosen.
+      */
+     public boolean isPinEnhancedPrivacyEverChosen(int userId) {
+-        return getString(LOCK_PIN_ENHANCED_PRIVACY, userId) != null;
++        return isPinEnhancedPrivacyEverChosen(userId, Primary);
++    }
++
++    public boolean isPinEnhancedPrivacyEverChosen(int userId, LockDomain lockDomain) {
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return false;
++        }
++        String key = lockDomain == Primary ? LOCK_PIN_ENHANCED_PRIVACY : LOCK_PIN_ENHANCED_PRIVACY_SECONDARY;
++        return getString(key, userId) != null;
+     }
+ 
++    record LockoutEndTimeQuery(int userId, LockDomain lockDomain) {}
++
+     /** Retrieve the lockout end time of a user. */
+-    private final PropertyInvalidatedCache.QueryHandler<Integer, Duration> mLockoutEndTimeQuery =
++    private final PropertyInvalidatedCache.QueryHandler<LockoutEndTimeQuery, Duration> mLockoutEndTimeQuery =
+             new PropertyInvalidatedCache.QueryHandler<>() {
+                 @Override
+-                public Duration apply(Integer userId) {
++                public Duration apply(LockoutEndTimeQuery query) {
+                     try {
+-                        return getLockSettings().getLockoutEndTime(userId).getDuration();
++                        return getLockSettings().getLockoutEndTime(query.userId, query.lockDomain).getDuration();
+                     } catch (RemoteException re) {
+                         Log.e(TAG, "failed to get lockout end time", re);
+                         return Duration.ZERO;
+@@ -1207,7 +1432,7 @@ public class LockPatternUtils {
+     @VisibleForTesting static final String LOCKOUT_END_TIME_API = "getLockoutEndTime";
+ 
+     /** Cache the lockout end time of a user. */
+-    private final PropertyInvalidatedCache<Integer, Duration> mLockoutEndTimeCache =
++    private final PropertyInvalidatedCache<LockoutEndTimeQuery, Duration> mLockoutEndTimeCache =
+             new PropertyInvalidatedCache<>(
+                     4,
+                     PropertyInvalidatedCache.MODULE_SYSTEM,
+@@ -1230,10 +1455,15 @@ public class LockPatternUtils {
+      *     Duration#ZERO} if the user is currently allowed.
+      */
+     public Duration getLockoutEndTime(int userId) {
+-        Duration lockoutEndTime = mLockoutEndTimeCache.query(userId);
++        return getLockoutEndTime(userId, Primary);
++    }
++
++    public Duration getLockoutEndTime(int userId, LockDomain lockDomain) {
++        var query = new LockoutEndTimeQuery(userId, lockDomain);
++        Duration lockoutEndTime = mLockoutEndTimeCache.query(query);
+         if (!lockoutEndTime.isZero()
+                 && lockoutEndTime.compareTo(mTimeSinceBootSupplier.get()) <= 0) {
+-            return mLockoutEndTimeCache.recompute(userId);
++            return mLockoutEndTimeCache.recompute(query);
+         }
+         return lockoutEndTime;
+     }
+diff --git a/core/java/com/android/internal/widget/WrappedLockPatternUtils.java b/core/java/com/android/internal/widget/WrappedLockPatternUtils.java
+new file mode 100644
+index 000000000..dcd17bdd5
+--- /dev/null
++++ b/core/java/com/android/internal/widget/WrappedLockPatternUtils.java
+@@ -0,0 +1,64 @@
++package com.android.internal.widget;
++
++import static com.android.internal.widget.LockDomain.Primary;
++import static com.android.internal.widget.LockDomain.Secondary;
++
++import android.content.Context;
++
++public class WrappedLockPatternUtils {
++    private final LockPatternUtils mInner;
++    private final LockDomain mLockDomain;
++
++    public WrappedLockPatternUtils(LockPatternUtils inner, LockDomain lockDomain) {
++        mInner = inner;
++        mLockDomain = lockDomain;
++    }
++
++    public WrappedLockPatternUtils(Context context, LockDomain lockDomain) {
++        mInner = new LockPatternUtils(context);
++        mLockDomain = lockDomain;
++    }
++
++    public LockPatternUtils getInner() {
++        return mInner;
++    }
++
++    public LockDomain getLockDomain() {
++        return mLockDomain;
++    }
++
++    public @LockPatternUtils.CredentialType int getCredentialTypeForUser(int userHandle) {
++        return mInner.getCredentialTypeForUser(userHandle, mLockDomain);
++    }
++
++    public void setPinEnhancedPrivacyEnabled(boolean enabled, int userId) {
++        mInner.setPinEnhancedPrivacyEnabled(enabled, userId, mLockDomain);
++    }
++
++    public boolean isPinEnhancedPrivacyEnabled(int userId) {
++        return mInner.isPinEnhancedPrivacyEnabled(userId, mLockDomain);
++    }
++
++    public int getPinLength(int userId) {
++        // This technique allows us to avoid modifying upstream tests in cases where we can mock
++        // the inner LPU but not the WLPU.
++        if (mLockDomain == Primary) {
++            return mInner.getPinLength(userId);
++        }
++        return mInner.getPinLength(userId, Secondary);
++    }
++
++    public int getCurrentFailedPasswordAttempts(int userId) {
++        if (mLockDomain == Primary) {
++            return mInner.getCurrentFailedPasswordAttempts(userId);
++        }
++        return mInner.getCurrentFailedPasswordAttempts(userId, Secondary);
++    }
++
++    public boolean isAutoPinConfirmEnabled(int userId) {
++        if (mLockDomain == Primary) {
++            return mInner.isAutoPinConfirmEnabled(userId);
++        }
++        return mInner.isAutoPinConfirmEnabled(userId, Secondary);
++    }
++}
+diff --git a/services/core/java/com/android/server/biometrics/log/BiometricContext.java b/services/core/java/com/android/server/biometrics/log/BiometricContext.java
+index 7a8e25b76..93cc09394 100644
+--- a/services/core/java/com/android/server/biometrics/log/BiometricContext.java
++++ b/services/core/java/com/android/server/biometrics/log/BiometricContext.java
+@@ -22,9 +22,12 @@ import android.content.Context;
+ import android.hardware.biometrics.AuthenticateOptions;
+ import android.hardware.biometrics.IBiometricContextListener;
+ import android.hardware.biometrics.common.OperationContext;
++import android.security.KeyStoreAuthorization;
+ import android.view.Surface;
+ 
++import com.android.internal.widget.LockPatternUtils;
+ import com.android.server.biometrics.sensors.AuthSessionCoordinator;
++import com.android.server.biometrics.sensors.BiometricAuthTokenStore;
+ 
+ import java.util.function.Consumer;
+ 
+@@ -100,4 +103,13 @@ public interface BiometricContext {
+ 
+     /** Obtains an AuthSessionCoordinator. */
+     AuthSessionCoordinator getAuthSessionCoordinator();
++
++    /** Obtains the BiometricAuthTokenStore. */
++    BiometricAuthTokenStore getAuthTokenStore();
++
++    /** Obtains the LockPatternUtils. */
++    LockPatternUtils getLockPatternUtils();
++
++    /** Obtains the KeyStore. */
++    KeyStoreAuthorization getKeyStore();
+ }
+diff --git a/services/core/java/com/android/server/biometrics/log/BiometricContextProvider.java b/services/core/java/com/android/server/biometrics/log/BiometricContextProvider.java
+index 751ee9572..bdb079c3f 100644
+--- a/services/core/java/com/android/server/biometrics/log/BiometricContextProvider.java
++++ b/services/core/java/com/android/server/biometrics/log/BiometricContextProvider.java
+@@ -31,6 +31,7 @@ import android.os.Looper;
+ import android.os.RemoteException;
+ import android.os.ServiceManager;
+ import android.os.ServiceManager.ServiceNotFoundException;
++import android.security.KeyStoreAuthorization;
+ import android.util.Pair;
+ import android.util.Slog;
+ import android.view.Display;
+@@ -40,8 +41,10 @@ import com.android.internal.annotations.VisibleForTesting;
+ import com.android.internal.logging.InstanceId;
+ import com.android.internal.statusbar.ISessionListener;
+ import com.android.internal.statusbar.IStatusBarService;
++import com.android.internal.widget.LockPatternUtils;
+ import com.android.server.biometrics.BiometricHandlerProvider;
+ import com.android.server.biometrics.sensors.AuthSessionCoordinator;
++import com.android.server.biometrics.sensors.BiometricAuthTokenStore;
+ 
+ import java.util.Map;
+ import java.util.concurrent.ConcurrentHashMap;
+@@ -70,7 +73,9 @@ public final class BiometricContextProvider implements BiometricContext {
+                             IStatusBarService.Stub.asInterface(ServiceManager.getServiceOrThrow(
+                                     Context.STATUS_BAR_SERVICE)),
+                             BiometricHandlerProvider.getInstance().getBiometricCallbackHandler(),
+-                            new AuthSessionCoordinator());
++                            new AuthSessionCoordinator(),
++                            new BiometricAuthTokenStore(KeyStoreAuthorization.getInstance()),
++                            new LockPatternUtils(context));
+                 } catch (ServiceNotFoundException e) {
+                     throw new IllegalStateException("Failed to find required service", e);
+                 }
+@@ -91,6 +96,11 @@ public final class BiometricContextProvider implements BiometricContext {
+     private int mFoldState = IBiometricContextListener.FoldState.UNKNOWN;
+     private int mDisplayState = AuthenticateOptions.DISPLAY_STATE_UNKNOWN;
+     private boolean mIsHardwareIgnoringTouches = false;
++    @NonNull
++    private BiometricAuthTokenStore mAuthTokenStore;
++    @NonNull
++    private LockPatternUtils mLockPatternUtils;
++
+     @VisibleForTesting
+     final BroadcastReceiver mDockStateReceiver = new BroadcastReceiver() {
+         @Override
+@@ -105,10 +115,14 @@ public final class BiometricContextProvider implements BiometricContext {
+     public BiometricContextProvider(@NonNull Context context,
+             @NonNull WindowManager windowManager,
+             @NonNull IStatusBarService service, @NonNull Handler handler,
+-            @NonNull AuthSessionCoordinator authSessionCoordinator) {
++            @NonNull AuthSessionCoordinator authSessionCoordinator,
++            @NonNull BiometricAuthTokenStore authTokenStore,
++            @NonNull LockPatternUtils lockPatternUtils) {
+         mWindowManager = windowManager;
+         mAuthSessionCoordinator = authSessionCoordinator;
+         mHandler = handler;
++        mAuthTokenStore = authTokenStore;
++        mLockPatternUtils = lockPatternUtils;
+ 
+         subscribeBiometricContextListener(service);
+         subscribeDockState(context);
+@@ -259,6 +273,15 @@ public final class BiometricContextProvider implements BiometricContext {
+         mHandler.post(() -> mSubscribers.notifySubscribers(this));
+     }
+ 
++    @Override
++    public BiometricAuthTokenStore getAuthTokenStore() { return mAuthTokenStore; }
++
++    @Override
++    public LockPatternUtils getLockPatternUtils() { return mLockPatternUtils; }
++
++    @Override
++    public KeyStoreAuthorization getKeyStore() { return KeyStoreAuthorization.getInstance(); }
++
+     @Override
+     public String toString() {
+         return "[keyguard session: " + getKeyguardEntrySessionInfo() + ", "
+diff --git a/services/core/java/com/android/server/biometrics/sensors/AuthenticationClient.java b/services/core/java/com/android/server/biometrics/sensors/AuthenticationClient.java
+index 090353b8f..689f054c2 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/AuthenticationClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/AuthenticationClient.java
+@@ -245,16 +245,25 @@ public abstract class AuthenticationClient<T, O extends AuthenticateOptions>
+             // For BP, BiometricService will add the authToken to Keystore.
+             if (!isBiometricPrompt()) {
+                 if (mIsStrongBiometric) {
++                    // It would be preferable to withhold this until second factor has succeeded,
++                    // but being time bound adds difficulty.
+                     mBiometricManager.resetLockoutTimeBound(getToken(),
+                             getContext().getOpPackageName(),
+                             getSensorId(), getTargetUserId(), byteToken);
+                 }
+ 
+-                final int result = KeyStoreAuthorization.getInstance().addAuthToken(byteToken);
+-                if (result != 0) {
+-                    Slog.d(TAG, "Error adding auth token : " + result);
++                boolean isSecondFactorEnabled = getBiometricContext().getLockPatternUtils()
++                        .isBiometricSecondFactorEnabled(getTargetUserId());
++                if (isSecondFactorEnabled) {
++                    getBiometricContext().getAuthTokenStore().storePendingAuthToken(
++                            getTargetUserId(), byteToken);
+                 } else {
+-                    Slog.d(TAG, "addAuthToken succeeded");
++                    final int result = getBiometricContext().getKeyStore().addAuthToken(byteToken);
++                    if (result != 0 /* success */) {
++                        Slog.d(TAG, "Error adding auth token : " + result);
++                    } else {
++                        Slog.d(TAG, "addAuthToken succeeded");
++                    }
+                 }
+             } else {
+                 Slog.d(TAG, "Skipping addAuthToken");
+diff --git a/services/core/java/com/android/server/biometrics/sensors/BiometricAuthTokenStore.java b/services/core/java/com/android/server/biometrics/sensors/BiometricAuthTokenStore.java
+new file mode 100644
+index 000000000..8bd940742
+--- /dev/null
++++ b/services/core/java/com/android/server/biometrics/sensors/BiometricAuthTokenStore.java
+@@ -0,0 +1,61 @@
++package com.android.server.biometrics.sensors;
++
++import android.hardware.fingerprint.FingerprintManager;
++import android.hardware.fingerprint.FingerprintManager.AddPendingAuthTokenResult;
++import android.security.KeyStoreAuthorization;
++import android.util.Slog;
++import android.util.SparseArray;
++
++/**
++ * Store for hardware auth tokens that were generated by successful biometric auth and are waiting
++ * for second factor to succeed before being added to KeyStore.
++ */
++public class BiometricAuthTokenStore {
++    // TODO: Zero tokens as soon as they are finished with? I don't think upstream does this.
++
++    private static final String TAG = "BiometricAuthTokenStore";
++
++    private final SparseArray<byte[]> mPendingSecondFactorAuthTokens;
++    private final KeyStoreAuthorization mKeyStoreAuthorization;
++
++    public BiometricAuthTokenStore(KeyStoreAuthorization keyStore) {
++        mKeyStoreAuthorization = keyStore;
++        mPendingSecondFactorAuthTokens = new SparseArray<>();
++    }
++
++    public void storePendingAuthToken(int userId, byte[] token) {
++        synchronized (mPendingSecondFactorAuthTokens) {
++            mPendingSecondFactorAuthTokens.put(userId, token);
++        }
++    }
++
++    public byte[] getPendingAuthToken(int userId) {
++        synchronized (mPendingSecondFactorAuthTokens) {
++            return mPendingSecondFactorAuthTokens.get(userId);
++        }
++    }
++
++    public void clearPendingAuthTokens() {
++        synchronized (mPendingSecondFactorAuthTokens) {
++            mPendingSecondFactorAuthTokens.clear();
++        }
++    }
++
++    public @AddPendingAuthTokenResult int addPendingAuthTokenToKeyStore(int userId) {
++        synchronized (mPendingSecondFactorAuthTokens) {
++            byte[] authToken = mPendingSecondFactorAuthTokens.get(userId);
++            if (authToken == null) {
++                return FingerprintManager.ERROR_NO_PENDING_AUTH_TOKEN;
++            }
++            final int result = mKeyStoreAuthorization.addAuthToken(authToken);
++            mPendingSecondFactorAuthTokens.remove(userId);
++            if (result != 0) {
++                Slog.e(TAG, "Error adding auth token: " + result);
++                return FingerprintManager.ERROR_UNABLE_TO_ADD_AUTH_TOKEN_TO_KEYSTORE;
++            }
++
++            Slog.d(TAG, "Successfully added auth token to keystore");
++            return FingerprintManager.SUCCESS;
++        }
++    }
++}
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/FingerprintService.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/FingerprintService.java
+index 29c126753..ba73f90f9 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/FingerprintService.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/FingerprintService.java
+@@ -355,6 +355,20 @@ public class FingerprintService extends SystemService {
+                     restricted, statsClient, isKeyguard);
+         }
+ 
++        @android.annotation.EnforcePermission(android.Manifest.permission.USE_BIOMETRIC_INTERNAL)
++        @Override // Binder call
++        public int addPendingAuthTokenToKeyStore(final int userId) {
++            super.addPendingAuthTokenToKeyStore_enforcePermission();
++            return mBiometricContext.getAuthTokenStore().addPendingAuthTokenToKeyStore(userId);
++        }
++
++        @android.annotation.EnforcePermission(android.Manifest.permission.USE_BIOMETRIC_INTERNAL)
++        @Override // Binder call
++        public void clearPendingAuthTokens() {
++            super.clearPendingAuthTokens_enforcePermission();
++            mBiometricContext.getAuthTokenStore().clearPendingAuthTokens();
++        }
++
+         private long authenticateWithPrompt(
+                 final long operationId,
+                 @NonNull final FingerprintSensorPropertiesInternal props,
+diff --git a/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java b/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java
+index 7982505b9..10359d7a1 100644
+--- a/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java
++++ b/services/core/java/com/android/server/locksettings/DuressPasswordHelper.java
+@@ -11,6 +11,7 @@ import com.android.internal.widget.VerifyCredentialResponse;
+ import java.util.Objects;
+ import java.util.UUID;
+ 
++import static com.android.internal.widget.LockDomain.Primary;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_NONE;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_PASSWORD;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_PIN;
+@@ -69,7 +70,7 @@ public class DuressPasswordHelper {
+             }
+         } else {
+             VerifyCredentialResponse response = lockSettingsService.checkCredential(ownerCredential,
+-                    userId, null);
++                    Primary, userId, null);
+ 
+             if (!response.isMatched()) {
+                 throw new SecurityException("owner credential verification failed; " + response);
+diff --git a/services/core/java/com/android/server/locksettings/LockSettingsService.java b/services/core/java/com/android/server/locksettings/LockSettingsService.java
+index febc4681c..10ae0bd52 100644
+--- a/services/core/java/com/android/server/locksettings/LockSettingsService.java
++++ b/services/core/java/com/android/server/locksettings/LockSettingsService.java
+@@ -30,17 +30,19 @@ import static android.content.pm.PackageManager.PERMISSION_GRANTED;
+ import static android.os.UserHandle.USER_ALL;
+ import static android.os.UserHandle.USER_SYSTEM;
+ import static android.security.Flags.secureLockdown;
+-
++import static com.android.internal.widget.LockDomain.Primary;
++import static com.android.internal.widget.LockDomain.Secondary;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_NONE;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_PASSWORD_OR_PIN;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_PIN;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_UNKNOWN;
+-import static com.android.internal.widget.LockPatternUtils.CURRENT_LSKF_BASED_PROTECTOR_ID_KEY;
++import static com.android.internal.widget.LockPatternUtils.CURRENT_LSKF_BASED_PROTECTOR_ID_KEY_BASE;
+ import static com.android.internal.widget.LockPatternUtils.PIN_LENGTH_UNAVAILABLE;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.PRIMARY_AUTH_REQUIRED_FOR_SECURE_LOCK_DEVICE;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_AUTH_REQUIRED_AFTER_LOCKOUT;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_AUTH_REQUIRED_FOR_UNATTENDED_UPDATE;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_BIOMETRIC_AUTH_REQUIRED_FOR_SECURE_LOCK_DEVICE;
++import static com.android.internal.widget.LockPatternUtils.ThrowIfUserNotExist.DoNotThrow;
+ import static com.android.internal.widget.LockPatternUtils.USER_FRP;
+ import static com.android.internal.widget.LockPatternUtils.USER_REPAIR_MODE;
+ import static com.android.internal.widget.LockPatternUtils.VERIFY_FLAG_REQUEST_GK_PW_HANDLE;
+@@ -147,6 +149,7 @@ import com.android.internal.widget.ICheckCredentialProgressCallback;
+ import com.android.internal.widget.ILockSettings;
+ import com.android.internal.widget.IWeakEscrowTokenActivatedListener;
+ import com.android.internal.widget.IWeakEscrowTokenRemovedListener;
++import com.android.internal.widget.LockDomain;
+ import com.android.internal.widget.LockPatternUtils;
+ import com.android.internal.widget.LockscreenCredential;
+ import com.android.internal.widget.VerifyCredentialResponse;
+@@ -243,8 +246,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+     private static final String TAG = "LockSettingsService";
+ 
+     private static final String SEPARATE_PROFILE_CHALLENGE_KEY = "lockscreen.profilechallenge";
+-    private static final String PREV_LSKF_BASED_PROTECTOR_ID_KEY = "prev-sp-handle";
+-    private static final String LSKF_LAST_CHANGED_TIME_KEY = "sp-handle-ts";
++    private static final String PREV_LSKF_BASED_PROTECTOR_ID_KEY_BASE = "prev-sp-handle";
++    private static final String LSKF_LAST_CHANGED_TIME_KEY_BASE = "sp-handle-ts";
+     private static final String USER_SERIAL_NUMBER_KEY = "serial-number";
+ 
+     private static final String MIGRATED_FRP2 = "migrated_frp2";
+@@ -252,6 +255,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+     private static final String MIGRATED_SP_FULL = "migrated_all_users_to_sp_and_bound_keys";
+     private static final String MIGRATED_WEAVER_DISABLED_ON_UNSECURED_USERS =
+             "migrated_weaver_disabled_on_unsecured_users";
++    private static final String MIGRATED_SECONDARY_SP = "migrated_all_users_to_secondary_sp";
+     // Note: some other migrated_* strings used to be used and may exist in the database already.
+ 
+     // Duration that LockSettingsService will store the gatekeeper password for. This allows
+@@ -301,6 +305,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+ 
+     private final RebootEscrowManager mRebootEscrowManager;
+ 
++    private final LockPatternUtils mLockPatternUtils;
++
+     // Locking order is mUserCreationAndRemovalLock -> mSpManager.
+     private final Object mUserCreationAndRemovalLock = new Object();
+     // These two arrays are only used at boot time.  To save memory, they are set to null near the
+@@ -323,12 +329,18 @@ public class LockSettingsService extends ILockSettings.Stub {
+     // Locking: guarded by "itself". Additionally, adding an entry is done with mSpManager held
+     // (ordered above "itself") to synchronize with credential changes.
+     @GuardedBy("itself")
+-    private final SparseIntArray mUserCredentialTypes = new SparseIntArray();
++    private final SparseIntArray mUserCredentialTypesPrimary = new SparseIntArray();
++
++    @GuardedBy("itself")
++    private final SparseIntArray mUserCredentialTypesSecondary = new SparseIntArray();
+ 
+     // Current password metrics for all secured users on the device. Updated when user unlocks the
+     // device or changes password. Removed when user is locked.
+     @GuardedBy("this")
+     private final SparseArray<PasswordMetrics> mUserPasswordMetrics = new SparseArray<>();
++    @GuardedBy("this")
++    private final SparseArray<PasswordMetrics> mUserBiometricSecondFactorMetrics =
++            new SparseArray<>();
+ 
+     @VisibleForTesting
+     protected boolean mHasSecureLockScreen;
+@@ -474,7 +486,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+         // as its parent.
+         if (!isUserSecure(parent.id) && !profileUserPassword.isNone()) {
+             Slogf.i(TAG, "Clearing password for profile user %d to match parent", profileUserId);
+-            clearUnifiedProfilePassword(profileUserPassword, profileUserId);
++            clearUnifiedProfilePassword(profileUserPassword,
++                    Primary, profileUserId);
+             return;
+         }
+         final long parentSid;
+@@ -494,8 +507,9 @@ public class LockSettingsService extends ILockSettings.Stub {
+             setLockCredentialInternal(
+                     unifiedProfilePassword,
+                     profileUserPassword,
+-                    profileUserId,
+-                    /* isLockTiedToParent= */ true);
++                    Primary,
++                    profileUserId, /* isLockTiedToParent= */ true);
++
+             mUnifiedProfilePasswordCache.storePassword(
+                     profileUserId, unifiedProfilePassword, parentSid);
+         }
+@@ -615,7 +629,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+         public SyntheticPasswordManager getSyntheticPasswordManager(
+                 LockSettingsStorage storage, KeyStore keyStore) {
+             return new SyntheticPasswordManager(
+-                    getContext(), storage, getUserManager(), new PasswordSlotManager(), keyStore);
++                    getContext(), storage, getUserManager(), new PasswordSlotManager(), keyStore, false);
+         }
+ 
+         public RebootEscrowManager getRebootEscrowManager(RebootEscrowManager.Callbacks callbacks,
+@@ -624,6 +638,10 @@ public class LockSettingsService extends ILockSettings.Stub {
+                     getHandler(getServiceThread()), getUserManagerInternal());
+         }
+ 
++        public LockPatternUtils getLockPatternUtils() {
++            return new LockPatternUtils(mContext);
++        }
++
+         public DuressPasswordHelper getDuressPasswordHelper(LockSettingsService lockSettingsService,
+                 LockSettingsStorage lockSettingsStorage,
+                 SyntheticPasswordManager syntheticPasswordManager) {
+@@ -786,6 +804,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+         mRebootEscrowManager = injector.getRebootEscrowManager(new RebootEscrowCallbacks(),
+                 mStorage);
+ 
++        mLockPatternUtils = injector.getLockPatternUtils();
++
+         LocalServices.addService(LockSettingsInternal.class, new LocalService());
+ 
+         duressPasswordHelper = injector.getDuressPasswordHelper(this, mStorage, mSpManager);
+@@ -1207,6 +1227,17 @@ public class LockSettingsService extends ILockSettings.Stub {
+                 }
+             }
+ 
++            // Do an early migration to remain consistent with upstream's invariant that, after this
++            // method is run, #getCurrentLskfBasedProtectorId never returns NULL_PROTECTOR_ID.
++            if (!getBoolean(MIGRATED_SECONDARY_SP, false, 0)) {
++                for (UserInfo user : mUserManager.getAliveUsers()) {
++                    synchronized (mSpManager) {
++                        migrateUserToSecondarySpLocked(user.id);
++                    }
++                }
++                setBoolean(MIGRATED_SECONDARY_SP, true, 0);
++            }
++
+             mThirdPartyAppsStarted = true;
+         }
+     }
+@@ -1251,7 +1282,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+                 Slog.i(TAG, "Removing Weaver protection from the synthetic password");
+                 // Create a new protector, which will not use Weaver.
+                 long newProtectorId = mSpManager.createLskfBasedProtector(
+-                        getGateKeeperService(), LockscreenCredential.createNone(), sp, userId);
++                        getGateKeeperService(), LockscreenCredential.createNone(), Primary, sp, userId);
+ 
+                 // Out of paranoia, make sure the new protector really works.
+                 result = mSpManager.unlockLskfBasedProtector(getGateKeeperService(),
+@@ -1263,7 +1294,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+ 
+                 // Replace the protector.  Wait until PHASE_BOOT_COMPLETED to destroy the old
+                 // protector, since the Weaver slot erasure and freeing cannot be rolled back.
+-                setCurrentLskfBasedProtectorId(newProtectorId, userId);
++                setCurrentLskfBasedProtectorId(newProtectorId, userId, Primary);
+                 mProtectorsToDestroyOnBootCompleted.add(new Pair(protectorId, userId));
+             } else {
+                 Slog.i(TAG, "Synthetic password is already not protected by Weaver");
+@@ -1294,6 +1325,14 @@ public class LockSettingsService extends ILockSettings.Stub {
+         mProtectorsToDestroyOnBootCompleted = null; // The list is no longer needed.
+     }
+ 
++    @GuardedBy("mSpManager")
++    private void migrateUserToSecondarySpLocked(@UserIdInt int userId) {
++        long protectorId = getCurrentLskfBasedProtectorId(userId, Secondary);
++        if (protectorId == SyntheticPasswordManager.NULL_PROTECTOR_ID) {
++            createNoneProtectorWithNewSpAndSetCurrent(userId, Secondary);
++        }
++    }
++
+     /**
+      * Returns the lowest password quality that still presents the same UI for entering it.
+      *
+@@ -1333,6 +1372,14 @@ public class LockSettingsService extends ILockSettings.Stub {
+         }
+     }
+ 
++    private boolean checkUserSupportsBiometricSecondFactorIfSecondary(int userId,
++            LockDomain lockDomain) {
++        if (lockDomain == Primary) {
++            return true;
++        }
++        return mLockPatternUtils.checkUserSupportsBiometricSecondFactor(userId);
++    }
++
+     private void checkWritePermission() {
+         checkAccessSecureStoragePermission("LockSettingsWrite");
+     }
+@@ -1388,7 +1435,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+ 
+     /** Answers whether the profile user is configured to use the same lock as the parent. */
+     private boolean isUseOneLockSettingEnabledInternal(int userId) {
+-        if (getCredentialTypeInternal(userId) != CREDENTIAL_TYPE_NONE) {
++        if (getCredentialTypeInternal(userId, Primary) != CREDENTIAL_TYPE_NONE) {
+             return hasUnifiedProfilePassword(userId);
+         }
+         return !getSeparateProfileChallengeEnabledInternal(userId);
+@@ -1520,14 +1567,18 @@ public class LockSettingsService extends ILockSettings.Stub {
+      *      B. PIN_LENGTH_UNAVAILABLE if pin length is not stored/available
+      */
+     @Override
+-    public int getPinLength(int userId) {
++    public int getPinLength(int userId, LockDomain lockDomain) {
+         checkHavePermission();
+-        PasswordMetrics passwordMetrics = getUserPasswordMetrics(userId);
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return PIN_LENGTH_UNAVAILABLE;
++        }
++
++        PasswordMetrics passwordMetrics = getUserPasswordMetrics(userId, lockDomain);
+         if (passwordMetrics != null && passwordMetrics.credType == CREDENTIAL_TYPE_PIN) {
+             return passwordMetrics.length;
+         }
+         synchronized (mSpManager) {
+-            final long protectorId = getCurrentLskfBasedProtectorId(userId);
++            final long protectorId = getCurrentLskfBasedProtectorId(userId, lockDomain);
+             if (protectorId == SyntheticPasswordManager.NULL_PROTECTOR_ID) {
+                 // Only possible for new users during early boot (before onThirdPartyAppsStarted())
+                 return PIN_LENGTH_UNAVAILABLE;
+@@ -1537,18 +1588,23 @@ public class LockSettingsService extends ILockSettings.Stub {
+     }
+ 
+     /**
+-     * {@link LockPatternUtils#refreshStoredPinLength(int)}
++     * {@link LockPatternUtils#refreshStoredPinLength(int, LockDomain)}
+      * @param userId user id of the user whose pin length we want to save
++     * @param lockDomain whether to refresh the primary or biometric second factor PIN
+      * @return true/false depending on whether PIN length has been saved or not
+      */
+     @Override
+-    public boolean refreshStoredPinLength(int userId) {
++    public boolean refreshStoredPinLength(int userId, LockDomain lockDomain) {
+         checkHavePermission();
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return false;
++        }
+         synchronized (mSpManager) {
+-            PasswordMetrics passwordMetrics = getUserPasswordMetrics(userId);
++            PasswordMetrics passwordMetrics = getUserPasswordMetrics(userId, lockDomain);
+             if (passwordMetrics != null) {
+-                final long protectorId = getCurrentLskfBasedProtectorId(userId);
+-                return mSpManager.refreshPinLengthOnDisk(passwordMetrics, protectorId, userId);
++                final long protectorId = getCurrentLskfBasedProtectorId(userId, lockDomain);
++                return mSpManager.refreshPinLengthOnDisk(passwordMetrics, protectorId, userId,
++                        lockDomain);
+             } else {
+                 Log.w(TAG, "PasswordMetrics is not available");
+                 return false;
+@@ -1556,14 +1612,18 @@ public class LockSettingsService extends ILockSettings.Stub {
+         }
+     }
+ 
++    public int getCredentialType(int userId) {
++        return getCredentialType(userId, Primary);
++    }
++
+     /**
+      * This API is cached; whenever the result would change, {@link
+      * #invalidateCredentialTypeCaches(int)} must be called.
+      */
+     @Override
+-    public int getCredentialType(int userId) {
++    public int getCredentialType(int userId, LockDomain lockDomain) {
+         checkHavePermission();
+-        return getCredentialTypeInternal(userId);
++        return getCredentialTypeInternal(userId, lockDomain);
+     }
+ 
+     /**
+@@ -1571,28 +1631,32 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * {@link #CREDENTIAL_TYPE_PATTERN}, {@link #CREDENTIAL_TYPE_PIN} and
+      * {@link #CREDENTIAL_TYPE_PASSWORD}
+      */
+-    private int getCredentialTypeInternal(int userId) {
+-        if (isSpecialUserId(userId)) {
+-            return mSpManager.getSpecialUserCredentialType(userId);
++    private int getCredentialTypeInternal(int userId, LockDomain lockDomain) {
++        if (isSpecialUserId(userId) && lockDomain == Primary) {
++                return mSpManager.getSpecialUserCredentialType(userId);
+         }
+         // Fast path: query the cache.
+-        int credentialType = queryServiceSideCredentialTypeCache(userId);
++        int credentialType = queryServiceSideCredentialTypeCache(userId, lockDomain);
+         if (credentialType == CREDENTIAL_TYPE_UNKNOWN) {
+             // "Slow" path: get the credential type via the protector and populate the cache.
+             // This generally should still be fast, as the protector information is cached as well.
+             // However, we do need to take the mSpManager lock to synchronize with credential
+             // changes, and there's a chance of having to wait on that.
+             synchronized (mSpManager) {
+-                credentialType = getCredentialTypeInternalLockedUncached(userId);
+-                updateServiceSideCredentialTypeCache(userId, credentialType);
++                credentialType = getCredentialTypeInternalLockedUncached(userId, lockDomain);
++                updateServiceSideCredentialTypeCache(userId, lockDomain, credentialType);
+             }
+         }
+         return credentialType;
+     }
+ 
+     @GuardedBy("mSpManager")
+-    private int getCredentialTypeInternalLockedUncached(int userId) {
+-        final long protectorId = getCurrentLskfBasedProtectorId(userId);
++    private int getCredentialTypeInternalLockedUncached(int userId, LockDomain lockDomain) {
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return CREDENTIAL_TYPE_NONE;
++        }
++
++        final long protectorId = getCurrentLskfBasedProtectorId(userId, lockDomain);
+         if (protectorId == SyntheticPasswordManager.NULL_PROTECTOR_ID) {
+             // Only possible for new users during early boot (before onThirdPartyAppsStarted())
+             return CREDENTIAL_TYPE_NONE;
+@@ -1605,22 +1669,28 @@ public class LockSettingsService extends ILockSettings.Stub {
+     }
+ 
+     @VisibleForTesting
+-    int queryServiceSideCredentialTypeCache(int userId) {
++    int queryServiceSideCredentialTypeCache(int userId, LockDomain lockDomain) {
+         if (!android.security.Flags.enableServiceSideCredentialTypeCache()) {
+             return CREDENTIAL_TYPE_UNKNOWN;
+         }
++        SparseIntArray map = lockDomain == Primary ? mUserCredentialTypesPrimary : mUserCredentialTypesSecondary;
++        return queryServiceSideCredentialTypeCacheInner(map, userId);
++    }
++
++    private static int queryServiceSideCredentialTypeCacheInner(SparseIntArray mUserCredentialTypes, int userId) {
+         synchronized (mUserCredentialTypes) {
+             return mUserCredentialTypes.get(userId, CREDENTIAL_TYPE_UNKNOWN);
+         }
+     }
+ 
+     @GuardedBy("mSpManager")
+-    private void updateServiceSideCredentialTypeCache(int userId, int credentialType) {
++    private void updateServiceSideCredentialTypeCache(int userId, LockDomain domain, int credentialType) {
+         if (!android.security.Flags.enableServiceSideCredentialTypeCache()) {
+             return;
+         }
+-        synchronized (mUserCredentialTypes) {
+-            mUserCredentialTypes.put(userId, credentialType);
++        SparseIntArray map = domain == Primary ? mUserCredentialTypesPrimary : mUserCredentialTypesSecondary;
++        synchronized (map) {
++            map.put(userId, credentialType);
+         }
+     }
+ 
+@@ -1633,6 +1703,11 @@ public class LockSettingsService extends ILockSettings.Stub {
+         if (!android.security.Flags.enableServiceSideCredentialTypeCache()) {
+             return;
+         }
++        invalidateServiceSideCredentialTypeCacheInner(mUserCredentialTypesPrimary, userId);
++        invalidateServiceSideCredentialTypeCacheInner(mUserCredentialTypesSecondary, userId);
++    }
++
++    private static void invalidateServiceSideCredentialTypeCacheInner(final SparseIntArray mUserCredentialTypes, int userId) {
+         synchronized (mUserCredentialTypes) {
+             int index = mUserCredentialTypes.indexOfKey(userId);
+             if (index >= 0) {
+@@ -1642,7 +1717,11 @@ public class LockSettingsService extends ILockSettings.Stub {
+     }
+ 
+     private boolean isUserSecure(int userId) {
+-        return getCredentialTypeInternal(userId) != CREDENTIAL_TYPE_NONE;
++        return isUserSecure(userId, Primary);
++    }
++
++    private boolean isUserSecure(int userId, LockDomain lockDomain) {
++        return getCredentialTypeInternal(userId, lockDomain) != CREDENTIAL_TYPE_NONE;
+     }
+ 
+     @VisibleForTesting /** Note: this method is overridden in unit tests */
+@@ -1731,7 +1810,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+         try (LockscreenCredential credential =
+                      getDecryptedPasswordForUnifiedProfile(profileHandle)) {
+             doVerifyCredential(
+-                    credential, profileHandle, /* progressCallback= */ null, /* flags= */ 0);
++                    credential, Primary, profileHandle, /* progressCallback= */ null, /* flags= */ 0);
+         } catch (UnrecoverableKeyException | InvalidKeyException | KeyStoreException
+                 | NoSuchAlgorithmException | NoSuchPaddingException
+                 | InvalidAlgorithmParameterException | IllegalBlockSizeException
+@@ -1867,7 +1946,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+                             profileId);
+                 }
+             }
+-            if (getCredentialTypeInternal(profileId) == CREDENTIAL_TYPE_NONE) {
++            if (getCredentialTypeInternal(profileId, Primary) == CREDENTIAL_TYPE_NONE) {
+                 Slogf.w(
+                         TAG,
+                         "Removing unexpected child profile lock for profile %d with NONE "
+@@ -1971,7 +2050,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+                             && profilePasswordMap.containsKey(profileUserId)) {
+                         LockscreenCredential profilePassword =
+                                 profilePasswordMap.get(profileUserId);
+-                        clearUnifiedProfilePassword(profilePassword, profileUserId);
++                        clearUnifiedProfilePassword(profilePassword, Primary, profileUserId);
+                     } else {
+                         Slog.wtf(TAG, "Attempt to clear tied challenge, but no password supplied.");
+                     }
+@@ -1982,10 +2061,14 @@ public class LockSettingsService extends ILockSettings.Stub {
+ 
+     @GuardedBy("mSpManager")
+     private void clearUnifiedProfilePassword(
+-            LockscreenCredential profilePassword, int profileUserId) {
++            LockscreenCredential profilePassword, LockDomain domain, int profileUserId) {
++        if (domain != Primary) {
++            return;
++        }
+         setLockCredentialInternal(
+                 LockscreenCredential.createNone(),
+                 profilePassword,
++                Primary,
+                 profileUserId,
+                 /* isLockTiedToParent= */ true);
+         mStorage.removeChildProfileLock(profileUserId);
+@@ -1996,7 +2079,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * Determines whether the given user is a profile with a tied none credential or a unified
+      * password.
+      */
+-    private boolean isProfileWithTiedLock(int userId) {
++    @VisibleForTesting
++    boolean isProfileWithTiedLock(int userId) {
+         return isCredentialShareableWithParent(userId)
+                 && isUseOneLockSettingEnabledInternal(userId);
+     }
+@@ -2009,7 +2093,12 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * Send credentials for user {@code userId} to {@link RecoverableKeyStoreManager} during an
+      * unlock operation.
+      */
+-    private void sendCredentialsOnUnlockIfRequired(LockscreenCredential credential, int userId) {
++    private void sendCredentialsOnUnlockIfRequired(LockscreenCredential credential, int userId,
++            LockDomain lockDomain) {
++        if (lockDomain == Secondary) {
++            return;
++        }
++
+         // Don't send credentials during the special user flow.
+         if (isSpecialUserId(userId)) {
+             return;
+@@ -2038,7 +2127,11 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * credentials are set/changed.
+      */
+     private void sendCredentialsOnChangeIfRequired(
+-            LockscreenCredential credential, int userId, boolean isLockTiedToParent) {
++            LockscreenCredential credential, int userId, boolean isLockTiedToParent,
++            LockDomain lockDomain) {
++        if (lockDomain == Secondary) {
++            return;
++        }
+         // A profile whose lock screen is being tied to its parent's will either have a randomly
+         // generated credential (creation) or null (removal). We rely on the parent to send its
+         // credentials for the profile in both cases as it stores the unified lock credential.
+@@ -2068,11 +2161,16 @@ public class LockSettingsService extends ILockSettings.Stub {
+         return profiles;
+     }
+ 
++    public boolean setLockCredential(LockscreenCredential credential,
++            LockscreenCredential savedCredential, int userId) {
++        return setLockCredential(credential, savedCredential, Primary, userId);
++    }
++
+     // This method should be called by LockPatternUtil only, all internal methods in this class
+     // should call setLockCredentialInternal.
+     @Override
+     public boolean setLockCredential(LockscreenCredential credential,
+-            LockscreenCredential savedCredential, int userId) {
++            LockscreenCredential savedCredential, LockDomain lockDomain, int userId) {
+ 
+         if (!mHasSecureLockScreen
+                 && credential != null && credential.getType() != CREDENTIAL_TYPE_NONE) {
+@@ -2081,7 +2179,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+         }
+         if (!hasPermission(ACCESS_KEYGUARD_SECURE_STORAGE)
+                 && !hasPermission(SET_AND_VERIFY_LOCKSCREEN_CREDENTIALS)) {
+-            if (hasPermission(SET_INITIAL_LOCK) && savedCredential.isNone()) {
++            if (hasPermission(SET_INITIAL_LOCK) && savedCredential.isNone() &&
++                    lockDomain == Primary) {
+                 // SET_INITIAL_LOCK can only be used if credential is not set.
+             } else {
+                 throw new SecurityException(
+@@ -2103,12 +2202,14 @@ public class LockSettingsService extends ILockSettings.Stub {
+             // accept only the parent user credential on its public API interfaces, swap it
+             // with the profile's random credential at that API boundary (i.e. here) and make
+             // sure LSS internally does not special case profile with unififed challenge: b/80170828
+-            if (!savedCredential.isNone() && isProfileWithTiedLock(userId)) {
++            if (!savedCredential.isNone() && isProfileWithTiedLock(userId) &&
++                    lockDomain == Primary) {
+                 // Verify the parent credential again, to make sure we have a fresh enough
+                 // auth token such that getDecryptedPasswordForTiedProfile() inside
+                 // setLockCredentialInternal() can function correctly.
+                 doVerifyCredential(
+                         savedCredential,
++                        lockDomain,
+                         mUserManager.getProfileParent(userId).id,
+                         /* progressCallback= */ null,
+                         /* flags= */ 0);
+@@ -2116,19 +2217,23 @@ public class LockSettingsService extends ILockSettings.Stub {
+                 savedCredential = LockscreenCredential.createNone();
+             }
+             synchronized (mSeparateChallengeLock) {
+-                if (!setLockCredentialInternal(credential, savedCredential,
++                if (!setLockCredentialInternal(credential, savedCredential, lockDomain,
+                         userId, /* isLockTiedToParent= */ false)) {
+                     return false;
+                 }
+-                setSeparateProfileChallengeEnabledLocked(userId, true, /* unused */ null);
+-                notifyPasswordMetricsChanged(credential, userId);
++                if (lockDomain == Primary) {
++                    setSeparateProfileChallengeEnabledLocked(userId, true, /* unused */ null);
++                }
++                notifyPasswordMetricsChanged(credential, lockDomain, userId);
+             }
+             if (isCredentialShareableWithParent(userId)) {
+                 // Make sure the profile doesn't get locked straight after setting challenge.
+                 setDeviceUnlockedForUser(userId);
+             }
+-            notifySeparateProfileChallengeChanged(userId);
+-            onPostLockCredentialChanged(credential, userId);
++            if (lockDomain == Primary) {
++                notifySeparateProfileChallengeChanged(userId);
++            }
++            onPostLockCredentialChanged(credential, lockDomain, userId);
+             return true;
+         } finally {
+             Binder.restoreCallingIdentity(identity);
+@@ -2165,16 +2270,30 @@ public class LockSettingsService extends ILockSettings.Stub {
+      *     credentials are being tied to its parent's credentials.
+      * @return {@code false} if verification of savedCredential failed
+      */
+-    private boolean setLockCredentialInternal(
+-            LockscreenCredential credential,
+-            LockscreenCredential savedCredential,
+-            int userId,
++    private boolean setLockCredentialInternal(LockscreenCredential credential,
++            LockscreenCredential savedCredential, LockDomain lockDomain, int userId,
+             boolean isLockTiedToParent) {
+         Objects.requireNonNull(credential);
+         Objects.requireNonNull(savedCredential);
++        if (lockDomain == Secondary && !(credential.getType() == CREDENTIAL_TYPE_PIN ||
++                credential.getType() == CREDENTIAL_TYPE_NONE)) {
++            throw new IllegalArgumentException(
++                    "Biometric second factor must be PIN or None");
++        }
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return false;
++        }
++
+         LockscreenCredential profilePassword = null;
+         try {
+             synchronized (mSpManager) {
++                if (lockDomain == Secondary && !isUserSecure(userId)) {
++                    // Not using IllegalArgument as caller can't guarantee that user is secure at time
++                    // this is executed.
++                    Slog.w(TAG, "Must have primary password to set biometric second factor");
++                    return false;
++                }
++
+                 if (savedCredential.isNone() && isProfileWithTiedLock(userId)) {
+                     // get credential from keystore when profile has unified password
+                     try {
+@@ -2196,11 +2315,12 @@ public class LockSettingsService extends ILockSettings.Stub {
+                         Slog.e(TAG, "Failed to decrypt child profile key", e);
+                     }
+                 }
+-                final long oldProtectorId = getCurrentLskfBasedProtectorId(userId);
++                // Always unlock current primary, even if setting secondary.
++                final long currentPrimaryProtectorId = getCurrentLskfBasedProtectorId(userId);
+                 AuthenticationResult authResult =
+                         mSpManager.unlockLskfBasedProtector(
+                                 getGateKeeperService(),
+-                                oldProtectorId,
++                                currentPrimaryProtectorId,
+                                 savedCredential,
+                                 userId,
+                                 null);
+@@ -2216,14 +2336,18 @@ public class LockSettingsService extends ILockSettings.Stub {
+                     return false;
+                 }
+ 
+-                onSyntheticPasswordUnlocked(userId, sp);
+-                setLockCredentialWithSpLocked(credential, sp, userId);
+-                if (savedCredential.isNone() && !credential.isNone()) {
++                if (lockDomain == Primary) {
++                    onSyntheticPasswordUnlocked(userId, sp);
++                } else {
++                    sp = mSpManager.newSyntheticPassword(userId, Secondary);
++                }
++                setLockCredentialWithSpLocked(credential, lockDomain, sp, userId);
++                if (lockDomain == Primary && savedCredential.isNone() && !credential.isNone()) {
+                     // Clear the strong auth value, since the LSKF has just been entered and set,
+                     // but only when the previous credential was None.
+                     mStrongAuth.reportUnlock(userId);
+                 }
+-                sendCredentialsOnChangeIfRequired(credential, userId, isLockTiedToParent);
++                sendCredentialsOnChangeIfRequired(credential, userId, isLockTiedToParent, lockDomain);
+                 return true;
+             }
+         } finally {
+@@ -2233,7 +2357,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+         }
+     }
+ 
+-    private void onPostLockCredentialChanged(LockscreenCredential newCredential, int userId) {
++    private void onPostLockCredentialChanged(LockscreenCredential newCredential, LockDomain lockDomain,
++            int userId) {
+         if (android.security.Flags.moveNotifyLockCredentialCalls()) {
+             LocalServices.getService(WindowManagerInternal.class).reportPasswordChanged(userId);
+             if (android.security.Flags.appLockApis()) {
+@@ -2241,9 +2366,12 @@ public class LockSettingsService extends ILockSettings.Stub {
+                         .reportLockCredentialChanged(userId);
+             }
+         }
+-        updatePasswordHistory(newCredential, userId);
+-        mContext.getSystemService(TrustManager.class).reportEnabledTrustAgentsChanged(userId);
+-        sendMainUserCredentialChangedNotificationIfNeeded(userId);
++        updatePasswordHistory(newCredential, userId, lockDomain);
++        if (lockDomain == Primary) {
++            mContext.getSystemService(TrustManager.class).reportEnabledTrustAgentsChanged(
++                    userId);
++            sendMainUserCredentialChangedNotificationIfNeeded(userId);
++        }
+     }
+ 
+     /**
+@@ -2253,7 +2381,11 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * This must not be called while the mSpManager lock is held, as this calls into
+      * DevicePolicyManagerService to get the requested password history length.
+      */
+-    private void updatePasswordHistory(LockscreenCredential password, int userHandle) {
++    private void updatePasswordHistory(LockscreenCredential password, int userHandle,
++            LockDomain lockDomain) {
++        if (lockDomain == Secondary) {
++            return;
++        }
+         if (password.isNone()) {
+             return;
+         }
+@@ -2315,10 +2447,10 @@ public class LockSettingsService extends ILockSettings.Stub {
+         return mInjector.getUserManagerInternal().getUserProperties(userId);
+     }
+ 
+-    @VisibleForTesting /** Note: this method is overridden in unit tests */
+-    protected boolean isCredentialShareableWithParent(int userId) {
+-        UserProperties props = getUserProperties(userId);
+-        return props != null && props.isCredentialShareableWithParent();
++    // TODO: Upstream updated their version of this method to use UsermanagerInternal, as opposed
++    // to ours which uses UserManager. Review whether we should refactor downstream.
++    private boolean isCredentialShareableWithParent(int userId) {
++        return mLockPatternUtils.isCredentialShareableWithParent(userId, DoNotThrow);
+     }
+ 
+     /** Register the given WeakEscrowTokenRemovedListener. */
+@@ -2558,22 +2690,28 @@ public class LockSettingsService extends ILockSettings.Stub {
+     }
+ 
+     @Override
+-    public VerifyCredentialResponse checkCredential(LockscreenCredential credential, int userId,
+-            ICheckCredentialProgressCallback progressCallback) {
++    public VerifyCredentialResponse checkCredential(LockscreenCredential credential,
++            LockDomain lockDomain, int userId, ICheckCredentialProgressCallback progressCallback) {
+         checkReadPermission();
+         final long identity = Binder.clearCallingIdentity();
+         try {
+-            return doVerifyCredential(credential, userId, progressCallback, 0 /* flags */);
++            return doVerifyCredential(credential, lockDomain, userId, progressCallback, 0 /* flags */);
+         } finally {
+             Binder.restoreCallingIdentity(identity);
+             LockscreenCredential.zeroizeIfFromParcel(credential);
+         }
+     }
+ 
++    @Nullable
++    public VerifyCredentialResponse verifyCredential(LockscreenCredential credential, int userId,
++            int flags) {
++        return verifyCredential(credential, Primary, userId, flags);
++    }
++
+     @Override
+     @Nullable
+     public VerifyCredentialResponse verifyCredential(LockscreenCredential credential,
+-            int userId, int flags) {
++            LockDomain lockDomain, int userId, int flags) {
+         if (!hasPermission(ACCESS_KEYGUARD_SECURE_STORAGE)
+                 && !hasPermission(SET_AND_VERIFY_LOCKSCREEN_CREDENTIALS)) {
+             throw new SecurityException(
+@@ -2582,7 +2720,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+         }
+         final long identity = Binder.clearCallingIdentity();
+         try {
+-            return doVerifyCredential(credential, userId, null /* progressCallback */, flags);
++            return doVerifyCredential(credential, lockDomain, userId, null /* progressCallback */,
++                    flags);
+         } finally {
+             Binder.restoreCallingIdentity(identity);
+             LockscreenCredential.zeroizeIfFromParcel(credential);
+@@ -2625,17 +2764,18 @@ public class LockSettingsService extends ILockSettings.Stub {
+     /**
+      * Verify user credential and unlock the user.
+      * @param credential User's lockscreen credential
++     * @param lockDomain Whether to verify the primary or biometric second factor
+      * @param userId User to verify the credential for
+      * @param progressCallback Receive progress callbacks
+      * @param flags See {@link LockPatternUtils.VerifyFlag}
+      * @return See {@link VerifyCredentialResponse}
+      */
+     private VerifyCredentialResponse doVerifyCredential(LockscreenCredential credential,
+-            int userId, ICheckCredentialProgressCallback progressCallback,
++            LockDomain lockDomain, int userId, ICheckCredentialProgressCallback progressCallback,
+             @LockPatternUtils.VerifyFlag int flags) {
+         VerifyCredentialResponse res = null;
+         try {
+-            res = doVerifyCredentialInner(credential, userId, progressCallback, flags);
++            res = doVerifyCredentialInner(credential, lockDomain, userId, progressCallback, flags);
+             return res;
+         } finally {
+             duressPasswordHelper.onVerifyCredentialResult(res, credential);
+@@ -2643,11 +2783,18 @@ public class LockSettingsService extends ILockSettings.Stub {
+     }
+ 
+     private VerifyCredentialResponse doVerifyCredentialInner(LockscreenCredential credential,
+-            int userId, ICheckCredentialProgressCallback progressCallback,
++            LockDomain lockDomain, int userId, ICheckCredentialProgressCallback progressCallback,
+             @LockPatternUtils.VerifyFlag int flags) {
+         if (credential == null || credential.isNone()) {
+             throw new IllegalArgumentException("Credential can't be null or empty");
+         }
++        if (lockDomain == Secondary && flags != 0) {
++            throw new IllegalArgumentException("Invalid flags for biometric second factor");
++        }
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return VerifyCredentialResponse.OTHER_ERROR;
++        }
++
+         if (userId == USER_FRP && Settings.Global.getInt(mContext.getContentResolver(),
+                 Settings.Global.DEVICE_PROVISIONED, 0) != 0) {
+             Slog.e(TAG, "FRP credential can only be verified prior to provisioning.");
+@@ -2657,7 +2804,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+             Slog.e(TAG, "Repair mode is not active on the device.");
+             return VerifyCredentialResponse.OTHER_ERROR;
+         }
+-        Slogf.i(TAG, "Verifying lockscreen credential for user %d", userId);
++        String primaryString = lockDomain == Primary ? "primary" : "secondary";
++        Slogf.i(TAG, "Verifying %s lockscreen credential for user %d", primaryString, userId);
+ 
+         AuthenticationResult authResult = null;
+         VerifyCredentialResponse response;
+@@ -2667,7 +2815,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+                 final long protectorId =
+                         isSpecialUserId(userId)
+                                 ? SyntheticPasswordManager.NULL_PROTECTOR_ID
+-                                : getCurrentLskfBasedProtectorId(userId);
++                                : getCurrentLskfBasedProtectorId(userId, lockDomain);
+                 final LskfIdentifier lskfId = new LskfIdentifier(userId, protectorId);
+                 SoftwareRateLimiterResult res = mSoftwareRateLimiter.apply(lskfId, credential);
+                 switch (res.code) {
+@@ -2682,24 +2830,19 @@ public class LockSettingsService extends ILockSettings.Stub {
+                     default:
+                         return VerifyCredentialResponse.fromError();
+                 }
+-                if (isSpecialUserId(userId)) {
+-                    response =
+-                            mSpManager.verifySpecialUserCredential(
+-                                    userId, getGateKeeperService(), credential, progressCallback);
+-                    if (response.isMatched() && userId == USER_FRP) {
+-                        mStorage.deactivateFactoryResetProtectionWithoutSecret();
+-                    }
+-                    return reportResultToSoftwareRateLimiter(response, lskfId, credential);
++
++            if (isSpecialUserId(userId)) {
++                response = mSpManager.verifySpecialUserCredential(userId, getGateKeeperService(),
++                        credential, progressCallback);
++                if (response.isMatched() && userId == USER_FRP) {
++                    mStorage.deactivateFactoryResetProtectionWithoutSecret();
+                 }
+-                authResult =
+-                        mSpManager.unlockLskfBasedProtector(
+-                                getGateKeeperService(),
+-                                protectorId,
+-                                credential,
+-                                userId,
+-                                progressCallback);
+-                response =
+-                        reportResultToSoftwareRateLimiter(authResult.response, lskfId, credential);
++                return reportResultToSoftwareRateLimiter(response, lskfId, credential);
++            }
++            authResult = mSpManager.unlockLskfBasedProtector(
++                    getGateKeeperService(), protectorId, credential, lockDomain, userId,
++                    progressCallback);
++            response = reportResultToSoftwareRateLimiter(authResult.response, lskfId, credential);
+ 
+                 if (response.isMatched()) {
+                     if ((flags & VERIFY_FLAG_WRITE_REPAIR_MODE_PW) != 0) {
+@@ -2709,16 +2852,19 @@ public class LockSettingsService extends ILockSettings.Stub {
+                         }
+                     }
+                     // credential has matched
++                    if (lockDomain == Primary) {
+                     mBiometricDeferredQueue.addPendingLockoutResetForUser(
+-                            userId, authResult.syntheticPassword.deriveGkPassword());
++                            userId,authResult.syntheticPassword.deriveGkPassword());
++                }
+                 }
+             }
+             if (response.isMatched()) {
+-                Slogf.i(TAG, "Successfully verified lockscreen credential for user %d", userId);
++                Slogf.i(TAG, "Successfully verified %s lockscreen credential for user %d",
++                    primaryString, userId);
+                 onCredentialVerified(
+                         authResult.syntheticPassword,
+                         PasswordMetrics.computeForCredential(credential),
+-                        userId);
++                        userId, lockDomain);
+                 if ((flags & VERIFY_FLAG_REQUEST_GK_PW_HANDLE) != 0) {
+                     final long gkHandle =
+                             storeGatekeeperPasswordTemporarily(
+@@ -2728,11 +2874,11 @@ public class LockSettingsService extends ILockSettings.Stub {
+                                     .setGatekeeperPasswordHandle(gkHandle)
+                                     .build();
+                 }
+-                sendCredentialsOnUnlockIfRequired(credential, userId);
++                sendCredentialsOnUnlockIfRequired(credential, userId, lockDomain);
+             } else if (response.hasTimeout() && response.getTimeoutAsDuration().isPositive()) {
+                 requireStrongAuth(STRONG_AUTH_REQUIRED_AFTER_LOCKOUT, userId);
+             }
+-            notifyLockSettingsStateListeners(response.isMatched(), userId);
++            notifyLockSettingsStateListeners(response.isMatched(), userId, lockDomain);
+         } finally {
+             if (authResult != null && authResult.syntheticPassword != null) {
+                 authResult.syntheticPassword.zeroize();
+@@ -2773,12 +2919,13 @@ public class LockSettingsService extends ILockSettings.Stub {
+         return response;
+     }
+ 
+-    private void notifyLockSettingsStateListeners(boolean success, int userId) {
++    private void notifyLockSettingsStateListeners(boolean success, int userId,
++            LockDomain lockDomain) {
+         for (LockSettingsStateListener listener : mLockSettingsStateListeners) {
+             if (success) {
+-                listener.onAuthenticationSucceeded(userId);
++                listener.onAuthenticationSucceeded(userId, lockDomain);
+             } else {
+-                listener.onAuthenticationFailed(userId);
++                listener.onAuthenticationFailed(userId, lockDomain);
+             }
+         }
+     }
+@@ -2795,6 +2942,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+         // Unlock parent by using parent's challenge
+         final VerifyCredentialResponse parentResponse = doVerifyCredential(
+                 credential,
++                Primary,
+                 parentProfileId,
+                 null /* progressCallback */,
+                 flags);
+@@ -2805,7 +2953,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+ 
+         try (LockscreenCredential profilePassword = getDecryptedPasswordForUnifiedProfile(userId)) {
+             // Unlock profile with unified lock
+-            return doVerifyCredential(profilePassword, userId, /* progressCallback= */ null, flags);
++            return doVerifyCredential(profilePassword, Primary, userId, /* progressCallback= */ null, flags);
+         } catch (UnrecoverableKeyException | InvalidKeyException | KeyStoreException
+                 | NoSuchAlgorithmException | NoSuchPaddingException
+                 | InvalidAlgorithmParameterException | IllegalBlockSizeException
+@@ -2831,9 +2979,16 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * authenticating or when a new password is being set. In comparison, {@link
+      * #notifyPasswordMetricsChanged} only needs to be called when the user changes the password.
+      */
+-    private void setUserPasswordMetrics(LockscreenCredential password, @UserIdInt int userHandle) {
++    private void setUserPasswordMetrics(LockscreenCredential password, @UserIdInt int userHandle,
++            LockDomain lockDomain) {
+         synchronized (this) {
+-            mUserPasswordMetrics.put(userHandle, PasswordMetrics.computeForCredential(password));
++            if (lockDomain == Primary) {
++                mUserPasswordMetrics.put(userHandle,
++                        PasswordMetrics.computeForCredential(password));
++            } else {
++                mUserBiometricSecondFactorMetrics.put(userHandle,
++                        PasswordMetrics.computeForCredential(password));
++            }
+         }
+     }
+ 
+@@ -2844,7 +2999,12 @@ public class LockSettingsService extends ILockSettings.Stub {
+      */
+     @VisibleForTesting
+     PasswordMetrics getUserPasswordMetrics(int userHandle) {
+-        if (!isUserSecure(userHandle)) {
++        return getUserPasswordMetrics(userHandle, Primary);
++    }
++
++    @VisibleForTesting
++    PasswordMetrics getUserPasswordMetrics(int userHandle, LockDomain lockDomain) {
++        if (!isUserSecure(userHandle, lockDomain)) {
+             // for users without password, mUserPasswordMetrics might not be initialized
+             // since the user never unlock the device manually. In this case, always
+             // return a default metrics object. This is to distinguish this case from
+@@ -2852,7 +3012,10 @@ public class LockSettingsService extends ILockSettings.Stub {
+             return new PasswordMetrics(CREDENTIAL_TYPE_NONE);
+         }
+         synchronized (this) {
+-            return mUserPasswordMetrics.get(userHandle);
++            if (lockDomain == Primary) {
++                return mUserPasswordMetrics.get(userHandle);
++            }
++            return mUserBiometricSecondFactorMetrics.get(userHandle);
+         }
+     }
+ 
+@@ -2875,20 +3038,23 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * go into {@link #onPostLockCredentialChanged} instead.
+      */
+     private void notifyPasswordMetricsChanged(
+-            LockscreenCredential newCredential, @UserIdInt int userId) {
++            LockscreenCredential newCredential, LockDomain lockDomain,
++            @UserIdInt int userId) {
+         // Must compute the PasswordMetrics for newCredential outside the mHandler asynchronous
+         // call, as once the handler actually runs the thread the newCredential parameter may be
+         // zeroized by the caller.
+         PasswordMetrics newMetrics = PasswordMetrics.computeForCredential(newCredential);
+         mHandler.post(
+                 () -> {
+-                    mInjector.getDevicePolicyManager().reportPasswordChanged(newMetrics, userId);
++                    mInjector.getDevicePolicyManager().reportPasswordChanged(newMetrics, userId, lockDomain);
+                     if (!android.security.Flags.moveNotifyLockCredentialCalls()) {
+-                        LocalServices.getService(WindowManagerInternal.class)
+-                                .reportPasswordChanged(userId);
+-                        if (android.security.Flags.appLockApis()) {
+-                            LocalServices.getService(PackageManagerInternal.class)
+-                                    .reportLockCredentialChanged(userId);
++                        if (lockDomain == Primary) {
++                            LocalServices.getService(WindowManagerInternal.class)
++                                    .reportPasswordChanged(userId);
++                            if (android.security.Flags.appLockApis()) {
++                                LocalServices.getService(PackageManagerInternal.class)
++                                        .reportLockCredentialChanged(userId);
++                            }
+                         }
+                     }
+                 });
+@@ -3303,34 +3469,67 @@ public class LockSettingsService extends ILockSettings.Stub {
+     @VisibleForTesting
+     SyntheticPassword initializeSyntheticPassword(int userId) {
+         synchronized (mSpManager) {
+-            Slogf.i(TAG, "Initializing synthetic password for user %d", userId);
++            Slogf.i(TAG, "Initializing synthetic passwords for user %d", userId);
+             Preconditions.checkState(getCurrentLskfBasedProtectorId(userId) ==
+                     SyntheticPasswordManager.NULL_PROTECTOR_ID,
+                     "Cannot reinitialize SP");
+ 
+-            final SyntheticPassword sp = mSpManager.newSyntheticPassword(userId);
+-            final long protectorId = mSpManager.createLskfBasedProtector(getGateKeeperService(),
+-                    LockscreenCredential.createNone(), sp, userId);
+-            setCurrentLskfBasedProtectorId(protectorId, userId);
++            SyntheticPassword sp = createNoneProtectorWithNewSpAndSetCurrent(userId, Primary);
+             setCeStorageProtection(userId, sp);
+             initKeystoreSuperKeys(userId, sp, /* allowExisting= */ false);
+             onSyntheticPasswordCreated(userId, sp);
+-            Slogf.i(TAG, "Successfully initialized synthetic password for user %d", userId);
++
++            // When called by createNewUser, it is too early to check
++            // !isCredentialSharableWithParent() so this will create for credential shareable users
++            // even though they don't have secondary.
++            createNoneProtectorWithNewSpAndSetCurrent(userId, Secondary);
++
+             return sp;
+         }
+     }
+ 
++    @GuardedBy("mSpManager")
++    private SyntheticPassword createNoneProtectorWithNewSpAndSetCurrent(int userId,
++            LockDomain lockDomain) {
++        SyntheticPassword sp = mSpManager.newSyntheticPassword(userId, lockDomain);
++        long protectorId = mSpManager.createLskfBasedProtector(getGateKeeperService(),
++                LockscreenCredential.createNone(), lockDomain, sp, userId);
++        setCurrentLskfBasedProtectorId(protectorId, userId, lockDomain);
++        Slogf.i(TAG, "Successfully initialized %s synthetic password for user %d",
++                lockDomain == Primary ? "primary" : "secondary", userId);
++        return sp;
++    }
++
++    private String getCurrentProtectorKeySuffix(LockDomain lockDomain) {
++        if (lockDomain == Primary) {
++            // This way we don't need to migrate existing protectors when user updates.
++            return "";
++        }
++        return "-secondary";
++    }
++
+     @VisibleForTesting
+     long getCurrentLskfBasedProtectorId(int userId) {
+-        return getLong(CURRENT_LSKF_BASED_PROTECTOR_ID_KEY,
++        return getCurrentLskfBasedProtectorId(userId, Primary);
++    }
++
++    @VisibleForTesting
++    long getCurrentLskfBasedProtectorId(int userId, LockDomain lockDomain) {
++        String keySuffix = getCurrentProtectorKeySuffix(lockDomain);
++
++        return getLong(CURRENT_LSKF_BASED_PROTECTOR_ID_KEY_BASE + keySuffix,
+                 SyntheticPasswordManager.NULL_PROTECTOR_ID, userId);
+     }
+ 
+-    private void setCurrentLskfBasedProtectorId(long newProtectorId, int userId) {
+-        final long oldProtectorId = getCurrentLskfBasedProtectorId(userId);
+-        setLong(CURRENT_LSKF_BASED_PROTECTOR_ID_KEY, newProtectorId, userId);
+-        setLong(PREV_LSKF_BASED_PROTECTOR_ID_KEY, oldProtectorId, userId);
+-        setLong(LSKF_LAST_CHANGED_TIME_KEY, System.currentTimeMillis(), userId);
++    @VisibleForTesting
++    void setCurrentLskfBasedProtectorId(long newProtectorId, int userId, LockDomain lockDomain) {
++        String keySuffix = getCurrentProtectorKeySuffix(lockDomain);
++
++        final long oldProtectorId = getCurrentLskfBasedProtectorId(userId, lockDomain);
++        setLong(CURRENT_LSKF_BASED_PROTECTOR_ID_KEY_BASE + keySuffix, newProtectorId, userId);
++        setLong(PREV_LSKF_BASED_PROTECTOR_ID_KEY_BASE + keySuffix, oldProtectorId, userId);
++        setLong(LSKF_LAST_CHANGED_TIME_KEY_BASE + keySuffix, System.currentTimeMillis(),
++                userId);
+     }
+ 
+     /**
+@@ -3368,14 +3567,14 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * protector verification.
+      */
+     private void onCredentialVerified(
+-            SyntheticPassword sp, @Nullable PasswordMetrics metrics, int userId) {
++            SyntheticPassword sp, @Nullable PasswordMetrics metrics, int userId, LockDomain lockDomain) {
+         SecureLockDeviceServiceInternal secureLockDeviceServiceInternal =
+                 mInjector.getSecureLockDeviceServiceInternal();
+-        if (secureLockDeviceServiceInternal != null
++        if (lockDomain == Primary && secureLockDeviceServiceInternal != null
+                 && secureLockDeviceServiceInternal.isSecureLockDeviceEnabled()) {
+             onCredentialVerifiedInSecureLockDeviceMode(sp, metrics, userId);
+         } else {
+-            onCredentialVerifiedInternal(sp, metrics, userId);
++            onCredentialVerifiedInternal(sp, metrics, userId, lockDomain);
+         }
+     }
+ 
+@@ -3403,14 +3602,22 @@ public class LockSettingsService extends ILockSettings.Stub {
+     }
+ 
+     private void onCredentialVerifiedInternal(SyntheticPassword sp,
+-            @Nullable PasswordMetrics metrics, int userId) {
++            @Nullable PasswordMetrics metrics, int userId, LockDomain lockDomain) {
+ 
+         if (metrics != null) {
+             synchronized (this) {
+-                mUserPasswordMetrics.put(userId,  metrics);
++                if (lockDomain == Primary) {
++                    mUserPasswordMetrics.put(userId, metrics);
++                } else {
++                    mUserBiometricSecondFactorMetrics.put(userId, metrics);
++                }
+             }
+         }
+ 
++        if (lockDomain == Secondary) {
++            return;
++        }
++
+         unlockKeystore(userId, sp);
+ 
+         unlockCeStorage(userId, sp);
+@@ -3452,42 +3659,59 @@ public class LockSettingsService extends ILockSettings.Stub {
+      */
+     @GuardedBy("mSpManager")
+     private long setLockCredentialWithSpLocked(LockscreenCredential credential,
+-            SyntheticPassword sp, int userId) {
+-        Slogf.i(TAG, "Changing lockscreen credential of user %d; newCredentialType=%s\n",
+-                userId, LockPatternUtils.credentialTypeToString(credential.getType()));
+-        final int savedCredentialType = getCredentialTypeInternal(userId);
+-        final long oldProtectorId = getCurrentLskfBasedProtectorId(userId);
++            LockDomain lockDomain, SyntheticPassword sp, int userId) {
++        Slogf.i(TAG, "Changing lockscreen credential of user %d; newCredentialType=%s;" +
++                        " primary=%b\n", userId, LockPatternUtils.credentialTypeToString(
++                                credential.getType()), lockDomain == Primary);
++        final int savedCredentialType = getCredentialTypeInternal(userId, lockDomain);
++        final long oldProtectorId = getCurrentLskfBasedProtectorId(userId, lockDomain);
+         final long newProtectorId = mSpManager.createLskfBasedProtector(getGateKeeperService(),
+-                credential, sp, userId);
+-        final Map<Integer, LockscreenCredential> profilePasswords;
+-        if (!credential.isNone()) {
+-            // not needed by synchronizeTiedChallengeForProfiles()
+-            profilePasswords = null;
+-
+-            if (!mSpManager.hasSidForUser(userId)) {
+-                mSpManager.newSidForUser(getGateKeeperService(), sp, userId);
+-                mSpManager.verifyChallenge(getGateKeeperService(), sp, 0L, userId);
++                credential, lockDomain, sp, userId);
++        Map<Integer, LockscreenCredential> profilePasswords = null;
++        if (lockDomain == Primary) {
++            if (!credential.isNone()) {
++                // not needed by synchronizeTiedChallengeForProfiles()
++                profilePasswords = null;
++                if (!mSpManager.hasSidForUser(userId)) {
++                    mSpManager.newSidForUser(getGateKeeperService(), sp, userId);
++                    mSpManager.verifyChallenge(getGateKeeperService(), sp, 0L, userId);
++                }
++            } else {
++                // Cache any unified profile passwords. These will later be used to clear passwords in
++                // synchronizeTiedChallengeForProfiles().
++                profilePasswords = getDecryptedPasswordsForAllUnifiedProfiles(userId);
++
++                mSpManager.clearSidForUser(userId);
++                gateKeeperClearSecureUserId(userId);
++                unlockCeStorage(userId, sp);
++                unlockKeystore(userId, sp);
++                    AndroidKeyStoreMaintenance.onUserLskfRemoved(userId);
++                removeBiometricsForUser(userId);
+             }
+-        } else {
+-            // Cache any unified profile passwords. These will later be used to clear passwords in
+-            // synchronizeTiedChallengeForProfiles().
+-            profilePasswords = getDecryptedPasswordsForAllUnifiedProfiles(userId);
+-
+-            mSpManager.clearSidForUser(userId);
+-            gateKeeperClearSecureUserId(userId);
+-            unlockCeStorage(userId, sp);
+-            unlockKeystore(userId, sp);
+-            AndroidKeyStoreMaintenance.onUserLskfRemoved(userId);
+-            removeBiometricsForUser(userId);
+-        }
+-        setCurrentLskfBasedProtectorId(newProtectorId, userId);
++        }
++        setCurrentLskfBasedProtectorId(newProtectorId, userId, lockDomain);
+         invalidateCredentialTypeCaches(userId);
+-        synchronizeTiedChallengeForProfiles(userId, profilePasswords);
++         if (lockDomain == Primary) {
++             synchronizeTiedChallengeForProfiles(userId, profilePasswords);
+ 
+-        setUserPasswordMetrics(credential, userId);
+-        mUnifiedProfilePasswordCache.removePassword(userId);
+-        if (savedCredentialType != CREDENTIAL_TYPE_NONE) {
+-            mSpManager.destroyAllWeakTokenBasedProtectors(userId);
++            if (credential.isNone()
++                    && mLockPatternUtils.checkUserSupportsBiometricSecondFactor(userId, false)
++                    && isUserSecure(userId, Secondary)) {
++                setLockCredentialWithSpLocked(credential, Secondary,
++                        mSpManager.newSyntheticPassword(userId, Secondary), userId);
++                // This must be called after removeBiometricsForUser has been called for userId and
++                // for all profiles, otherwise it can deadlock.
++                notifyPasswordMetricsChanged(credential, Secondary, userId);
++                onPostLockCredentialChanged(credential, Secondary, userId);
++            }
++        }
++        setUserPasswordMetrics(credential, userId, lockDomain);
++        if (lockDomain == Primary) {
++            mUnifiedProfilePasswordCache.removePassword(userId);
++            // TODO: Not exactly sure why this is checking savedCredentialType.
++            if (savedCredentialType != CREDENTIAL_TYPE_NONE) {
++                mSpManager.destroyAllWeakTokenBasedProtectors(userId);
++            }
+         }
+ 
+         if (profilePasswords != null) {
+@@ -3690,7 +3914,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+ 
+     private boolean removeEscrowToken(long handle, int userId) {
+         synchronized (mSpManager) {
+-            if (handle == getCurrentLskfBasedProtectorId(userId)) {
++            if (handle == getCurrentLskfBasedProtectorId(userId) ||
++                    handle == getCurrentLskfBasedProtectorId(userId, Secondary)) {
+                 Slog.w(TAG, "Escrow token handle equals LSKF-based protector ID");
+                 return false;
+             }
+@@ -3731,7 +3956,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+                 // the caller like DPMS), otherwise it can lead to deadlock.
+                 mHandler.post(() -> unlockUser(userId));
+             }
+-            notifyPasswordMetricsChanged(credential, userId);
++            notifyPasswordMetricsChanged(credential, Primary, userId);
+             notifySeparateProfileChallengeChanged(userId);
+         }
+         return result;
+@@ -3757,7 +3982,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+             return false;
+         }
+         onSyntheticPasswordUnlocked(userId, result.syntheticPassword);
+-        setLockCredentialWithSpLocked(credential, result.syntheticPassword, userId);
++        setLockCredentialWithSpLocked(credential, Primary, result.syntheticPassword, userId);
+         return true;
+     }
+ 
+@@ -3779,7 +4004,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+ 
+         Slogf.i(TAG, "Unlocked synthetic password for user %d using escrow token", userId);
+         onCredentialVerified(authResult.syntheticPassword,
+-                loadPasswordMetrics(authResult.syntheticPassword, userId), userId);
++                loadPasswordMetrics(authResult.syntheticPassword, userId), userId, Primary);
+         return true;
+     }
+ 
+@@ -3790,7 +4015,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * Ideally, the result would be identical to the boot-time state. In reality, that state is not
+      * truly reached, and we just do the best we can.
+      */
+-    private void lockUser(@UserIdInt int userId) {
++    @VisibleForTesting
++    void lockUser(@UserIdInt int userId) {
+         // Lock the user's credential-encrypted storage.
+         try {
+             Slogf.i(TAG, "Locking CE storage for user #" + userId);
+@@ -3811,6 +4037,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+         // Remove the user's password metrics.
+         synchronized (this) {
+             mUserPasswordMetrics.remove(userId);
++            mUserBiometricSecondFactorMetrics.remove(userId);
+         }
+     }
+ 
+@@ -3821,7 +4048,8 @@ public class LockSettingsService extends ILockSettings.Stub {
+             if (cred == null) {
+                 return false;
+             }
+-            return doVerifyCredential(cred, userId, null /* progressCallback */, 0 /* flags */)
++            return doVerifyCredential(cred, Primary, userId, null /* progressCallback */,
++                    0 /* flags */)
+                     .isMatched();
+         }
+     }
+@@ -3862,12 +4090,15 @@ public class LockSettingsService extends ILockSettings.Stub {
+             pw.println("User " + userId);
+             pw.increaseIndent();
+             synchronized (mSpManager) {
++                String keySuffix = getCurrentProtectorKeySuffix(Primary);
+                 pw.println(TextUtils.formatSimple("LSKF-based SP protector ID: %016x",
+                         getCurrentLskfBasedProtectorId(userId)));
+                 pw.println(TextUtils.formatSimple(
+                             "LSKF last changed: %s (previous protector: %016x)",
+-                            timestampToString(getLong(LSKF_LAST_CHANGED_TIME_KEY, 0, userId)),
+-                            getLong(PREV_LSKF_BASED_PROTECTOR_ID_KEY, 0, userId)));
++                            timestampToString(getLong(LSKF_LAST_CHANGED_TIME_KEY_BASE + keySuffix,
++                                    0, userId)),
++                            getLong(PREV_LSKF_BASED_PROTECTOR_ID_KEY_BASE + keySuffix, 0,
++                                    userId)));
+             }
+             try {
+                 pw.println(TextUtils.formatSimple("SID: %016x",
+@@ -3877,8 +4108,9 @@ public class LockSettingsService extends ILockSettings.Stub {
+             }
+             // It's OK to dump the credential type since anyone with physical access can just
+             // observe it from the keyguard directly.
++
+             pw.println("Quality: " + getKeyguardStoredQuality(userId));
+-            final int credentialType = getCredentialTypeInternal(userId);
++            final int credentialType = getCredentialTypeInternal(userId, Primary);
+             pw.println("CredentialType: "
+                     + LockPatternUtils.credentialTypeToString(credentialType));
+             if (credentialType == CREDENTIAL_TYPE_NONE) {
+@@ -3990,6 +4222,10 @@ public class LockSettingsService extends ILockSettings.Stub {
+         mSpManager.destroyEscrowData(userId);
+     }
+ 
++    public ParcelDuration getLockoutEndTime(@UserIdInt int userId) {
++        return getLockoutEndTime(userId, Primary);
++    }
++
+     /**
+      * Returns the end time of a lockout for the given user's LSKF as a time since boot, or {@link
+      * java.time.Duration.ZERO} if there is no lockout.
+@@ -3998,9 +4234,9 @@ public class LockSettingsService extends ILockSettings.Stub {
+      * LockPatternUtils#invalidateLockoutEndTimeCache()} must be called.
+      */
+     @Override
+-    public ParcelDuration getLockoutEndTime(@UserIdInt int userId) {
++    public ParcelDuration getLockoutEndTime(@UserIdInt int userId, LockDomain lockDomain) {
+         checkHavePermission();
+-        final long protectorId = getCurrentLskfBasedProtectorId(userId);
++        final long protectorId = getCurrentLskfBasedProtectorId(userId, lockDomain);
+         final Duration lockoutEndTime;
+         if (protectorId == SyntheticPasswordManager.NULL_PROTECTOR_ID) {
+             lockoutEndTime = Duration.ZERO;
+@@ -4154,7 +4390,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+                     credential, tokenHandle, token, userId)) {
+                 return false;
+             }
+-            onPostLockCredentialChanged(credential, userId);
++            onPostLockCredentialChanged(credential, Primary, userId);
+             return true;
+         }
+ 
+@@ -4249,7 +4485,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+                 mSpManager.verifyChallenge(getGateKeeperService(), sp, 0L, userId);
+             }
+             Slogf.i(TAG, "Restored synthetic password for user %d using reboot escrow", userId);
+-            onCredentialVerified(sp, loadPasswordMetrics(sp, userId), userId);
++            onCredentialVerified(sp, loadPasswordMetrics(sp, userId), userId, Primary);
+         }
+     }
+ 
+diff --git a/services/core/java/com/android/server/locksettings/LockSettingsStateListener.java b/services/core/java/com/android/server/locksettings/LockSettingsStateListener.java
+index 8d5383cbc..696e3a727 100644
+--- a/services/core/java/com/android/server/locksettings/LockSettingsStateListener.java
++++ b/services/core/java/com/android/server/locksettings/LockSettingsStateListener.java
+@@ -16,6 +16,8 @@
+ 
+ package com.android.server.locksettings;
+ 
++import com.android.internal.widget.LockDomain;
++
+ /**
+  * Callback interface between LockSettingService and other system services to be notified about the
+  * state of primary authentication (i.e. PIN/pattern/password).
+@@ -24,12 +26,14 @@ public interface LockSettingsStateListener {
+     /**
+      * Defines behavior in response to a successful authentication
+      * @param userId The user Id for the requested authentication
++     * @param lockDomain Whether primary or biometric second factor auth
+      */
+-    void onAuthenticationSucceeded(int userId);
++    void onAuthenticationSucceeded(int userId, LockDomain lockDomain);
+ 
+     /**
+      * Defines behavior in response to a failed authentication
+      * @param userId The user Id for the requested authentication
++     * @param lockDomain Whether primary or biometric second factor auth
+      */
+-    void onAuthenticationFailed(int userId);
++    void onAuthenticationFailed(int userId, LockDomain lockDomain);
+ }
+diff --git a/services/core/java/com/android/server/locksettings/LockSettingsStorage.java b/services/core/java/com/android/server/locksettings/LockSettingsStorage.java
+index 468fd5889..3870badfd 100644
+--- a/services/core/java/com/android/server/locksettings/LockSettingsStorage.java
++++ b/services/core/java/com/android/server/locksettings/LockSettingsStorage.java
+@@ -19,6 +19,7 @@ package com.android.server.locksettings;
+ import static android.content.Context.USER_SERVICE;
+ 
+ import static com.android.internal.annotations.VisibleForTesting.Visibility.PACKAGE;
++import static com.android.internal.widget.LockDomain.Primary;
+ import static com.android.internal.widget.LockPatternUtils.isSpecialUserId;
+ 
+ import android.annotation.Nullable;
+@@ -44,6 +45,7 @@ import com.android.internal.annotations.VisibleForTesting;
+ import com.android.internal.util.ArrayUtils;
+ import com.android.internal.util.IndentingPrintWriter;
+ import com.android.internal.util.Preconditions;
++import com.android.internal.widget.LockDomain;
+ import com.android.internal.widget.LockPatternUtils;
+ import com.android.server.LocalServices;
+ import com.android.server.pdb.PersistentDataBlockManagerInternal;
+@@ -125,8 +127,10 @@ class LockSettingsStorage {
+     }
+ 
+     @VisibleForTesting
+-    public boolean isAutoPinConfirmSettingEnabled(int userId) {
+-        return getBoolean(LockPatternUtils.AUTO_PIN_CONFIRM, false, userId);
++    public boolean isAutoPinConfirmSettingEnabled(int userId, LockDomain lockDomain) {
++        String key = lockDomain == Primary ? LockPatternUtils.AUTO_PIN_CONFIRM :
++                LockPatternUtils.AUTO_PIN_CONFIRM_SECONDARY;
++        return getBoolean(key, false, userId);
+     }
+ 
+     @VisibleForTesting
+diff --git a/services/core/java/com/android/server/locksettings/SyntheticPasswordManager.java b/services/core/java/com/android/server/locksettings/SyntheticPasswordManager.java
+index 6cafb1fe0..cda207dfc 100644
+--- a/services/core/java/com/android/server/locksettings/SyntheticPasswordManager.java
++++ b/services/core/java/com/android/server/locksettings/SyntheticPasswordManager.java
+@@ -16,6 +16,8 @@
+ 
+ package com.android.server.locksettings;
+ 
++import static com.android.internal.widget.LockDomain.Primary;
++import static com.android.internal.widget.LockDomain.Secondary;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_NONE;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_PASSWORD_OR_PIN;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_PIN;
+@@ -59,6 +61,7 @@ import com.android.internal.util.FrameworkStatsLog;
+ import com.android.internal.util.Preconditions;
+ import com.android.internal.widget.ICheckCredentialProgressCallback;
+ import com.android.internal.widget.IWeakEscrowTokenRemovedListener;
++import com.android.internal.widget.LockDomain;
+ import com.android.internal.widget.LockPatternUtils;
+ import com.android.internal.widget.LockscreenCredential;
+ import com.android.internal.widget.VerifyCredentialResponse;
+@@ -85,7 +88,7 @@ import java.util.Set;
+  * A class that manages a user's synthetic password (SP) ({@link #SyntheticPassword}), along with a
+  * set of SP protectors that are independent ways that the SP is protected.
+  *
+- * <p>Invariants for SPs:
++ * <p>Invariants for primary SPs:
+  *
+  * <ul>
+  *   <li>A user's SP never changes, but SP protectors can be added and removed. There is always a
+@@ -104,10 +107,19 @@ import java.util.Set;
+  *       authentication-bound Keystore keys.
+  * </ul>
+  *
++ * Invariants for secondary SPs:
++ *
++ *  - Because we require the user to verify only their primary LSKF when setting secondary, it is
++ *    not currently possible to maintain a persistent secondary SP between secondary LSKF changes.
++ *    We could overcome this by storing the secondary SP encrypted by a subkey of the primary SP
++ *    but it's not done for now. Main reason to use secondary SP instead of a null value is to avoid
++ *    having to add additional conditionals to protector handling.
++ *
++ *
+  * <p>Files stored on disk for each user:
+  *
+  * <ul>
+- *   <li>For the SP itself, stored under NULL_PROTECTOR_ID:
++ *   <li>For the primary SP itself, stored under NULL_PROTECTOR_ID:
+  *       <ul>
+  *         <li>SP_HANDLE_NAME: GateKeeper password handle of a password derived from the SP. Only
+  *             exists while the LSKF is nonempty.
+@@ -117,7 +129,7 @@ import java.util.Set;
+  *             encrypted using a secret derived from the SP using
+  *             PERSONALIZATION_AUTHSECRET_ENCRYPTION_KEY.
+  *       </ul>
+- *   <li>For each protector, stored under the corresponding protector ID:
++ *   <li>For each primary and secondary protector, stored under the corresponding protector ID:
+  *       <ul>
+  *         <li>SP_BLOB_NAME: The encrypted SP secret (the SP itself or the P0 value). Always exists.
+  *         <li>PASSWORD_DATA_NAME: Data used for LSKF verification, such as the scrypt salt and
+@@ -566,6 +578,9 @@ class SyntheticPasswordManager {
+ 
+     private PasswordSlotManager mPasswordSlotManager;
+     private final KeyStore mKeyStore;
++    // Set this to false until Weaver has enough slots to support a second factor for each possible
++    // user/profile that supports second factor.
++    private boolean mUseWeaverForSecondaryProtectors;
+ 
+     private final UserManager mUserManager;
+ 
+@@ -577,12 +592,19 @@ class SyntheticPasswordManager {
+             LockSettingsStorage storage,
+             UserManager userManager,
+             PasswordSlotManager passwordSlotManager,
+-            KeyStore keyStore) {
++            KeyStore keyStore,
++            boolean useWeaverForSecondaryProtectors) {
+         mContext = context;
+         mStorage = storage;
+         mUserManager = userManager;
+         mPasswordSlotManager = passwordSlotManager;
+         mKeyStore = keyStore;
++        mUseWeaverForSecondaryProtectors = useWeaverForSecondaryProtectors;
++    }
++
++    @VisibleForTesting
++    public void setUseWeaverForSecondaryProtectors(boolean useWeaverForSecondaryProtectors) {
++        mUseWeaverForSecondaryProtectors = useWeaverForSecondaryProtectors;
+     }
+ 
+     private boolean isDeviceProvisioned() {
+@@ -840,9 +862,15 @@ class SyntheticPasswordManager {
+         // Remove potential persistent state (in RPMB), to prevent them from accumulating and
+         // causing problems.
+         try {
+-            gatekeeper.clearSecureUserId(fakeUserId(userId));
+-        } catch (RemoteException ignore) {
+-            Slog.w(TAG, "Failed to clear SID from gatekeeper");
++            gatekeeper.clearSecureUserId(fakeUserId(userId, Primary));
++        } catch (RemoteException e) {
++            Slog.w(TAG, "Failed to clear primary SID from gatekeeper", e);
++        }
++
++        try {
++            gatekeeper.clearSecureUserId(fakeUserId(userId, Secondary));
++        } catch (RemoteException e) {
++            Slog.w(TAG, "Failed to clear secondary SID from gatekeeper", e);
+         }
+     }
+ 
+@@ -901,10 +929,14 @@ class SyntheticPasswordManager {
+      * handles this.  This makes it so that all the user's initial SP state files, including the
+      * initial LSKF-based protector, are efficiently created with only a single {@link syncState()}.
+      */
+-    SyntheticPassword newSyntheticPassword(int userId) {
+-        clearSidForUser(userId);
++    SyntheticPassword newSyntheticPassword(int userId, LockDomain lockDomain) {
++        if (lockDomain == Primary) {
++            clearSidForUser(userId);
++        }
+         SyntheticPassword result = SyntheticPassword.create();
+-        saveEscrowData(result, userId);
++        if (lockDomain == Primary) {
++            saveEscrowData(result, userId);
++        }
+         return result;
+     }
+ 
+@@ -1080,9 +1112,10 @@ class SyntheticPasswordManager {
+      * @throws IllegalStateException on failure
+      */
+     public long createLskfBasedProtector(IGateKeeperService gatekeeper,
+-            LockscreenCredential credential, SyntheticPassword sp, int userId) {
++            LockscreenCredential credential, LockDomain lockDomain, SyntheticPassword sp,
++            int userId) {
+         long protectorId = generateProtectorId();
+-        int pinLength = derivePinLength(credential.size(), credential.isPin(), userId);
++        int pinLength = derivePinLength(credential.size(), credential.isPin(), userId, lockDomain);
+         // There's no need to store password data about an empty LSKF.
+         PasswordData pwd = credential.isNone() ? null :
+                 PasswordData.create(credential.getType(), pinLength);
+@@ -1090,7 +1123,8 @@ class SyntheticPasswordManager {
+         long sid = GateKeeper.INVALID_SECURE_USER_ID;
+         final byte[] protectorSecret;
+ 
+-        Slogf.i(TAG, "Creating LSKF-based protector %016x for user %d", protectorId, userId);
++        Slogf.i(TAG, "Creating LSKF-based protector %016x for user %d; primary %b", protectorId,
++                userId, lockDomain == Primary);
+ 
+         final IWeaver weaver;
+         if (credential.isNone() && isWeaverDisabledOnUnsecuredUsers()) {
+@@ -1099,7 +1133,7 @@ class SyntheticPasswordManager {
+         } else {
+             weaver = getWeaverService();
+         }
+-        if (weaver != null) {
++        if (weaver != null && (lockDomain == Primary || mUseWeaverForSecondaryProtectors)) {
+             // Weaver is available, so make the protector use it to verify the LSKF.  Do this even
+             // if the LSKF is empty, as that gives us support for securely deleting the protector.
+             int weaverSlot = getNextAvailableWeaverSlot();
+@@ -1112,8 +1146,11 @@ class SyntheticPasswordManager {
+             }
+             saveWeaverSlot(weaverSlot, protectorId, userId);
+             mPasswordSlotManager.markSlotInUse(weaverSlot);
+-            // No need to pass in quality since the credential type already encodes sufficient info
+-            synchronizeWeaverFrpPassword(pwd, 0, userId, weaverSlot);
++            if (lockDomain == Primary) {
++                // No need to pass in quality since the credential type already encodes sufficient
++                // info
++                synchronizeWeaverFrpPassword(pwd, 0, userId, weaverSlot);
++            }
+ 
+             protectorSecret = transformUnderWeaverSecret(stretchedLskf, weaverSecret);
+         } else {
+@@ -1129,14 +1166,14 @@ class SyntheticPasswordManager {
+                 // In case GK enrollment leaves persistent state around (in RPMB), this will nuke
+                 // them to prevent them from accumulating and causing problems.
+                 try {
+-                    gatekeeper.clearSecureUserId(fakeUserId(userId));
++                    gatekeeper.clearSecureUserId(fakeUserId(userId, lockDomain));
+                 } catch (RemoteException ignore) {
+                     Slog.w(TAG, "Failed to clear SID from gatekeeper");
+                 }
+                 Slogf.i(TAG, "Enrolling LSKF for user %d into Gatekeeper", userId);
+                 GateKeeperResponse response;
+                 try {
+-                    response = gatekeeper.enroll(fakeUserId(userId), null, null,
++                    response = gatekeeper.enroll(fakeUserId(userId, lockDomain), null, null,
+                             stretchedLskfToGkPassword(stretchedLskf));
+                 } catch (RemoteException e) {
+                     throw new IllegalStateException("Failed to enroll LSKF for new SP protector"
+@@ -1152,7 +1189,9 @@ class SyntheticPasswordManager {
+             protectorSecret = transformUnderSecdiscardable(stretchedLskf,
+                     createSecdiscardable(protectorId, userId));
+             // No need to pass in quality since the credential type already encodes sufficient info
+-            synchronizeGatekeeperFrpPassword(pwd, 0, userId);
++            if (lockDomain == Primary) {
++                synchronizeGatekeeperFrpPassword(pwd, 0, userId);
++            }
+         }
+         if (!credential.isNone()) {
+             saveState(PASSWORD_DATA_NAME, pwd.toBytes(), protectorId, userId);
+@@ -1204,9 +1243,10 @@ class SyntheticPasswordManager {
+         saveProfilePassword(userId, protectorId, encryptedPassword);
+     }
+ 
+-    private int derivePinLength(int sizeOfCredential, boolean isPinCredential, int userId) {
++    private int derivePinLength(int sizeOfCredential, boolean isPinCredential, int userId,
++            LockDomain lockDomain) {
+         if (!isPinCredential
+-                || !mStorage.isAutoPinConfirmSettingEnabled(userId)
++                || !mStorage.isAutoPinConfirmSettingEnabled(userId, lockDomain)
+                 || sizeOfCredential < LockPatternUtils.MIN_AUTO_PIN_REQUIREMENT_LENGTH) {
+             return PIN_LENGTH_UNAVAILABLE;
+         }
+@@ -1223,7 +1263,7 @@ class SyntheticPasswordManager {
+ 
+             GateKeeperResponse response;
+             try {
+-                response = gatekeeper.verifyChallenge(fakeUserId(persistentData.userId),
++                response = gatekeeper.verifyChallenge(fakeUserId(persistentData.userId, Primary),
+                         0 /* challenge */, pwd.passwordHandle,
+                         stretchedLskfToGkPassword(stretchedLskf));
+             } catch (RemoteException e) {
+@@ -1534,6 +1574,13 @@ class SyntheticPasswordManager {
+     public AuthenticationResult unlockLskfBasedProtector(IGateKeeperService gatekeeper,
+             long protectorId, @NonNull LockscreenCredential credential, int userId,
+             ICheckCredentialProgressCallback progressCallback) {
++        return unlockLskfBasedProtector(gatekeeper, protectorId, credential, Primary, userId,
++                progressCallback);
++    }
++
++    public AuthenticationResult unlockLskfBasedProtector(IGateKeeperService gatekeeper,
++            long protectorId, @NonNull LockscreenCredential credential, LockDomain lockDomain,
++            int userId, ICheckCredentialProgressCallback progressCallback) {
+         AuthenticationResult result = new AuthenticationResult();
+ 
+         if (protectorId == SyntheticPasswordManager.NULL_PROTECTOR_ID) {
+@@ -1602,7 +1649,8 @@ class SyntheticPasswordManager {
+                     gkPassword = stretchedLskfToGkPassword(stretchedLskf);
+                     GateKeeperResponse response;
+                     try {
+-                        response = gatekeeper.verifyChallenge(fakeUserId(userId), 0L,
++                        response = gatekeeper.verifyChallenge(fakeUserId(userId,
++                                    lockDomain), 0L,
+                                 pwd.passwordHandle, gkPassword);
+                     } catch (RemoteException e) {
+                         Slog.e(TAG, "gatekeeper verify failed", e);
+@@ -1615,22 +1663,24 @@ class SyntheticPasswordManager {
+                         if (response.getShouldReEnroll()) {
+                             GateKeeperResponse reenrollResponse;
+                             try {
+-                                reenrollResponse = gatekeeper.enroll(fakeUserId(userId),
+-                                        pwd.passwordHandle, gkPassword, gkPassword);
+-                            } catch (RemoteException e) {
+-                                Slog.w(TAG, "Fail to invoke gatekeeper.enroll", e);
+-                                reenrollResponse = GateKeeperResponse.ERROR;
+-                                // continue the flow anyway
+-                            }
+-                            if (reenrollResponse.getResponseCode()
+-                                    == GateKeeperResponse.RESPONSE_OK) {
+-                                pwd.passwordHandle = reenrollResponse.getPayload();
+-                                // Use the reenrollment opportunity to update credential type
+-                                // (getting rid of CREDENTIAL_TYPE_PASSWORD_OR_PIN)
+-                                pwd.credentialType = credential.getType();
+-                                saveState(PASSWORD_DATA_NAME, pwd.toBytes(), protectorId, userId);
+-                                syncState(userId);
++                                reenrollResponse = gatekeeper.enroll(fakeUserId(userId,
++                                            lockDomain),
++                                    pwd.passwordHandle, gkPassword, gkPassword);
++                        } catch (RemoteException e) {
++                            Slog.w(TAG, "Fail to invoke gatekeeper.enroll", e);
++                            reenrollResponse = GateKeeperResponse.ERROR;
++                            // continue the flow anyway
++                        }
++                        if (reenrollResponse.getResponseCode() == GateKeeperResponse.RESPONSE_OK) {
++                            pwd.passwordHandle = reenrollResponse.getPayload();
++                            // Use the reenrollment opportunity to update credential type
++                            // (getting rid of CREDENTIAL_TYPE_PASSWORD_OR_PIN)
++                            pwd.credentialType = credential.getType();
++                            saveState(PASSWORD_DATA_NAME, pwd.toBytes(), protectorId, userId);
++                            syncState(userId);
++                            if (lockDomain == Primary) {
+                                 synchronizeGatekeeperFrpPassword(pwd, 0, userId);
++                            }
+                             } else {
+                                 Slog.w(TAG, "Fail to re-enroll user password for user " + userId);
+                                 // continue the flow anyway
+@@ -1671,8 +1721,15 @@ class SyntheticPasswordManager {
+                 return result;
+             }
+ 
+-            // Perform verifyChallenge to refresh auth tokens for GK if user password exists.
+-            result.response = verifyChallenge(gatekeeper, result.syntheticPassword, 0L, userId);
++            if (lockDomain == Primary) {
++                // Perform verifyChallenge to refresh auth tokens for GK if user password exists.
++                result.response = verifyChallenge(gatekeeper, result.syntheticPassword, 0L,
++                        userId);
++            } else if (credential.isNone()) {
++                result.response = null;
++            } else {
++                result.response = VerifyCredentialResponse.OK;
++            }
+ 
+             // Upgrade case: store the metrics if the device did not have stored metrics before,
+             // should only happen once on old protectors.
+@@ -1700,7 +1757,7 @@ class SyntheticPasswordManager {
+      * @return true/false depending on whether PIN length has been saved on disk
+      */
+     public boolean refreshPinLengthOnDisk(PasswordMetrics passwordMetrics,
+-            long protectorId, int userId) {
++            long protectorId, int userId, LockDomain lockDomain) {
+         byte[] pwdDataBytes = loadState(PASSWORD_DATA_NAME, protectorId, userId);
+         if (pwdDataBytes == null) {
+             return false;
+@@ -1708,7 +1765,7 @@ class SyntheticPasswordManager {
+ 
+         PasswordData pwd = PasswordData.fromBytes(pwdDataBytes);
+         int pinLength = derivePinLength(passwordMetrics.length,
+-                passwordMetrics.credType == CREDENTIAL_TYPE_PIN, userId);
++                passwordMetrics.credType == CREDENTIAL_TYPE_PIN, userId, lockDomain);
+         if (pwd.pinLength != pinLength) {
+             pwd.pinLength = pinLength;
+             saveState(PASSWORD_DATA_NAME, pwd.toBytes(), protectorId, userId);
+@@ -2138,8 +2195,15 @@ class SyntheticPasswordManager {
+     }
+ 
+     @VisibleForTesting
+-    static int fakeUserId(int userId) {
+-        return 100000 + userId;
++    static int fakeUserId(int userId, LockDomain lockDomain) {
++        if (userId < 0 || userId > android.os.UserHandle.MAX_SECONDARY_USER_ID) {
++            throw new IllegalArgumentException();
++        }
++        int domainRange = 100_000;
++        if (domainRange < android.os.UserHandle.MAX_SECONDARY_USER_ID) {
++            throw new IllegalStateException("unexpected value of UserHandle.MAX_SECONDARY_USER_ID");
++        }
++        return 100_000 + userId + (lockDomain == Primary ? 0 : domainRange);
+     }
+ 
+     private String getProtectorKeyAlias(long protectorId) {
+diff --git a/services/core/java/com/android/server/security/authenticationpolicy/AuthenticationPolicyService.java b/services/core/java/com/android/server/security/authenticationpolicy/AuthenticationPolicyService.java
+index 474fe17ce..6875e1014 100644
+--- a/services/core/java/com/android/server/security/authenticationpolicy/AuthenticationPolicyService.java
++++ b/services/core/java/com/android/server/security/authenticationpolicy/AuthenticationPolicyService.java
+@@ -26,6 +26,7 @@ import static android.security.Flags.failedAuthLockToggle;
+ import static android.security.Flags.secureLockDevice;
+ import static android.security.Flags.secureLockdown;
+ 
++import static com.android.internal.widget.LockDomain.Primary;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.PRIMARY_AUTH_REQUIRED_FOR_SECURE_LOCK_DEVICE;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.SOME_AUTH_REQUIRED_AFTER_ADAPTIVE_AUTH_REQUEST;
+ 
+@@ -74,6 +75,7 @@ import android.util.SparseLongArray;
+ 
+ import com.android.internal.annotations.VisibleForTesting;
+ import com.android.internal.util.FrameworkStatsLog;
++import com.android.internal.widget.LockDomain;
+ import com.android.internal.widget.LockPatternUtils;
+ import com.android.server.LocalServices;
+ import com.android.server.SystemService;
+@@ -97,10 +99,12 @@ public class AuthenticationPolicyService extends SystemService {
+     private static final int MSG_REPORT_BIOMETRIC_AUTH_SUCCESS = 2;
+     private static final int MSG_REPORT_BIOMETRIC_AUTH_FAILURE = 3;
+     private static final int MSG_REPORT_BIOMETRIC_AUTH_ERROR = 4;
++    private static final int MSG_REPORT_BIOMETRIC_SECOND_FACTOR_AUTH_ATTEMPT = 5;
+     private static final int AUTH_SUCCESS = 1;
+     private static final int AUTH_FAILURE = 0;
+     private static final int TYPE_PRIMARY_AUTH = 0;
+     private static final int TYPE_BIOMETRIC_AUTH = 1;
++    private static final int TYPE_BIOMETRIC_SECOND_FACTOR_AUTH = 2;
+ 
+     private final LockPatternUtils mLockPatternUtils;
+     private final LockSettingsInternal mLockSettings;
+@@ -219,19 +223,21 @@ public class AuthenticationPolicyService extends SystemService {
+     private final LockSettingsStateListener mLockSettingsStateListener =
+             new LockSettingsStateListener() {
+                 @Override
+-                public void onAuthenticationSucceeded(int userId) {
++                public void onAuthenticationSucceeded(int userId, LockDomain lockDomain) {
+                     if (DEBUG) {
+-                        Slog.d(TAG, "LockSettingsStateListener#onAuthenticationSucceeded");
++                        Slog.d(TAG, "LockSettingsStateListener#onAuthenticationSucceeded, domain: " + lockDomain);
+                     }
+-                    mHandler.obtainMessage(MSG_REPORT_PRIMARY_AUTH_ATTEMPT, AUTH_SUCCESS, userId)
+-                            .sendToTarget();
++                    mHandler.obtainMessage(lockDomain == Primary ? MSG_REPORT_PRIMARY_AUTH_ATTEMPT :
++                                    MSG_REPORT_BIOMETRIC_SECOND_FACTOR_AUTH_ATTEMPT, AUTH_SUCCESS,
++                                    userId).sendToTarget();
+                 }
+ 
+                 @Override
+-                public void onAuthenticationFailed(int userId) {
+-                    Slog.i(TAG, "LockSettingsStateListener#onAuthenticationFailed");
+-                    mHandler.obtainMessage(MSG_REPORT_PRIMARY_AUTH_ATTEMPT, AUTH_FAILURE, userId)
+-                            .sendToTarget();
++                public void onAuthenticationFailed(int userId, LockDomain lockDomain) {
++                    Slog.i(TAG, "LockSettingsStateListener#onAuthenticationFailed, domain: " + lockDomain);
++                    mHandler.obtainMessage(lockDomain == Primary ? MSG_REPORT_PRIMARY_AUTH_ATTEMPT :
++                                    MSG_REPORT_BIOMETRIC_SECOND_FACTOR_AUTH_ATTEMPT, AUTH_FAILURE,
++                                    userId).sendToTarget();
+                 }
+             };
+ 
+@@ -292,6 +298,10 @@ public class AuthenticationPolicyService extends SystemService {
+                     AuthenticationErrorInfo errorInfo = (AuthenticationErrorInfo) msg.obj;
+                     handleReportBiometricAuthError(errorInfo);
+                     break;
++                case MSG_REPORT_BIOMETRIC_SECOND_FACTOR_AUTH_ATTEMPT:
++                    handleReportBiometricSecondFactorAuthAttempt(msg.arg1 != AUTH_FAILURE,
++                            msg.arg2);
++                    break;
+             }
+         }
+     };
+@@ -353,6 +363,14 @@ public class AuthenticationPolicyService extends SystemService {
+         }
+     }
+ 
++    private void handleReportBiometricSecondFactorAuthAttempt(boolean success, int userId) {
++        if (DEBUG) {
++            Slog.d(TAG, "handleReportBiometricSecondFactorAuthAttempt: success=" + success
++                    + ", userId=" + userId);
++        }
++        reportAuthAttempt(TYPE_BIOMETRIC_SECOND_FACTOR_AUTH, success, userId);
++    }
++
+     private void reportAuthAttempt(int authType, boolean success, int userId) {
+         // Do not report auth attempts and do not proceed to lock the device if the failed auth lock
+         // feature (aka adaptive auth) is completely disabled by the device manufacturer
+@@ -366,6 +384,18 @@ public class AuthenticationPolicyService extends SystemService {
+             return;
+         }
+ 
++        boolean isDeviceLockedForUser = mKeyguardManager.isDeviceLocked(userId)
++                && mKeyguardManager.isKeyguardLocked();
++        // If there's a biometric second factor and we're on the lockscreen then don't count
++        // biometric as success. Second factor is not used for BiometricPrompt so do count as
++        // success when not on lockscreen.
++        if (authType == TYPE_BIOMETRIC_AUTH
++                && success
++                && isDeviceLockedForUser
++                && mLockPatternUtils.isBiometricSecondFactorEnabled(userId)) {
++            return;
++        }
++
+         if (success) {
+             // Deleting the entry effectively resets the counter of failed attempts for the user
+             mFailedAttemptsForUser.delete(userId);
+@@ -390,7 +420,7 @@ public class AuthenticationPolicyService extends SystemService {
+ 
+         // Don't lock again if the device is already locked and if Keyguard is already showing and
+         // isn't trivially dismissible
+-        if (mKeyguardManager.isDeviceLocked(userId) && mKeyguardManager.isKeyguardLocked()) {
++        if (isDeviceLockedForUser) {
+             Slog.d(TAG, "Not locking the device because the device is already locked.");
+             return;
+         }
+@@ -763,4 +793,4 @@ public class AuthenticationPolicyService extends SystemService {
+     IAuthenticationPolicyService getBinderService() {
+         return (IAuthenticationPolicyService) mService;
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/services/core/java/com/android/server/security/authenticationpolicy/StrongAuthListener.java b/services/core/java/com/android/server/security/authenticationpolicy/StrongAuthListener.java
+index ae93ed2c9..487d9bba5 100644
+--- a/services/core/java/com/android/server/security/authenticationpolicy/StrongAuthListener.java
++++ b/services/core/java/com/android/server/security/authenticationpolicy/StrongAuthListener.java
+@@ -28,6 +28,7 @@ import android.hardware.biometrics.events.AuthenticationSucceededInfo;
+ import android.os.Handler;
+ import android.util.Slog;
+ 
++import com.android.internal.widget.LockDomain;
+ import com.android.server.locksettings.LockSettingsStateListener;
+ 
+ import java.util.function.IntConsumer;
+@@ -48,12 +49,18 @@ public class StrongAuthListener {
+     private final LockSettingsStateListener mLockSettingsStateListener =
+             new LockSettingsStateListener() {
+                 @Override
+-                public void onAuthenticationSucceeded(int userId) {
++                public void onAuthenticationSucceeded(int userId, LockDomain lockDomain) {
++                    if (lockDomain == LockDomain.Secondary) {
++                        return;
++                    }
+                     mHandler.post(() -> onStrongAuth(userId));
+                 }
+ 
+                 @Override
+-                public void onAuthenticationFailed(int userId) {
++                public void onAuthenticationFailed(int userId, LockDomain lockDomain) {
++                    if (lockDomain == LockDomain.Secondary) {
++                        return;
++                    }
+                 }
+             };
+ 
+diff --git a/services/core/java/com/android/server/trust/TrustManagerService.java b/services/core/java/com/android/server/trust/TrustManagerService.java
+index 95e622c93..fcb87169b 100644
+--- a/services/core/java/com/android/server/trust/TrustManagerService.java
++++ b/services/core/java/com/android/server/trust/TrustManagerService.java
+@@ -20,6 +20,7 @@ import static android.security.Flags.shouldTrustManagerListenForPrimaryAuth;
+ import static android.app.admin.flags.Flags.increaseWatchStrongAuthTimeout;
+ import static android.service.trust.GrantTrustResult.STATUS_UNLOCKED_BY_GRANT;
+ import static android.service.trust.TrustAgentService.FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE;
++import static com.android.internal.widget.LockDomain.Secondary;
+ 
+ import android.Manifest;
+ import android.annotation.EnforcePermission;
+@@ -88,6 +89,7 @@ import com.android.internal.content.PackageMonitor;
+ import com.android.internal.infra.AndroidFuture;
+ import com.android.internal.policy.IDeviceLockedStateListener;
+ import com.android.internal.util.DumpUtils;
++import com.android.internal.widget.LockDomain;
+ import com.android.internal.widget.LockPatternUtils;
+ import com.android.server.LocalServices;
+ import com.android.server.SystemService;
+@@ -273,12 +275,18 @@ public class TrustManagerService extends SystemService {
+     private final LockSettingsStateListener mLockSettingsStateListener =
+             new LockSettingsStateListener() {
+                 @Override
+-                public void onAuthenticationSucceeded(int userId) {
++                public void onAuthenticationSucceeded(int userId, LockDomain lockDomain) {
++                    if (lockDomain == Secondary) {
++                        return;
++                    }
+                     mHandler.obtainMessage(MSG_DISPATCH_UNLOCK_ATTEMPT, 1, userId).sendToTarget();
+                 }
+ 
+                 @Override
+-                public void onAuthenticationFailed(int userId) {
++                public void onAuthenticationFailed(int userId, LockDomain lockDomain) {
++                    if (lockDomain == Secondary) {
++                        return;
++                    }
+                     mHandler.obtainMessage(MSG_DISPATCH_UNLOCK_ATTEMPT, 0, userId).sendToTarget();
+                 }
+             };
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyData.java b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyData.java
+index 6dae2cae9..5adb8d783 100644
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyData.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyData.java
+@@ -51,6 +51,8 @@ import java.util.Set;
+ import java.util.function.Function;
+ 
+ class DevicePolicyData {
++    private static final String TAG_FAILED_BIOMETRIC_SECOND_FACTOR_ATTEMPTS =
++            "failed-biometric-second-factor-attempts";
+     private static final String TAG_ACCEPTED_CA_CERTIFICATES = "accepted-ca-certificate";
+     private static final String TAG_LOCK_TASK_COMPONENTS = "lock-task-component";
+     private static final String TAG_LOCK_TASK_FEATURES = "lock-task-features";
+@@ -104,6 +106,7 @@ class DevicePolicyData {
+     private static final boolean VERBOSE_LOG = false; // DO NOT SUBMIT WITH TRUE
+ 
+     int mFailedPasswordAttempts = 0;
++    int mFailedBiometricSecondFactorAttempts = 0;
+     boolean mPasswordValidAtLastCheckpoint = true;
+ 
+     final @UserIdInt int mUserId;
+@@ -286,6 +289,13 @@ class DevicePolicyData {
+                 out.endTag(null, "failed-password-attempts");
+             }
+ 
++            if (policyData.mFailedBiometricSecondFactorAttempts != 0) {
++                out.startTag(null, TAG_FAILED_BIOMETRIC_SECOND_FACTOR_ATTEMPTS);
++                out.attributeInt(null, "value",
++                        policyData.mFailedBiometricSecondFactorAttempts);
++                out.endTag(null, TAG_FAILED_BIOMETRIC_SECOND_FACTOR_ATTEMPTS);
++            }
++
+             for (int i = 0; i < policyData.mAcceptedCaCertificates.size(); i++) {
+                 out.startTag(null, TAG_ACCEPTED_CA_CERTIFICATES);
+                 out.attribute(null, ATTR_NAME, policyData.mAcceptedCaCertificates.valueAt(i));
+@@ -532,6 +542,9 @@ class DevicePolicyData {
+                     }
+                 } else if ("failed-password-attempts".equals(tag)) {
+                     policy.mFailedPasswordAttempts = parser.getAttributeInt(null, "value");
++                } else if (TAG_FAILED_BIOMETRIC_SECOND_FACTOR_ATTEMPTS.equals(tag)) {
++                    policy.mFailedBiometricSecondFactorAttempts =
++                            parser.getAttributeInt(null, "value");
+                 } else if ("password-owner".equals(tag)) {
+                     policy.mPasswordOwner = parser.getAttributeInt(null, "value");
+                 } else if (TAG_ACCEPTED_CA_CERTIFICATES.equals(tag)) {
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+index 001c6c529..ca8f95ad2 100644
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+@@ -257,6 +257,8 @@ import static android.security.keystore.AttestationUtils.USE_INDIVIDUAL_ATTESTAT
+ 
+ import static com.android.internal.logging.nano.MetricsProto.MetricsEvent.PROVISIONING_ENTRY_POINT_ADB;
+ import static com.android.internal.util.ConcurrentUtils.DIRECT_EXECUTOR;
++import static com.android.internal.widget.LockDomain.Primary;
++import static com.android.internal.widget.LockDomain.Secondary;
+ import static com.android.internal.widget.LockPatternUtils.CREDENTIAL_TYPE_NONE;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.SOME_AUTH_REQUIRED_AFTER_ADAPTIVE_AUTH_REQUEST;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_AUTH_REQUIRED_AFTER_DPM_LOCK_NOW;
+@@ -516,6 +518,7 @@ import com.android.internal.util.ArrayUtils;
+ import com.android.internal.util.DumpUtils;
+ import com.android.internal.util.JournaledFile;
+ import com.android.internal.util.Preconditions;
++import com.android.internal.widget.LockDomain;
+ import com.android.internal.widget.LockPatternUtils;
+ import com.android.internal.widget.LockscreenCredential;
+ import com.android.internal.widget.PasswordValidationError;
+@@ -5151,10 +5154,18 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+         }
+     }
+ 
++    private boolean checkUserSupportsBiometricSecondFactorIfSecondary(int userHandle,
++            LockDomain lockDomain) {
++        if (lockDomain == Primary) {
++            return true;
++        }
++        return mInjector.binderWithCleanCallingIdentity(() ->
++                mLockPatternUtils.checkUserSupportsBiometricSecondFactor(userHandle));
++    }
+ 
+     @Override
+-    public int getCurrentFailedPasswordAttempts(
+-            String callerPackageName, int userHandle, boolean parent) {
++    public int getCurrentFailedPasswordAttempts(String callerPackageName, LockDomain lockDomain,
++            int userHandle, boolean parent) {
+         if (!mLockPatternUtils.hasSecureLockScreen()) {
+             return 0;
+         }
+@@ -5162,6 +5173,9 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+ 
+         final CallerIdentity caller = getCallerIdentity();
+         Preconditions.checkCallAuthorization(hasFullCrossUsersPermission(caller, userHandle));
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userHandle, lockDomain)) {
++            return 0;
++        }
+ 
+         synchronized (getLockObject()) {
+             if (!isSystemUid(caller)) {
+@@ -5174,8 +5188,10 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+ 
+             DevicePolicyData policy =
+                     mDeviceAdmins.getUserDataUnchecked(getCredentialOwner(userHandle, parent));
+-
+-            return policy.mFailedPasswordAttempts;
++            if (lockDomain == Primary) {
++                return policy.mFailedPasswordAttempts;
++            }
++            return policy.mFailedBiometricSecondFactorAttempts;
+         }
+     }
+ 
+@@ -7872,15 +7888,19 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+     }
+ 
+     @Override
+-    public void reportPasswordChanged(PasswordMetrics metrics, @UserIdInt int userId) {
++    public void reportPasswordChanged(PasswordMetrics metrics, @UserIdInt int userId,
++            LockDomain lockDomain) {
+         if (!mHasFeature || !mLockPatternUtils.hasSecureLockScreen()) {
+             return;
+         }
+ 
+         final CallerIdentity caller = getCallerIdentity();
+         Preconditions.checkCallAuthorization(isSystemUid(caller));
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userId, lockDomain)) {
++            return;
++        }
+         // Managed Profile password can only be changed when it has a separate challenge.
+-        if (!isSeparateProfileChallengeEnabled(userId)) {
++        if (lockDomain == Primary && !isSeparateProfileChallengeEnabled(userId)) {
+             if (isManagedProfile(userId)) {
+                 Slogf.i(LOG_TAG, "You can not set the active password for a managed profile,"
+                         + " userId = %d", userId);
+@@ -7892,22 +7912,29 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+         final ArraySet<Integer> affectedUserIds = new ArraySet<>();
+ 
+         synchronized (getLockObject()) {
+-            policy.mFailedPasswordAttempts = 0;
+-            affectedUserIds.add(userId);
+-            affectedUserIds.addAll(updatePasswordValidityCheckpointLocked(
+-                    userId, /* parent */ false));
+-            affectedUserIds.addAll(updatePasswordExpirationsLocked(userId));
+-            setExpirationAlarmCheckLocked(mContext, userId, /* parent */ false);
+-
+-            // Send a broadcast to each profile using this password as its primary unlock.
+-            sendAdminCommandForLockscreenPoliciesLocked(
+-                    DeviceAdminReceiver.ACTION_PASSWORD_CHANGED,
+-                    DeviceAdminInfo.USES_POLICY_LIMIT_PASSWORD, userId);
+-
+-            affectedUserIds.addAll(removeCaApprovalsIfNeeded(userId));
++            if (lockDomain == Primary) {
++                policy.mFailedPasswordAttempts = 0;
++                affectedUserIds.add(userId);
++                affectedUserIds.addAll(updatePasswordValidityCheckpointLocked(
++                        userId, /* parent */ false));
++                affectedUserIds.addAll(updatePasswordExpirationsLocked(userId));
++                setExpirationAlarmCheckLocked(mContext, userId, /* parent */ false);
++
++                // Send a broadcast to each profile using this password as its primary unlock.
++                sendAdminCommandForLockscreenPoliciesLocked(
++                        DeviceAdminReceiver.ACTION_PASSWORD_CHANGED,
++                        DeviceAdminInfo.USES_POLICY_LIMIT_PASSWORD, userId);
++
++                affectedUserIds.addAll(removeCaApprovalsIfNeeded(userId));
++            } else {
++                policy.mFailedBiometricSecondFactorAttempts = 0;
++                // This could probably be moved to after the if, but keep it in both conditional
++                // paths just in case.
++                affectedUserIds.add(userId);
++            }
+             saveSettingsForUsersLocked(affectedUserIds);
+         }
+-        if (mInjector.securityLogIsLoggingEnabled()) {
++        if (lockDomain == Primary && mInjector.securityLogIsLoggingEnabled()) {
+             SecurityLog.writeEvent(SecurityLog.TAG_PASSWORD_CHANGED,
+                     /* complexity */ metrics.determineComplexity(), /*user*/ userId);
+         }
+@@ -7935,13 +7962,16 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+     }
+ 
+     @Override
+-    public void reportFailedPasswordAttempt(int userHandle, boolean parent) {
++    public void reportFailedPasswordAttempt(int userHandle, LockDomain lockDomain, boolean parent) {
+         Preconditions.checkArgumentNonnegative(userHandle, "Invalid userId");
+ 
+         final CallerIdentity caller = getCallerIdentity();
+         Preconditions.checkCallAuthorization(hasFullCrossUsersPermission(caller, userHandle));
+         Preconditions.checkCallAuthorization(hasCallingOrSelfPermission(BIND_DEVICE_ADMIN));
+-        if (!isSeparateProfileChallengeEnabled(userHandle)) {
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userHandle, lockDomain)) {
++            return;
++        }
++        if (lockDomain == Primary && !isSeparateProfileChallengeEnabled(userHandle)) {
+             Preconditions.checkCallAuthorization(!isManagedProfile(userHandle),
+                     "You can not report failed password attempt if separate profile challenge is "
+                             + "not in place for a managed profile, userId = %d", userHandle);
+@@ -7953,8 +7983,18 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+         try {
+             synchronized (getLockObject()) {
+                 DevicePolicyData policy = mDeviceAdmins.getUserData(userHandle);
+-                policy.mFailedPasswordAttempts++;
++                if (lockDomain == Primary) {
++                    policy.mFailedPasswordAttempts++;
++                } else {
++                    // This counter can become inaccurate due to using Gatekeeper for second factor.
++                    // If we timeout then reboot the device, the first attempt always gives another
++                    // timeout, even if it is correct.
++                    policy.mFailedBiometricSecondFactorAttempts++;
++                }
+                 saveSettingsLocked(userHandle);
++                if (lockDomain == Secondary) {
++                    return;
++                }
+                 if (mHasFeature) {
+                     strictestAdmin = getAdminWithMinimumFailedPasswordsForWipeLocked(
+                             userHandle, /* parent= */ false);
+@@ -8024,21 +8064,33 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+     }
+ 
+     @Override
+-    public void reportSuccessfulPasswordAttempt(int userHandle) {
++    public void reportSuccessfulPasswordAttempt(int userHandle, LockDomain lockDomain) {
+         Preconditions.checkArgumentNonnegative(userHandle, "Invalid userId");
+ 
+         final CallerIdentity caller = getCallerIdentity();
+         Preconditions.checkCallAuthorization(hasFullCrossUsersPermission(caller, userHandle));
+         Preconditions.checkCallAuthorization(hasCallingOrSelfPermission(BIND_DEVICE_ADMIN));
++        if (!checkUserSupportsBiometricSecondFactorIfSecondary(userHandle, lockDomain)) {
++            return;
++        }
+ 
+         synchronized (getLockObject()) {
+             DevicePolicyData policy = mDeviceAdmins.getUserData(userHandle);
+-            if (policy.mFailedPasswordAttempts != 0 || policy.mPasswordOwner >= 0) {
++            boolean savePolicy = true;
++            if (lockDomain == Primary &&
++                    (policy.mFailedPasswordAttempts != 0 || policy.mPasswordOwner >= 0)) {
++                policy.mFailedPasswordAttempts = 0;
++                policy.mPasswordOwner = -1;
++            } else if (lockDomain == Secondary && policy.mFailedBiometricSecondFactorAttempts != 0) {
++                policy.mFailedBiometricSecondFactorAttempts = 0;
++            } else {
++                savePolicy = false;
++            }
++
++            if (savePolicy) {
+                 mInjector.binderWithCleanCallingIdentity(() -> {
+-                    policy.mFailedPasswordAttempts = 0;
+-                    policy.mPasswordOwner = -1;
+                     saveSettingsLocked(userHandle);
+-                    if (mHasFeature) {
++                    if (mHasFeature && lockDomain == Primary) {
+                         sendAdminCommandForLockscreenPoliciesLocked(
+                                 DeviceAdminReceiver.ACTION_PASSWORD_SUCCEEDED,
+                                 DeviceAdminInfo.USES_POLICY_WATCH_LOGIN, userHandle);
+@@ -8047,7 +8099,7 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+             }
+         }
+ 
+-        if (mInjector.securityLogIsLoggingEnabled()) {
++        if (lockDomain == Primary && mInjector.securityLogIsLoggingEnabled()) {
+             SecurityLog.writeEvent(SecurityLog.TAG_KEYGUARD_DISMISS_AUTH_ATTEMPT, /*result*/ 1,
+                     /*method strength*/ 1);
+         }
+@@ -8076,6 +8128,10 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
+         Preconditions.checkCallAuthorization(hasCallingOrSelfPermission(BIND_DEVICE_ADMIN));
+ 
+         if (mInjector.securityLogIsLoggingEnabled()) {
++            // This method is called by upstream on successful biometric auth even if unlocking with
++            // biometrics is not allowed, so doesn't make sense to check for second factor here. The
++            // log message doesn't exactly make sense because result is set to 1 indicating a
++            // successful Keyguard dismissal, even when it may not be.
+             SecurityLog.writeEvent(SecurityLog.TAG_KEYGUARD_DISMISS_AUTH_ATTEMPT, /*result*/ 1,
+                     /*method strength*/ 0);
+         }
