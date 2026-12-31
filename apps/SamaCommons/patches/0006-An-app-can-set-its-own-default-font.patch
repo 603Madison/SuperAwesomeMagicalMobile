@@ -1,0 +1,48 @@
+From 33800460cfb6954c39870501f9093d07988315da Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 14:17:52 -0500
+Subject: [PATCH] An app can set its own default font
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../kotlin/org/fossify/commons/helpers/FontHelper.kt   | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/commons/src/main/kotlin/org/fossify/commons/helpers/FontHelper.kt b/commons/src/main/kotlin/org/fossify/commons/helpers/FontHelper.kt
+index 290d975f9..479c307e3 100644
+--- a/commons/src/main/kotlin/org/fossify/commons/helpers/FontHelper.kt
++++ b/commons/src/main/kotlin/org/fossify/commons/helpers/FontHelper.kt
+@@ -11,6 +11,12 @@ import java.io.File
+  * Helper for loading and caching custom fonts.
+  */
+ object FontHelper {
++    /**
++     * SuperAwesomeMagicalMobile: the font to use while the person hasn't picked one. An app can set
++     * its own in Application.onCreate; without it, it's the phone's.
++     */
++    var defaultTypeface: Typeface = Typeface.DEFAULT
++
+     private var cachedTypeface: Typeface? = null
+     private var cachedFontType: Int = -1
+     private var cachedFontFileName: String = ""
+@@ -20,7 +26,7 @@ object FontHelper {
+         fontType: Int? = null,
+         fontFileName: String? = null
+     ): Typeface {
+-        if (!context.isCredentialStorageAvailable) return Typeface.DEFAULT
++        if (!context.isCredentialStorageAvailable) return defaultTypeface
+         val actualFontType = fontType ?: context.baseConfig.fontType
+         val actualFontFileName = fontFileName ?: context.baseConfig.fontName
+         if (actualFontType == cachedFontType && actualFontFileName == cachedFontFileName && cachedTypeface != null) {
+@@ -32,7 +38,7 @@ object FontHelper {
+         cachedTypeface = when (actualFontType) {
+             FONT_TYPE_MONOSPACE -> Typeface.MONOSPACE
+             FONT_TYPE_CUSTOM -> loadCustomFont(context, actualFontFileName)
+-            else -> Typeface.DEFAULT
++            else -> defaultTypeface
+         }
+         return cachedTypeface!!
+     }
+-- 
+2.56.1
+
