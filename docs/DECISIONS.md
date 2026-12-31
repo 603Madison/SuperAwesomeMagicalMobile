@@ -984,3 +984,14 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Flip calls (patch 0018):** the call service watches for the lid for the whole call. The phone reporting its keys as hidden counts, and so does the screen going off while the call screen shows. A screen that only times out elsewhere doesn't hang up. Opening **Main number** or Messages during a call goes back to it. Logged under `SamaBridge`.
 - **Later the same day (patches 0020–0025):** the left soft key opens the main menu on keypad phones. Reactions show as a small badge on the message, from either phone and in Element. A bridged call is now a real Android (Telecom) call, because the TCL's red key otherwise just goes to the home screen. The caller also shows on the flip's outer screen.
 - **Tried on the owner's phones (2026-12-27):** the red key and closing the phone both hang up, and the outer screen shows the caller. Ships as sama14.
+
+### D122: One F-Droid repo for all our apps ✅
+- **Owner (2026-12-31):** "for all the apps we make here, lets create an F-droid repository and an 'add to f-droid' button on the repo for all the apps on both the flip phone and regular phone so i dont have to go hunting for anything."
+- **What:** `https://fdroid.603norton.org/SuperAwesomeMagicalMobile/repo`, with a button in the README and a [page that lists everything](https://603madison.github.io/SuperAwesomeMagicalMobile/). Fingerprint `B7B76025653D8621954DF08E278737E68431F37F27D939F90EFFFDF0C2B14903`.
+- **In it:** Music (3 apps), Weather (3), Health, Email, Orchestrator, and the flip phone's SAM Home, SAM Store, SAM Wi-Fi and SAM Messages. `fdroid/apps.json` is the list.
+- **Not in it:**
+  - **Maps:** its GitHub repo is private, and this one is public.
+  - **Apps that are part of the system on the Pixel** (SAM Network, Wellbeing and so on). They need the system's own key and come with system updates. That includes the Pixel's SAM Messages: the one here is the flip phone's copy.
+- **Signatures stay the same.** Every app keeps its own project's signature, and it's checked before publishing. So updates install over copies you already have.
+- **How:** `build/publish-fdroid` on the build machine. The repo's key is in `$SAMA_ROOT/fdroid-key`: **back it up.** The flip apps only go in after `--flip`, once they've been tried on the phone.
+- **Address:** through our proxy, because F-Droid 2.0 can't read GitHub's pages directly (D59).

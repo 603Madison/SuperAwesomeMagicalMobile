@@ -4,6 +4,10 @@
 
 A **de-Googled, FOSS-first Android ROM built on LineageOS.** It's private by default, easy to use out of the box for autistic and ADHD people, deeply customizable, and built for people who self-host.
 
+<a href="https://fdroid.link/#https://fdroid.603norton.org/SuperAwesomeMagicalMobile/repo?fingerprint=B7B76025653D8621954DF08E278737E68431F37F27D939F90EFFFDF0C2B14903"><img alt="Add to F-Droid" src="https://img.shields.io/badge/Add_to-F--Droid-1976D2?style=for-the-badge&amp;logo=fdroid&amp;logoColor=white" height="40"></a>
+
+**All our apps in one place,** for ordinary phones and flip phones: tap the button on your phone, or [see the list and download them](https://603madison.github.io/SuperAwesomeMagicalMobile/).
+
 **Status:** 🛠️ Phase 2: the emulator build has the SuperAwesomeMagical look, apps and network features, passes the privacy check (no Google contact), and you can use it from a browser at home. Next is the Pixel 7 build. Build scripts are in [`build/`](build/README.md). **Start with the [Roadmap](ROADMAP.md).**
 
 ![Stock LineageOS on the left; SuperAwesomeMagicalMobile's setup screen, home screen and Settings on the right: Lexend, aurora purple and green over slate, the Yellowstone aurora wallpaper](docs/screenshots/phase2-preview.png)

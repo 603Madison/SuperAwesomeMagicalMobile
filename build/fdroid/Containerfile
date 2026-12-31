@@ -1,0 +1,4 @@
+# fdroidserver with Java, for build/publish-fdroid. Android's build-tools come from aare-sdk.
+FROM docker.io/library/python:3.13-slim
+RUN apt-get update && apt-get install -y --no-install-recommends default-jdk-headless git && rm -rf /var/lib/apt/lists/* \
+ && pip install --no-cache-dir fdroidserver==2.4.5
