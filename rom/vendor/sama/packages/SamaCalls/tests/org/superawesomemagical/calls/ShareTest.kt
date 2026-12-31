@@ -45,8 +45,8 @@ class ShareTest {
 
     @Test fun oldSoundIsSkipped() {
         assertEquals(0, Share.skip(0))
-        assertEquals(0, Share.skip(Share.FRAME * 12))
-        assertEquals(Share.FRAME * 17, Share.skip(Share.FRAME * 20))
+        assertEquals(0, Share.skip(Share.FRAME * 6))
+        assertEquals(Share.FRAME * 18, Share.skip(Share.FRAME * 20))
         assertEquals(0, Share.skip(Share.FRAME * 20 + 1) % 2)
     }
 }

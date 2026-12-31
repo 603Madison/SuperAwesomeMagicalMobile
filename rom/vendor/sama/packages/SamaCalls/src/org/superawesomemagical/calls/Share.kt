@@ -43,8 +43,8 @@ object Share {
     /** Sound waiting in the pipe beyond this is old. Throwing it away keeps the delay short. */
     const val RATE = 48_000
     const val FRAME = RATE / 100 * 2      // 10 ms, one channel, 16 bits
-    private const val LATE = FRAME * 12
+    private const val LATE = FRAME * 6
 
     /** How much waiting sound to skip, in whole samples, so that only a little is left. */
-    fun skip(waiting: Int): Int = if (waiting <= LATE) 0 else (waiting - FRAME * 3) and 1.inv()
+    fun skip(waiting: Int): Int = if (waiting <= LATE) 0 else (waiting - FRAME * 2) and 1.inv()
 }
