@@ -130,6 +130,13 @@ class ListScreen(private val activity: Activity, val sam: Sam, title: String,
         select(pos.coerceAtMost(rows.lastIndex.coerceAtLeast(0)))
     }
 
+    /** New texts for the same rows, without moving the highlight or scrolling. */
+    fun update(rows: List<Row>) {
+        if (rows.size != adapter.rows.size) return show(rows)
+        adapter.rows = rows
+        adapter.notifyDataSetChanged()
+    }
+
     /** Highlights a row straight away. Without this the first D-pad press only "wakes" the list. */
     fun select(pos: Int) = list.post {
         list.requestFocusFromTouch()
@@ -231,7 +238,7 @@ object Dialogs {
     }
 
     fun input(activity: Activity, sam: Sam, title: String, initial: String, hint: String,
-              number: Boolean = false, onDone: (String) -> Unit) {
+              number: Boolean = false, type: Int? = null, onDone: (String) -> Unit) {
         lateinit var dialog: AlertDialog
         val edit = EditText(activity).apply {
             setText(initial)
@@ -239,11 +246,11 @@ object Dialogs {
             this.hint = hint
             setTextColor(sam.p.text)
             setHintTextColor(sam.p.quiet)
-            typeface = Fonts.lexend(activity, 400)
-            inputType = if (number) InputType.TYPE_CLASS_NUMBER
+            inputType = type ?: if (number) InputType.TYPE_CLASS_NUMBER
                 else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            typeface = Fonts.lexend(activity, 400)
             imeOptions = EditorInfo.IME_ACTION_DONE
-            setSingleLine()
+            if (type == null) setSingleLine() // on a password it would show the letters
             setOnEditorActionListener { _, _, _ -> onDone(text.toString()); dialog.dismiss(); true }
         }
         val body = LinearLayout(activity).apply {

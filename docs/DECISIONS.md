@@ -999,3 +999,35 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Mail key:** on a rooted flip, `flip-setup` now offers to free it with `flip-mailkey` (owner, 2026-12-31: using Magisk is fine). `flip-mailkey --report` writes down what the phone does with the key, for if it still opens the wrong app.
 - **Updates:** SAM Store on the flip reads our combined repo (D122), so SAM Home, Store, Wi-Fi and Messages can update without a cable.
 - **Status:** SAM Home 0.6.0. Not built or tried yet.
+
+### D122: One F-Droid repo for all our apps ✅
+- **Owner (2026-12-31):** "for all the apps we make here, lets create an F-droid repository and an 'add to f-droid' button on the repo for all the apps on both the flip phone and regular phone so i dont have to go hunting for anything."
+- **What:** `https://fdroid.603norton.org/SuperAwesomeMagicalMobile/repo`, with a button in the README and a [page that lists everything](https://603madison.github.io/SuperAwesomeMagicalMobile/). Fingerprint `B7B76025653D8621954DF08E278737E68431F37F27D939F90EFFFDF0C2B14903`.
+- **In it:** Music (3 apps), Weather (3), Health, Email, Orchestrator, and the flip phone's SAM Home, SAM Store, SAM Wi-Fi and SAM Messages. `fdroid/apps.json` is the list.
+- **Not in it:**
+  - **Maps:** its GitHub repo is private, and this one is public.
+  - **Apps that are part of the system on the Pixel** (SAM Network, Wellbeing and so on). They need the system's own key and come with system updates. That includes the Pixel's SAM Messages: the one here is the flip phone's copy.
+- **Signatures stay the same.** Every app keeps its own project's signature, and it's checked before publishing. So updates install over copies you already have.
+- **How:** `build/publish-fdroid` on the build machine. The repo's key is in `$SAMA_ROOT/fdroid-key`: **back it up.** The flip apps only go in after `--flip`, once they've been tried on the phone.
+- **Address:** through our proxy, because F-Droid 2.0 can't read GitHub's pages directly (D59).
+
+### D124: SAM House, Home Assistant on the flip 🏗
+- **Owner (2026-12-31):** wants flip apps for Home Assistant, Immich and SuperAwesomeMagicalHealth.
+- **What:** a list of your favorites. Keys 1 to 9 switch them. Options has brightness, temperature and so on.
+- **Asks first** before anything that could let someone in: unlocking, opening a garage, gate or door, turning off an alarm. Only the left soft key says yes there, so pressing OK twice by accident does nothing.
+- **Signing in:** the flip shows a QR code. Scan it with another phone on the same Wi-Fi and sign in on Home Assistant's own page, so SAM House never sees the password. Typing everything on the flip works too.
+- **Safety (all three apps):** sign-ins are kept encrypted with a key from Android's Keystore. Plain `http` only works for addresses at home. The sign-in page on the flip has a random code in its address and stops after 10 wrong guesses.
+- **Tested (2026-12-31)** on the flip emulator with keys only, against a real Home Assistant 2026.12.4 with its demo devices. Not on the real phone yet.
+
+### D125: SAM Health, the health server on the flip 🏗
+- **What:** today at a glance (scores, steps, water), and logging with keys: 1 water, 2 mood, 3 medicine, 4 habits, 5 the rest. Only what's turned on in your health profile shows.
+- **No connection?** What you log is kept on the phone and sent later. Each entry has its own key, so it's never counted twice.
+- **Signing in:** a short code you approve on the server's `/link` page. That page is new in the Health server, so **the server needs an update first**. Until then, sign in with a username and password.
+- **Tested (2026-12-31)** against a real Health server with the new page: code, password, wrong password, logging, and logging while the server was off. Not on the real phone yet.
+
+### D126: SAM Photos, Immich on the flip 🏗
+- **What:** your photos nine at a time, laid out like the number keys, so 5 opens the middle one. Zoom, videos, favorites, albums, save a copy.
+- **Sending:** the flip's own camera photos go to Immich when you press Send, or by themselves on Wi-Fi if you turn that on (off by default). It never deletes anything, on the phone or the server.
+- **Signing in:** an Immich API key pasted on the QR code's page, with only four permissions (`asset.read`, `asset.view`, `asset.upload`, `album.read`). Email and password can be typed instead.
+- **Our own code.** Immich is AGPL, so only its public API is used and none of its code.
+- **Tested (2026-12-31)** against a real Immich 4.0.1. Not on the real phone yet.

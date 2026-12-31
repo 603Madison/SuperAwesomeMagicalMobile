@@ -15,6 +15,9 @@
 | **SAM Messages** | Texts, with a focus ring, soft keys, and the message box ready to type in. | ✅ Ready (1.10.3-sama7). Matrix sync is encrypted, and tested on the emulator only so far ([how to set it up](messaging.md#where-stage-1-is-2026-12-22)). |
 | **SAM Store** | Installs and updates apps from our trusted repos (Weather, Music), with keys only. Checks each repo's signature and each app's checksum and developer signature before Android asks you to confirm. Apps made for touchscreens are hidden unless you turn them on. | ✅ Ready |
 | **SAM Wi-Fi** | Joins free Wi-Fi at shops you allow (McDonald's, Hannaford and more) and accepts their terms page for you. Off until you turn it on. | 🧪 Tested on the emulator only |
+| **SAM House** | Your Home Assistant favorites on keys 1 to 9 ([how to](#sam-house-home-assistant)). | 🧪 Tested on the emulator only |
+| **SAM Health** | Log water, mood, medicine and habits to your health server ([how to](#sam-health)). | 🧪 Tested on the emulator only |
+| **SAM Photos** | Your Immich photos, and sends the flip's own ([how to](#sam-photos-immich)). | 🧪 Tested on the emulator only |
 | **SuperAwesomeMagicalWeather Mini** | Weather made for the keypad: 1 Hourly, 2 7-day, 3 Alerts, 4 Radar, 5 Places, 7 Read aloud, morning briefing. | ✅ Ready (updates via SAM Store) |
 | **SuperAwesomeMagicalMusic Mini** | Your music server, made for the keypad. Sign in with the short code from your server's `/link` page. | ✅ Ready (updates via SAM Store) |
 
@@ -109,6 +112,43 @@ At the bottom of the app list: **Hidden apps** and **SAM Home settings** (your n
 
 **Not on the flip:** C&J buses (their Wi-Fi name has the bus number in it, and Android 11 needs exact names), and "also try other open Wi-Fi".
 
+## SAM House (Home Assistant)
+
+**Sign in once:**
+
+1. Open SAM House and press **OK** on *Sign in*. It shows a QR code.
+2. Scan it with another phone **on the same Wi-Fi**, at home.
+3. Type your Home Assistant address, then sign in on Home Assistant's own page.
+
+No other phone? Press the left soft key (**Type it**).
+
+**Then:** *Add or remove* picks your favorites. **1 to 9** switches one straight away. **Left soft key** has more, like brightness. Unlocking and opening doors asks first: the **left soft key** says yes.
+
+## SAM Health
+
+**Sign in once:** type your server's address. A code shows up. Open the address on the screen on a phone or computer that's signed in, and press **Allow**.
+
+- "This server can't do codes yet"? Update the Health server, or choose *Sign in with a password*.
+
+| Key | Logs |
+|---|---|
+| **1** | Water |
+| **2** | Mood |
+| **3** | Medicine |
+| **4** | Habits |
+| **5** | Anything else |
+
+Only what's turned on in your health profile shows. Without a connection, entries wait on the phone and go later by themselves.
+
+## SAM Photos (Immich)
+
+**Sign in once:** scan the QR code with another phone on the same Wi-Fi, and follow the steps there. You make a key in Immich and paste it in.
+
+- **1 to 9** opens the photo in that spot. **Left / Right** goes to the next one. **OK** zooms, or plays a video.
+- **Left soft key** saves a copy on the phone.
+- **4** on the first screen sends the flip's camera photos to Immich. **5** makes that happen by itself, on Wi-Fi only.
+- It never deletes photos.
+
 ## The mail key
 
 The phone's mail key opens the phone's own messaging app. SAM Home can point it at **SAM Messages**, or anything else.
@@ -128,7 +168,7 @@ On this phone, TCL's own system most likely takes the mail key before any app he
 - If another module already replaces the key list (such as `disable_favorite_contacts_key`), it changes only the mail key's line in that module's copy and keeps a backup. If that module gets updated, run it again.
 - `./flip-mailkey --undo` takes it away.
 
-It copies the phone's own key list and changes that one line. It stops if the key has a different name, or if another module already changes the keys. **Not confirmed on a real phone yet.** Without Magisk there's no fix for now. The idea comes from the [Flip 2 community wiki](https://github.com/neutronscott/flip2/wiki).
+It copies the phone's own key list and changes that one line. It stops if the key has a different name, or if more than one other module changes the keys. Confirmed on the owner's phone (2026-12-31). Without Magisk there's no fix for now. The idea comes from the [Flip 2 community wiki](https://github.com/neutronscott/flip2/wiki).
 
 Any other spare key works the same way. To undo one, pick it in SAM Home settings and choose **Leave it to the phone**.
 

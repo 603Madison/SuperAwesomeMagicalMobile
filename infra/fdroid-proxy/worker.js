@@ -14,6 +14,8 @@ const REPOS = {
   SuperAwesomeMagicalMusic: "repo/",
   SuperAwesomeMagicalWeather: "repo/",
   SuperAwesomeMagicalHealth: "fdroid/repo/",
+  // All our apps in one (build/publish-fdroid, D122).
+  SuperAwesomeMagicalMobile: "repo/",
 };
 // Index files change when a release is published: keep them fresh. APKs never change.
 const INDEX_SECONDS = 300;

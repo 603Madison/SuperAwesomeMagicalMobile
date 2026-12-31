@@ -121,7 +121,8 @@ if [ $mode != install ]; then
     good "SAM Home can't read notifications any more"
   fi
   if [ $mode = remove ]; then
-    for p in "$HOME_PKG" org.superawesomemagical.flip.store org.superawesomemagical.flip.wifi "$MSG_PKG" app.northvane.mini com.music.mini; do
+    for p in "$HOME_PKG" org.superawesomemagical.flip.store org.superawesomemagical.flip.wifi org.superawesomemagical.flip.house \
+        org.superawesomemagical.flip.health org.superawesomemagical.flip.photos "$MSG_PKG" app.northvane.mini com.music.mini; do
       sh_ pm list packages "$p" | grep -q "package:$p\$" || continue
       adb uninstall "$p" >/dev/null 2>&1 && good "removed $p" || bad "couldn't remove $p"
     done
