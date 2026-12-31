@@ -111,6 +111,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D107 | Quiet unknown callers: no ringing, a calm notification with "Reply with a text"; no AI, off by default | 🏗 |
 | D108 | Calls on both phones: the main phone carries calls for your other phone, over your own Matrix account | 🏗 |
 | D109 | Finding a town or ZIP code by name without Google: a list on the phone, for all apps | 🏗 |
+| D116 | Google in its own space: use Android's Private Space instead of building our own; fix the missing switch and the texts, and write a guide | 🏗 |
 
 ---
 
@@ -853,6 +854,20 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Left out:** our own apps. They already explain themselves on the page.
 - **Can be switched off (2026-12-26, compiles, not tested on the emulator yet):** at the bottom of What's new (D103). Settings patch 0050 and LineageParts patch 0004.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
+
+### D116: Google in its own space 🏗
+**TL;DR:** if you want Google's apps but away from everything else, put them in Android's Private Space. It already worked almost completely, so we don't build our own. We fixed what was missing and wrote a [guide](sandboxed-google-play.md#keep-google-in-its-own-space-d116).
+
+- **What already worked** (emulator, 2026-12-26, real Play services and a small test app): Google is invisible to the main side, stops when the space locks with the phone, and is gone when you delete the space. The per-app switch (D76) and the location reroute work in there too.
+- **What we fixed:**
+  - App info didn't show "Allow Google Play services" for apps in the space, because it looked for Google on the main side.
+  - The Sandboxed Google Play page said Google wasn't on the phone, even when it was in the space. It now talks about this side only, and has a button to the Security settings.
+  - Android's setup screen for the space told people to make a Google account. Ours says you don't need one.
+- **The lock setting stays Android's default:** the space locks with the phone. That's the most private choice, but apps in there get no messages while it's locked. The guide says how to change it.
+- **Still about Google accounts:** the setup's "learn more" link opens Google's help page, and one leftover message ("Sign in to an account to use with your private space") wasn't changed. The new texts are English only.
+- **Not decided here:** where Google's apps come from. For now you install them from a computer.
+- **Not tested yet:** the Play Store, signing in, real apps, a real phone, and the new setup wording on screen. Needs a full build.
+- **How:** Settings patch 0049 and GmsCompat patch 0006.
 
 ### D109: Finding places without Google 🏗
 **TL;DR:** type a town or a ZIP code in an app and it's found. The list is on the phone, so nobody sees what you look for. Street addresses don't work yet.
