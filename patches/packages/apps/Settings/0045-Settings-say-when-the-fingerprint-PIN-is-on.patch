@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:47:14 -0500
+Subject: [PATCH] Settings: say when the fingerprint PIN is on
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index f7059dedc9..be4263ad2b 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -1079,7 +1079,7 @@
+     <!-- Header on biometric second factor PIN confirm screen [CHAR LIMIT=40] -->
+     <string name="biometric_second_factor_confirm_header">Type the fingerprint PIN again</string>
+     <!-- Description of biometric second factor PIN -->
+-    <string name="biometric_second_factor_pin_description">After your fingerprint, the lock screen will also ask for this PIN. It can be short. Your normal PIN or password still works by itself.</string>
++    <string name="biometric_second_factor_pin_description">After your fingerprint, the lock screen will also ask for this PIN. It can be short. Your normal PIN, pattern or password still works by itself.</string>
+     <string name="biometric_second_factor_pin_description_empty"></string>
+     <!-- Toast for a failed biometric second factor PIN change attempt [CHAR LIMIT=120]-->
+     <string name="biometric_second_factor_pin_change_failed">Couldn\'t change the fingerprint PIN</string>
+@@ -1104,7 +1104,7 @@
+     <!-- Summary of preference within fingerprint settings for biometric second factor PIN when setup is needed -->
+     <string name="biometric_second_factor_pin_setup_summary">Off. Ask for a short PIN after your fingerprint</string>
+     <!-- Summary of preference within fingerprint settings for biometric second factor PIN when it has been setup -->
+-    <string name="biometric_second_factor_pin_empty_summary"></string>
++    <string name="biometric_second_factor_pin_empty_summary">On. The lock screen asks for it after your fingerprint</string>
+ 
+     <!-- Introduction detail message shown in fingerprint enrollment introduction screen in setup wizard. [CHAR LIMIT=NONE]-->
+     <string name="security_settings_fingerprint_v2_enroll_introduction_message_setup">When you see this icon, use your fingerprint for authentication, like when you sign in to apps or approve a purchase</string>

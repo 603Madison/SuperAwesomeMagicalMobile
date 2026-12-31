@@ -23,7 +23,8 @@ SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
 APP_DIR="$REPO_DIR/apps/SamaStore"
 IMAGE="localhost/sama-aare:jdk21"
 SRC="$SAMA_ROOT/store-src"
-OUT="$SAMA_ROOT/prebuilt-store"
+mkdir -p "$SAMA_ROOT/${SAMA_TEST_APPS:+test-apps/}"
+OUT="$SAMA_ROOT/${SAMA_TEST_APPS:+test-apps/}prebuilt-store"   # SAMA_TEST_APPS=1: not for releases
 GRADLE_HOME="$SAMA_ROOT/store-gradle"
 SDK="$SAMA_ROOT/aare-sdk"
 
@@ -53,8 +54,8 @@ mkdir -p "$GRADLE_HOME" "$SDK"
 exec 9>"$SDK/.build-lock"
 flock 9
 log "building the APK (Gradle, at low priority)"
-nice -n 19 podman run --rm --userns=keep-id --memory=8g \
-  -v "$SRC:/src:Z" -v "$GRADLE_HOME:/gradle:Z" -v "$SDK:/sdk:Z" \
+nice -n 19 podman run --rm --security-opt label=disable --userns=keep-id --memory=8g \
+  -v "$SRC:/src" -v "$GRADLE_HOME:/gradle" -v "$SDK:/sdk" \
   -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -e HOME=/gradle \
   -w /src "$IMAGE" bash -euc "
     yes | sdkmanager --sdk_root=/sdk --licenses >/dev/null

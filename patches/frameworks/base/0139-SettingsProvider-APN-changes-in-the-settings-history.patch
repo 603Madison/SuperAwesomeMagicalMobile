@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 09:32:17 -0500
+Subject: [PATCH] SettingsProvider: APN changes in the settings history
+
+APNs live in the phone app's database, so the Settings app reports changes to them
+here (D70). Only the system may, and it never sends passwords.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
+index ec45ab680..27ed25357 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SamaSettingsHistory.java
+@@ -111,17 +111,41 @@ final class SamaSettingsHistory {
+                     .put("old", oldValue == null ? JSONObject.NULL : oldValue)
+                     .put("new", newValue == null ? JSONObject.NULL : newValue)
+                     .put("package", packageName == null ? JSONObject.NULL : packageName);
+-            synchronized (sLock) {
+-                final ArrayDeque<JSONObject> list = historyLocked(userId);
+-                list.addLast(entry);
+-                while (list.size() > MAX_ENTRIES) list.removeFirst();
+-                scheduleWriteLocked(userId);
+-            }
++            add(userId, entry);
+         } catch (Throwable t) {
+             Slog.w(TAG, "Couldn't record a settings change", t);
+         }
+     }
+ 
++    /**
++     * An APN was changed in the Settings app. The old and new values are words to show, never a
++     * password. Settings undoes it by its id; without an id it can't be undone. Never throws.
++     */
++    static void addApnChange(int userId, String id, String name, String oldValue, String newValue,
++            String packageName) {
++        try {
++            add(userId, new JSONObject()
++                    .put("time", System.currentTimeMillis())
++                    .put("table", "apn")
++                    .put("name", name == null ? "" : name)
++                    .put("old", oldValue == null ? JSONObject.NULL : oldValue)
++                    .put("new", newValue == null ? JSONObject.NULL : newValue)
++                    .put("package", packageName == null ? JSONObject.NULL : packageName)
++                    .put("id", id == null ? JSONObject.NULL : id));
++        } catch (Throwable t) {
++            Slog.w(TAG, "Couldn't record an APN change", t);
++        }
++    }
++
++    private static void add(int userId, JSONObject entry) {
++        synchronized (sLock) {
++            final ArrayDeque<JSONObject> list = historyLocked(userId);
++            list.addLast(entry);
++            while (list.size() > MAX_ENTRIES) list.removeFirst();
++            scheduleWriteLocked(userId);
++        }
++    }
++
+     /** The history for a user as JSON, oldest first. Never throws. */
+     static String getJson(int userId) {
+         try {
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+index d295665a8..c6304316a 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+@@ -483,6 +483,19 @@ public class SettingsProvider extends ContentProvider {
+                 final int userId = resolveCallingUserIdEnforcingPermissions(requestingUserId);
+                 return Bundle.forPair("history", SamaSettingsHistory.getJson(userId));
+             }
++            // APN changes live in the phone app's database, so the Settings app reports them here.
++            case SAMA_CALL_ADD_APN_CHANGE -> {
++                if (UserHandle.getAppId(Binder.getCallingUid()) != Process.SYSTEM_UID) {
++                    throw new SecurityException("Only the system can add APN changes");
++                }
++                if (args != null) {
++                    SamaSettingsHistory.addApnChange(
++                            UserHandle.getUserId(Binder.getCallingUid()), args.getString("id"),
++                            args.getString("name"), args.getString("old"), args.getString("new"),
++                            getCallingPackage());
++                }
++                return null;
++            }
+             case Settings.CALL_METHOD_GET_CONFIG -> {
+                 Setting setting = getConfigSetting(name);
+                 // Config settings are applicable only for the default device, hence pass
+@@ -2990,6 +3003,8 @@ public class SettingsProvider extends ContentProvider {
+ 
+     /** SuperAwesomeMagicalMobile (D70): ContentResolver.call method for the settings history. */
+     static final String SAMA_CALL_GET_SETTINGS_HISTORY = "SAMA_GET_SETTINGS_HISTORY";
++    /** The same for the Settings app to add an APN change. */
++    static final String SAMA_CALL_ADD_APN_CHANGE = "SAMA_ADD_APN_CHANGE";
+ 
+     private boolean samaHideFromCaller(int type, String name) {
+         final Set<String> names = type == SETTINGS_TYPE_GLOBAL ? SAMA_HIDDEN_GLOBAL

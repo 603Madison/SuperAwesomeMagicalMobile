@@ -1,0 +1,172 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 13:26:09 -0500
+Subject: [PATCH] Wi-Fi and Bluetooth: "Turn off when not in use"
+
+Off by default. The timers are GrapheneOS's (WifiAutoOff and BluetoothAutoOff
+in frameworks/base); this is our own screen for them, next to the other Wi-Fi
+and Bluetooth settings.
+
+Change-Id: I897458a1a5b5f2c6a0fd30a113504404e04c1870
+
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 5a2c70fe52..c83ab3a432 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -147,4 +147,34 @@
+     <string name="sama_allow_google_play_summary">Off: this app can\'t see Google Play services or the Play Store, like on a phone without Google. Turn on only for apps that need it. Changing this restarts the app.</string>
+     <string name="sama_allow_google_play_summary_on">On: this app can use Google Play services, sandboxed like any app. Changing this restarts the app.</string>
+     <string name="sama_google_play_category">Google Play</string>
++
++    <!-- Wi-Fi and Bluetooth settings: the auto-off timers (global settings wifi_off_timeout and
++         bluetooth_off_timeout, in milliseconds). -->
++    <string name="sama_auto_off_title">Turn off when not in use</string>
++    <string name="sama_auto_off_never">Never (default)</string>
++    <string name="sama_auto_off_never_summary">Never. It stays on until you turn it off.</string>
++    <!-- A time that isn't in the list, e.g. "7 minutes" -->
++    <string name="sama_auto_off_other">%1$d minutes</string>
++    <!-- e.g. "After 15 minutes with no Wi-Fi network connected" -->
++    <string name="sama_wifi_auto_off_summary">After %1$s with no Wi-Fi network connected</string>
++    <!-- e.g. "After 15 minutes with no device connected" -->
++    <string name="sama_bluetooth_auto_off_summary">After %1$s with no device connected</string>
++    <string-array name="sama_auto_off_entries" translatable="false">
++        <item>@string/sama_auto_off_never</item>
++        <item>1 minute</item>
++        <item>5 minutes</item>
++        <item>15 minutes</item>
++        <item>30 minutes</item>
++        <item>1 hour</item>
++        <item>4 hours</item>
++    </string-array>
++    <string-array name="sama_auto_off_values" translatable="false">
++        <item>0</item>
++        <item>60000</item>
++        <item>300000</item>
++        <item>900000</item>
++        <item>1800000</item>
++        <item>3600000</item>
++        <item>14400000</item>
++    </string-array>
+ </resources>
+diff --git a/res/xml/bluetooth_screen.xml b/res/xml/bluetooth_screen.xml
+index e55e14f095..4dfa48540b 100644
+--- a/res/xml/bluetooth_screen.xml
++++ b/res/xml/bluetooth_screen.xml
+@@ -25,6 +25,15 @@
+         android:summary="@string/bluetooth_screen_auto_on_summary"
+         settings:controller="com.android.settings.bluetooth.BluetoothAutoOnPreferenceController"/>
+ 
++    <!-- SuperAwesomeMagicalMobile: auto-off timer (timer code from GrapheneOS). -->
++    <ListPreference
++        android:key="sama_bluetooth_auto_off"
++        android:title="@string/sama_auto_off_title"
++        android:dialogTitle="@string/sama_auto_off_title"
++        android:entries="@array/sama_auto_off_entries"
++        android:entryValues="@array/sama_auto_off_values"
++        settings:controller="com.android.settings.network.SamaAutoOffPreferenceController" />
++
+     <Preference
+         android:key="bluetooth_screen_bt_pair_rename_devices"
+         android:title="@string/bluetooth_device_name"
+diff --git a/res/xml/wifi_configure_settings.xml b/res/xml/wifi_configure_settings.xml
+index 2dfdb8cf2f..7ecc407cfb 100644
+--- a/res/xml/wifi_configure_settings.xml
++++ b/res/xml/wifi_configure_settings.xml
+@@ -27,6 +27,15 @@
+         android:summary="@string/wifi_wakeup_summary"
+         settings:controller="com.android.settings.wifi.WifiWakeupPreferenceController"/>
+ 
++    <!-- SuperAwesomeMagicalMobile: auto-off timer (timer code from GrapheneOS). -->
++    <ListPreference
++        android:key="sama_wifi_auto_off"
++        android:title="@string/sama_auto_off_title"
++        android:dialogTitle="@string/sama_auto_off_title"
++        android:entries="@array/sama_auto_off_entries"
++        android:entryValues="@array/sama_auto_off_values"
++        settings:controller="com.android.settings.network.SamaAutoOffPreferenceController" />
++
+     <SwitchPreferenceCompat
+         android:key="notify_open_networks"
+         android:title="@string/wifi_notify_open_networks"
+diff --git a/src/com/android/settings/network/SamaAutoOffPreferenceController.java b/src/com/android/settings/network/SamaAutoOffPreferenceController.java
+new file mode 100644
+index 0000000000..422b7be356
+--- /dev/null
++++ b/src/com/android/settings/network/SamaAutoOffPreferenceController.java
+@@ -0,0 +1,76 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.network;
++
++import android.content.Context;
++import android.content.pm.PackageManager;
++import android.ext.settings.ExtSettings;
++import android.ext.settings.IntSetting;
++import android.os.UserManager;
++
++import androidx.annotation.NonNull;
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/**
++ * SuperAwesomeMagicalMobile: "Turn off when not in use" for Wi-Fi and Bluetooth. The preference
++ * key says which one. The timers themselves are GrapheneOS's WifiAutoOff and BluetoothAutoOff in
++ * system_server, which read the same settings (milliseconds, 0 = never).
++ */
++public class SamaAutoOffPreferenceController extends BasePreferenceController
++        implements Preference.OnPreferenceChangeListener {
++    static final String KEY_WIFI = "sama_wifi_auto_off";
++    static final String KEY_BLUETOOTH = "sama_bluetooth_auto_off";
++
++    private final boolean mWifi;
++    private final IntSetting mSetting;
++
++    public SamaAutoOffPreferenceController(Context context, String key) {
++        super(context, key);
++        mWifi = KEY_WIFI.equals(key);
++        mSetting = mWifi ? ExtSettings.WIFI_AUTO_OFF : ExtSettings.BLUETOOTH_AUTO_OFF;
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        String feature = mWifi ? PackageManager.FEATURE_WIFI : PackageManager.FEATURE_BLUETOOTH;
++        if (!mContext.getPackageManager().hasSystemFeature(feature)) return UNSUPPORTED_ON_DEVICE;
++        // One setting for the whole phone, so only its main users change it.
++        UserManager users = mContext.getSystemService(UserManager.class);
++        return users.isAdminUser() ? AVAILABLE : DISABLED_FOR_USER;
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        if (preference instanceof ListPreference list) {
++            list.setValue(Integer.toString(mSetting.get(mContext)));
++        }
++        preference.setSummary(getSummary());
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        int ms = mSetting.get(mContext);
++        if (ms <= 0) return mContext.getString(R.string.sama_auto_off_never_summary);
++        String value = Integer.toString(ms);
++        String[] values = mContext.getResources().getStringArray(R.array.sama_auto_off_values);
++        String[] names = mContext.getResources().getStringArray(R.array.sama_auto_off_entries);
++        String time = mContext.getString(R.string.sama_auto_off_other, ms / 60_000);
++        for (int i = 0; i < values.length; i++) if (values[i].equals(value)) time = names[i];
++        return mContext.getString(mWifi ? R.string.sama_wifi_auto_off_summary
++                : R.string.sama_bluetooth_auto_off_summary, time);
++    }
++
++    @Override
++    public boolean onPreferenceChange(@NonNull Preference preference, Object newValue) {
++        if (!mSetting.put(mContext, Integer.parseInt((String) newValue))) return false;
++        preference.setSummary(getSummary());
++        return true;
++    }
++}

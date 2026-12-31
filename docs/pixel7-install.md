@@ -104,9 +104,11 @@ The first boot takes a few minutes. You'll see a yellow or orange warning at eve
 
 ## Updating a phone that already runs SuperAwesomeMagicalMobile
 
-> **TL;DR:** builds from 2026-11-29 on update themselves: Settings → System → System update. Older builds (the first one, `panther-20261128-0558`) need **one** sideload to get there. **Nothing is wiped**: same keys, same firmware.
+> **TL;DR:** every build up to and including `panther-20261222-2326` needs **one** sideload to get to a newer one. After that, phones update themselves: Settings → System → System update. **Nothing is wiped**: same keys, same firmware.
+>
+> **Why:** those builds find new updates but can't download them ("Download error"). The folder the updater downloads into was missing. *Install local update* has the same problem, so use the steps below.
 
-**From `panther-20261128-0558` (no System update yet):**
+**From `panther-20261222-2326` or older:**
 1. Get the newest `SuperAwesomeMagicalMobile-panther-…-ota.zip`, in **one** of these ways:
    - **Easiest:** download it whole from `https://ota.603norton.org/<release>/<zip name>` (the same link the phone's System update uses; it's in the `ota` branch's `panther.json`).
    - **From [GitHub Releases](https://github.com/603Madison/SuperAwesomeMagicalMobile/releases):** updates over 2 GiB come in parts. Download `….part0` and `….part1`, then join them: `cat SuperAwesomeMagicalMobile-panther-…-ota.zip.part0 SuperAwesomeMagicalMobile-panther-…-ota.zip.part1 > SuperAwesomeMagicalMobile-panther-…-ota.zip`
@@ -121,7 +123,7 @@ The first boot takes a few minutes. You'll see a yellow or orange warning at eve
 4. On the PC: `adb -d sideload SuperAwesomeMagicalMobile-panther-…-ota.zip` (it can pause around 47%; that's normal).
 5. **Reboot system now.** Your apps and data stay.
 
-**From then on:** Settings → System → System update checks our update list every so often and offers each new build; tap to download and install. A new build appears after the monthly Android security update (D60).
+**From then on** (once the phone runs a build newer than `panther-20261222-2326`): Settings → System → System update checks our update list every so often and offers each new build; tap to download and install. A new build appears after the monthly Android security update (D60).
 
 **After the first update with the new F-Droid presets:** open Settings → Apps → F-Droid → Storage → **Clear storage** once, so F-Droid reloads its repos (it only reads the presets on a fresh start).
 

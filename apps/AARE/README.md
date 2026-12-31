@@ -18,8 +18,10 @@
 1. **No certificate downloading (D25).** The "Download certificate" action, the daily automatic update and every prompt that offered them are gone, along with every string (in all languages) that pointed to where to get one.
 2. **A warning before every certificate import.** Importing a certificate is still allowed (any certificate the user chooses), but first the app says that using one taken from another company's app is at the user's own risk.
 3. **No update check.** AARE is part of the system and updates with our OTAs, so it never asks GitHub.
+4. **Wireless adapters with a wrong address.** If an adapter sends an access point address that isn't really there, AARE joins it by its name instead.
+5. **Driving is a mode of the phone (D96).** While the car is connected, notifications that aren't urgent wait out of sight. You can change the mode in Settings > Modes.
 
-Planned next (see ROADMAP Phase 4): our design on the car screen (Lexend), our apps in the car, driving mode on the phone, and wireless that starts by itself.
+Planned next (see ROADMAP Phase 4): our design on the car screen (Lexend), our apps in the car, and wireless that starts by itself.
 
 ## Building
 

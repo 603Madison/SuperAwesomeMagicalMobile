@@ -23,7 +23,8 @@ APP_DIR="$REPO_DIR/apps/SamaWallpapers"
 IMAGE="localhost/sama-wallpapers:py313"
 SOURCES="$SAMA_ROOT/wallpaper-sources"
 LINEAGE_BACKGROUNDS="$SAMA_ROOT/lineage/packages/apps/Backgrounds/res/drawable-nodpi"
-OUT="$SAMA_ROOT/prebuilt-wallpapers"
+mkdir -p "$SAMA_ROOT/${SAMA_TEST_APPS:+test-apps/}"
+OUT="$SAMA_ROOT/${SAMA_TEST_APPS:+test-apps/}prebuilt-wallpapers"   # SAMA_TEST_APPS=1: not for releases
 
 log() { echo "[$(date '+%F %T')] $*"; }
 die() { log "ERROR: $*" >&2; exit 1; }

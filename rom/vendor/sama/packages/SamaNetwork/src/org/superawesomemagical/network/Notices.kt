@@ -19,7 +19,10 @@ object Notices {
     private const val UNREACHABLE = 2
     private const val PAUSED = 3
     private const val SPOT = 4
+    private const val ASK_TRUST = 5
+    private const val UNPROVEN = 6
     private const val SPOT_CHANNEL = "spots"
+    private const val TRUST_CHANNEL = "trust"
 
     private fun manager(context: Context): NotificationManager {
         val nm = context.getSystemService(NotificationManager::class.java)!!
@@ -91,6 +94,60 @@ object Notices {
     }
 
     fun hidePaused(context: Context) = manager(context).cancel(PAUSED)
+
+    /** "Is Home your home or work network?", once for each network. Quiet. */
+    fun showAskTrust(context: Context, network: String) {
+        val nm = manager(context)
+        if (nm.getNotificationChannel(TRUST_CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(TRUST_CHANNEL,
+                context.getString(R.string.trust_channel), NotificationManager.IMPORTANCE_LOW))
+        }
+        val text = context.getString(R.string.notice_ask_trust_text)
+        nm.notify(ASK_TRUST, Notification.Builder(context, TRUST_CHANNEL)
+            .setSmallIcon(R.drawable.ic_trust)
+            .setContentTitle(context.getString(R.string.notice_ask_trust_title, network))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(context))
+            .addAction(unlockedAction(context, R.string.notice_ask_trust_yes, VpnActionReceiver.TRUST))
+            .addAction(unlockedAction(context, R.string.notice_ask_trust_no, VpnActionReceiver.NOT_TRUSTED))
+            .setAutoCancel(true)
+            .build())
+    }
+
+    fun hideAskTrust(context: Context) = manager(context).cancel(ASK_TRUST)
+
+    /** A trusted network on an access point the phone hasn't seen: "Add this router". */
+    fun showNewRouter(context: Context, network: String) = showUnproven(context,
+        context.getString(R.string.notice_new_router_title, network),
+        context.getString(R.string.notice_new_router_text),
+        unlockedAction(context, R.string.notice_new_router_add, VpnActionReceiver.ADD_ROUTER))
+
+    /** A trusted network whose home check failed: "Try again". */
+    fun showHomeCheckFailed(context: Context, network: String) = showUnproven(context,
+        context.getString(R.string.notice_home_failed_title, network),
+        context.getString(R.string.notice_home_failed_text),
+        Notification.Action.Builder(null, context.getString(R.string.notice_retry),
+            VpnActionReceiver.pending(context, VpnActionReceiver.CHECK_HOME)).build())
+
+    private fun showUnproven(context: Context, title: String, text: String, action: Notification.Action) =
+        manager(context).notify(UNPROVEN, Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_trust)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(context))
+            .addAction(action)
+            .setOnlyAlertOnce(true)
+            .build())
+
+    fun hideUnproven(context: Context) = manager(context).cancel(UNPROVEN)
+
+    /** A button that needs the phone unlocked, so nobody can loosen things from the lock screen. */
+    private fun unlockedAction(context: Context, label: Int, action: String) =
+        Notification.Action.Builder(null, context.getString(label), VpnActionReceiver.pending(context, action))
+            .setAuthenticationRequired(true)
+            .build()
 
     private fun spotManager(context: Context): NotificationManager {
         val nm = manager(context)

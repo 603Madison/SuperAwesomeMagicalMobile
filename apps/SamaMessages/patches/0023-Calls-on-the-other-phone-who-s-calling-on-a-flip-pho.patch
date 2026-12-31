@@ -1,0 +1,155 @@
+From e26ba169be52c38f1c41f3adc6d207111d2b096e Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 27 Dec 2026 20:09:57 -0500
+Subject: [PATCH] Calls on the other phone: who's calling, on a flip phone's
+ outer screen
+
+The TCL flip's outer screen stayed blank for a call through the main phone: it
+only shows the phone's own calls. It's a presentation display ("Sub Screen",
+128 x 128), so this app now draws on it while the call lasts: the name, the
+number, and "Incoming" or how long you've talked.
+---
+ .../fossify/messages/bridge/BridgeManager.kt  |   6 +-
+ .../messages/bridge/BridgeOuterScreen.kt      | 113 ++++++++++++++++++
+ 2 files changed, 118 insertions(+), 1 deletion(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeOuterScreen.kt
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt
+index badda191..819fdc22 100644
+--- a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt
+@@ -417,7 +417,11 @@ internal object BridgeManager {
+     private fun tellScreens() {
+         screens.post {
+             // Android has to know about the call too, or the phone's own keys can't end it.
+-            appContext?.let { runCatching { BridgeTelecom.follow(it) } }
++            appContext?.let {
++                runCatching { BridgeTelecom.follow(it) }
++                // And the outer screen of a flip phone says who it is.
++                runCatching { BridgeOuterScreen.follow(it) }
++            }
+             listeners.toList().forEach { it() }
+         }
+     }
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeOuterScreen.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeOuterScreen.kt
+new file mode 100644
+index 00000000..18752a92
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeOuterScreen.kt
+@@ -0,0 +1,113 @@
++// SuperAwesomeMagicalMobile: who's calling, on a flip phone's outer screen (D108).
++//
++// The phone's own outer screen only shows its own calls. A call through your main phone is drawn
++// there by this app instead: name, number, and "Incoming" or how long you've talked. Android calls
++// such a screen a presentation display (on the TCL flip: "Sub Screen", 128 x 128). Drawing on it from
++// the background needs "display over other apps", which flip-setup gives.
++package org.fossify.messages.bridge
++
++import android.app.Presentation
++import android.content.Context
++import android.graphics.Color
++import android.graphics.Typeface
++import android.hardware.display.DisplayManager
++import android.os.Bundle
++import android.os.SystemClock
++import android.provider.Settings
++import android.util.Log
++import android.view.Gravity
++import android.view.View
++import android.view.WindowManager
++import android.widget.Chronometer
++import android.widget.LinearLayout
++import android.widget.TextView
++import org.fossify.messages.R
++
++internal object BridgeOuterScreen {
++    private const val TAG = "SamaBridge"
++
++    /** Only touched on the main thread. */
++    private var screen: Outer? = null
++
++    /** After every change to the call. On the main thread. */
++    fun follow(context: Context) {
++        val call = BridgeManager.shown
++        if (call == null || call.why != null) return hide()
++        if (!Settings.canDrawOverlays(context)) return
++        val display = context.getSystemService(DisplayManager::class.java)
++            .getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull() ?: return
++        val now = screen ?: try {
++            Outer(context.createDisplayContext(display), display).also {
++                it.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
++                it.show()
++                screen = it
++            }
++        } catch (e: Exception) {
++            Log.w(TAG, "couldn't draw on the outer screen", e)
++            return
++        }
++        now.update(context, call)
++    }
++
++    private fun hide() {
++        val now = screen ?: return
++        screen = null
++        runCatching { now.dismiss() }
++    }
++
++    private class Outer(context: Context, display: android.view.Display) : Presentation(context, display) {
++        private lateinit var name: TextView
++        private lateinit var number: TextView
++        private lateinit var state: TextView
++        private lateinit var time: Chronometer
++        private var timing = false
++
++        override fun onCreate(savedInstanceState: Bundle?) {
++            super.onCreate(savedInstanceState)
++            fun text(size: Float, bold: Boolean = false) = TextView(context).apply {
++                textSize = size
++                setTextColor(Color.WHITE)
++                gravity = Gravity.CENTER
++                maxLines = 2
++                if (bold) typeface = Typeface.DEFAULT_BOLD
++            }
++            name = text(15f, bold = true)
++            number = text(11f)
++            state = text(11f)
++            time = Chronometer(context).apply {
++                textSize = 13f
++                setTextColor(Color.WHITE)
++                gravity = Gravity.CENTER
++                visibility = View.GONE
++            }
++            setContentView(LinearLayout(context).apply {
++                orientation = LinearLayout.VERTICAL
++                gravity = Gravity.CENTER
++                setBackgroundColor(Color.BLACK)
++                setPadding(4, 4, 4, 4)
++                listOf(name, number, state, time).forEach { addView(it) }
++            })
++        }
++
++        fun update(app: Context, call: BridgeManager.Shown) {
++            val title = BridgeManager.title(app, call.name, call.number)
++            name.text = title
++            // The number under a name; nothing twice.
++            val digits = call.number?.let { BridgeManager.title(app, null, it) }
++            number.text = digits.takeIf { call.name != null }.orEmpty()
++            number.visibility = if (number.text.isEmpty()) View.GONE else View.VISIBLE
++            state.setText(when (call.stage) {
++                BridgeCore.Stage.RINGING -> R.string.sama_bridge_incoming
++                BridgeCore.Stage.CONNECTING -> R.string.sama_bridge_connecting
++                BridgeCore.Stage.DIALING -> R.string.sama_bridge_dialing
++                BridgeCore.Stage.ACTIVE -> R.string.sama_bridge_from_main
++            })
++            if (call.stage == BridgeCore.Stage.ACTIVE && !timing) {
++                timing = true
++                time.base = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - call.activeSince).coerceAtLeast(0)
++                time.visibility = View.VISIBLE
++                time.start()
++            }
++        }
++    }
++}
+-- 
+2.56.1
+

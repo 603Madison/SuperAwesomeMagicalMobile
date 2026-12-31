@@ -1,0 +1,224 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sat, 26 Dec 2026 11:54:47 -0500
+Subject: [PATCH] Scheduled texts no longer get lost
+
+- A scheduled text is found by its own number, not by its conversation. A text to a new number moves to another conversation when the first one becomes real, and was then silently never sent.
+- An overdue text is sent when the app opens. It used to be deleted unsent.
+- If exact alarms are switched off, use a normal alarm instead of none.
+- Picking a time or another SIM card stops a running undo-send countdown.
+---
+ .../messages/activities/MainActivity.kt       |  4 ++--
+ .../messages/activities/ThreadActivity.kt     |  7 ++++---
+ .../fossify/messages/extensions/Context.kt    | 15 ++++++++------
+ .../messages/messaging/ScheduledMessage.kt    | 20 ++++++++++++++-----
+ .../receivers/ScheduledMessageReceiver.kt     | 17 ++++++++++------
+ 5 files changed, 41 insertions(+), 22 deletions(-)
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+index 75aa14b3..d10fac74 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+@@ -56,13 +56,13 @@ import org.fossify.messages.adapters.SearchResultsAdapter
+ import org.fossify.messages.databinding.ActivityMainBinding
+ import org.fossify.messages.extensions.checkAndDeleteOldRecycleBinMessages
+ import org.fossify.messages.extensions.clearAllMessagesIfNeeded
+-import org.fossify.messages.extensions.clearExpiredScheduledMessages
+ import org.fossify.messages.extensions.config
+ import org.fossify.messages.extensions.conversationsDB
+ import org.fossify.messages.extensions.getConversations
+ import org.fossify.messages.extensions.getMessages
+ import org.fossify.messages.extensions.insertOrUpdateConversation
+ import org.fossify.messages.extensions.messagesDB
++import org.fossify.messages.extensions.sendOverdueScheduledMessages
+ import org.fossify.messages.helpers.SEARCHED_MESSAGE_ID
+ import org.fossify.messages.helpers.THREAD_ID
+ import org.fossify.messages.helpers.THREAD_TITLE
+@@ -334,7 +334,7 @@ class MainActivity : SimpleActivity() {
+                 )
+             }
+             conversations.forEach {
+-                clearExpiredScheduledMessages(it.threadId)
++                sendOverdueScheduledMessages(it.threadId)
+             }
+         }
+     }
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+index b7d144d0..1f5fcdfc 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+@@ -116,7 +116,6 @@ import org.fossify.messages.dialogs.InvalidNumberDialog
+ import org.fossify.messages.dialogs.QuickRepliesDialog
+ import org.fossify.messages.dialogs.RenameConversationDialog
+ import org.fossify.messages.dialogs.ScheduleMessageDialog
+-import org.fossify.messages.extensions.clearExpiredScheduledMessages
+ import org.fossify.messages.extensions.config
+ import org.fossify.messages.extensions.conversationsDB
+ import org.fossify.messages.extensions.copyToUri
+@@ -151,6 +150,7 @@ import org.fossify.messages.extensions.renameConversation
+ import org.fossify.messages.extensions.restoreAllMessagesFromRecycleBinForConversation
+ import org.fossify.messages.extensions.restoreMessageFromRecycleBin
+ import org.fossify.messages.extensions.saveSmsDraft
++import org.fossify.messages.extensions.sendOverdueScheduledMessages
+ import org.fossify.messages.extensions.shouldUnarchive
+ import org.fossify.messages.extensions.showWithAnimation
+ import org.fossify.messages.extensions.subscriptionManagerCompat
+@@ -431,7 +431,6 @@ class ThreadActivity : SimpleActivity() {
+             R.id.mark_as_unread -> markAsUnread()
+             R.id.sama_quick_replies -> QuickRepliesDialog(this) { insertQuickReply(it) }
+             R.id.sama_schedule_send -> {
+-                cancelHeldSend()
+                 launchScheduleSendDialog(if (isScheduledMessage) scheduledDateTime else null)
+             }
+             R.id.sama_read_later -> toggleReadLater()
+@@ -479,7 +478,7 @@ class ThreadActivity : SimpleActivity() {
+             } catch (e: Exception) {
+                 emptyList()
+             }
+-            clearExpiredScheduledMessages(threadId, messages)
++            sendOverdueScheduledMessages(threadId, messages)
+             messages = messages
+                 .filterNot { it.isScheduled && it.millis() < System.currentTimeMillis() }
+                 .toSortedMessages()
+@@ -1148,6 +1147,7 @@ class ThreadActivity : SimpleActivity() {
+ 
+             if (availableSIMCards.isNotEmpty()) {
+                 binding.messageHolder.threadSelectSimIcon.setOnClickListener {
++                    cancelHeldSend() // It would still go from the SIM card chosen before.
+                     currentSIMCardIndex = (currentSIMCardIndex + 1) % availableSIMCards.size
+                     val currentSIMCard = availableSIMCards[currentSIMCardIndex]
+                     @SuppressLint("SetTextI18n")
+@@ -2102,6 +2102,7 @@ class ThreadActivity : SimpleActivity() {
+     }
+ 
+     private fun launchScheduleSendDialog(originalDateTime: DateTime? = null) {
++        cancelHeldSend() // Every way in: a countdown must not send the text while a time is picked.
+         askForExactAlarmPermissionIfNeeded {
+             ScheduleMessageDialog(this, originalDateTime) { newDateTime ->
+                 if (newDateTime != null) {
+diff --git a/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt b/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
+index 572b27cf..6e56e37f 100644
+--- a/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
++++ b/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
+@@ -69,6 +69,7 @@ import org.fossify.messages.messaging.MessagingUtils
+ import org.fossify.messages.messaging.MessagingUtils.Companion.ADDRESS_SEPARATOR
+ import org.fossify.messages.messaging.SmsSender
+ import org.fossify.messages.messaging.scheduleMessage
++import org.fossify.messages.messaging.sendOverdueMessage
+ import org.fossify.messages.models.Attachment
+ import org.fossify.messages.models.Conversation
+ import org.fossify.messages.models.Draft
+@@ -1339,15 +1340,17 @@ fun Context.updateScheduledMessagesThreadId(messages: List<Message>, newThreadId
+     messagesDB.insertMessages(*scheduledMessages)
+ }
+ 
+-fun Context.clearExpiredScheduledMessages(threadId: Long, messagesToDelete: List<Message>? = null) {
+-    val messages = messagesToDelete ?: messagesDB.getScheduledThreadMessages(threadId)
++/**
++ * SuperAwesomeMagicalMobile: sends scheduled texts whose alarm never came (they used to be deleted
++ * unsent), and removes a temporary thread that has nothing left in it.
++ */
++fun Context.sendOverdueScheduledMessages(threadId: Long, threadMessages: List<Message>? = null) {
++    val messages = threadMessages ?: messagesDB.getScheduledThreadMessages(threadId)
+     val cutoff = System.currentTimeMillis() - 1.minutes.inWholeMilliseconds
+ 
+     try {
+-        messages.filter { it.isScheduled && it.millis() < cutoff }.forEach { msg ->
+-            messagesDB.delete(msg.id)
+-        }
+-        if (messages.filterNot { it.isScheduled && it.millis() < cutoff }.isEmpty()) {
++        messages.filter { it.isScheduled && it.millis() < cutoff }.forEach { sendOverdueMessage(it) }
++        if (messages.isEmpty()) {
+             // delete empty temporary thread
+             val conversation = conversationsDB.getConversationWithThreadId(threadId)
+             if (conversation != null && conversation.isScheduled) {
+diff --git a/app/src/main/kotlin/org/fossify/messages/messaging/ScheduledMessage.kt b/app/src/main/kotlin/org/fossify/messages/messaging/ScheduledMessage.kt
+index 08b89549..b5b0f2c6 100644
+--- a/app/src/main/kotlin/org/fossify/messages/messaging/ScheduledMessage.kt
++++ b/app/src/main/kotlin/org/fossify/messages/messaging/ScheduledMessage.kt
+@@ -14,11 +14,16 @@ import org.fossify.messages.receivers.ScheduledMessageReceiver
+  * All things related to scheduled messages are here.
+  */
+ 
+-fun Context.getScheduleSendPendingIntent(message: Message): PendingIntent {
+-    val intent = Intent(this, ScheduledMessageReceiver::class.java)
+-    intent.putExtra(THREAD_ID, message.threadId)
+-    intent.putExtra(SCHEDULED_MESSAGE_ID, message.id)
++private fun Context.getScheduleSendIntent(message: Message) =
++    Intent(this, ScheduledMessageReceiver::class.java)
++        .putExtra(THREAD_ID, message.threadId)
++        .putExtra(SCHEDULED_MESSAGE_ID, message.id)
+ 
++/** SuperAwesomeMagicalMobile: for a text whose alarm never came. Better late than silently lost. */
++fun Context.sendOverdueMessage(message: Message) = sendBroadcast(getScheduleSendIntent(message))
++
++fun Context.getScheduleSendPendingIntent(message: Message): PendingIntent {
++    val intent = getScheduleSendIntent(message)
+     val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+     return PendingIntent.getBroadcast(this, message.id.toInt(), intent, flags)
+ }
+@@ -28,7 +33,12 @@ fun Context.scheduleMessage(message: Message) {
+     val triggerAtMillis = message.millis()
+ 
+     val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+-    AlarmManagerCompat.setExactAndAllowWhileIdle(alarmManager, AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
++    if (AlarmManagerCompat.canScheduleExactAlarms(alarmManager)) {
++        AlarmManagerCompat.setExactAndAllowWhileIdle(alarmManager, AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
++    } else {
++        // SuperAwesomeMagicalMobile: exact alarms were switched off since. A few minutes late beats never.
++        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
++    }
+ }
+ 
+ fun Context.cancelScheduleSendPendingIntent(messageId: Long) {
+diff --git a/app/src/main/kotlin/org/fossify/messages/receivers/ScheduledMessageReceiver.kt b/app/src/main/kotlin/org/fossify/messages/receivers/ScheduledMessageReceiver.kt
+index 5aab2d2d..c30efc0f 100644
+--- a/app/src/main/kotlin/org/fossify/messages/receivers/ScheduledMessageReceiver.kt
++++ b/app/src/main/kotlin/org/fossify/messages/receivers/ScheduledMessageReceiver.kt
+@@ -13,7 +13,6 @@ import org.fossify.messages.extensions.deleteScheduledMessage
+ import org.fossify.messages.extensions.getAddresses
+ import org.fossify.messages.extensions.messagesDB
+ import org.fossify.messages.helpers.SCHEDULED_MESSAGE_ID
+-import org.fossify.messages.helpers.THREAD_ID
+ import org.fossify.messages.helpers.refreshConversations
+ import org.fossify.messages.helpers.refreshMessages
+ import org.fossify.messages.messaging.sendMessageCompat
+@@ -32,7 +31,8 @@ class ScheduledMessageReceiver : BroadcastReceiver() {
+         val pendingResult = goAsync()
+         ensureBackgroundThread {
+             try {
+-                handleIntent(context, intent)
++                // One at a time: a late alarm and the app itself may both ask for the same text.
++                synchronized(LOCK) { handleIntent(context, intent) }
+             } finally {
+                 try {
+                     if (wakelock.isHeld) wakelock.release()
+@@ -45,14 +45,15 @@ class ScheduledMessageReceiver : BroadcastReceiver() {
+     }
+ 
+     private fun handleIntent(context: Context, intent: Intent) {
+-        val threadId = intent.getLongExtra(THREAD_ID, 0L)
+         val messageId = intent.getLongExtra(SCHEDULED_MESSAGE_ID, 0L)
+         val message = try {
+-            context.messagesDB.getScheduledMessageWithId(threadId, messageId)
++            // SuperAwesomeMagicalMobile: not by thread. A scheduled text moves to another thread when
++            // a new contact's conversation becomes real, but its alarm still names the old one.
++            context.messagesDB.getAllScheduledMessages().firstOrNull { it.id == messageId }
+         } catch (e: Exception) {
+             e.printStackTrace()
+-            return
+-        }
++            null
++        } ?: return
+ 
+         val addresses = message.participants.getAddresses()
+         val attachments = message.attachment?.attachments ?: emptyList()
+@@ -75,4 +76,8 @@ class ScheduledMessageReceiver : BroadcastReceiver() {
+             )
+         }
+     }
++
++    private companion object {
++        val LOCK = Any()
++    }
+ }

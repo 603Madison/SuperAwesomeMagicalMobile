@@ -16,8 +16,22 @@ prebuilt_font {
     src: "Lexend-VF.ttf",
 }
 
+// The same font again for /product/etc/fonts_customization.xml, which can only use /product/fonts
+// (see patches/packages/overlays/Lineage).
+prebuilt_font {
+    name: "Lexend-Product.ttf",
+    src: "Lexend-VF.ttf",
+    filename: "Lexend-Product.ttf",
+    product_specific: true,
+}
+
 filegroup {
     name: "Lexend",
     srcs: ["font_config.json"],
-    required: ["Lexend-VF.ttf"],
+    required: [
+        "Lexend-VF.ttf",
+        "AtkinsonHyperlegibleNext-VF.ttf",
+        "OpenDyslexic-Regular.otf",
+        "OpenDyslexic-Bold.otf",
+    ],
 }

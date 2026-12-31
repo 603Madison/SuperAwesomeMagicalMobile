@@ -36,7 +36,7 @@ PRODUCT_PACKAGES += \
 # copied to vendor/sama/prebuilt/aare by 'sama-build apply'.
 -include vendor/sama/prebuilt/aare/aare.mk
 
-# SAM Voice, the text-to-speech engine with Kokoro's voices (D64): built by 'sama-build voice'
+# SAM Voice, text to speech (D64) and speech to text (D106): built by 'sama-build voice'
 # into ~/projects/android/prebuilt-voice, copied to vendor/sama/prebuilt/voice by 'sama-build apply'.
 -include vendor/sama/prebuilt/voice/voice.mk
 

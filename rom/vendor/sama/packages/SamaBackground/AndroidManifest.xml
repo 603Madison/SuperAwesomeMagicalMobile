@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No INTERNET permission on purpose: what your phone does stays on your phone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.superawesomemagical.background">
+
+    <!-- Battery use, wakelocks, sensors, jobs and alarms of each app. -->
+    <uses-permission android:name="android.permission.BATTERY_STATS" />
+    <!-- When an app last used the microphone, camera or location in the background. -->
+    <uses-permission android:name="android.permission.GET_APP_OPS_STATS" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Work profile and private space apps, only for the person using the phone. -->
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS_FULL" />
+    <uses-permission android:name="android.permission.MANAGE_USERS" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SubSettingsBase">
+
+        <!-- Shown in Settings > Battery. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.battery" />
+            <meta-data android:name="com.android.settings.title"
+                android:resource="@string/app_name" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/settings_summary" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_background" />
+            <meta-data android:name="com.android.settings.order" android:value="5" />
+        </activity>
+
+        <activity
+            android:name=".DetailActivity"
+            android:exported="false"
+            android:label="@string/app_name" />
+    </application>
+</manifest>

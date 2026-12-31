@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 06:17:07 -0500
+Subject: [PATCH] SettingsLib: small text in a colour that can be read
+
+Pages built on SettingsLib's theme set the "tertiary" text colour back to
+the outline colour, which our colour schemes keep faint. Plain text on
+those pages, such as in the AI app's list of what was sent, could hardly
+be read. Use the colour for quieter text, like the system theme does now.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: I188e31f5fe0730ceb0f45eabb8b8f05860ad269a
+
+diff --git a/packages/SettingsLib/SettingsTheme/res/values-v36/themes.xml b/packages/SettingsLib/SettingsTheme/res/values-v36/themes.xml
+index 54bd069f2..234a1fa32 100644
+--- a/packages/SettingsLib/SettingsTheme/res/values-v36/themes.xml
++++ b/packages/SettingsLib/SettingsTheme/res/values-v36/themes.xml
+@@ -21,7 +21,7 @@
+         <item name="android:colorBackground">@color/settingslib_materialColorSurfaceContainer</item>
+         <item name="android:textColorPrimary">@color/settingslib_materialColorOnSurface</item>
+         <item name="android:textColorSecondary">@color/settingslib_text_color_secondary</item>
+-        <item name="android:textColorTertiary">@color/settingslib_materialColorOutline</item>
++        <item name="android:textColorTertiary">@color/settingslib_materialColorOnSurfaceVariant</item>
+         <item name="android:seekBarStyle">@style/Seekbar.SettingsLib</item>
+         <!-- Set up edge-to-edge configuration for top app bar -->
+         <item name="android:clipToPadding">false</item>

@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sat, 6 Dec 2025 15:01:17 +0200
+Subject: [PATCH] SystemUI: don't skip fingerprint auth success haptic when 2FA
+ is on
+
+
+diff --git a/packages/SystemUI/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntryHapticsInteractor.kt b/packages/SystemUI/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntryHapticsInteractor.kt
+index 452cc435a..dce777f7a 100644
+--- a/packages/SystemUI/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntryHapticsInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntryHapticsInteractor.kt
+@@ -15,6 +15,10 @@
+  */
+ package com.android.systemui.deviceentry.domain.interactor
+ 
++import android.hardware.biometrics.BiometricSourceType
++import android.util.Log
++import com.android.keyguard.KeyguardUpdateMonitor
++import com.android.keyguard.KeyguardUpdateMonitorCallback
+ import com.android.keyguard.logging.BiometricUnlockLogger
+ import com.android.systemui.Flags
+ import com.android.systemui.biometrics.data.repository.FingerprintPropertyRepository
+@@ -30,7 +34,9 @@ import com.android.systemui.util.kotlin.FlowDumperImpl
+ import com.android.systemui.util.kotlin.sample
+ import com.android.systemui.util.time.SystemClock
+ import javax.inject.Inject
++import kotlinx.coroutines.channels.awaitClose
+ import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.callbackFlow
+ import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.flow.combineTransform
+ import kotlinx.coroutines.flow.distinctUntilChanged
+@@ -57,6 +63,7 @@ constructor(
+     private val logger: BiometricUnlockLogger,
+     powerInteractor: PowerInteractor,
+     keyguardInteractor: KeyguardInteractor,
++    keyguardUpdateMonitor: KeyguardUpdateMonitor,
+     private val systemClock: SystemClock,
+     dumpManager: DumpManager,
+ ) : FlowDumperImpl(dumpManager) {
+@@ -83,7 +90,7 @@ constructor(
+                 emit(recentPowerButtonPressThresholdMs * -1L - 1L)
+             }
+ 
+-    private val playSuccessHapticOnDeviceEntryFromBiometricSource: Flow<Unit> =
++    private val playSuccessHapticOnDeviceEntryFromBiometricSource: Flow<Unit> = merge(
+         deviceEntrySourceInteractor.deviceEntryFromBiometricSource
+             .sample(
+                 combine(
+@@ -106,6 +113,28 @@ constructor(
+             }
+             // map to Unit
+             .map {}
++            , // merge with callbackFlow below
++            callbackFlow {
++                    val callback =
++                        object : KeyguardUpdateMonitorCallback() {
++                            override fun onBiometricAuthenticated(
++                                userId: Int,
++                                biometricSourceType: BiometricSourceType,
++                                isStrongBiometric: Boolean,
++                                secondFactorStatus: SecondFactorStatus,
++                            ) {
++                                if (secondFactorStatus == SecondFactorStatus.Enabled) {
++                                    if (!trySend(Unit).isSuccess) {
++                                        Log.w("DeviceEntryHapticsInteractor",
++                                            "playSuccessHaptic: !trySend failed")
++                                    }
++                                    return
++                                }
++                            }
++                        }
++                keyguardUpdateMonitor.registerCallback(callback)
++                awaitClose { keyguardUpdateMonitor.removeCallback(callback) }
++            })
+ 
+     private val playSuccessHapticOnDeviceEntryFromDeviceEntryIcon: Flow<Unit> =
+         deviceEntrySourceInteractor.attemptEnterDeviceFromDeviceEntryIcon
+diff --git a/packages/SystemUI/tests/utils/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntryHapticsInteractorKosmos.kt b/packages/SystemUI/tests/utils/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntryHapticsInteractorKosmos.kt
+index 91c3da4f6..75610d2db 100644
+--- a/packages/SystemUI/tests/utils/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntryHapticsInteractorKosmos.kt
++++ b/packages/SystemUI/tests/utils/src/com/android/systemui/deviceentry/domain/interactor/DeviceEntryHapticsInteractorKosmos.kt
+@@ -16,6 +16,7 @@
+ 
+ package com.android.systemui.deviceentry.domain.interactor
+ 
++import com.android.keyguard.keyguardUpdateMonitor
+ import com.android.keyguard.logging.biometricUnlockLogger
+ import com.android.systemui.biometrics.data.repository.fingerprintPropertyRepository
+ import com.android.systemui.dump.dumpManager
+@@ -40,5 +41,6 @@ val Kosmos.deviceEntryHapticsInteractor by
+             keyguardInteractor = keyguardInteractor,
+             systemClock = systemClock,
+             dumpManager = dumpManager,
++            keyguardUpdateMonitor = keyguardUpdateMonitor,
+         )
+     }

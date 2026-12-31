@@ -1,0 +1,597 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 12:13:41 -0500
+Subject: [PATCH] Theme: small text in a colour that can be read
+
+Android uses the "outline" colour for the text it calls tertiary, which
+is what every plain TextView gets. Our colour schemes keep outline faint,
+as it's for thin borders, so that text had a contrast of about 2:1. Use
+the colour for quieter text instead. It's readable in every scheme.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/core/res/res/values/themes_device_defaults.xml b/core/res/res/values/themes_device_defaults.xml
+index 9fdc430d8..983d5c110 100644
+--- a/core/res/res/values/themes_device_defaults.xml
++++ b/core/res/res/values/themes_device_defaults.xml
+@@ -231,10 +231,10 @@ easier.
+         <item name="panelColorBackground">?attr/colorBackgroundFloating</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -263,10 +263,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -312,10 +312,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -363,10 +363,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -413,10 +413,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -478,10 +478,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -520,10 +520,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -568,10 +568,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -617,10 +617,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -682,10 +682,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -732,10 +732,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -780,10 +780,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -830,10 +830,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -879,10 +879,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -928,10 +928,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -977,10 +977,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1026,10 +1026,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1079,10 +1079,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -1129,10 +1129,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -1176,10 +1176,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -1377,10 +1377,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1410,10 +1410,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1458,10 +1458,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1507,10 +1507,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1558,10 +1558,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1608,10 +1608,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1675,10 +1675,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1716,10 +1716,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1767,10 +1767,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1819,10 +1819,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1870,10 +1870,10 @@ easier.
+         <item name="colorError">@color/error_color_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1903,10 +1903,10 @@ easier.
+         <item name="colorError">@color/error_color_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1937,10 +1937,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -1990,10 +1990,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -2041,10 +2041,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -2091,10 +2091,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -2140,10 +2140,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -2189,10 +2189,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -2236,10 +2236,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -2404,10 +2404,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_dark</item>
+         <item name="textColorPrimary">@color/system_on_surface_dark</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiary">@color/system_outline_dark</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_dark</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_light</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_light</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_light</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_dark</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_light</item>
+@@ -2452,10 +2452,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -2510,10 +2510,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+@@ -2561,10 +2561,10 @@ easier.
+         <item name="colorBackgroundFloating">@color/background_floating_device_default_light</item>
+         <item name="textColorPrimary">@color/system_on_surface_light</item>
+         <item name="textColorSecondary">@color/system_on_surface_variant_light</item>
+-        <item name="textColorTertiary">@color/system_outline_light</item>
++        <item name="textColorTertiary">@color/system_on_surface_variant_light</item>
+         <item name="textColorPrimaryInverse">@color/system_on_surface_dark</item>
+         <item name="textColorSecondaryInverse">@color/system_on_surface_variant_dark</item>
+-        <item name="textColorTertiaryInverse">@color/system_outline_dark</item>
++        <item name="textColorTertiaryInverse">@color/system_on_surface_variant_dark</item>
+         <item name="textColorOnAccent">@color/system_on_primary_dark</item>
+         <item name="colorForeground">@color/foreground_device_default_light</item>
+         <item name="colorForegroundInverse">@color/foreground_device_default_dark</item>
+diff --git a/packages/SystemUI/res/values/styles.xml b/packages/SystemUI/res/values/styles.xml
+index cd3198c8e..9b6fc4e9c 100644
+--- a/packages/SystemUI/res/values/styles.xml
++++ b/packages/SystemUI/res/values/styles.xml
+@@ -30,7 +30,7 @@
+     </style>
+ 
+     <style name="TextAppearance.StatusBar.Expanded" parent="@*android:style/TextAppearance.StatusBar">
+-        <item name="android:textColor">@color/materialColorOutline</item>
++        <item name="android:textColor">@color/materialColorOnSurfaceVariant</item>
+     </style>
+ 
+     <style name="TextAppearance.StatusBar.Expanded.Clock">
+@@ -50,7 +50,7 @@
+     <style name="TextAppearance.StatusBar.Expanded.AboveDateTime">
+         <item name="android:textSize">@dimen/qs_emergency_calls_only_text_size</item>
+         <item name="android:textStyle">normal</item>
+-        <item name="android:textColor">@color/materialColorOutline</item>
++        <item name="android:textColor">@color/materialColorOnSurfaceVariant</item>
+     </style>
+ 
+     <style name="TextAppearance.StatusBar.Expanded.EmergencyCallsOnly"

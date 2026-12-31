@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 20:38:33 -0500
+Subject: [PATCH] CarrierConfigLoader: reload a SIM as soon as its setting
+ changes
+
+Undo in Recent changes and the SIM page's reset only write the setting,
+so the old carrier name stayed until something else reloaded the config.
+
+The list of watched settings is the whole set a person can change. None
+of them is read by emergency calling or satellite SOS.
+
+Change-Id: I3ea3929e2459e43a971b151e67b8474f10548f2f
+
+diff --git a/src/com/android/phone/CarrierConfigLoader.java b/src/com/android/phone/CarrierConfigLoader.java
+index 493eaebc..43379750 100644
+--- a/src/com/android/phone/CarrierConfigLoader.java
++++ b/src/com/android/phone/CarrierConfigLoader.java
+@@ -781,6 +781,7 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
+         synchronized (CarrierConfigLoader.class) {
+             if (sInstance == null) {
+                 sInstance = new CarrierConfigLoader(context, Looper.myLooper(), featureFlags);
++                sInstance.watchSamaSettings();
+                 // Make this service available through ServiceManager.
+                 TelephonyFrameworkInitializer.getTelephonyServiceManager()
+                         .getCarrierConfigServiceRegisterer().register(sInstance);
+@@ -1411,6 +1412,48 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
+                 CarrierConfigManager.KEY_READ_ONLY_APN_FIELDS_STRING_ARRAY, new String[0]);
+     }
+ 
++    /**
++     * SuperAwesomeMagicalMobile: the per-SIM settings applied to the carrier's config below, each
++     * followed by the subscription id. This list is the whole set of carrier settings a person can
++     * change, so nothing gets on it that emergency calling or satellite SOS reads.
++     */
++    private static final String[] SAMA_PER_SIM_SETTINGS = {"sama_carrier_name_"};
++
++    /**
++     * Reloads a SIM's carrier config as soon as one of those settings changes, whoever changed it:
++     * the SIM's page, its reset, or Undo in "Recent changes".
++     */
++    private void watchSamaSettings() {
++        mContext.getContentResolver().registerContentObserver(
++                android.provider.Settings.Global.CONTENT_URI, true /* notifyForDescendants */,
++                new android.database.ContentObserver(mHandler) {
++                    @Override
++                    public void onChange(boolean selfChange, @Nullable android.net.Uri uri) {
++                        onSamaSettingChanged(uri == null ? null : uri.getLastPathSegment());
++                    }
++                });
++    }
++
++    private void onSamaSettingChanged(@Nullable String name) {
++        if (name == null) return;
++        for (String prefix : SAMA_PER_SIM_SETTINGS) {
++            if (!name.startsWith(prefix)) continue;
++            final int subId;
++            try {
++                subId = Integer.parseInt(name.substring(prefix.length()));
++            } catch (NumberFormatException e) {
++                return;
++            }
++            final int phoneId = SubscriptionManager.getPhoneId(subId);
++            // The SIM isn't in use. The setting applies when it is.
++            if (!SubscriptionManager.isValidPhoneId(phoneId) || phoneId >= mNumPhones) return;
++            logl("sama setting changed, reloading. phoneId=" + phoneId + ", subId=" + subId);
++            mNeedNotifyCallback[phoneId] = true;
++            updateConfigForPhoneId(phoneId);
++            return;
++        }
++    }
++
+     /**
+      * SuperAwesomeMagicalMobile: a carrier name of the person's choosing (Settings, the SIM's page,
+      * "Carrier name"), shown wherever Android shows the carrier's name: the lock screen, the

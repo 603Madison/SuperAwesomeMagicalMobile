@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 06:56:48 -0500
+Subject: [PATCH] Updater: a server of one's own
+
+Reads the update list from the address in the global setting
+sama_update_server when there is one (https only). Updates are
+checked against our signing key as before, so a server can hold
+updates back but can't change them.
+
+Change-Id: I81e647750ddf10358c6dab6514a405aedd7ea373
+
+diff --git a/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt b/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt
+index 2f1407f..c861eb3 100644
+--- a/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt
++++ b/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt
+@@ -5,6 +5,7 @@
+ package org.lineageos.updater.data.source.network
+ 
+ import android.content.Context
++import android.provider.Settings
+ import kotlinx.serialization.json.Json
+ import okhttp3.OkHttpClient
+ import okhttp3.Request
+@@ -16,7 +17,10 @@ import java.util.concurrent.TimeUnit
+ class UpdatesNetworkDataSource(private val context: Context) {
+     private val serverUrl: String
+         get() {
+-            val base = DeviceInfoUtils.updaterUri.trim().ifEmpty {
++            // A server of one's own, picked in Settings. The updates still have to carry our signature.
++            val own = Settings.Global.getString(context.contentResolver, OWN_SERVER)
++                ?.takeIf { it.startsWith("https://") }
++            val base = own ?: DeviceInfoUtils.updaterUri.trim().ifEmpty {
+                 context.getString(R.string.updater_server_url)
+             }
+             require(base.startsWith("https://")) {
+@@ -48,4 +52,8 @@ class UpdatesNetworkDataSource(private val context: Context) {
+ 
+         return Json.decodeFromString<List<NetworkUpdate>>(responseBody)
+     }
++
++    private companion object {
++        const val OWN_SERVER = "sama_update_server"
++    }
+ }

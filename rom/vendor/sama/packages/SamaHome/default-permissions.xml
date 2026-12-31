@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SAM Home tells you once after each update what's new. -->
+<!-- SAM Home tells you once after each update what's new, and shows your next calendar event on the
+     lock screen (it has no internet access). -->
 <exceptions>
     <exception package="org.superawesomemagical.home">
         <permission name="android.permission.POST_NOTIFICATIONS" fixed="false" />
+        <permission name="android.permission.READ_CALENDAR" fixed="false" />
     </exception>
 </exceptions>

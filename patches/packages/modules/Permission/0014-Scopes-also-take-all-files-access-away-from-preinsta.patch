@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 12:05:58 -0500
+Subject: [PATCH] Scopes: also take all-files access away from preinstalled
+ apps
+
+Preinstalled apps have MANAGE_EXTERNAL_STORAGE and MANAGE_MEDIA from the start,
+with the app op in its default mode. Storage Scopes only looked at the app op, so
+such an app kept seeing every file while the page said it saw only its own.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/PermissionController/src/com/android/permissioncontroller/ext/ScopesUtils.kt b/PermissionController/src/com/android/permissioncontroller/ext/ScopesUtils.kt
+index 6701f1fda..114790bfd 100644
+--- a/PermissionController/src/com/android/permissioncontroller/ext/ScopesUtils.kt
++++ b/PermissionController/src/com/android/permissioncontroller/ext/ScopesUtils.kt
+@@ -51,7 +51,10 @@ object ScopesUtils {
+ 
+         for (opPerm in appOpPerms) {
+             val op = AppOpsManager.permissionToOp(opPerm)
+-            if (appOps.checkOpNoThrow(op!!, uid, pkgName) == AppOpsManager.MODE_ALLOWED) {
++            val mode = appOps.checkOpNoThrow(op!!, uid, pkgName)
++            // With the default mode the permission itself decides, and preinstalled apps have it
++            if (mode == AppOpsManager.MODE_ALLOWED || (mode == AppOpsManager.MODE_DEFAULT
++                    && pm.checkPermission(opPerm, pkgName) == PackageManager.PERMISSION_GRANTED)) {
+                 appOps.setUidMode(op, uid, AppOpsManager.MODE_ERRORED)
+                 ++numOfRevokations
+             }

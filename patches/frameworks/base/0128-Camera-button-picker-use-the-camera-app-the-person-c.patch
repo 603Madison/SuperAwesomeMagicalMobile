@@ -1,0 +1,389 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 20:14:41 -0500
+Subject: [PATCH] Camera button picker: use the camera app the person chose
+ (D8)
+
+The power double-tap, the lock screen shortcut and other apps' photo requests
+open the chosen camera. The built-in one takes over if it's uninstalled. A
+notification asks once when a camera app is installed.
+
+Change-Id: Ied1afac0ea81aef4cae46c1ad72c7006bda56197
+
+diff --git a/core/java/com/android/internal/util/SamaCameraButton.java b/core/java/com/android/internal/util/SamaCameraButton.java
+new file mode 100644
+index 000000000..21ac6abd8
+--- /dev/null
++++ b/core/java/com/android/internal/util/SamaCameraButton.java
+@@ -0,0 +1,88 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.internal.util;
++
++import android.annotation.NonNull;
++import android.annotation.Nullable;
++import android.annotation.UserIdInt;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.PackageManager;
++import android.content.pm.ResolveInfo;
++import android.provider.MediaStore;
++import android.provider.Settings;
++import android.text.TextUtils;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * SuperAwesomeMagicalMobile: which camera app the "camera button" opens (decision D8). That's
++ * pressing power twice, the lock screen's camera shortcut, and other apps asking for a photo.
++ *
++ * <p>Shared by SystemUI, Settings and system_server. A choice that's no longer installed, or
++ * can't do what's asked, counts as no choice, so the phone's own camera opens instead.
++ *
++ * @hide
++ */
++public final class SamaCameraButton {
++    /** Secure setting: the chosen app's package. Not set means the phone's own camera. */
++    public static final String SETTING_PACKAGE = "sama_camera_button_package";
++    /**
++     * Secure setting, for a chosen app that can't open over the lock screen. 0 (the default)
++     * opens the phone's own camera there; 1 asks to unlock first, then opens the chosen app.
++     */
++    public static final String SETTING_UNLOCK_FIRST = "sama_camera_button_unlock_first";
++    /** Opens the picker in Settings. */
++    public static final String ACTION_PICKER = "org.superawesomemagical.settings.CAMERA_BUTTON";
++
++    private SamaCameraButton() {}
++
++    /** The chosen app, if there is one and it can handle {@code action} right now. */
++    @Nullable
++    public static String getChosen(@NonNull Context context, @NonNull String action,
++            @UserIdInt int userId) {
++        String pkg = Settings.Secure.getStringForUser(context.getContentResolver(),
++                SETTING_PACKAGE, userId);
++        return !TextUtils.isEmpty(pkg) && handles(context, pkg, action, userId) ? pkg : null;
++    }
++
++    public static boolean isUnlockFirst(@NonNull Context context, @UserIdInt int userId) {
++        return Settings.Secure.getIntForUser(context.getContentResolver(),
++                SETTING_UNLOCK_FIRST, 0, userId) == 1;
++    }
++
++    public static boolean handles(@NonNull Context context, @NonNull String pkg,
++            @NonNull String action, @UserIdInt int userId) {
++        return !context.getPackageManager().queryIntentActivitiesAsUser(
++                new Intent(action).setPackage(pkg), PackageManager.MATCH_DEFAULT_ONLY, userId)
++                .isEmpty();
++    }
++
++    /** The phone's own camera for {@code action}, or null if it has none. */
++    @Nullable
++    public static String getBuiltIn(@NonNull Context context, @NonNull String action,
++            @UserIdInt int userId) {
++        List<ResolveInfo> found = context.getPackageManager().queryIntentActivitiesAsUser(
++                new Intent(action),
++                PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY, userId);
++        return found.isEmpty() ? null : found.get(0).activityInfo.packageName;
++    }
++
++    /** Every installed app that can be opened as a camera. */
++    @NonNull
++    public static List<String> getCameras(@NonNull Context context, @UserIdInt int userId) {
++        List<String> packages = new ArrayList<>();
++        for (ResolveInfo info : context.getPackageManager().queryIntentActivitiesAsUser(
++                new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
++                PackageManager.MATCH_DEFAULT_ONLY, userId)) {
++            if (!packages.contains(info.activityInfo.packageName)) {
++                packages.add(info.activityInfo.packageName);
++            }
++        }
++        return packages;
++    }
++}
+diff --git a/core/res/res/values/string_ext.xml b/core/res/res/values/string_ext.xml
+index c698c354d..e78741d15 100644
+--- a/core/res/res/values/string_ext.xml
++++ b/core/res/res/values/string_ext.xml
+@@ -1,4 +1,9 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<resources>
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+     <string name="bluetooth_auto_off_attribution_label">Bluetooth auto-off</string>
++    <!-- SuperAwesomeMagicalMobile: asked once, when a camera app is installed -->
++    <string name="sama_camera_button_channel">Camera button</string>
++    <string name="sama_camera_button_title">Use <xliff:g id="app_name" example="Open Camera">%1$s</xliff:g> for the camera button?</string>
++    <string name="sama_camera_button_text">Pressing power twice will open it. You can change this later in Settings → Apps → Default apps → Camera button.</string>
++    <string name="sama_camera_button_use">Use it</string>
+ </resources>
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index d20b7515a..9a2d63d77 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -6635,4 +6635,8 @@
+   
+   <!-- SuperAwesomeMagicalMobile -->
+   <java-symbol type="array" name="config_samaDefaultUnrestrictedBatteryApps" />
++  <java-symbol type="string" name="sama_camera_button_channel" />
++  <java-symbol type="string" name="sama_camera_button_title" />
++  <java-symbol type="string" name="sama_camera_button_text" />
++  <java-symbol type="string" name="sama_camera_button_use" />
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/camera/CameraIntents.kt b/packages/SystemUI/src/com/android/systemui/camera/CameraIntents.kt
+index 113758621..9ac46ec7f 100644
+--- a/packages/SystemUI/src/com/android/systemui/camera/CameraIntents.kt
++++ b/packages/SystemUI/src/com/android/systemui/camera/CameraIntents.kt
+@@ -21,6 +21,7 @@ import android.content.Intent
+ import android.content.pm.PackageManager
+ import android.provider.MediaStore
+ import android.text.TextUtils
++import com.android.internal.util.SamaCameraButton
+ import com.android.systemui.res.R
+ import android.util.Log
+ 
+@@ -46,17 +47,39 @@ class CameraIntents {
+             return null
+         }
+ 
++        // SuperAwesomeMagicalMobile: your own choice of camera comes first (D8). Without one, a
++        // second camera app must not turn the button into a "which app?" question: the phone's
++        // own camera opens.
++        private fun getCameraPackage(context: Context, action: String, userId: Int): String? {
++            SamaCameraButton.getChosen(context, action, userId)?.let { return it }
++            getOverrideCameraPackage(context, userId)?.let { return it }
++            val resolved = context.packageManager.resolveActivityAsUser(
++                Intent(action), PackageManager.MATCH_DEFAULT_ONLY, userId)
++            val asksWhichApp = resolved?.activityInfo?.packageName == "android"
++            return if (asksWhichApp) SamaCameraButton.getBuiltIn(context, action, userId) else null
++        }
++
+         @JvmStatic
+         fun getInsecureCameraIntent(context: Context, userId: Int): Intent {
+             val intent = Intent(DEFAULT_INSECURE_CAMERA_INTENT_ACTION)
+-            getOverrideCameraPackage(context, userId)?.let { intent.setPackage(it) }
++            getCameraPackage(context, intent.action!!, userId)?.let { intent.setPackage(it) }
+             return intent
+         }
+ 
++        /**
++         * The camera to open while the phone is locked. If the chosen app can't open over the lock
++         * screen and the person picked "unlock first", this is an ordinary (insecure) intent.
++         */
+         @JvmStatic
+         fun getSecureCameraIntent(context: Context, userId: Int): Intent {
+             val intent = Intent(DEFAULT_SECURE_CAMERA_INTENT_ACTION)
+-            getOverrideCameraPackage(context, userId)?.let { intent.setPackage(it) }
++            if (SamaCameraButton.isUnlockFirst(context, userId)
++                    && SamaCameraButton.getChosen(context, intent.action!!, userId) == null
++                    && SamaCameraButton.getChosen(
++                        context, DEFAULT_INSECURE_CAMERA_INTENT_ACTION, userId) != null) {
++                return getInsecureCameraIntent(context, userId)
++            }
++            getCameraPackage(context, intent.action!!, userId)?.let { intent.setPackage(it) }
+             return intent.addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+         }
+ 
+diff --git a/services/core/java/com/android/server/SamaCameraButtonService.java b/services/core/java/com/android/server/SamaCameraButtonService.java
+new file mode 100644
+index 000000000..5c908621e
+--- /dev/null
++++ b/services/core/java/com/android/server/SamaCameraButtonService.java
+@@ -0,0 +1,146 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.server;
++
++import android.app.Notification;
++import android.app.NotificationChannel;
++import android.app.NotificationManager;
++import android.app.PendingIntent;
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.PackageManager;
++import android.net.Uri;
++import android.os.Handler;
++import android.os.UserHandle;
++import android.os.UserManager;
++import android.provider.MediaStore;
++import android.provider.Settings;
++import android.util.Slog;
++
++import com.android.internal.R;
++import com.android.internal.os.BackgroundThread;
++import com.android.internal.util.SamaCameraButton;
++
++/**
++ * SuperAwesomeMagicalMobile: when the person installs a camera app, asks once whether the camera
++ * button should open it (decision D8). Ignoring or swiping the question away changes nothing.
++ * Updates never ask again.
++ */
++public final class SamaCameraButtonService extends SystemService {
++    private static final String TAG = "SamaCameraButton";
++    private static final String CHANNEL = "sama_camera_button";
++    private static final String ACTION_USE = "org.superawesomemagical.action.USE_CAMERA";
++
++    public SamaCameraButtonService(Context context) {
++        super(context);
++    }
++
++    @Override
++    public void onStart() {}
++
++    @Override
++    public void onBootPhase(int phase) {
++        if (phase != PHASE_BOOT_COMPLETED) return;
++        Context context = getContext();
++        Handler handler = BackgroundThread.getHandler();
++        IntentFilter packages = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
++        packages.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
++        packages.addDataScheme("package");
++        context.registerReceiverForAllUsers(mPackages, packages, null, handler);
++        context.registerReceiver(mAnswer, answerFilter(), null, handler,
++                Context.RECEIVER_NOT_EXPORTED);
++    }
++
++    private static IntentFilter answerFilter() {
++        IntentFilter filter = new IntentFilter(ACTION_USE);
++        filter.addDataScheme("package");
++        return filter;
++    }
++
++    private final BroadcastReceiver mPackages = new BroadcastReceiver() {
++        @Override
++        public void onReceive(Context context, Intent intent) {
++            Uri data = intent.getData();
++            int userId = getSendingUserId();
++            if (data == null || userId < 0) return;
++            String pkg = data.getSchemeSpecificPart();
++            if (Intent.ACTION_PACKAGE_FULLY_REMOVED.equals(intent.getAction())) {
++                manager().cancelAsUser(pkg, 0, UserHandle.of(userId));
++            } else if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
++                maybeAsk(pkg, userId);
++            }
++        }
++    };
++
++    private final BroadcastReceiver mAnswer = new BroadcastReceiver() {
++        @Override
++        public void onReceive(Context context, Intent intent) {
++            Uri data = intent.getData();
++            int userId = intent.getIntExtra(Intent.EXTRA_USER_HANDLE, UserHandle.USER_NULL);
++            if (data == null || userId < 0) return;
++            String pkg = data.getSchemeSpecificPart();
++            Settings.Secure.putStringForUser(context.getContentResolver(),
++                    SamaCameraButton.SETTING_PACKAGE, pkg, userId);
++            manager().cancelAsUser(pkg, 0, UserHandle.of(userId));
++        }
++    };
++
++    private NotificationManager manager() {
++        return getContext().getSystemService(NotificationManager.class);
++    }
++
++    private void maybeAsk(String pkg, int userId) {
++        Context context = getContext();
++        // A work profile's cameras can't be opened by the button.
++        if (context.getSystemService(UserManager.class).isProfile(userId)) return;
++        if (!SamaCameraButton.handles(context, pkg,
++                MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, userId)) return;
++        String chosen = SamaCameraButton.getChosen(context,
++                MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, userId);
++        if (pkg.equals(chosen)) return;
++
++        PackageManager pm = context.getPackageManager();
++        CharSequence label;
++        try {
++            ApplicationInfo app = pm.getApplicationInfoAsUser(pkg, 0, userId);
++            if (app.isSystemApp()) return;
++            label = app.loadLabel(pm);
++        } catch (PackageManager.NameNotFoundException e) {
++            return; // removed again already
++        }
++
++        NotificationManager manager = manager();
++        manager.createNotificationChannel(new NotificationChannel(CHANNEL,
++                context.getString(R.string.sama_camera_button_channel),
++                NotificationManager.IMPORTANCE_DEFAULT));
++        Uri data = Uri.fromParts("package", pkg, null);
++        PendingIntent use = PendingIntent.getBroadcast(context, userId,
++                new Intent(ACTION_USE, data).setPackage(context.getPackageName())
++                        .putExtra(Intent.EXTRA_USER_HANDLE, userId),
++                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
++        PendingIntent open = PendingIntent.getActivityAsUser(context, 0,
++                new Intent(SamaCameraButton.ACTION_PICKER)
++                        .setPackage("com.android.settings")
++                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
++                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT, null,
++                UserHandle.of(userId));
++        String text = context.getString(R.string.sama_camera_button_text);
++        manager.notifyAsUser(pkg, 0, new Notification.Builder(context, CHANNEL)
++                .setSmallIcon(R.drawable.ic_camera)
++                .setContentTitle(context.getString(R.string.sama_camera_button_title, label))
++                .setContentText(text)
++                .setStyle(new Notification.BigTextStyle().bigText(text))
++                .setContentIntent(open)
++                .setAutoCancel(true)
++                .addAction(new Notification.Action.Builder(null,
++                        context.getString(R.string.sama_camera_button_use), use).build())
++                .build(), UserHandle.of(userId));
++        Slog.i(TAG, "Asked about a new camera app for user " + userId);
++    }
++}
+diff --git a/services/core/java/com/android/server/wm/ActivityStarter.java b/services/core/java/com/android/server/wm/ActivityStarter.java
+index 3ff68b4b4..bea96b516 100644
+--- a/services/core/java/com/android/server/wm/ActivityStarter.java
++++ b/services/core/java/com/android/server/wm/ActivityStarter.java
+@@ -143,6 +143,7 @@ import com.android.internal.app.HeavyWeightSwitcherActivity;
+ import com.android.internal.app.IVoiceInteractor;
+ import com.android.internal.protolog.ProtoLog;
+ import com.android.internal.util.FrameworkStatsLog;
++import com.android.internal.util.SamaCameraButton;
+ import com.android.server.UiThread;
+ import com.android.server.am.ActivityManagerService.IntentCreatorToken;
+ import com.android.server.am.PendingIntentRecord;
+@@ -650,6 +651,20 @@ class ActivityStarter {
+                 intent.setComponent(null /* component */);
+             }
+ 
++            // SuperAwesomeMagicalMobile: "take a photo" requests from other apps go to the camera
++            // the person chose for the camera button. Android only lets built-in cameras answer
++            // them otherwise, so that no app can put itself in between. Here the person decided.
++            if (intent.isImplicitImageCaptureIntent() && intent.getSelector() == null) {
++                final long token = Binder.clearCallingIdentity();
++                try {
++                    final String camera = SamaCameraButton.getChosen(supervisor.mService.mContext,
++                            intent.getAction(), userId);
++                    if (camera != null) intent.setPackage(camera);
++                } finally {
++                    Binder.restoreCallingIdentity(token);
++                }
++            }
++
+             // Check if the Intent was redirected
+             if ((intent.getExtendedFlags() & Intent.EXTENDED_FLAG_MISSING_CREATOR_OR_INVALID_TOKEN)
+                     != 0) {
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index fc38735c6..43c73d8c5 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -2598,6 +2598,11 @@ public final class SystemServer implements Dumpable {
+                 t.traceBegin("StartSamaInstallSourcesService");
+                 mSystemServiceManager.startService(SamaInstallSourcesService.class);
+                 t.traceEnd();
++
++                // SuperAwesomeMagicalMobile: "Use this app for the camera button?"
++                t.traceBegin("StartSamaCameraButtonService");
++                mSystemServiceManager.startService(SamaCameraButtonService.class);
++                t.traceEnd();
+             }
+ 
+             t.traceBegin("StartColorDisplay");

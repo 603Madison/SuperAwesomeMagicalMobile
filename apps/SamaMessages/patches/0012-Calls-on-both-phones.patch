@@ -1,0 +1,3197 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Fri, 25 Dec 2026 19:08:34 -0500
+Subject: [PATCH] Calls on both phones
+
+The main phone (with SAM's phone system) shares its calls with your other phone,
+over your own Matrix account. Both ring, either one can answer, and a call made on
+the other phone goes out from the main phone's number.
+
+The two phones find each other and ring through encrypted messages between verified
+devices only. The sound goes over WebRTC, directly or through the relay your server
+names. Off until you turn it on, and emergency numbers always go to the dialer of the
+phone in your hand.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ app/build.gradle.kts                          |   2 +
+ app/proguard-rules.pro                        |  10 +
+ app/src/main/AndroidManifest.xml              |  51 +++
+ app/src/main/assets/licenses/webrtc.txt       |  80 ++++
+ .../fossify/messages/bridge/BridgeAudio.kt    |  41 ++
+ .../messages/bridge/BridgeCallActivity.kt     | 385 ++++++++++++++++
+ .../org/fossify/messages/bridge/BridgeCore.kt | 400 +++++++++++++++++
+ .../messages/bridge/BridgeDialActivity.kt     |  93 ++++
+ .../fossify/messages/bridge/BridgeManager.kt  | 425 ++++++++++++++++++
+ .../fossify/messages/bridge/BridgeMedia.kt    | 346 ++++++++++++++
+ .../fossify/messages/bridge/BridgeNotes.kt    |  98 ++++
+ .../fossify/messages/bridge/BridgeService.kt  | 131 ++++++
+ .../org/fossify/messages/bridge/HostLink.kt   | 191 ++++++++
+ .../fossify/messages/extensions/Activity.kt   |   7 +
+ .../fossify/messages/matrix/MatrixCrypto.kt   |  73 ++-
+ .../fossify/messages/matrix/MatrixManager.kt  |  23 +-
+ .../messages/matrix/MatrixSignInActivity.kt   |  51 ++-
+ .../messages/matrix/MatrixSyncService.kt      |  27 +-
+ app/src/main/res/values/strings.xml           |  43 ++
+ .../fossify/messages/bridge/BridgeCoreTest.kt | 270 +++++++++++
+ gradle/libs.versions.toml                     |   3 +
+ 21 files changed, 2733 insertions(+), 17 deletions(-)
+ create mode 100644 app/src/main/assets/licenses/webrtc.txt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeAudio.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeCore.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeMedia.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeNotes.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeService.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/HostLink.kt
+ create mode 100644 app/src/test/kotlin/org/fossify/messages/bridge/BridgeCoreTest.kt
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 078e8690..c0a4e648 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -162,6 +162,8 @@ dependencies {
+     implementation(libs.matrix.crypto)
+     // SuperAwesomeMagicalMobile: drawing the sign-in QR code (ZXing, Apache-2.0)
+     implementation(libs.zxing.core)
++    // SuperAwesomeMagicalMobile: sound between your two phones (WebRTC, BSD)
++    implementation(libs.webrtc)
+     ksp(libs.androidx.room.compiler)
+     detektPlugins(libs.compose.detekt)
+ }
+diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
+index 90558f20..c662320a 100644
+--- a/app/proguard-rules.pro
++++ b/app/proguard-rules.pro
+@@ -52,3 +52,13 @@
+ -keep class org.matrix.rustcomponents.sdk.crypto.** { *; }
+ -keep class uniffi.** { *; }
+ -dontwarn java.awt.**
++
++# SuperAwesomeMagicalMobile: WebRTC's native code calls these by name.
++-keep class org.webrtc.** { *; }
++-keep class org.jni_zero.** { *; }
++# Its library leaves out this generated class; only a method we never call uses it.
++-dontwarn org.jni_zero.JniZeroJni
++# mmslib brings old copies of these two. Android's own win on the phone, so nothing may be renamed or
++# inlined from the copies: WebRTC uses the real ones, and crashed.
++-keep class android.net.LinkProperties { *; }
++-keep class android.net.LinkAddress { *; }
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index f3011f98..914bdcbc 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -24,6 +24,17 @@
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+ 
++    <!-- SuperAwesomeMagicalMobile (D108): calls on both phones, only if you turn them on. The
++         microphone is for the other phone, only during a call. -->
++    <uses-permission android:name="android.permission.RECORD_AUDIO" />
++    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
++    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
++    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
++    <uses-permission android:name="android.permission.VIBRATE" />
++    <!-- Lets a flip phone show the call instead of a banner that its keys can't reach. Off unless
++         you, or flip-setup, allow it. -->
++    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
++
+     <uses-permission android:name="android.permission.READ_CONTACTS" />
+     <uses-permission
+         android:name="android.permission.USE_BIOMETRIC"
+@@ -32,9 +43,11 @@
+     <queries>
+         <package android:name="org.fossify.contacts.debug" />
+         <package android:name="org.fossify.contacts" />
++        <package android:name="org.superawesomemagical.calls" />
+     </queries>
+ 
+     <uses-feature android:name="android.hardware.telephony" />
++    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+ 
+     <application
+         android:name=".App"
+@@ -126,6 +139,35 @@
+             android:theme="@style/AppTheme"
+             android:parentActivityName=".matrix.MatrixSignInActivity" />
+ 
++        <activity
++            android:name=".bridge.BridgeCallActivity"
++            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
++            android:exported="false"
++            android:excludeFromRecents="true"
++            android:label="@string/sama_bridge_call_title"
++            android:launchMode="singleTask"
++            android:showWhenLocked="true"
++            android:taskAffinity=""
++            android:theme="@style/AppTheme"
++            android:turnScreenOn="true" />
++
++        <!-- Its icon appears on the other phone once the two have found each other. -->
++        <activity
++            android:name=".bridge.BridgeDialActivity"
++            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
++            android:enabled="false"
++            android:exported="true"
++            android:icon="@mipmap/ic_launcher"
++            android:label="@string/sama_bridge_dial_title"
++            android:launchMode="singleTask"
++            android:taskAffinity=""
++            android:theme="@style/AppTheme">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="android.intent.category.LAUNCHER" />
++            </intent-filter>
++        </activity>
++
+         <activity
+             android:name=".matrix.MatrixSignInActivity"
+             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+@@ -241,6 +283,15 @@
+             android:exported="false"
+             android:foregroundServiceType="remoteMessaging" />
+ 
++        <service
++            android:name=".bridge.BridgeService"
++            android:exported="false"
++            android:foregroundServiceType="microphone" />
++
++        <receiver
++            android:name=".bridge.BridgeHangUpReceiver"
++            android:exported="false" />
++
+         <receiver android:name=".receivers.SmsStatusSentReceiver" />
+ 
+         <receiver android:name=".receivers.SmsStatusDeliveredReceiver" />
+diff --git a/app/src/main/assets/licenses/webrtc.txt b/app/src/main/assets/licenses/webrtc.txt
+new file mode 100644
+index 00000000..cf14a249
+--- /dev/null
++++ b/app/src/main/assets/licenses/webrtc.txt
+@@ -0,0 +1,80 @@
++Calls on both phones uses WebRTC (io.github.webrtc-sdk:android 150.7871.10, https://webrtc.org).
++
++Copyright (c) 2011, The WebRTC project authors. All rights reserved.
++
++Redistribution and use in source and binary forms, with or without
++modification, are permitted provided that the following conditions are
++met:
++
++  * Redistributions of source code must retain the above copyright
++    notice, this list of conditions and the following disclaimer.
++
++  * Redistributions in binary form must reproduce the above copyright
++    notice, this list of conditions and the following disclaimer in
++    the documentation and/or other materials provided with the
++    distribution.
++
++  * Neither the name of Google nor the names of its contributors may
++    be used to endorse or promote products derived from this software
++    without specific prior written permission.
++
++THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
++A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++Additional IP Rights Grant (Patents)
++
++"This implementation" means the copyrightable works distributed by
++Google as part of the WebRTC code package.
++
++Google hereby grants to you a perpetual, worldwide, non-exclusive,
++no-charge, irrevocable (except as stated in this section) patent
++license to make, have made, use, offer to sell, sell, import,
++transfer, and otherwise run, modify and propagate the contents of this
++implementation of the WebRTC code package, where such license applies
++only to those patent claims, both currently owned by Google and
++acquired in the future, licensable by Google that are necessarily
++infringed by this implementation of the WebRTC code package. This
++grant does not include claims that would be infringed only as a
++consequence of further modification of this implementation. If you or
++your agent or exclusive licensee institute or order or agree to the
++institution of patent litigation against any entity (including a
++cross-claim or counterclaim in a lawsuit) alleging that this
++implementation of the WebRTC code package or any code incorporated
++within this implementation of the WebRTC code package constitutes
++direct or contributory patent infringement, or inducement of patent
++infringement, then any patent rights granted to you under this License
++for this implementation of the WebRTC code package shall terminate as
++of the date such litigation is filed.
++
++The Android packaging of WebRTC (https://github.com/webrtc-sdk/android):
++
++MIT License
++
++Copyright (c) 2023 WebRTC SDKs
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeAudio.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeAudio.kt
+new file mode 100644
+index 00000000..18bb6c3e
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeAudio.kt
+@@ -0,0 +1,41 @@
++// SuperAwesomeMagicalMobile: small sums on sound (D108).
++package org.fossify.messages.bridge
++
++/** Says how long to wait so that something happens once every [everyNs], without drifting. */
++internal class BridgePacer(private val everyNs: Long) {
++    private var next = 0L
++
++    fun wait(now: Long): Long {
++        // Far behind (the phone was busy): start again instead of rushing to catch up.
++        if (next == 0L || now - next > 5 * everyNs) next = now
++        val wait = (next - now).coerceAtLeast(0)
++        next += everyNs
++        return wait
++    }
++}
++
++internal object BridgeAudio {
++    const val RATE = 48_000
++    const val FRAME = RATE / 100 * 2      // 10 ms, one channel, 16 bits
++
++    /** One channel at [RATE], whatever it was. */
++    fun standard(from: ShortArray, rate: Int, channels: Int): ShortArray {
++        if (channels < 1 || rate < 1) return ShortArray(0)
++        val frames = from.size / channels
++        val mono = if (channels == 1) from else ShortArray(frames) { i ->
++            var sum = 0
++            for (c in 0 until channels) sum += from[i * channels + c]
++            (sum / channels).toShort()
++        }
++        if (rate == RATE || frames == 0) return mono
++        val size = (frames.toLong() * RATE / rate).toInt()
++        return ShortArray(size) { i ->
++            val at = i.toLong() * rate
++            val left = (at / RATE).toInt()
++            val part = (at % RATE).toInt()
++            val a = mono[left].toInt()
++            val b = mono[minOf(left + 1, frames - 1)].toInt()
++            (a + (b - a) * part.toLong() / RATE).toInt().toShort()
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt
+new file mode 100644
+index 00000000..91e347d7
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt
+@@ -0,0 +1,385 @@
++// SuperAwesomeMagicalMobile: a call through your main phone, on the other one (D108).
++// Works with keys only: arrows choose, OK presses, digits send tones. The Call key answers. The End
++// key hangs up: on a phone with keys it also turns the screen off, which is how we notice.
++package org.fossify.messages.bridge
++
++import android.Manifest
++import android.annotation.SuppressLint
++import android.app.KeyguardManager
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.content.pm.PackageManager
++import android.media.AudioManager
++import android.media.ToneGenerator
++import android.net.Uri
++import android.os.Build
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.os.PowerManager
++import android.os.SystemClock
++import android.view.Gravity
++import android.view.KeyEvent
++import android.view.View
++import android.view.ViewGroup.LayoutParams.MATCH_PARENT
++import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
++import android.view.WindowManager
++import android.widget.Button
++import android.widget.Chronometer
++import android.widget.GridLayout
++import android.widget.LinearLayout
++import android.widget.TextView
++import android.widget.Toast
++import androidx.activity.addCallback
++import androidx.appcompat.app.AppCompatActivity
++import org.fossify.messages.R
++import org.fossify.messages.bridge.BridgeCore.Dialed
++import org.fossify.messages.bridge.BridgeCore.Stage
++import org.fossify.messages.matrix.hasTouch
++import org.fossify.messages.matrix.matchStatusBar
++import org.fossify.messages.matrix.pill
++import org.fossify.messages.matrix.showColumn
++
++class BridgeCallActivity : AppCompatActivity() {
++    private lateinit var who: TextView
++    private lateinit var state: TextView
++    private lateinit var time: Chronometer
++    private lateinit var answer: Button
++    private lateinit var decline: Button
++    private lateinit var hangUp: Button
++    private lateinit var speaker: Button
++    private lateinit var mute: Button
++    private lateinit var keys: Button
++    private lateinit var pad: GridLayout
++
++    private val main = Handler(Looper.getMainLooper())
++    private val listener = ::refresh
++    private var id: String? = null
++    private var stage: Stage? = null
++    private var dialing: String? = null     // a number that isn't a call yet
++    private var speakerOn = false
++    private var muted = false
++    private var tones: ToneGenerator? = null
++    private var near: PowerManager.WakeLock? = null
++    // Asked once: it decides what we registered, too.
++    private val touch by lazy { hasTouch }
++
++    private val screenOff = object : BroadcastReceiver() {
++        // This screen keeps the light on, so it only goes off if you press End or close the phone.
++        override fun onReceive(context: Context, intent: Intent) {
++            if (BridgeManager.shown != null) BridgeManager.hangUp()
++        }
++    }
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        title = getString(R.string.sama_bridge_call_title)
++        matchStatusBar()
++        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
++        if (Build.VERSION.SDK_INT >= 27) {
++            setShowWhenLocked(true)
++            setTurnScreenOn(true)
++        } else {
++            @Suppress("DEPRECATION")
++            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
++        }
++        volumeControlStream = AudioManager.STREAM_VOICE_CALL
++        build()
++        BridgeManager.listeners += listener
++        if (!touch) registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
++        // Back leaves the call running. There's a notification to return.
++        onBackPressedDispatcher.addCallback(this) {
++            if (BridgeManager.shown?.stage == Stage.RINGING) BridgeManager.hangUp() else finish()
++        }
++        if (savedInstanceState == null) begin(intent) else refresh()
++    }
++
++    override fun onNewIntent(intent: Intent) {
++        super.onNewIntent(intent)
++        begin(intent)
++    }
++
++    override fun onDestroy() {
++        BridgeManager.listeners -= listener
++        if (!touch) unregisterReceiver(screenOff)
++        near?.takeIf { it.isHeld }?.release()
++        tones?.release()
++        super.onDestroy()
++    }
++
++    private fun build() {
++        val space = (resources.displayMetrics.density * 16).toInt()
++        who = TextView(this).apply { textSize = 24f; gravity = Gravity.CENTER }
++        state = TextView(this).apply { textSize = 16f; gravity = Gravity.CENTER }
++        time = Chronometer(this).apply { textSize = 18f; gravity = Gravity.CENTER; visibility = View.GONE }
++        answer = button(R.string.sama_bridge_answer) { answer() }
++        decline = button(R.string.sama_bridge_decline) { BridgeManager.hangUp() }
++        hangUp = button(R.string.sama_bridge_hang_up) { BridgeManager.hangUp() }
++        speaker = button(R.string.sama_bridge_speaker) {
++            speakerOn = !speakerOn
++            BridgeService.speaker(this, speakerOn)
++            refresh()
++        }
++        mute = button(R.string.sama_bridge_mute) {
++            muted = !muted
++            BridgeManager.mute(muted)
++            refresh()
++        }
++        keys = button(R.string.sama_bridge_keys) { show(pad, pad.visibility != View.VISIBLE) }
++        pad = GridLayout(this).apply {
++            columnCount = 3
++            visibility = View.GONE
++            "123456789*0#".forEach { key ->
++                addView(Button(context).apply {
++                    text = key.toString()
++                    pill()
++                    setOnClickListener { press(key) }
++                }, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f))
++                    .apply { width = 0 })
++            }
++        }
++        val column = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(space, space, space, space)
++            val row = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = space / 2 }
++            listOf(who, state, time, answer, decline, hangUp, speaker, mute, keys, pad).forEach { addView(it, row) }
++        }
++        // The name or number is the heading here.
++        showColumn(column, heading = false)
++    }
++
++    private fun button(label: Int, action: () -> Unit) = Button(this).apply {
++        setText(label)
++        pill()
++        visibility = View.GONE
++        setOnClickListener { action() }
++    }
++
++    // ------------------------------------------------------------------ Answering and calling
++
++    private fun begin(intent: Intent) {
++        val number = intent.getStringExtra(NUMBER)
++        val answers = intent.action == ANSWER
++        // Only once: not again when Android brings this screen back.
++        setIntent(intent(this))
++        if (BridgeManager.shown == null) {
++            // Nothing left of the call before.
++            main.removeCallbacksAndMessages(null)
++            id = null
++            time.visibility = View.GONE
++            state.setText(R.string.sama_bridge_connecting)
++        }
++        when {
++            number != null -> dial(number)
++            answers -> answer()
++        }
++        refresh()
++    }
++
++    private fun answer() {
++        if (BridgeManager.shown?.stage != Stage.RINGING || !mayListen()) return
++        val lock = getSystemService(KeyguardManager::class.java)
++        if (lock.isKeyguardLocked && Build.VERSION.SDK_INT < 27) lock.requestDismissKeyguard(this, null)
++        BridgeService.start(this)
++        BridgeManager.answer()
++    }
++
++    private fun dial(number: String) {
++        // First of all, before anything can go wrong.
++        if (BridgeManager.isEmergency(this, number)) return ownDialer(number)
++        if (BridgeManager.shown != null) return
++        dialing = number
++        if (!mayListen()) return
++        BridgeService.start(this)
++        BridgeManager.dial(number) { result ->
++            when (result) {
++                Dialed.YES, Dialed.BUSY -> dialing = null
++                Dialed.EMERGENCY, Dialed.UNSUITABLE -> ownDialer(number)
++                Dialed.NO_MAIN -> {
++                    Toast.makeText(this, R.string.sama_bridge_no_main, Toast.LENGTH_LONG).show()
++                    finish()
++                }
++            }
++            refresh()
++        }
++    }
++
++    private fun ownDialer(number: String) {
++        dialing = null
++        BridgeDial.ownDialer(this, number)
++        finish()
++    }
++
++    /** Asks if we don't know yet. Goes on in [onRequestPermissionsResult]. */
++    private fun mayListen(): Boolean {
++        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return true
++        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
++        return false
++    }
++
++    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
++        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
++        // Empty if the question was only interrupted.
++        if (grantResults.isEmpty()) return
++        val number = dialing
++        if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
++            if (number != null) dial(number) else answer()
++        } else {
++            Toast.makeText(this, R.string.sama_bridge_microphone, Toast.LENGTH_LONG).show()
++            if (number != null) finish()
++        }
++    }
++
++    // ------------------------------------------------------------------ What you see
++
++    private fun refresh() {
++        val call = BridgeManager.shown
++        if (call == null) {
++            val number = dialing
++            when {
++                number != null -> who.text = BridgeManager.title(this, null, number)
++                id != null -> over()
++                else -> finish()        // it ended before this screen opened
++            }
++            return
++        }
++        if (call.id != id) {
++            main.removeCallbacksAndMessages(null)
++            id = call.id
++            stage = null
++            speakerOn = false
++            muted = false
++            time.visibility = View.GONE
++            who.text = BridgeManager.title(this, call.name, call.number)
++        }
++        val ringing = call.stage == Stage.RINGING
++        val active = call.stage == Stage.ACTIVE
++        state.setText(when (call.stage) {
++            Stage.RINGING -> R.string.sama_bridge_incoming
++            Stage.CONNECTING -> R.string.sama_bridge_connecting
++            Stage.DIALING -> R.string.sama_bridge_dialing
++            Stage.ACTIVE -> if (call.linked) R.string.sama_bridge_talking else R.string.sama_bridge_lost
++        })
++        show(answer, ringing)
++        show(decline, ringing)
++        show(hangUp, !ringing)
++        show(speaker, !ringing)
++        show(mute, active)
++        show(keys, active && touch)
++        if (!active) show(pad, false)
++        speaker.setText(if (speakerOn) R.string.sama_bridge_speaker_off else R.string.sama_bridge_speaker)
++        mute.setText(if (muted) R.string.sama_bridge_unmute else R.string.sama_bridge_mute)
++        if (active && time.visibility != View.VISIBLE) {
++            time.base = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - call.activeSince).coerceAtLeast(0)
++            time.visibility = View.VISIBLE
++            time.start()
++        }
++        nearby(!ringing && !speakerOn)
++        if (stage != call.stage) {
++            stage = call.stage
++            // Start on the answer to "what now?". The buttons that were there may be gone.
++            if (!touch) (if (ringing) answer else hangUp).requestFocus()
++        }
++    }
++
++    private fun over() {
++        val ended = BridgeManager.last?.takeIf { it.id == id }
++        time.stop()
++        nearby(false)
++        listOf(answer, decline, hangUp, speaker, mute, keys, pad).forEach { show(it, false) }
++        state.setText(when (ended?.why) {
++            BridgeCore.ANSWERED -> R.string.sama_bridge_over_answered
++            BridgeCore.HERE -> R.string.sama_bridge_over_here
++            BridgeCore.BUSY -> R.string.sama_bridge_over_busy
++            BridgeCore.FAILED, BridgeCore.LOST ->
++                if (ended.stage == Stage.ACTIVE) R.string.sama_bridge_over_lost else R.string.sama_bridge_over_failed
++            else -> R.string.sama_bridge_over
++        })
++        if (ended?.why == BridgeCore.EMERGENCY) ended.number?.let { return ownDialer(it) }
++        val quick = ended?.why == BridgeCore.HERE_ENDED || ended?.why == BridgeCore.ENDED
++        main.removeCallbacksAndMessages(null)
++        main.postDelayed({ if (BridgeManager.shown == null) finish() }, if (quick) 1_200 else 4_000)
++    }
++
++    private fun show(view: View, on: Boolean) {
++        view.visibility = if (on) View.VISIBLE else View.GONE
++    }
++
++    /** Turns the touchscreen off at your ear. */
++    @SuppressLint("WakelockTimeout")
++    private fun nearby(on: Boolean) {
++        if (!touch) return
++        val power = getSystemService(PowerManager::class.java)
++        if (!power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
++        val lock = near ?: power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "sama:call-near")
++            .apply { setReferenceCounted(false) }.also { near = it }
++        if (on && !lock.isHeld) lock.acquire() else if (!on && lock.isHeld) lock.release()
++    }
++
++    // ------------------------------------------------------------------ Keys
++
++    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
++        val call = BridgeManager.shown
++        val key = event.number.takeIf { it in "0123456789*#" && it != '\u0000' }
++        return when {
++            keyCode == KeyEvent.KEYCODE_CALL -> {
++                if (event.repeatCount == 0 && call?.stage == Stage.RINGING) answer()
++                true
++            }
++            keyCode == KeyEvent.KEYCODE_ENDCALL -> {
++                BridgeManager.hangUp()
++                true
++            }
++            key != null && call?.stage == Stage.ACTIVE -> {
++                if (event.repeatCount == 0) press(key)
++                true
++            }
++            else -> super.onKeyDown(keyCode, event)
++        }
++    }
++
++    private fun press(key: Char) {
++        BridgeManager.tone(key)
++        val now = tones ?: runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 60) }.getOrNull().also { tones = it }
++        now?.startTone(when (key) {
++            '*' -> ToneGenerator.TONE_DTMF_S
++            '#' -> ToneGenerator.TONE_DTMF_P
++            else -> ToneGenerator.TONE_DTMF_0 + (key - '0')
++        }, 120)
++    }
++
++    companion object {
++        const val ANSWER = "org.fossify.messages.bridge.ANSWER"
++        private const val NUMBER = "number"
++
++        fun intent(context: Context): Intent = Intent(context, BridgeCallActivity::class.java)
++            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++
++        /** Calls [number] from the main phone's number. Emergency numbers go to this phone's own dialer. */
++        fun call(context: Context, number: String) = context.startActivity(intent(context).putExtra(NUMBER, number))
++    }
++}
++
++/** For the places that offer a choice. */
++internal object BridgeDial {
++    fun ownDialer(context: Context, number: String) {
++        try {
++            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
++        } catch (_: android.content.ActivityNotFoundException) {
++            Toast.makeText(context, R.string.sama_bridge_no_dialer, Toast.LENGTH_LONG).show()
++        }
++    }
++
++    /** False if there's nothing to choose. Otherwise asks which number to call from. */
++    fun offer(context: Context, number: String, fromHere: () -> Unit): Boolean {
++        if (!BridgeManager.canDial || BridgeManager.isEmergency(context, number) || !BridgeNumbers.isOrdinary(number)) return false
++        val choices = arrayOf(context.getString(R.string.sama_bridge_from_main), context.getString(R.string.sama_bridge_from_here))
++        androidx.appcompat.app.AlertDialog.Builder(context)
++            .setTitle(R.string.sama_bridge_from)
++            .setItems(choices) { _, which -> if (which == 0) BridgeCallActivity.call(context, number) else fromHere() }
++            .show()
++        return true
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCore.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCore.kt
+new file mode 100644
+index 00000000..5f0c1e01
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCore.kt
+@@ -0,0 +1,400 @@
++// SuperAwesomeMagicalMobile: the course of a call that involves both phones (D108).
++//
++// "Main" is the phone with your number: it has the real call. "Other" is the phone you talk on.
++//
++// Three rules:
++//  - The sound connection is made FIRST. Only then does the main phone answer or dial. If it can't be
++//    made, the main phone just keeps ringing, or nothing was dialed.
++//  - If the connection breaks for good during a call, the call ends. It never moves to the main phone
++//    by itself, where nobody may be listening. Or someone else.
++//  - Emergency calls never go through here.
++//
++// No Android in this file, so all of it is tested. Everything runs on one thread.
++package org.fossify.messages.bridge
++
++import org.fossify.messages.bridge.BridgeNote.Companion.ANSWER
++import org.fossify.messages.bridge.BridgeNote.Companion.DIAL
++import org.fossify.messages.bridge.BridgeNote.Companion.HERE
++import org.fossify.messages.bridge.BridgeNote.Companion.ICE
++import org.fossify.messages.bridge.BridgeNote.Companion.OFFER
++import org.fossify.messages.bridge.BridgeNote.Companion.OVER
++import org.fossify.messages.bridge.BridgeNote.Companion.RING
++import org.fossify.messages.bridge.BridgeNote.Companion.SDP
++import org.fossify.messages.bridge.BridgeNote.Companion.STATE
++import org.fossify.messages.bridge.BridgeNote.Companion.TONE
++import org.fossify.messages.bridge.BridgeNote.Companion.WHO
++import org.json.JSONArray
++import org.json.JSONObject
++
++/** The sound connection of one call. */
++internal interface BridgeLine {
++    /** What the other phone answered, or a new offer from it. */
++    fun remote(sdp: String, offer: Boolean)
++    fun ice(list: JSONArray)
++    fun close()
++}
++
++internal class BridgeCore(private val out: Outside) {
++    interface Outside {
++        /** To these devices, or to all of yours if null. */
++        fun send(to: Set<String>?, note: BridgeNote)
++        /** Starts a connection: with the other phone's [offer], or by making one. */
++        fun open(call: Call, offer: String?): BridgeLine
++        fun later(ms: Long, what: () -> Unit)
++        fun isEmergency(number: String): Boolean
++        fun clock(): Long
++        /** Something to show changed. */
++        fun changed()
++        /** [call] just ended. [Call.why] says how, and [ringing] whether it never got further. */
++        fun ended(call: Call, ringing: Boolean)
++        /** [main] and [partners] should be there after a restart. */
++        fun remember()
++
++        // To the app that works the real calls (HostLink.kt). Only on the main phone.
++        fun take(call: Call)
++        fun dial(call: Call)
++        fun end(call: Call)
++        fun tone(call: Call, key: Char)
++    }
++
++    enum class Stage { RINGING, CONNECTING, DIALING, ACTIVE }
++    enum class Dialed { YES, EMERGENCY, UNSUITABLE, BUSY, NO_MAIN }
++
++    /** [real]: this phone has the real call. */
++    class Call(val id: String, val real: Boolean, val incoming: Boolean, val number: String?, val name: String?, val quiet: Boolean) {
++        var stage = if (incoming) Stage.RINGING else Stage.CONNECTING
++        var peer: String? = null
++        var line: BridgeLine? = null
++        var linked = false
++        var handed = false      // the real call was answered or dialed for the other phone
++        var offered = false
++        var activeSince = 0L
++        var why: String? = null
++        internal var losses = 0
++    }
++
++    var call: Call? = null
++        private set
++    /** Null until we know. */
++    var isMain: Boolean? = null
++        private set
++    /** On the other phone: the main one. */
++    var main: String? = null
++    /** On the main phone: the ones that ring along. */
++    var partners: Set<String> = emptySet()
++
++    private val finished = ArrayDeque<String>()
++
++    // ------------------------------------------------------------------ Finding each other
++
++    fun role(isMain: Boolean) {
++        val before = this.isMain
++        this.isMain = isMain
++        if (before != null && before != isMain) call?.let { finish(it, FAILED, tell = true) }
++        if (isMain) {
++            if (main != null) { main = null; out.remember() }
++            if (partners.isEmpty() || before == false) out.send(null, note(HERE) { put(BridgeNote.ASK, true) })
++        } else if (main == null || before == true) {
++            out.send(null, note(WHO))
++        }
++        if (before != isMain) out.changed()
++    }
++
++    /** The switch went off, or you signed out. */
++    fun stop() {
++        call?.let { finish(it, FAILED, tell = true) }
++        isMain = null
++        main = null
++        partners = emptySet()
++        out.remember()
++    }
++
++    private fun foundMain(device: String) {
++        if (main == device) return
++        main = device
++        out.remember()
++        out.changed()
++    }
++
++    // ------------------------------------------------------------------ Notes from the other phone
++
++    fun receive(notes: List<BridgeNote>) =
++        BridgeNote.current(notes, out.clock()).forEach { if (it.device != null) receive(it, it.device) }
++
++    private fun receive(note: BridgeNote, from: String) {
++        val isMain = isMain ?: return
++        when (note.kind) {
++            WHO -> if (isMain) {
++                if (from !in partners) { partners = partners + from; out.remember() }
++                out.send(setOf(from), note(HERE))
++            }
++            HERE -> if (!isMain) {
++                foundMain(from)
++                if (note.data.optBoolean(BridgeNote.ASK)) out.send(setOf(from), note(WHO))
++            }
++            RING -> if (!isMain) rung(note, from)
++            ANSWER -> if (isMain) answered(note, from)
++            DIAL -> if (isMain) asked(note, from)
++            else -> {
++                val now = call?.takeIf { it.id == note.call && (it.peer == from || (it.stage == Stage.RINGING && from == main)) } ?: return
++                during(now, note)
++            }
++        }
++    }
++
++    private fun during(now: Call, note: BridgeNote) {
++        when (note.kind) {
++            SDP -> if (!now.real) note.text(BridgeNote.SDP_TEXT)?.let { now.line?.remote(it, offer = false) }
++            OFFER -> if (now.real) note.text(BridgeNote.SDP_TEXT)?.let { now.line?.remote(it, offer = true) }
++            ICE -> note.data.optJSONArray(BridgeNote.LIST)?.let { now.line?.ice(it) }
++            STATE -> if (!now.real) state(now, note.text(BridgeNote.NOW))
++            TONE -> note.text(BridgeNote.KEY)?.singleOrNull()?.let { if (now.real && now.handed) out.tone(now, it) }
++            OVER -> when {
++                !now.real -> finish(now, note.text(BridgeNote.WHY) ?: ENDED)
++                now.handed -> { out.end(now); finish(now, ENDED) }
++                now.incoming -> letGo(now)
++                else -> finish(now, ENDED)
++            }
++        }
++    }
++
++    // ------------------------------------------------------------------ Main phone
++
++    /** This phone rings, so the others should too. */
++    fun hostRing(id: String, number: String?, name: String?, quiet: Boolean) {
++        val before = call
++        if (isMain != true || before?.id == id || id in finished) return
++        // Someone calls just before a call that you asked for was placed. You decide what's next.
++        if (before != null) finish(before, BUSY, tell = true)
++        call = Call(id, real = true, incoming = true, number, name, quiet)
++        out.send(partners, note(RING, id) {
++            put(BridgeNote.NUMBER, number)
++            put(BridgeNote.NAME, name)
++            put(BridgeNote.QUIET, quiet)
++        })
++        out.changed()
++    }
++
++    fun hostState(id: String, state: String?, why: String?) {
++        val now = call?.takeIf { it.real && it.id == id } ?: return
++        when (state) {
++            "dialing" -> now.stage = Stage.DIALING
++            "active" -> {
++                now.stage = Stage.ACTIVE
++                now.activeSince = out.clock()
++                val rest = partners - setOfNotNull(now.peer)
++                if (now.incoming && rest.isNotEmpty()) out.send(rest, note(OVER, id) { put(BridgeNote.WHY, ANSWERED) })
++            }
++            "over" -> {
++                finish(now, why ?: ENDED, tell = true)
++                return
++            }
++            else -> return
++        }
++        now.peer?.let { peer -> out.send(setOf(peer), note(STATE, id) { put(BridgeNote.NOW, state) }) }
++        out.changed()
++    }
++
++    /** The app that works the calls stopped. It ends what it was carrying by itself. */
++    fun hostLost() {
++        call?.takeIf { it.real }?.let { finish(it, FAILED, tell = true) }
++    }
++
++    /** You answered on the other phone. The first one gets it. */
++    private fun answered(note: BridgeNote, from: String) {
++        val now = call?.takeIf { it.id == note.call && it.real && it.incoming }
++        val offer = note.text(BridgeNote.SDP_TEXT)
++        when {
++            now == null || offer == null -> refuse(note, from, if (now == null) ENDED else FAILED)
++            now.peer == from -> Unit
++            now.peer != null || now.stage != Stage.RINGING -> refuse(note, from, ANSWERED)
++            else -> connect(now, from, offer)
++        }
++    }
++
++    private fun asked(note: BridgeNote, from: String) {
++        val number = note.text(BridgeNote.NUMBER)
++        val offer = note.text(BridgeNote.SDP_TEXT)
++        when {
++            call?.id == note.call || note.call in finished -> Unit
++            number == null || offer == null || !BridgeNumbers.isOrdinary(number) -> refuse(note, from, FAILED)
++            out.isEmergency(number) -> refuse(note, from, EMERGENCY)
++            call != null -> refuse(note, from, BUSY)
++            else -> {
++                val now = Call(note.call, real = true, incoming = false, number, null, false)
++                call = now
++                connect(now, from, offer)
++                out.changed()
++            }
++        }
++    }
++
++    private fun connect(now: Call, from: String, offer: String) {
++        now.peer = from
++        val line = out.open(now, offer)
++        now.line = line
++        out.later(LINK_MS) {
++            if (now.line === line && !now.handed) {
++                refuse(BridgeNote(ANSWER, now.id), from, FAILED)
++                if (now.incoming) letGo(now) else if (call === now) finish(now, FAILED)
++            }
++        }
++    }
++
++    /** The other phone doesn't want it any more, or can't be reached. This one still rings. */
++    private fun letGo(now: Call) {
++        now.line?.close()
++        now.line = null
++        now.linked = false
++        now.peer = null
++    }
++
++    private fun refuse(note: BridgeNote, from: String, why: String) =
++        out.send(setOf(from), note(OVER, note.call) { put(BridgeNote.WHY, why) })
++
++    // ------------------------------------------------------------------ Other phone
++
++    private fun rung(note: BridgeNote, from: String) {
++        if (call != null || note.call in finished) return
++        foundMain(from)
++        val now = Call(note.call, real = false, incoming = true, note.text(BridgeNote.NUMBER), note.text(BridgeNote.NAME),
++            note.data.optBoolean(BridgeNote.QUIET))
++        call = now
++        out.changed()
++        // In case the main phone vanishes and never says that it stopped.
++        out.later(RING_MS) { if (call === now && now.stage == Stage.RINGING) finish(now, ENDED) }
++    }
++
++    fun answer() {
++        val now = call?.takeIf { !it.real && it.stage == Stage.RINGING } ?: return
++        now.stage = Stage.CONNECTING
++        reach(now)
++    }
++
++    fun dial(id: String, number: String): Dialed {
++        val device = main
++        return when {
++            out.isEmergency(number) -> Dialed.EMERGENCY
++            !BridgeNumbers.isOrdinary(number) -> Dialed.UNSUITABLE
++            call != null -> Dialed.BUSY
++            isMain != false || device == null -> Dialed.NO_MAIN
++            else -> {
++                val now = Call(id, real = false, incoming = false, BridgeNumbers.plain(number), null, false)
++                call = now
++                reach(now)
++                Dialed.YES
++            }
++        }
++    }
++
++    private fun reach(now: Call) {
++        now.peer = main
++        now.line = out.open(now, null)
++        out.changed()
++        out.later(REACH_MS) { if (call === now && now.stage == Stage.CONNECTING) finish(now, FAILED, tell = true) }
++    }
++
++    private fun state(now: Call, state: String?) {
++        when (state) {
++            "dialing" -> if (now.stage == Stage.CONNECTING) now.stage = Stage.DIALING
++            "active" -> if (now.stage != Stage.ACTIVE) {
++                now.stage = Stage.ACTIVE
++                now.activeSince = out.clock()
++            }
++        }
++        out.changed()
++    }
++
++    fun tone(key: Char) {
++        val now = call?.takeIf { !it.real && it.stage == Stage.ACTIVE && key in "0123456789*#" } ?: return
++        now.peer?.let { out.send(setOf(it), note(TONE, now.id) { put(BridgeNote.KEY, key.toString()) }) }
++    }
++
++    /** Declining only stops this phone: the main one goes on ringing. */
++    fun hangUp() {
++        val now = call?.takeIf { !it.real } ?: return
++        finish(now, HERE_ENDED, tell = now.stage != Stage.RINGING)
++    }
++
++    // ------------------------------------------------------------------ From the sound connection
++
++    fun local(now: Call, sdp: String) {
++        if (call !== now) return
++        val peer = now.peer ?: return
++        val kind = when {
++            now.real -> SDP
++            now.offered -> OFFER
++            now.incoming -> ANSWER
++            else -> DIAL
++        }
++        now.offered = true
++        out.send(setOf(peer), note(kind, now.id) {
++            put(BridgeNote.SDP_TEXT, sdp)
++            if (kind == DIAL) put(BridgeNote.NUMBER, now.number)
++        })
++    }
++
++    fun localIce(now: Call, list: JSONArray) {
++        if (call !== now) return
++        now.peer?.let { out.send(setOf(it), note(ICE, now.id) { put(BridgeNote.LIST, list) }) }
++    }
++
++    fun link(now: Call, line: BridgeLine, up: Boolean) {
++        if (call !== now || now.line !== line || now.linked == up) return
++        now.linked = up
++        if (up) {
++            if (now.real && !now.handed) {
++                now.handed = true
++                if (now.incoming) out.take(now) else out.dial(now)
++            }
++        } else {
++            val loss = ++now.losses
++            out.later(LOST_MS) {
++                if (call === now && now.line === line && !now.linked && now.losses == loss) {
++                    if (now.real && now.handed) out.end(now)
++                    finish(now, LOST, tell = true)
++                }
++            }
++        }
++        out.changed()
++    }
++
++    // ------------------------------------------------------------------ The end
++
++    private fun finish(now: Call, why: String, tell: Boolean = false) {
++        if (call !== now) return
++        call = null
++        now.why = why
++        finished.addLast(now.id)
++        if (finished.size > 50) finished.removeFirst()
++        now.line?.close()
++        now.line = null
++        if (tell) {
++            // Everyone who rang has to stop.
++            val to = if (now.real && now.incoming) partners + setOfNotNull(now.peer) else setOfNotNull(now.peer)
++            val word = if (why == HERE_ENDED) ENDED else why
++            if (to.isNotEmpty()) out.send(to, note(OVER, now.id) { put(BridgeNote.WHY, word) })
++        }
++        out.ended(now, ringing = now.stage == Stage.RINGING)
++        out.changed()
++    }
++
++    private fun note(kind: String, call: String = "", fill: JSONObject.() -> Unit = {}) =
++        BridgeNote(kind, call, JSONObject().apply(fill))
++
++    companion object {
++        const val ENDED = "ended"
++        const val ANSWERED = "answered"     // on another phone
++        const val HERE = "here"             // taken over on the main phone
++        const val BUSY = "busy"
++        const val EMERGENCY = "emergency"
++        const val FAILED = "failed"
++        const val LOST = "lost"
++        const val HERE_ENDED = "mine"       // you hung up or declined on this phone
++
++        const val LINK_MS = 12_000L
++        const val REACH_MS = 25_000L
++        const val RING_MS = 70_000L
++        const val LOST_MS = 18_000L
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt
+new file mode 100644
+index 00000000..92d1b977
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt
+@@ -0,0 +1,93 @@
++// SuperAwesomeMagicalMobile: type a number and call it from your main phone's number (D108).
++// Has its own icon on the other phone, only while calls are shared.
++package org.fossify.messages.bridge
++
++import android.content.ComponentName
++import android.content.Context
++import android.content.pm.PackageManager
++import android.os.Bundle
++import android.text.InputType
++import android.view.KeyEvent
++import android.view.ViewGroup.LayoutParams.MATCH_PARENT
++import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
++import android.view.inputmethod.EditorInfo
++import android.widget.Button
++import android.widget.EditText
++import android.widget.LinearLayout
++import android.widget.TextView
++import androidx.appcompat.app.AppCompatActivity
++import org.fossify.messages.R
++import org.fossify.messages.matrix.matchStatusBar
++import org.fossify.messages.matrix.pill
++import org.fossify.messages.matrix.showColumn
++
++class BridgeDialActivity : AppCompatActivity() {
++    private lateinit var number: EditText
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        title = getString(R.string.sama_bridge_dial_title)
++        matchStatusBar()
++        val space = (resources.displayMetrics.density * 16).toInt()
++        number = EditText(this).apply {
++            hint = getString(R.string.sama_bridge_dial_hint)
++            textSize = 24f
++            inputType = InputType.TYPE_CLASS_PHONE
++            imeOptions = EditorInfo.IME_ACTION_GO
++            setText(intent.getStringExtra(NUMBER))
++            setSelection(text.length)
++            setOnEditorActionListener { _, action, event ->
++                val pressed = action == EditorInfo.IME_ACTION_GO || event?.action == KeyEvent.ACTION_DOWN
++                if (pressed) call()
++                pressed
++            }
++        }
++        val go = Button(this).apply {
++            setText(R.string.sama_bridge_dial_go)
++            pill()
++            setOnClickListener { call() }
++        }
++        val about = TextView(this).apply {
++            setText(R.string.sama_bridge_dial_about)
++            textSize = 14f
++        }
++        showColumn(LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(space, space, space, space)
++            val row = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = space / 2 }
++            listOf(number, go, about).forEach { addView(it, row) }
++        })
++        number.requestFocus()
++    }
++
++    override fun onNewIntent(intent: android.content.Intent) {
++        super.onNewIntent(intent)
++        intent.getStringExtra(NUMBER)?.let { number.setText(it); number.setSelection(it.length) }
++    }
++
++    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
++        if (keyCode != KeyEvent.KEYCODE_CALL) return super.onKeyDown(keyCode, event)
++        call()
++        return true
++    }
++
++    private fun call() {
++        val typed = number.text.toString().trim()
++        if (BridgeNumbers.plain(typed).isEmpty()) return
++        // *#06# and the like are for this phone.
++        if (BridgeNumbers.isOrdinary(typed)) BridgeCallActivity.call(this, typed) else BridgeDial.ownDialer(this, typed)
++    }
++
++    companion object {
++        const val NUMBER = "number"
++
++        /** Shows or hides the icon. */
++        fun show(context: Context, on: Boolean) {
++            val name = ComponentName(context, BridgeDialActivity::class.java)
++            val state = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
++            if (context.packageManager.getComponentEnabledSetting(name) != state) {
++                context.packageManager.setComponentEnabledSetting(name, state, PackageManager.DONT_KILL_APP)
++            }
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt
+new file mode 100644
+index 00000000..ccf6cf32
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt
+@@ -0,0 +1,425 @@
++// SuperAwesomeMagicalMobile: "Calls on both phones" (D108), the part that holds it together.
++//
++// It starts with MatrixSyncService and stops with it. BridgeCore decides what happens, on one thread
++// of its own. This passes on its notes (encrypted, through your Matrix account), shows calls, and
++// remembers which phone is which.
++package org.fossify.messages.bridge
++
++import android.app.Notification
++import android.app.NotificationChannel
++import android.app.NotificationManager
++import android.app.PendingIntent
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.SharedPreferences
++import android.media.AudioAttributes
++import android.os.Build
++import android.os.Handler
++import android.os.HandlerThread
++import android.os.Looper
++import android.os.PowerManager
++import android.provider.Settings
++import android.telephony.PhoneNumberUtils
++import android.telephony.TelephonyManager
++import android.util.Log
++import androidx.core.app.NotificationCompat
++import org.fossify.messages.R
++import org.fossify.messages.matrix.MatrixManager
++import org.fossify.messages.matrix.MatrixTokens
++import org.json.JSONObject
++import org.webrtc.PeerConnection
++import java.util.UUID
++import java.util.concurrent.Executors
++
++internal object BridgeManager {
++    private const val TAG = "SamaBridge"
++    private const val KEY_MAIN = "calls_main"           // on the other phone: which one is the main one
++    private const val KEY_PARTNERS = "calls_partners"   // on the main phone: which ones ring along
++    private const val RING_CHANNEL = "sama_bridge_ring"
++    private const val SCREEN_CHANNEL = "sama_bridge_ring_screen"
++    private const val QUIET_CHANNEL = "sama_bridge_quiet"
++    private const val MISSED_CHANNEL = "sama_bridge_missed"
++    private const val RING_ID = 0x5a51
++    private const val MISSED_ID = 0x5a52
++    private const val SERVERS_MS = 3_000L
++    private const val AWAKE_MS = 15_000L
++    private const val LONGEST_CALL_MS = 4 * 60 * 60_000L
++
++    /** What the screens show of a call. */
++    data class Shown(
++        val id: String, val incoming: Boolean, val stage: BridgeCore.Stage, val number: String?, val name: String?,
++        val quiet: Boolean, val linked: Boolean, val activeSince: Long,
++        /** Set once it's over. */
++        val why: String? = null,
++    )
++
++    /** The call you have on this phone, through the main one. */
++    @Volatile
++    var shown: Shown? = null
++        private set
++
++    /** Whether you can call from the main phone's number here. */
++    @Volatile
++    var canDial = false
++        private set
++
++    enum class Role { UNKNOWN, MAIN, ALONE, OTHER }
++
++    @Volatile
++    var role = Role.UNKNOWN
++        private set
++
++    private val screens = Handler(Looper.getMainLooper())
++    /** Called on the main thread. */
++    val listeners = LinkedHashSet<() -> Unit>()
++
++    private val thread by lazy { HandlerThread("sama-bridge").apply { start() }.looper }
++    private val handler by lazy { Handler(thread) }
++    private val letters = Executors.newSingleThreadExecutor()
++    private val network = Executors.newSingleThreadExecutor()
++
++    private var running: Running? = null
++
++    /** Makes it match the switch. Safe to call at any time. */
++    @Synchronized
++    fun update(context: Context) {
++        val on = MatrixManager.takesCalls(context)
++        val now = running
++        if (on == (now != null)) return
++        if (on) {
++            running = Running(context.applicationContext).also { handler.post(it::start) }
++        } else {
++            running = null
++            handler.post(now!!::stop)
++        }
++    }
++
++    /** At every sign-in and sign-out. */
++    fun forget(editor: SharedPreferences.Editor) {
++        editor.remove(KEY_MAIN).remove(KEY_PARTNERS)
++    }
++
++    fun receive(context: Context, notes: List<BridgeNote>) {
++        update(context)
++        run { it.receive(notes) }
++    }
++
++    /** Null means it's off. */
++    @Synchronized
++    private fun run(what: (Running) -> Unit): Unit? {
++        val now = running ?: return null
++        handler.post { what(now) }
++        return Unit
++    }
++
++    fun answer() { run { it.core.answer() } }
++    fun hangUp() { run { it.core.hangUp() } }
++    fun tone(key: Char) { run { it.core.tone(key) } }
++    fun mute(on: Boolean) { run { (it.core.call?.line as? BridgeMedia)?.mute(on) } }
++
++    /** [done] on the main thread. */
++    fun dial(number: String, done: (BridgeCore.Dialed) -> Unit) {
++        run {
++            val result = it.core.dial(UUID.randomUUID().toString(), number)
++            screens.post { done(result) }
++        } ?: done(BridgeCore.Dialed.NO_MAIN)
++    }
++
++    fun isEmergency(context: Context, number: String) = BridgeNumbers.isEmergency(number) {
++        if (Build.VERSION.SDK_INT >= 29) {
++            context.getSystemService(TelephonyManager::class.java).isEmergencyNumber(it)
++        } else {
++            @Suppress("DEPRECATION")
++            PhoneNumberUtils.isLocalEmergencyNumber(context, it)
++        }
++    }
++
++    // ------------------------------------------------------------------ From on to off
++
++    private class Running(private val app: Context) : BridgeCore.Outside {
++        val core = BridgeCore(this)
++        private val host = HostLink(app, handler, core)
++        private var stopped = false
++        private var early = ArrayList<BridgeNote>()
++        private var ringing: String? = null
++        private var servers = emptyList<PeerConnection.IceServer>()
++        private var serversUntil = 0L
++        private val awake = app.getSystemService(PowerManager::class.java)
++            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sama:calls").apply { setReferenceCounted(false) }
++
++        fun start() {
++            val prefs = MatrixManager.prefs(app)
++            core.main = prefs.getString(KEY_MAIN, null)
++            core.partners = prefs.getStringSet(KEY_PARTNERS, null)?.toSet().orEmpty()
++            channels()
++            host.start()
++        }
++
++        fun stop() {
++            core.stop()
++            stopped = true
++            host.stop()
++            changed()
++            if (awake.isHeld) awake.release()
++        }
++
++        fun receive(notes: List<BridgeNote>) {
++            if (stopped) return
++            if (core.call == null) awake.acquire(AWAKE_MS)
++            // The first ones can come before Calls has said whether this is the main phone.
++            if (core.isMain == null) early.addAll(notes) else core.receive(notes)
++        }
++
++        // -------------------------------------------------------------- BridgeCore.Outside
++
++        override fun send(to: Set<String>?, note: BridgeNote) {
++            if (to?.isEmpty() == true) return
++            val at = clock()
++            letters.execute { write(to, note, at, 0) }
++        }
++
++        /** Keeps the order: the next note waits until this one is out, or hopeless. */
++        private fun write(to: Set<String>?, note: BridgeNote, at: Long, before: Int) {
++            val finding = note.kind == BridgeNote.WHO || note.kind == BridgeNote.HERE
++            var problem: Exception?
++            do {
++                try {
++                    // Signed out: nobody left to tell.
++                    val crypto = MatrixManager.crypto(app) ?: return
++                    crypto.sendCall(to, note.write(at))
++                    return
++                } catch (e: Exception) {
++                    problem = e
++                }
++                if (!finding) Thread.sleep(700)
++            } while (!finding && clock() - at < 10_000)
++            Log.w(TAG, "couldn't send \"${note.kind}\"", problem)
++            // These two have time, but the phones don't know each other without them.
++            if (finding) later((30_000L shl before.coerceAtMost(5))) {
++                if (!stopped) letters.execute { write(to, note, clock(), before + 1) }
++            }
++        }
++
++        override fun open(call: BridgeCore.Call, offer: String?): BridgeLine {
++            val media = BridgeMedia(app, handler, core, call, offer)
++            withServers { media.start(it) }
++            // A slow answer mustn't cost the call. At home it works without a relay.
++            later(SERVERS_MS) { media.start(emptyList()) }
++            return media
++        }
++
++        override fun later(ms: Long, what: () -> Unit) {
++            handler.postDelayed({ if (!stopped) what() }, ms)
++        }
++
++        override fun isEmergency(number: String) = isEmergency(app, number)
++
++        override fun clock() = System.currentTimeMillis()
++
++        override fun remember() {
++            MatrixManager.prefs(app).edit()
++                .putString(KEY_MAIN, core.main)
++                .putStringSet(KEY_PARTNERS, core.partners.takeIf { it.isNotEmpty() })
++                .apply()
++        }
++
++        override fun take(call: BridgeCore.Call) {
++            (call.line as? BridgeMedia)?.pipes?.let { host.take(call, it) }
++        }
++
++        override fun dial(call: BridgeCore.Call) {
++            (call.line as? BridgeMedia)?.pipes?.let { host.dial(call, it) }
++        }
++
++        override fun end(call: BridgeCore.Call) = host.end(call)
++
++        override fun tone(call: BridgeCore.Call, key: Char) = host.tone(call, key)
++
++        override fun changed() {
++            if (core.isMain != null && early.isNotEmpty()) {
++                val notes = early
++                early = ArrayList()
++                handler.post { if (!stopped) core.receive(notes) }
++            }
++            val call = core.call
++            if (call != null) {
++                awake.acquire(LONGEST_CALL_MS)
++                // So that answering doesn't have to wait for it.
++                if (call.stage == BridgeCore.Stage.RINGING) withServers { }
++            } else if (awake.isHeld) {
++                awake.acquire(AWAKE_MS)
++            }
++            role = when {
++                stopped || core.isMain == null -> Role.UNKNOWN
++                core.isMain == true -> Role.MAIN
++                core.main == null -> Role.ALONE
++                else -> Role.OTHER
++            }
++            canDial = role == Role.OTHER
++            if (role != Role.UNKNOWN || stopped) BridgeDialActivity.show(app, canDial)
++            shown = call?.takeIf { !it.real }?.let(::show)
++            ring(call)
++            tellScreens()
++        }
++
++        override fun ended(call: BridgeCore.Call, ringing: Boolean) {
++            if (call.real) {
++                // However it ended here, the caller mustn't stay on the line with nobody.
++                if (call.handed) host.end(call)
++                return
++            }
++            last = show(call)
++            if (ringing && call.why == BridgeCore.ENDED) missed(call)
++        }
++
++        private fun show(it: BridgeCore.Call) =
++            Shown(it.id, it.incoming, it.stage, it.number, it.name, it.quiet, it.linked, it.activeSince, it.why)
++
++        // -------------------------------------------------------------- The relay
++
++        /** Your homeserver's TURN servers, with a password that works for a while. */
++        private fun withServers(done: (List<PeerConnection.IceServer>) -> Unit) {
++            if (clock() < serversUntil) {
++                done(servers)
++                return
++            }
++            network.execute {
++                var ttl = 60L
++                val list = try {
++                    val session = MatrixManager.crypto(app)?.session
++                    val answer = session?.let { MatrixTokens.ask(app, it, "GET", "v3/voip/turnServer", null).json } ?: JSONObject()
++                    ttl = answer.optLong("ttl", ttl)
++                    servers(answer)
++                } catch (e: Exception) {
++                    // Many homeservers have none. At home it works without.
++                    Log.i(TAG, "no relay: ${e.message}")
++                    emptyList()
++                }
++                handler.post {
++                    servers = list
++                    serversUntil = clock() + ttl.coerceIn(60, 24 * 3600) * 500      // half of its life
++                    done(list)
++                }
++            }
++        }
++
++        private fun servers(answer: JSONObject): List<PeerConnection.IceServer> {
++            val uris = answer.optJSONArray("uris") ?: return emptyList()
++            return (0 until uris.length()).mapNotNull { i ->
++                runCatching {
++                    PeerConnection.IceServer.builder(uris.getString(i))
++                        .setUsername(answer.optString("username")).setPassword(answer.optString("password"))
++                        .createIceServer()
++                }.getOrNull()
++            }
++        }
++
++        // -------------------------------------------------------------- Ringing
++
++        private val notifications = app.getSystemService(NotificationManager::class.java)
++
++        private fun channels() {
++            notifications.createNotificationChannels(listOf(
++                NotificationChannel(QUIET_CHANNEL, app.getString(R.string.sama_bridge_channel_quiet),
++                    NotificationManager.IMPORTANCE_LOW),
++                NotificationChannel(MISSED_CHANNEL, app.getString(R.string.sama_bridge_channel_missed),
++                    NotificationManager.IMPORTANCE_DEFAULT),
++            ))
++        }
++
++        /**
++         * The channel to ring with. If we open the call screen ourselves ([ownScreen]), it makes sound
++         * but shows no banner: that would only cover the screen.
++         */
++        private fun ringChannel(ownScreen: Boolean): String {
++            val id = if (ownScreen) SCREEN_CHANNEL else RING_CHANNEL
++            notifications.deleteNotificationChannel(if (ownScreen) RING_CHANNEL else SCREEN_CHANNEL)
++            val sound = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
++                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
++            notifications.createNotificationChannel(NotificationChannel(id, app.getString(R.string.sama_bridge_channel_ring),
++                if (ownScreen) NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_HIGH).apply {
++                setSound(Settings.System.DEFAULT_RINGTONE_URI, sound)
++                enableVibration(true)
++                vibrationPattern = longArrayOf(0, 800, 800, 800, 800)
++                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
++            })
++            return id
++        }
++
++        private fun ring(call: BridgeCore.Call?) {
++            val now = call?.takeIf { !it.real && it.stage == BridgeCore.Stage.RINGING }
++            if (ringing == now?.id) return
++            ringing = now?.id
++            if (now == null) {
++                notifications.cancel(RING_ID)
++                return
++            }
++            // While you're using the phone, Android only shows a banner, which keys can't reach. With
++            // the "display over other apps" permission we may open the screen. flip-setup gives it.
++            val ownScreen = !now.quiet && Settings.canDrawOverlays(app)
++            val screen = BridgeCallActivity.intent(app)
++            val open = PendingIntent.getActivity(app, 1, screen, PendingIntent.FLAG_IMMUTABLE)
++            val answer = PendingIntent.getActivity(app, 2, BridgeCallActivity.intent(app).setAction(BridgeCallActivity.ANSWER),
++                PendingIntent.FLAG_IMMUTABLE)
++            val decline = PendingIntent.getBroadcast(app, 3, Intent(app, BridgeHangUpReceiver::class.java),
++                PendingIntent.FLAG_IMMUTABLE)
++            val notification = NotificationCompat.Builder(app, if (now.quiet) QUIET_CHANNEL else ringChannel(ownScreen))
++                .setSmallIcon(R.drawable.ic_messenger)
++                .setContentTitle(title(app, now.name, now.number))
++                .setContentText(app.getString(R.string.sama_bridge_incoming))
++                .setCategory(NotificationCompat.CATEGORY_CALL)
++                .setPriority(if (now.quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
++                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
++                .setOngoing(true)
++                .setContentIntent(open)
++                .addAction(0, app.getString(R.string.sama_bridge_decline), decline)
++                .addAction(0, app.getString(R.string.sama_bridge_answer), answer)
++                .apply { if (!now.quiet && !ownScreen) setFullScreenIntent(open, true) }
++                .build()
++            // Rings on until someone answers.
++            if (!now.quiet) notification.flags = notification.flags or Notification.FLAG_INSISTENT
++            notifications.notify(RING_ID, notification)
++            if (ownScreen) {
++                try {
++                    app.startActivity(screen)
++                } catch (e: RuntimeException) {
++                    Log.w(TAG, "couldn't open the call screen", e)
++                }
++            }
++        }
++
++        private fun missed(call: BridgeCore.Call) {
++            val open = PendingIntent.getActivity(app, 4, Intent(app, BridgeDialActivity::class.java)
++                .putExtra(BridgeDialActivity.NUMBER, call.number),
++                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
++            notifications.notify(call.id, MISSED_ID, NotificationCompat.Builder(app, MISSED_CHANNEL)
++                .setSmallIcon(R.drawable.ic_messenger)
++                .setContentTitle(app.getString(R.string.sama_bridge_missed))
++                .setContentText(title(app, call.name, call.number))
++                .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
++                .setSilent(call.quiet)
++                .setAutoCancel(true)
++                .setContentIntent(open)
++                .build())
++        }
++    }
++
++    /** The last call that ended, so its screen can say how. */
++    @Volatile
++    var last: Shown? = null
++        private set
++
++    private fun tellScreens() {
++        screens.post { listeners.toList().forEach { it() } }
++    }
++
++    fun title(context: Context, name: String?, number: String?): String =
++        name ?: number?.let { PhoneNumberUtils.formatNumber(it, java.util.Locale.getDefault().country) ?: it }
++            ?: context.getString(R.string.sama_bridge_hidden)
++}
++
++/** "Decline" and "Hang up" in the notifications. */
++class BridgeHangUpReceiver : BroadcastReceiver() {
++    override fun onReceive(context: Context, intent: Intent) = BridgeManager.hangUp()
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeMedia.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeMedia.kt
+new file mode 100644
+index 00000000..babb9ef9
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeMedia.kt
+@@ -0,0 +1,346 @@
++// SuperAwesomeMagicalMobile: the sound between your two phones (D108).
++//
++// It goes straight from phone to phone, encrypted (WebRTC). If they can't reach each other, it goes
++// through the relay (TURN server) that your homeserver names, still encrypted. Without one, calls
++// work only where the phones can reach each other, such as on the same Wi-Fi. No other server is
++// asked for help: the usual public ones would learn about your calls.
++//
++// On the other phone this is an ordinary internet call with microphone and earpiece. On the main
++// phone it uses neither: the sound comes from the real call and goes back into it, through Calls.
++package org.fossify.messages.bridge
++
++import android.content.Context
++import android.os.Build
++import android.os.Handler
++import android.os.ParcelFileDescriptor
++import android.system.ErrnoException
++import android.system.Os
++import android.system.OsConstants
++import android.util.Log
++import org.json.JSONArray
++import org.json.JSONObject
++import org.webrtc.AudioTrack
++import org.webrtc.AudioTrackSink
++import org.webrtc.DataChannel
++import org.webrtc.IceCandidate
++import org.webrtc.MediaConstraints
++import org.webrtc.MediaStream
++import org.webrtc.PeerConnection
++import org.webrtc.PeerConnectionFactory
++import org.webrtc.RtpTransceiver
++import org.webrtc.SdpObserver
++import org.webrtc.SessionDescription
++import org.webrtc.audio.JavaAudioDeviceModule
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import java.util.concurrent.locks.LockSupport
++
++/** Everything in here runs on [handler]'s thread, except where it says so. */
++internal class BridgeMedia(
++    private val context: Context,
++    private val handler: Handler,
++    private val core: BridgeCore,
++    private val call: BridgeCore.Call,
++    private val offer: String?,
++) : BridgeLine {
++    /** Only on the main phone. */
++    val pipes = if (call.real) BridgePipes() else null
++
++    private val module: JavaAudioDeviceModule
++    private val factory: PeerConnectionFactory
++    private var peer: PeerConnection? = null
++    private val source by lazy { factory.createAudioSource(sound()) }
++    private val track by lazy { factory.createAudioTrack("voice", source) }
++
++    private var closed = false
++    private var up = false
++    private var remoteKnown = false
++    private val early = ArrayList<Pair<String, Boolean>>()
++    private val waitingIce = ArrayList<IceCandidate>()
++    private var found = JSONArray()
++
++    @Volatile
++    private var hearing: AudioTrack? = null
++    private val sink = pipes?.let { Speak(it.speakIn) }
++    private val microphone = pipes?.let { Hear(it.hearOut) }
++    private val reconnect = Runnable(::findNewWay)
++
++    init {
++        load(context)
++        val builder = JavaAudioDeviceModule.builder(context)
++        if (microphone != null) builder.setInputSampleRate(BridgeAudio.RATE).setAudioBufferCallback(microphone)
++        module = builder.createAudioDeviceModule()
++        if (pipes != null) {
++            // Not the room this phone is in. Neither its microphone nor its speaker has a part in this.
++            module.setAudioRecordEnabled(false)
++            module.setSpeakerMute(true)
++        }
++        factory = PeerConnectionFactory.builder().setAudioDeviceModule(module).createPeerConnectionFactory()
++    }
++
++    // ------------------------------------------------------------------ Making the connection
++
++    fun start(servers: List<PeerConnection.IceServer>) {
++        if (closed || peer != null) return
++        val config = PeerConnection.RTCConfiguration(servers).apply {
++            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
++            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
++            rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
++            tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
++            // Also finds the way over mobile data when you walk out of the Wi-Fi.
++            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
++        }
++        val now = factory.createPeerConnection(config, Watcher())
++        if (now == null) {
++            Log.w(TAG, "couldn't make a connection")
++            return      // BridgeCore gives up by itself after a while
++        }
++        peer = now
++        now.addTrack(track, listOf("call"))
++        if (offer == null) offerAnew() else apply(offer, true)
++        early.forEach { (sdp, isOffer) -> apply(sdp, isOffer) }
++        early.clear()
++    }
++
++    private fun offerAnew() {
++        val now = peer ?: return
++        now.createOffer(Then("offer") { made -> now.setLocalDescription(Then("own offer") { tellLocal(made!!) }, made) }, MediaConstraints())
++    }
++
++    private fun tellLocal(made: SessionDescription) = core.local(call, made.description)
++
++    override fun remote(sdp: String, offer: Boolean) {
++        if (closed) return
++        if (peer == null) early += sdp to offer else apply(sdp, offer)
++    }
++
++    private fun apply(sdp: String, isOffer: Boolean) {
++        val now = peer ?: return
++        val type = if (isOffer) SessionDescription.Type.OFFER else SessionDescription.Type.ANSWER
++        now.setRemoteDescription(Then("the other phone's part") {
++            remoteKnown = true
++            waitingIce.forEach { now.addIceCandidate(it) }
++            waitingIce.clear()
++            if (isOffer) {
++                now.createAnswer(Then("answer") { made ->
++                    now.setLocalDescription(Then("own answer") { tellLocal(made!!) }, made)
++                }, MediaConstraints())
++            }
++        }, SessionDescription(type, sdp))
++    }
++
++    override fun ice(list: JSONArray) {
++        if (closed) return
++        for (i in 0 until list.length()) {
++            val one = list.optJSONObject(i) ?: continue
++            val candidate = IceCandidate(one.optString("mid"), one.optInt("line"), one.optString("sdp"))
++            if (remoteKnown) peer?.addIceCandidate(candidate) else waitingIce += candidate
++        }
++    }
++
++    private fun foundIce(candidate: IceCandidate) {
++        if (found.length() == 0) handler.postDelayed(::tellIce, BATCH_MS)
++        found.put(JSONObject().put("mid", candidate.sdpMid).put("line", candidate.sdpMLineIndex).put("sdp", candidate.sdp))
++    }
++
++    private fun tellIce() {
++        if (closed || found.length() == 0) return
++        // The other phone can only use these once it has our part, which core.local sends.
++        if (!call.real && !call.offered) {
++            handler.postDelayed(::tellIce, BATCH_MS)
++            return
++        }
++        val list = found
++        found = JSONArray()
++        core.localIce(call, list)
++    }
++
++    private fun linked(state: PeerConnection.PeerConnectionState) {
++        when (state) {
++            PeerConnection.PeerConnectionState.CONNECTED -> up = true
++            PeerConnection.PeerConnectionState.DISCONNECTED, PeerConnection.PeerConnectionState.FAILED -> {
++                val before = up
++                up = false
++                // The phone you're holding looks for a new way. The first try may just need a moment.
++                if (!call.real && before) {
++                    handler.removeCallbacks(reconnect)
++                    handler.postDelayed(reconnect, SETTLE_MS)
++                }
++            }
++            else -> return
++        }
++        core.link(call, this, up)
++    }
++
++    private fun findNewWay() {
++        if (closed || up) return
++        Log.i(TAG, "looking for a new way to the other phone")
++        peer?.restartIce()
++        offerAnew()
++        handler.postDelayed(reconnect, RETRY_MS)
++    }
++
++    fun mute(on: Boolean) = module.setMicrophoneMute(on)
++
++    override fun close() {
++        if (closed) return
++        closed = true
++        sink?.let { runCatching { hearing?.removeSink(it) } }
++        peer?.let {
++            it.close()
++            it.dispose()
++            track.dispose()
++            source.dispose()
++        }
++        peer = null
++        factory.dispose()
++        module.release()
++        microphone?.close()
++        pipes?.close()
++    }
++
++    /** The real call was cleaned up by the phone network. More cleaning only harms it. */
++    private fun sound() = MediaConstraints().apply {
++        if (call.real) {
++            listOf("googEchoCancellation", "googAutoGainControl", "googNoiseSuppression", "googHighpassFilter")
++                .forEach { mandatory.add(MediaConstraints.KeyValuePair(it, "false")) }
++        }
++    }
++
++    // ------------------------------------------------------------------ From WebRTC's own threads
++
++    /** Goes on with [next] on our thread if it worked. If not, BridgeCore runs out of patience. */
++    private inner class Then(private val what: String, private val next: (SessionDescription?) -> Unit) : SdpObserver {
++        private fun go(made: SessionDescription?) {
++            handler.post { if (!closed) next(made) }
++        }
++        override fun onCreateSuccess(made: SessionDescription) = go(made)
++        override fun onSetSuccess() = go(null)
++        override fun onCreateFailure(why: String?) { Log.w(TAG, "$what: $why") }
++        override fun onSetFailure(why: String?) { Log.w(TAG, "$what: $why") }
++    }
++
++    private inner class Watcher : PeerConnection.Observer {
++        override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
++            handler.post { if (!closed) linked(state) }
++        }
++
++        override fun onIceCandidate(candidate: IceCandidate) {
++            handler.post { if (!closed) foundIce(candidate) }
++        }
++
++        override fun onTrack(transceiver: RtpTransceiver) {
++            val track = transceiver.receiver.track() as? AudioTrack ?: return
++            if (sink == null || hearing != null) return
++            hearing = track
++            track.addSink(sink)
++        }
++
++        override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
++        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
++        override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
++        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit
++        override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
++        override fun onAddStream(stream: MediaStream) = Unit
++        override fun onRemoveStream(stream: MediaStream) = Unit
++        override fun onDataChannel(channel: DataChannel) = Unit
++        override fun onRenegotiationNeeded() = Unit
++    }
++
++    /** Main phone: what the caller says takes the place of the microphone. On WebRTC's recording thread. */
++    private class Hear(from: ParcelFileDescriptor) : JavaAudioDeviceModule.AudioBufferCallback {
++        private val input = ParcelFileDescriptor.AutoCloseInputStream(from.dup())
++        private val pacer = BridgePacer(10_000_000)
++        private var filling = true
++        private var gone = false
++
++        override fun onBuffer(buffer: ByteBuffer, format: Int, channels: Int, rate: Int, bytes: Int, at: Long): Long {
++            // Nothing else slows this thread down: without a microphone it would spin.
++            val wait = pacer.wait(System.nanoTime())
++            if (wait > 0) LockSupport.parkNanos(wait)
++            val frame = ByteArray(buffer.capacity())
++            if (!gone) {
++                try {
++                    read(frame)
++                } catch (_: java.io.IOException) {
++                    gone = true
++                    runCatching { input.close() }
++                }
++            }
++            buffer.clear()
++            buffer.put(frame)
++            return System.nanoTime()
++        }
++
++        fun close() {
++            runCatching { input.close() }
++        }
++
++        private fun read(frame: ByteArray) {
++            var ready = input.available()
++            if (ready > MAX_FRAMES * frame.size) {
++                // Fell behind. Skip to the present, or the delay would stay for the whole call.
++                var skip = (ready / frame.size - KEEP_FRAMES) * frame.size
++                while (skip > 0) skip -= input.read(ByteArray(minOf(skip, 8192))).coerceAtLeast(1)
++                ready = KEEP_FRAMES * frame.size
++            }
++            // A few at once after a gap, so that small delays don't make it crackle.
++            if (filling && ready < KEEP_FRAMES * frame.size) return
++            filling = ready < frame.size
++            if (filling) return
++            var got = 0
++            while (got < frame.size) {
++                val n = input.read(frame, got, frame.size - got)
++                if (n < 0) throw java.io.IOException("ended")
++                got += n
++            }
++        }
++    }
++
++    /** Main phone: what you say on the other one goes to the caller. On WebRTC's playing thread. */
++    private class Speak(private val to: ParcelFileDescriptor) : AudioTrackSink {
++        init {
++            // If Calls doesn't keep up, leave some out. Never wait. (The main phone is always newer than 30.)
++            if (Build.VERSION.SDK_INT >= 30) Os.fcntlInt(to.fileDescriptor, OsConstants.F_SETFL, OsConstants.O_NONBLOCK)
++        }
++
++        override fun onData(data: ByteBuffer, bits: Int, rate: Int, channels: Int, frames: Int, at: Long) {
++            if (bits != 16) return
++            val from = data.duplicate().order(ByteOrder.nativeOrder())
++            from.clear()
++            val samples = ShortArray(minOf(frames * channels, from.remaining() / 2))
++            from.asShortBuffer().get(samples)
++            val out = BridgeAudio.standard(samples, rate, channels)
++            val bytes = ByteBuffer.allocate(out.size * 2).order(ByteOrder.nativeOrder())
++            bytes.asShortBuffer().put(out)
++            try {
++                Os.write(to.fileDescriptor, bytes)
++            } catch (_: ErrnoException) {
++                // Full, or the call is over.
++            } catch (_: IllegalStateException) {
++                // Just closed.
++            } catch (_: java.io.IOException) {
++                // Just closed.
++            }
++        }
++    }
++
++    companion object {
++        private const val TAG = "SamaBridge"
++        private const val BATCH_MS = 200L
++        private const val SETTLE_MS = 1_500L
++        private const val RETRY_MS = 6_000L
++        private const val MAX_FRAMES = 12
++        private const val KEEP_FRAMES = 3
++        private var loaded = false
++
++        @Synchronized
++        private fun load(context: Context) {
++            if (loaded) return
++            PeerConnectionFactory.initialize(
++                PeerConnectionFactory.InitializationOptions.builder(context.applicationContext).createInitializationOptions()
++            )
++            loaded = true
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeNotes.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeNotes.kt
+new file mode 100644
+index 00000000..b891f7c4
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeNotes.kt
+@@ -0,0 +1,98 @@
++// SuperAwesomeMagicalMobile: what your two phones tell each other about a call (D108).
++// These notes travel through your Matrix account as encrypted device-to-device messages, only
++// between devices you verified. The sound itself never does: see BridgeMedia.kt.
++package org.fossify.messages.bridge
++
++import org.json.JSONObject
++
++/** One note. [device] is the phone it came from, or null for one of ours. */
++internal class BridgeNote(
++    val kind: String,
++    val call: String = "",
++    val data: JSONObject = JSONObject(),
++    val at: Long = 0,
++    val device: String? = null,
++) {
++    fun text(key: String): String? = if (data.isNull(key)) null else data.optString(key).takeIf { it.isNotEmpty() }
++
++    fun write(now: Long): JSONObject = JSONObject(data.toString())
++        .put("v", VERSION).put("kind", kind).put("call", call).put("at", now)
++
++    companion object {
++        const val TYPE = "org.superawesomemagical.call"
++        private const val VERSION = 1
++
++        // Finding each other.
++        const val WHO = "who"       // "I take calls. Which phone is the main one?"
++        const val HERE = "here"     // "I am." ASK: true wants a WHO back
++
++        // From the main phone.
++        const val RING = "ring"     // NUMBER, NAME, QUIET
++        const val SDP = "sdp"       // SDP: the answer to an offer
++        const val STATE = "state"   // NOW: "dialing" or "active"
++
++        // From the other phone. Each brings its half of the sound connection along, to save time.
++        const val ANSWER = "answer" // SDP
++        const val DIAL = "dial"     // NUMBER, SDP
++        const val OFFER = "offer"   // SDP: the connection has to be made again (you left the Wi-Fi)
++        const val TONE = "tone"     // KEY
++
++        // Either way.
++        const val ICE = "ice"       // LIST: addresses to try
++        const val OVER = "over"     // WHY
++
++        const val ASK = "ask"
++        const val NUMBER = "number"
++        const val NAME = "name"
++        const val QUIET = "quiet"
++        const val SDP_TEXT = "sdp"
++        const val NOW = "now"
++        const val KEY = "key"
++        const val LIST = "list"
++        const val WHY = "why"
++
++        /** Older than this, a note is about a call that's gone. The server keeps notes for a phone that was off. */
++        const val MAX_AGE_MS = 45_000L
++
++        fun read(device: String, content: JSONObject): BridgeNote? {
++            if (content.optInt("v") != VERSION) return null
++            val kind = content.optString("kind").takeIf { it.isNotEmpty() } ?: return null
++            return BridgeNote(kind, content.optString("call"), content, content.optLong("at"), device)
++        }
++
++        /** The notes that still matter, in order. A call that began and ended while we were away doesn't ring. */
++        fun current(notes: List<BridgeNote>, now: Long): List<BridgeNote> {
++            val over = notes.filter { it.kind == OVER }.map { it.call }.toSet()
++            return notes.filter {
++                when (it.kind) {
++                    WHO, HERE, OVER -> true
++                    else -> now - it.at <= MAX_AGE_MS && it.call.isNotEmpty() && it.call !in over
++                }
++            }
++        }
++    }
++}
++
++internal object BridgeNumbers {
++    // Android knows the right numbers for the SIM and the country. These count in any case, also
++    // without a SIM or if Android can't say.
++    private val ALWAYS = setOf("911", "112", "999", "000", "110", "118", "119", "08", "933")
++
++    /** Emergency calls never go through the other phone. */
++    fun isEmergency(number: String, android: (String) -> Boolean): Boolean {
++        val digits = plain(number)
++        return digits in ALWAYS || try {
++            android(digits)
++        } catch (_: Exception) {
++            // Not sure, so play it safe: this phone calls by itself.
++            true
++        }
++    }
++
++    /** Only the parts of a number that are dialed. */
++    fun plain(number: String) = number.filter { it.isDigit() || it in "+*#" }
++
++    /** Codes such as *#06# are for the phone they're typed on. */
++    fun isOrdinary(number: String) = Regex("""\+?[0-9]{2,20}""").matches(plain(number)) &&
++        number.none { it.isLetter() }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeService.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeService.kt
+new file mode 100644
+index 00000000..bbbe733f
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeService.kt
+@@ -0,0 +1,131 @@
++// SuperAwesomeMagicalMobile: runs on the other phone while you talk through the main one (D108).
++// Android only lets an app use the microphone with the screen off if it shows that it does.
++package org.fossify.messages.bridge
++
++import android.app.NotificationChannel
++import android.app.NotificationManager
++import android.app.PendingIntent
++import android.app.Service
++import android.content.Context
++import android.content.Intent
++import android.content.pm.ServiceInfo
++import android.media.AudioAttributes
++import android.media.AudioFocusRequest
++import android.media.AudioManager
++import android.media.ToneGenerator
++import android.os.Build
++import android.os.IBinder
++import android.util.Log
++import androidx.core.app.NotificationCompat
++import androidx.core.app.ServiceCompat
++import androidx.core.content.ContextCompat
++import org.fossify.messages.R
++
++class BridgeService : Service() {
++    private val audio by lazy { getSystemService(AudioManager::class.java) }
++    private val focus by lazy {
++        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
++            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
++                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
++            .build()
++    }
++    private val listener = { follow(starting = false) }
++    private var tones: ToneGenerator? = null
++    private var talking = false
++
++    override fun onBind(intent: Intent?): IBinder? = null
++
++    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
++        try {
++            ServiceCompat.startForeground(this, ID, notification(),
++                if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
++        } catch (e: RuntimeException) {
++            Log.w(TAG, "no microphone", e)
++            BridgeManager.hangUp()
++            stopSelf()
++            return START_NOT_STICKY
++        }
++        if (!talking) {
++            talking = true
++            audio.requestAudioFocus(focus)
++            audio.mode = AudioManager.MODE_IN_COMMUNICATION
++            speaker(this, false)
++            BridgeManager.listeners += listener
++        }
++        // BridgeCore works on another thread. Give the call a moment to begin.
++        android.os.Handler(mainLooper).postDelayed(listener, 3_000)
++        follow(starting = true)
++        return START_NOT_STICKY
++    }
++
++    private fun follow(starting: Boolean) {
++        val call = BridgeManager.shown
++        when {
++            call == null || call.stage == BridgeCore.Stage.RINGING -> if (!starting) stopSelf()
++            // The network's own ringing sound doesn't come through before someone answers.
++            call.stage == BridgeCore.Stage.DIALING -> if (tones == null) {
++                tones = runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 70) }.getOrNull()
++                    ?.apply { startTone(ToneGenerator.TONE_SUP_RINGTONE) }
++            }
++            else -> quiet()
++        }
++    }
++
++    private fun quiet() {
++        tones?.release()
++        tones = null
++    }
++
++    override fun onDestroy() {
++        BridgeManager.listeners -= listener
++        quiet()
++        if (talking) {
++            speaker(this, false)
++            audio.mode = AudioManager.MODE_NORMAL
++            audio.abandonAudioFocusRequest(focus)
++        }
++        // Stopped by something else than the end of the call.
++        if (BridgeManager.shown?.stage.let { it != null && it != BridgeCore.Stage.RINGING }) BridgeManager.hangUp()
++        super.onDestroy()
++    }
++
++    private fun notification() = run {
++        getSystemService(NotificationManager::class.java).createNotificationChannel(
++            NotificationChannel(CHANNEL, getString(R.string.sama_bridge_channel_talking), NotificationManager.IMPORTANCE_LOW)
++        )
++        val open = PendingIntent.getActivity(this, 1, BridgeCallActivity.intent(this), PendingIntent.FLAG_IMMUTABLE)
++        val end = PendingIntent.getBroadcast(this, 3, Intent(this, BridgeHangUpReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
++        NotificationCompat.Builder(this, CHANNEL)
++            .setSmallIcon(R.drawable.ic_messenger)
++            .setContentTitle(getString(R.string.sama_bridge_talking))
++            .setCategory(NotificationCompat.CATEGORY_CALL)
++            .setOngoing(true)
++            .setContentIntent(open)
++            .addAction(0, getString(R.string.sama_bridge_hang_up), end)
++            .build()
++    }
++
++    companion object {
++        private const val TAG = "SamaBridge"
++        private const val CHANNEL = "sama_bridge_talking"
++        private const val ID = 0x5a53
++
++        /** From a screen you can see, or Android won't allow the microphone. */
++        fun start(context: Context) =
++            ContextCompat.startForegroundService(context, Intent(context, BridgeService::class.java))
++
++        @Suppress("DEPRECATION")
++        fun speaker(context: Context, on: Boolean) {
++            val audio = context.getSystemService(AudioManager::class.java)
++            if (Build.VERSION.SDK_INT < 31) {
++                audio.isSpeakerphoneOn = on
++            } else if (on) {
++                audio.availableCommunicationDevices
++                    .firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
++                    ?.let(audio::setCommunicationDevice)
++            } else {
++                audio.clearCommunicationDevice()
++            }
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/HostLink.kt b/app/src/main/kotlin/org/fossify/messages/bridge/HostLink.kt
+new file mode 100644
+index 00000000..0a537733
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/HostLink.kt
+@@ -0,0 +1,191 @@
++// SuperAwesomeMagicalMobile: the main phone's link to the app that works the real calls (D108).
++//
++// That app is Calls (SamaCalls), a part of the system. It checks that it's really talking to SAM
++// Messages. The words here are the same as in its Bridge.kt: change them together.
++package org.fossify.messages.bridge
++
++import android.content.ComponentName
++import android.content.Context
++import android.content.Intent
++import android.content.ServiceConnection
++import android.content.pm.ApplicationInfo
++import android.os.Bundle
++import android.os.Handler
++import android.os.IBinder
++import android.os.Message
++import android.os.Messenger
++import android.os.ParcelFileDescriptor
++import android.os.RemoteException
++import android.util.Log
++
++/** Everything in here runs on [handler]'s thread, and so does [core]. */
++internal class HostLink(private val context: Context, private val handler: Handler, private val core: BridgeCore) {
++    private var host: Messenger? = null
++    private var connection: ServiceConnection? = null
++
++    private val news = Messenger(object : Handler(handler.looper) {
++        override fun handleMessage(message: Message) {
++            if (connection != null) receive(message.what, message.data)
++        }
++    })
++
++    fun start() {
++        if (connection != null) return
++        if (!exists(context)) {
++            core.role(false)
++            return
++        }
++        val mine = object : ServiceConnection {
++            // Android calls these on the main thread.
++            override fun onServiceConnected(name: ComponentName, service: IBinder) {
++                handler.post {
++                    if (connection !== this) return@post
++                    host = Messenger(service)
++                    send(HELLO)
++                }
++            }
++
++            // Android connects again by itself.
++            override fun onServiceDisconnected(name: ComponentName) = gone(this, again = false)
++
++            // It was updated, for example. This connection is of no use any more.
++            override fun onBindingDied(name: ComponentName) = gone(this, again = true)
++        }
++        connection = mine
++        val intent = Intent(ACTION).setPackage(PACKAGE)
++        val bound = try {
++            context.bindService(intent, mine, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)
++        } catch (e: SecurityException) {
++            Log.w(TAG, "Calls refused", e)
++            false
++        }
++        if (!bound) {
++            stop()
++            core.role(false)
++        }
++    }
++
++    private fun gone(which: ServiceConnection, again: Boolean) {
++        handler.post {
++            if (connection !== which) return@post
++            host = null
++            core.hostLost()
++            if (again) {
++                stop()
++                handler.postDelayed({ if (core.isMain != null) start() }, AGAIN_MS)
++            }
++        }
++    }
++
++    fun stop() {
++        connection?.let { runCatching { context.unbindService(it) } }
++        connection = null
++        host = null
++    }
++
++    private fun receive(what: Int, data: Bundle) {
++        val id = data.getString(ID)
++        when (what) {
++            SHARE -> core.role(data.getBoolean(ON))
++            RING -> if (id != null) {
++                core.hostRing(id, data.getString(NUMBER), data.getString(NAME), data.getBoolean(QUIET))
++            }
++            STATE -> if (id != null) core.hostState(id, data.getString(NOW), data.getString(WHY))
++        }
++    }
++
++    fun take(call: BridgeCore.Call, sound: BridgePipes) = hand(TAKE, call, sound)
++
++    fun dial(call: BridgeCore.Call, sound: BridgePipes) = hand(DIAL, call, sound)
++
++    fun end(call: BridgeCore.Call) {
++        send(END) { putString(ID, call.id) }
++    }
++
++    fun tone(call: BridgeCore.Call, key: Char) {
++        send(TONE) { putString(ID, call.id); putString(KEY, key.toString()) }
++    }
++
++    private fun hand(what: Int, call: BridgeCore.Call, sound: BridgePipes) {
++        val sent = send(what) {
++            putString(ID, call.id)
++            putString(NUMBER, call.number)
++            putParcelable(HEAR, sound.hearIn)
++            putParcelable(SPEAK, sound.speakOut)
++        }
++        // Calls has its own copies of these two now.
++        sound.handedOver()
++        if (!sent) handler.post { core.hostState(call.id, "over", BridgeCore.FAILED) }
++    }
++
++    private fun send(what: Int, fill: Bundle.() -> Unit = {}): Boolean {
++        val to = host ?: return false
++        return try {
++            to.send(Message.obtain(null, what).apply {
++                replyTo = news
++                data = Bundle().apply(fill)
++            })
++            true
++        } catch (e: RemoteException) {
++            Log.w(TAG, "Calls is gone", e)
++            false
++        }
++    }
++
++    companion object {
++        private const val TAG = "SamaBridge"
++        private const val PACKAGE = "org.superawesomemagical.calls"
++        private const val ACTION = "org.superawesomemagical.calls.action.BRIDGE"
++        const val SETTINGS = "org.superawesomemagical.calls.action.BOTH_PHONES"
++        private const val AGAIN_MS = 2_000L
++
++        private const val HELLO = 1
++        private const val TAKE = 2
++        private const val DIAL = 3
++        private const val END = 4
++        private const val TONE = 5
++        private const val SHARE = 11
++        private const val RING = 12
++        private const val STATE = 13
++
++        private const val ID = "id"
++        private const val NUMBER = "number"
++        private const val NAME = "name"
++        private const val QUIET = "quiet"
++        private const val HEAR = "hear"
++        private const val SPEAK = "speak"
++        private const val KEY = "key"
++        private const val ON = "on"
++        private const val NOW = "now"
++        private const val WHY = "why"
++
++        /** Only the one that's part of the system: it hears your calls. */
++        fun exists(context: Context): Boolean {
++            val service = context.packageManager.resolveService(Intent(ACTION).setPackage(PACKAGE), 0)?.serviceInfo
++            return service != null && service.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0
++        }
++
++        fun settings(): Intent = Intent(SETTINGS).setPackage(PACKAGE)
++    }
++}
++
++/** Two pipes to Calls, one for each direction. */
++internal class BridgePipes {
++    private val hear = ParcelFileDescriptor.createPipe()
++    private val speak = ParcelFileDescriptor.createPipe()
++
++    /** What the caller says: Calls writes to [hearIn], we read from [hearOut]. */
++    val hearOut: ParcelFileDescriptor get() = hear[0]
++    val hearIn: ParcelFileDescriptor get() = hear[1]
++
++    /** What you say: we write to [speakIn], Calls reads from [speakOut]. */
++    val speakOut: ParcelFileDescriptor get() = speak[0]
++    val speakIn: ParcelFileDescriptor get() = speak[1]
++
++    fun handedOver() {
++        runCatching { hearIn.close() }
++        runCatching { speakOut.close() }
++    }
++
++    fun close() = (hear + speak).forEach { runCatching { it.close() } }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/extensions/Activity.kt b/app/src/main/kotlin/org/fossify/messages/extensions/Activity.kt
+index 7652f9bf..e9d40671 100644
+--- a/app/src/main/kotlin/org/fossify/messages/extensions/Activity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/extensions/Activity.kt
+@@ -20,11 +20,18 @@ import org.fossify.commons.helpers.SimpleContactsHelper
+ import org.fossify.commons.helpers.ensureBackgroundThread
+ import org.fossify.commons.models.SimpleContact
+ import org.fossify.messages.activities.ConversationDetailsActivity
++import org.fossify.messages.bridge.BridgeDial
+ import org.fossify.messages.helpers.THREAD_ID
+ import java.util.Locale
+ 
+ fun BaseSimpleActivity.dialNumber(phoneNumber: String, callback: (() -> Unit)? = null) {
+     hideKeyboard()
++    // SuperAwesomeMagicalMobile (D108): from the main phone's number, if you share its calls.
++    if (BridgeDial.offer(this, phoneNumber) { callFromHere(phoneNumber, callback) }) return
++    callFromHere(phoneNumber, callback)
++}
++
++private fun BaseSimpleActivity.callFromHere(phoneNumber: String, callback: (() -> Unit)?) {
+     handlePermission(PERMISSION_CALL_PHONE) {
+         val action = if (it) Intent.ACTION_CALL else Intent.ACTION_DIAL
+         Intent(action).apply {
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+index 0ba92678..70e9d6f1 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+@@ -10,10 +10,13 @@ package org.fossify.messages.matrix
+ 
+ import android.content.Context
+ import android.util.Log
++import org.fossify.messages.bridge.BridgeNote
+ import org.json.JSONArray
+ import org.json.JSONObject
+ import org.matrix.rustcomponents.sdk.crypto.BackupRecoveryKey
++import org.matrix.rustcomponents.sdk.crypto.CryptoStoreException
+ import org.matrix.rustcomponents.sdk.crypto.DecryptionException
++import org.matrix.rustcomponents.sdk.crypto.Device
+ import org.matrix.rustcomponents.sdk.crypto.DeviceLists
+ import org.matrix.rustcomponents.sdk.crypto.EncryptionSettings
+ import org.matrix.rustcomponents.sdk.crypto.EventEncryptionAlgorithm
+@@ -24,9 +27,11 @@ import org.matrix.rustcomponents.sdk.crypto.Request
+ import org.matrix.rustcomponents.sdk.crypto.RequestType
+ import org.matrix.rustcomponents.sdk.crypto.ShieldColor
+ import org.matrix.rustcomponents.sdk.crypto.UserIdentity
++import uniffi.matrix_sdk_crypto.CollectStrategy
+ import uniffi.matrix_sdk_crypto.DecryptionSettings
+ import uniffi.matrix_sdk_crypto.TrustRequirement
+ import java.io.File
++import java.io.IOException
+ import java.security.MessageDigest
+ import java.util.concurrent.atomic.AtomicLong
+ 
+@@ -92,13 +97,16 @@ internal class MatrixCrypto private constructor(
+ 
+     // ------------------------------------------------------------------ Sync
+ 
+-    /** Takes in the key traffic of a /sync answer, then sends whatever that calls for. */
+-    fun receive(sync: JSONObject, nextBatch: String) {
++    /**
++     * Takes in the key traffic of a /sync answer, then sends whatever that calls for. Returns what
++     * your other phones said about calls (D108).
++     */
++    fun receive(sync: JSONObject, nextBatch: String): List<BridgeNote> {
+         val devices = sync.optJSONObject("device_lists")
+         val counts = sync.optJSONObject("device_one_time_keys_count")
+         val result = machine.receiveSyncChanges(
+             // The whole object, not just the list inside it. (An empty list happens to be accepted too.)
+-            events = (sync.optJSONObject("to_device") ?: JSONObject().put("events", JSONArray())).toString(),
++            events = JSONObject().put("events", withoutOpenCallNotes(sync.optJSONObject("to_device"))).toString(),
+             deviceChanges = DeviceLists(strings(devices?.optJSONArray("changed")), strings(devices?.optJSONArray("left"))),
+             keyCounts = counts?.keys()?.asSequence()?.associateWith { counts.optInt(it) }.orEmpty(),
+             unusedFallbackKeys = sync.optJSONArray("device_unused_fallback_key_types")?.let(::strings),
+@@ -106,14 +114,67 @@ internal class MatrixCrypto private constructor(
+             decryptionSettings = trust,
+         )
+         carryRequests()
+-        result.toDeviceEvents.forEach { raw ->
++        return result.toDeviceEvents.mapNotNull { raw ->
+             val event = runCatching { JSONObject(raw) }.getOrNull()
+-            if (event?.optString("type") == "m.secret.send") {
+-                event.optJSONObject("content")?.optString("secret")?.takeIf { it.isNotEmpty() }?.let(::tryBackupKey)
++            when (event?.optString("type")) {
++                "m.secret.send" -> {
++                    event.optJSONObject("content")?.optString("secret")?.takeIf { it.isNotEmpty() }?.let(::tryBackupKey)
++                    null
++                }
++                BridgeNote.TYPE -> callNote(event)
++                else -> null
+             }
+         }
+     }
+ 
++    // ------------------------------------------------------------------ Calls on both phones (D108)
++
++    /**
++     * A note about a call only counts if it was encrypted. The library hands over open ones too, and
++     * those could be from anyone on the server, so they're taken out before it sees them.
++     */
++    private fun withoutOpenCallNotes(toDevice: JSONObject?): JSONArray {
++        val events = toDevice?.optJSONArray("events") ?: return JSONArray()
++        return JSONArray((0 until events.length()).map { events.get(it) }
++            .filterNot { (it as? JSONObject)?.optString("type") == BridgeNote.TYPE })
++    }
++
++    /** And only from another device of yours that your account vouches for. */
++    private fun callNote(event: JSONObject): BridgeNote? {
++        val key = event.optJSONObject("keys")?.optString("ed25519").orEmpty()
++        val from = if (key.isEmpty() || event.optString("sender") != session.userId) null else
++            otherDevices().firstOrNull { it.keys["ed25519:${it.deviceId}"] == key }
++        if (from == null) {
++            Log.w(TAG, "ignored a note about a call from a device you haven't verified")
++            return null
++        }
++        return event.optJSONObject("content")?.let { BridgeNote.read(from.deviceId, it) }
++    }
++
++    private fun otherDevices(): List<Device> = machine.getUserDevices(session.userId, 0u)
++        .filter { it.crossSigningTrusted && it.deviceId != session.deviceId }
++
++    /** Sends a note to these devices of yours, or to all. Only verified ones ever get it. */
++    fun sendCall(to: Set<String>?, content: JSONObject) = synchronized(outgoing) {
++        check(isVerified()) { "this phone isn't verified" }
++        val devices = otherDevices().filter { to == null || it.deviceId in to }
++        if (devices.isEmpty()) return@synchronized
++        machine.getMissingSessions(listOf(session.userId))?.let(::carry)
++        var problem: Exception? = null
++        for (device in devices) {
++            try {
++                val request = machine.createEncryptedToDeviceRequest(session.userId, device.deviceId, BridgeNote.TYPE,
++                    content.toString(), CollectStrategy.ONLY_TRUSTED_DEVICES)
++                if (request != null) carry(request) else problem = IOException("no keys for one of your devices")
++            } catch (e: CryptoStoreException) {
++                // One device without keys mustn't keep the others from ringing.
++                Log.w(TAG, "couldn't write to one of your devices", e)
++                problem = e
++            }
++        }
++        if (devices.size == 1) problem?.let { throw it }
++    }
++
+     private fun strings(array: JSONArray?): List<String> =
+         if (array == null) emptyList() else (0 until array.length()).map { array.getString(it) }
+ 
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index f5a380b2..30554191 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -29,6 +29,7 @@ import androidx.core.app.NotificationCompat
+ import com.klinker.android.send_message.Settings
+ import org.fossify.commons.extensions.notificationManager
+ import org.fossify.messages.R
++import org.fossify.messages.bridge.BridgeManager
+ import org.fossify.messages.extensions.config
+ import org.fossify.messages.extensions.conversationsDB
+ import org.fossify.messages.extensions.getMessages
+@@ -74,6 +75,7 @@ object MatrixManager {
+     private const val KEY_ENCRYPTED = "encrypted_rooms" // rooms known to have encryption switched on
+ 
+     private const val KEY_SEND_REPLIES = "send_replies" // off unless you turn it on
++    private const val KEY_CALLS = "calls"              // calls on both phones (D108): off unless you turn it on
+     private const val KEY_REPLIES_READY = "replies_ready" // false until we know where "now" is
+     private const val KEY_SINCE = "since"              // where the last sync stopped
+     private const val KEY_HANDLED = "handled"          // JSON [ "<fingerprint>" ]: never sent twice
+@@ -139,6 +141,19 @@ object MatrixManager {
+         MatrixSyncService.update(context)
+     }
+ 
++    /** Whether this phone and your other one share calls (D108). Its own switch too. */
++    fun takesCalls(context: Context): Boolean =
++        isVerified(context) && prefs(context).getBoolean(KEY_CALLS, false)
++
++    fun setTakesCalls(context: Context, on: Boolean) {
++        synchronized(syncLock) { prefs(context).edit().putBoolean(KEY_CALLS, on).apply() }
++        cancelWait()
++        MatrixSyncService.update(context)
++    }
++
++    /** Whether something needs the connection to stay open. */
++    fun listens(context: Context): Boolean = sendsReplies(context) || takesCalls(context)
++
+     /** Ends a sync that's waiting for news, so the next one starts with the current settings. */
+     fun cancelWait() {
+         val poll = openPoll ?: return
+@@ -405,8 +420,10 @@ object MatrixManager {
+         val next = sync.optString("next_batch").takeIf { it.isNotEmpty() } ?: return false
+ 
+         val crypto = crypto(app)?.takeIf { it.session == session } ?: return false
+-        crypto.receive(sync, next)
++        val notes = crypto.receive(sync, next)
+         checkStillVerified(app, crypto)
++        // Before any replies: a ringing phone can't wait.
++        if (notes.isNotEmpty() && takesCalls(app)) BridgeManager.receive(app, notes)
+ 
+         val rooms = roomsById(app)
+         val now = System.currentTimeMillis()
+@@ -579,6 +596,7 @@ object MatrixManager {
+             prefs(context).edit().remove(KEY_TOKEN).remove(KEY_SINCE).remove(KEY_VERIFIED).remove(KEY_WAITING)
+                 .also(MatrixOAuth::remove).commit()
+         }
++        BridgeManager.update(context)
+         forgetCrypto(context)
+         alert(context, ALERT_ID, R.string.sama_matrix_ended_title, R.string.sama_matrix_ended_text)
+     }
+@@ -729,6 +747,8 @@ object MatrixManager {
+                 remove(KEY_SINCE).remove(KEY_VERIFIED).remove(KEY_WAITING)
+                 // Texting from Matrix is a fresh choice at every sign-in, never carried over.
+                 remove(KEY_SEND_REPLIES).remove(KEY_REPLIES_READY)
++                // So are calls. Your other phone knows this one by its old sign-in, too.
++                remove(KEY_CALLS).also(BridgeManager::forget)
+                 // After the server ended a session, someone else may be signing in.
+                 if (!sameAccount) remove(KEY_OUTBOX).remove(KEY_ROOMS).remove(KEY_ENCRYPTED).remove(KEY_HANDLED)
+             }.commit()
+@@ -755,6 +775,7 @@ object MatrixManager {
+                 .remove(KEY_TOKEN).remove(KEY_USER_ID).remove(KEY_DEVICE_ID).remove(KEY_ROOMS)
+                 .remove(KEY_SEND_REPLIES).remove(KEY_REPLIES_READY).remove(KEY_SINCE).remove(KEY_HANDLED)
+                 .remove(KEY_VERIFIED).remove(KEY_WAITING).remove(KEY_ENCRYPTED).remove(KEY_OUTBOX)
++                .remove(KEY_CALLS).also(BridgeManager::forget)
+                 .also(MatrixOAuth::remove)
+                 .commit()
+         }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+index 21a0fd02..e8e2feb2 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+@@ -6,8 +6,10 @@
+ // everything except the address.
+ package org.fossify.messages.matrix
+ 
++import android.Manifest
+ import android.content.ActivityNotFoundException
+ import android.content.Intent
++import android.content.pm.PackageManager
+ import android.graphics.Typeface
+ import android.net.Uri
+ import android.os.Bundle
+@@ -27,6 +29,8 @@ import android.widget.Toast
+ import androidx.appcompat.app.AppCompatActivity
+ import androidx.appcompat.widget.SwitchCompat
+ import org.fossify.messages.R
++import org.fossify.messages.bridge.BridgeManager
++import org.fossify.messages.bridge.HostLink
+ 
+ class MatrixSignInActivity : AppCompatActivity() {
+     /** The homeserver you pressed Continue for. Null while you're still typing its address. */
+@@ -43,7 +47,11 @@ class MatrixSignInActivity : AppCompatActivity() {
+     private lateinit var verify: Button
+     private lateinit var replies: SwitchCompat
+     private lateinit var repliesAbout: TextView
++    private lateinit var calls: SwitchCompat
++    private lateinit var callsAbout: TextView
++    private lateinit var callsShare: Button
+     private lateinit var battery: Button
++    private val callsChanged = ::refresh
+     private lateinit var signOut: Button
+ 
+     private val pad by lazy { (resources.displayMetrics.density * 16).toInt() }
+@@ -77,6 +85,12 @@ class MatrixSignInActivity : AppCompatActivity() {
+             }
+         }
+         repliesAbout = label(R.string.sama_matrix_replies_about)
++        calls = SwitchCompat(this).apply {
++            text = getString(R.string.sama_bridge_switch)
++            setOnClickListener { turnCalls(isChecked) }
++        }
++        callsAbout = label(R.string.sama_bridge_about)
++        callsShare = button(getString(R.string.sama_bridge_share)) { startActivity(HostLink.settings()) }
+         battery = button(getString(R.string.sama_matrix_battery)) {
+             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+         }
+@@ -88,7 +102,8 @@ class MatrixSignInActivity : AppCompatActivity() {
+         val root = LinearLayout(this).apply {
+             orientation = LinearLayout.VERTICAL
+             setPadding(pad, pad, pad, pad)
+-            listOf(status, trouble, verify, address, next, options, intro, replies, repliesAbout, battery, signOut)
++            listOf(status, trouble, verify, address, next, options, intro, replies, repliesAbout, calls, callsAbout, callsShare,
++                battery, signOut)
+                 .forEach { addView(it, row) }
+         }
+         // Scrolls, because it's taller than a flip phone's screen.
+@@ -110,6 +125,27 @@ class MatrixSignInActivity : AppCompatActivity() {
+         refresh()
+     }
+ 
++    override fun onStart() {
++        super.onStart()
++        BridgeManager.listeners += callsChanged
++        // In case Android stopped it: this page can be opened without the rest of the app.
++        MatrixSyncService.update(this)
++    }
++
++    override fun onStop() {
++        BridgeManager.listeners -= callsChanged
++        super.onStop()
++    }
++
++    private fun turnCalls(on: Boolean) {
++        MatrixManager.setTakesCalls(this, on)
++        // Better now than while it rings. The main phone doesn't use its microphone for this.
++        if (on && !HostLink.exists(this) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
++            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
++        }
++        refresh()
++    }
++
+     /** Back to the first step. */
+     private fun start(problem: Int? = null) {
+         server = null
+@@ -145,11 +181,22 @@ class MatrixSignInActivity : AppCompatActivity() {
+         show(verify, on && !verified)
+         show(replies, on)
+         show(repliesAbout, on)
++        show(calls, on)
++        show(callsAbout, on)
++        calls.isEnabled = verified
++        calls.isChecked = MatrixManager.takesCalls(this)
++        callsAbout.setText(if (!calls.isChecked) R.string.sama_bridge_about else when (BridgeManager.role) {
++            BridgeManager.Role.MAIN -> R.string.sama_bridge_is_main
++            BridgeManager.Role.OTHER -> R.string.sama_bridge_is_other
++            else -> R.string.sama_bridge_is_alone
++        })
++        // Calls on the main phone has a switch of its own, because it's the one that hears them.
++        show(callsShare, on && calls.isChecked && BridgeManager.role == BridgeManager.Role.ALONE && HostLink.exists(this))
+         show(signOut, on)
+         replies.isEnabled = verified
+         replies.isChecked = MatrixManager.sendsReplies(this)
+         val unrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+-        show(battery, on && replies.isChecked && !unrestricted)
++        show(battery, on && (replies.isChecked || calls.isChecked) && !unrestricted)
+     }
+ 
+     private fun findServer() {
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
+index bb51fb59..65014195 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
+@@ -1,6 +1,6 @@
+ // SuperAwesomeMagicalMobile: sends replies typed in Matrix as texts (D83, stage 1).
+-// Runs only while you're signed in AND "Send my Matrix replies as texts" is on. It keeps one
+-// connection open to your homeserver, so Android requires the quiet notification.
++// Runs only while you're signed in AND "Send my Matrix replies as texts" or "Calls on both phones"
++// (D108) is on. It keeps one connection open to your homeserver, so Android requires the quiet notification.
+ package org.fossify.messages.matrix
+ 
+ import android.app.NotificationChannel
+@@ -20,6 +20,7 @@ import androidx.core.app.NotificationCompat
+ import androidx.core.app.ServiceCompat
+ import androidx.core.content.ContextCompat
+ import org.fossify.messages.R
++import org.fossify.messages.bridge.BridgeManager
+ 
+ class MatrixSyncService : Service() {
+     @Volatile
+@@ -29,7 +30,11 @@ class MatrixSyncService : Service() {
+ 
+     // Back online: try again now instead of waiting out the pause.
+     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+-        override fun onAvailable(network: Network) = synchronized(retryLock) { retryLock.notifyAll() }
++        override fun onAvailable(network: Network) {
++            synchronized(retryLock) { retryLock.notifyAll() }
++            // The open connection may still hang on the network you just left. A call can't wait for that.
++            if (MatrixManager.takesCalls(this@MatrixSyncService)) MatrixManager.cancelWait()
++        }
+     }
+ 
+     override fun onBind(intent: Intent?): IBinder? = null
+@@ -45,7 +50,8 @@ class MatrixSyncService : Service() {
+             this, NOTIFICATION_ID, notification(),
+             if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0
+         )
+-        if (!MatrixManager.sendsReplies(this)) {
++        BridgeManager.update(this)
++        if (!MatrixManager.listens(this)) {
+             stopSelf()
+             return START_NOT_STICKY
+         }
+@@ -69,7 +75,7 @@ class MatrixSyncService : Service() {
+         val wakeLock = getSystemService(PowerManager::class.java)
+             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sama:matrix-replies")
+         var pause = MIN_PAUSE_MS
+-        while (running && MatrixManager.sendsReplies(this)) {
++        while (running && MatrixManager.listens(this)) {
+             val worked = try {
+                 MatrixManager.syncOnce(this, onReplies = {
+                     // Stay awake only while texts are going out.
+@@ -89,7 +95,8 @@ class MatrixSyncService : Service() {
+                 } catch (_: InterruptedException) {
+                     break
+                 }
+-                pause = (pause * 2).coerceAtMost(MAX_PAUSE_MS)
++                // A call only rings for half a minute.
++                pause = (pause * 2).coerceAtMost(if (MatrixManager.takesCalls(this)) CALLS_PAUSE_MS else MAX_PAUSE_MS)
+             }
+         }
+         if (running) stopSelf()
+@@ -101,7 +108,9 @@ class MatrixSyncService : Service() {
+         )
+         NotificationCompat.Builder(this, CHANNEL)
+             .setSmallIcon(R.drawable.ic_messenger)
+-            .setContentTitle(getString(R.string.sama_matrix_replies_running))
++            .setContentTitle(getString(
++                if (MatrixManager.takesCalls(this)) R.string.sama_bridge_running else R.string.sama_matrix_replies_running
++            ))
+             .setContentIntent(
+                 PendingIntent.getActivity(
+                     this, 0, Intent(this, MatrixSignInActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+@@ -118,12 +127,13 @@ class MatrixSyncService : Service() {
+         private const val NOTIFICATION_ID = 0x5a4d
+         private const val MIN_PAUSE_MS = 5_000L
+         private const val MAX_PAUSE_MS = 5 * 60_000L
++        private const val CALLS_PAUSE_MS = 20_000L
+         private const val WAKE_LIMIT_MS = 60_000L
+ 
+         /** Starts or stops the service to match the settings. Safe to call at any time. */
+         fun update(context: Context) {
+             val intent = Intent(context, MatrixSyncService::class.java)
+-            if (MatrixManager.sendsReplies(context)) {
++            if (MatrixManager.listens(context)) {
+                 try {
+                     ContextCompat.startForegroundService(context, intent)
+                 } catch (e: Exception) {
+@@ -132,6 +142,7 @@ class MatrixSyncService : Service() {
+                 }
+             } else {
+                 context.stopService(intent)
++                BridgeManager.update(context)
+             }
+         }
+     }
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 121aca69..6ab18810 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -252,6 +252,49 @@
+     <string name="sama_matrix_pair_refused">The server refused to make a code. QR code sign-in may be turned off there.</string>
+     <string name="sama_matrix_pair_denied">It was refused on the other phone. Nothing changed. You can try again.</string>
+     <string name="sama_matrix_pair_expired">The code is too old now. Try again to get a new one.</string>
++    <string name="sama_bridge_running">Calls and Matrix are on</string>
++    <string name="sama_bridge_switch">Calls on both phones</string>
++    <string name="sama_bridge_about">A call to your main phone also rings on your other phone, and your other phone can call from the main one\'s number. Turn this on here on both phones.\n\nThe main phone must be on and online. Emergency calls never use this: they go out from the phone in your hand.</string>
++    <string name="sama_bridge_is_main">This is your main phone. Its calls also ring on your other phone. For that, this phone has to be on and online.</string>
++    <string name="sama_bridge_is_other">Connected to your main phone. Its calls ring here too. To call from its number, open \"Main number\" in your apps.</string>
++    <string name="sama_bridge_is_alone">Looking for your main phone. On that phone, turn on this switch, and the one in Settings &gt; Connected devices &gt; Calls on both phones.</string>
++    <string name="sama_bridge_share">This is my main phone: share its calls</string>
++    <string name="sama_bridge_channel_ring">Calls from your main phone</string>
++    <string name="sama_bridge_channel_quiet">Calls from unknown numbers</string>
++    <string name="sama_bridge_channel_missed">Missed calls on your main phone</string>
++    <string name="sama_bridge_channel_talking">During a call</string>
++    <string name="sama_bridge_call_title">Main number</string>
++    <string name="sama_bridge_incoming">Calling your main number</string>
++    <string name="sama_bridge_connecting">Reaching your main phone…</string>
++    <string name="sama_bridge_dialing">Ringing…</string>
++    <string name="sama_bridge_talking">Talking through your main phone</string>
++    <string name="sama_bridge_lost">Connection lost. Trying again…</string>
++    <string name="sama_bridge_answer">Answer</string>
++    <string name="sama_bridge_decline">Decline</string>
++    <string name="sama_bridge_hang_up">Hang up</string>
++    <string name="sama_bridge_speaker">Speaker</string>
++    <string name="sama_bridge_speaker_off">Speaker off</string>
++    <string name="sama_bridge_mute">Mute</string>
++    <string name="sama_bridge_unmute">Unmute</string>
++    <string name="sama_bridge_keys">Keys</string>
++    <string name="sama_bridge_hidden">Hidden number</string>
++    <string name="sama_bridge_missed">Missed call</string>
++    <string name="sama_bridge_over">Call ended</string>
++    <string name="sama_bridge_over_answered">Answered on your main phone</string>
++    <string name="sama_bridge_over_here">Continued on your main phone</string>
++    <string name="sama_bridge_over_busy">Your main phone is in another call</string>
++    <string name="sama_bridge_over_failed">Couldn\'t reach your main phone. Is it on and online?</string>
++    <string name="sama_bridge_over_lost">The connection to your main phone broke</string>
++    <string name="sama_bridge_no_main">Your main phone isn\'t connected yet. See Calls on both phones.</string>
++    <string name="sama_bridge_microphone">Without the microphone, nobody can hear you. Allow it in Settings &gt; Apps &gt; SAM Messages.</string>
++    <string name="sama_bridge_no_dialer">This phone has no app for calls</string>
++    <string name="sama_bridge_from">Call from which number?</string>
++    <string name="sama_bridge_from_main">My main number</string>
++    <string name="sama_bridge_from_here">This phone\'s own number</string>
++    <string name="sama_bridge_dial_title">Main number</string>
++    <string name="sama_bridge_dial_hint">Phone number</string>
++    <string name="sama_bridge_dial_go">Call</string>
++    <string name="sama_bridge_dial_about">The other person sees your main phone\'s number. Emergency calls go out from this phone.</string>
+     <string name="sama_sending_as_sms">Sending as SMS</string>
+     <string name="sama_sending_as_mms">Sending as MMS</string>
+     <string name="sama_reply_to_everyone">Reply to everyone</string>
+diff --git a/app/src/test/kotlin/org/fossify/messages/bridge/BridgeCoreTest.kt b/app/src/test/kotlin/org/fossify/messages/bridge/BridgeCoreTest.kt
+new file mode 100644
+index 00000000..61c55226
+--- /dev/null
++++ b/app/src/test/kotlin/org/fossify/messages/bridge/BridgeCoreTest.kt
+@@ -0,0 +1,270 @@
++package org.fossify.messages.bridge
++
++import org.json.JSONArray
++import org.json.JSONObject
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class BridgeCoreTest {
++    /** Two or more phones and the network between them. */
++    private class World {
++        var now = 1_000_000L
++        val phones = LinkedHashMap<String, Phone>()
++        val posts = ArrayDeque<() -> Unit>()
++        val timers = ArrayList<Pair<Long, () -> Unit>>()
++        var soundWorks = true
++        val sent = ArrayList<String>()
++
++        fun phone(name: String) = Phone(this, name).also { phones[name] = it }
++        fun run() { while (posts.isNotEmpty()) posts.removeFirst()() }
++        fun pass(ms: Long) {
++            val until = now + ms
++            while (true) {
++                val next = timers.filter { it.first <= until }.minByOrNull { it.first } ?: break
++                timers.remove(next)
++                now = next.first
++                next.second()
++                run()
++            }
++            now = until
++        }
++    }
++
++    private class Phone(val world: World, val name: String) : BridgeCore.Outside {
++        val core = BridgeCore(this)
++        val host = ArrayList<String>()
++        val ended = ArrayList<String>()
++        val lines = ArrayList<Line>()
++        var hostAnswers = true
++
++        inner class Line(val call: BridgeCore.Call) : BridgeLine {
++            var closed = false
++            override fun remote(sdp: String, offer: Boolean) {
++                if (offer) world.posts.addLast { core.local(call, "sdp-$name") }
++                else if (world.soundWorks) world.phones.values.flatMap { p -> p.lines.map { p to it } }
++                    .filter { !it.second.closed && it.second.call.id == call.id }
++                    .forEach { (p, l) -> world.posts.addLast { p.core.link(l.call, l, true) } }
++            }
++            override fun ice(list: JSONArray) {}
++            override fun close() { closed = true }
++        }
++
++        override fun send(to: Set<String>?, note: BridgeNote) {
++            world.sent += "$name>${to?.sorted()?.joinToString(",") ?: "*"} ${note.kind} ${note.data.optString("why")}".trim()
++            val json = note.write(world.now).toString()
++            world.phones.values.filter { it !== this && (to == null || it.name in to) }.forEach { p ->
++                world.posts.addLast { p.core.receive(listOfNotNull(BridgeNote.read(name, JSONObject(json)))) }
++            }
++        }
++        override fun open(call: BridgeCore.Call, offer: String?): BridgeLine = Line(call).also { line ->
++            lines += line
++            if (offer != null) line.remote(offer, true) else world.posts.addLast { core.local(call, "offer-$name") }
++        }
++        override fun later(ms: Long, what: () -> Unit) { world.timers += (world.now + ms) to what }
++        override fun isEmergency(number: String) = BridgeNumbers.isEmergency(number) { false }
++        override fun clock() = world.now
++        override fun changed() {}
++        override fun ended(call: BridgeCore.Call, ringing: Boolean) { ended += "${call.why}${if (ringing) " ringing" else ""}" }
++        override fun remember() {}
++        override fun take(call: BridgeCore.Call) { host += "take"; if (hostAnswers) world.posts.addLast { core.hostState(call.id, "active", null) } }
++        override fun dial(call: BridgeCore.Call) { host += "dial ${call.number}"; world.posts.addLast { core.hostState(call.id, "dialing", null) } }
++        override fun end(call: BridgeCore.Call) { host += "end" }
++        override fun tone(call: BridgeCore.Call, key: Char) { host += "tone $key" }
++    }
++
++    private fun World.pair(): Pair<Phone, Phone> {
++        val main = phone("main"); val flip = phone("flip")
++        main.core.role(true); run()
++        flip.core.role(false); run()
++        return main to flip
++    }
++
++    @Test
++    fun `phones find each other, whichever is switched on first`() {
++        World().apply {
++            val (main, flip) = pair()
++            assertEquals("main", flip.core.main)
++            assertEquals(setOf("flip"), main.core.partners)
++        }
++        World().apply {
++            val main = phone("main"); val flip = phone("flip")
++            flip.core.role(false); run()
++            assertNull(flip.core.main)
++            main.core.role(true); run()
++            assertEquals("main", flip.core.main)
++            assertEquals(setOf("flip"), main.core.partners)
++            assertTrue("no endless hellos", sent.size < 8)
++        }
++    }
++
++    @Test
++    fun `answering on the other phone connects the sound first, then takes the call`() = World().run {
++        val (main, flip) = pair()
++        main.core.hostRing("c", "5551234567", "Pat", false); run()
++        assertEquals("Pat", flip.core.call?.name)
++        assertEquals(emptyList<String>(), main.host)
++        flip.core.answer(); run()
++        assertEquals(listOf("take"), main.host)
++        assertEquals(BridgeCore.Stage.ACTIVE, flip.core.call?.stage)
++        flip.core.tone('5'); run()
++        assertEquals("tone 5", main.host.last())
++        flip.core.hangUp(); run()
++        assertEquals("end", main.host.last())
++        assertNull(main.core.call); assertNull(flip.core.call)
++        assertTrue(main.lines.all { it.closed } && flip.lines.all { it.closed })
++        // The call app's own "over" comes last and changes nothing.
++        main.core.hostState("c", "over", "ended")
++        assertEquals(1, main.ended.size)
++    }
++
++    @Test
++    fun `without a sound connection the main phone keeps ringing and nothing is answered`() = World().run {
++        val (main, flip) = pair()
++        soundWorks = false
++        main.core.hostRing("c", "5551234567", null, false); run()
++        flip.core.answer(); run()
++        pass(30_000)
++        assertEquals(emptyList<String>(), main.host)
++        assertEquals("c", main.core.call?.id)
++        assertEquals(listOf("failed"), flip.ended)
++        // Picked up on the main phone after all.
++        main.core.hostState("c", "over", "answered"); run()
++        assertNull(main.core.call)
++    }
++
++    @Test
++    fun `no sound connection means nothing is dialed`() = World().run {
++        val (main, flip) = pair()
++        soundWorks = false
++        assertEquals(BridgeCore.Dialed.YES, flip.core.dial("d", "(555) 123-4567")); run()
++        pass(30_000)
++        assertEquals(emptyList<String>(), main.host)
++        assertNull(main.core.call)
++        assertEquals(listOf("failed"), flip.ended)
++    }
++
++    @Test
++    fun `a call from the other phone is placed by the main one`() = World().run {
++        val (main, flip) = pair()
++        flip.core.dial("d", "(555) 123-4567"); run()
++        assertEquals(listOf("dial 5551234567"), main.host)
++        assertEquals(BridgeCore.Stage.DIALING, flip.core.call?.stage)
++        main.core.hostState("d", "active", null); run()
++        assertEquals(BridgeCore.Stage.ACTIVE, flip.core.call?.stage)
++        main.core.hostState("d", "over", "ended"); run()
++        assertEquals(listOf("ended"), flip.ended)
++    }
++
++    @Test
++    fun `emergency calls never leave the phone in your hand`() = World().run {
++        val (main, flip) = pair()
++        sent.clear()
++        listOf("911", "112", "9-1-1", " 999 ").forEach {
++            assertEquals(BridgeCore.Dialed.EMERGENCY, flip.core.dial("e", it))
++        }
++        assertEquals(emptyList<String>(), sent)
++        // Even if the other phone doesn't see it, the main one refuses.
++        main.core.receive(listOf(BridgeNote(BridgeNote.DIAL, "e", JSONObject().put("number", "911").put("sdp", "x"), now, "flip")))
++        assertEquals(listOf("main>flip over emergency"), sent)
++        assertNull(main.core.call)
++    }
++
++    @Test
++    fun `a doubtful number counts as an emergency`() {
++        assertTrue(BridgeNumbers.isEmergency("555") { error("no idea") })
++        assertTrue(!BridgeNumbers.isEmergency("5551234567") { false })
++    }
++
++    @Test
++    fun `the first phone to answer gets the call and the rest stop ringing`() = World().run {
++        val (main, flip) = pair()
++        val tablet = phone("tablet"); tablet.core.role(false); run()
++        main.core.hostRing("c", "5551234567", null, false); run()
++        flip.core.answer(); tablet.core.answer(); run()
++        assertEquals(listOf("take"), main.host)
++        assertEquals(BridgeCore.Stage.ACTIVE, flip.core.call?.stage)
++        assertEquals(listOf("answered"), tablet.ended)
++    }
++
++    @Test
++    fun `answering on the main phone stops the other one`() = World().run {
++        val (main, flip) = pair()
++        main.core.hostRing("c", "5551234567", null, false); run()
++        main.core.hostState("c", "over", "answered"); run()
++        assertEquals(listOf("answered ringing"), flip.ended)
++    }
++
++    @Test
++    fun `declining only stops the phone you declined on`() = World().run {
++        val (main, flip) = pair()
++        main.core.hostRing("c", "5551234567", null, false); run()
++        flip.core.hangUp(); run()
++        assertEquals("c", main.core.call?.id)
++        assertEquals(emptyList<String>(), main.host)
++        // Asked again (the call app reconnected): still declined here.
++        flip.core.receive(listOf(BridgeNote(BridgeNote.RING, "c", JSONObject(), now, "main")))
++        assertNull(flip.core.call)
++    }
++
++    @Test
++    fun `a short gap is fine, a long one ends the call on both sides`() = World().run {
++        val (main, flip) = pair()
++        flip.core.dial("d", "5551234567"); run()
++        main.core.hostState("d", "active", null); run()
++        fun link(up: Boolean) = listOf(main, flip).forEach { p -> p.core.call?.let { p.core.link(it, it.line!!, up) } }
++        link(false); pass(10_000); link(true); pass(10_000)
++        assertEquals("d", flip.core.call?.id)
++        link(false); pass(5_000); link(true); link(false); pass(14_000)
++        assertEquals("the clock started again", "d", flip.core.call?.id)
++        pass(10_000)
++        assertNull(flip.core.call); assertNull(main.core.call)
++        assertEquals("end", main.host.last())
++    }
++
++    @Test
++    fun `old notes and calls that are already over do not ring`() {
++        val ring = BridgeNote(BridgeNote.RING, "c", JSONObject(), at = 1_000, device = "main")
++        val over = BridgeNote(BridgeNote.OVER, "c", JSONObject(), at = 2_000, device = "main")
++        assertEquals(1, BridgeNote.current(listOf(ring), 3_000).size)
++        assertEquals(listOf(over), BridgeNote.current(listOf(ring, over), 3_000))
++        assertEquals(0, BridgeNote.current(listOf(ring), 60_000).size)
++    }
++
++    @Test
++    fun `a ring stops by itself if the main phone vanishes`() = World().run {
++        val (main, flip) = pair()
++        main.core.hostRing("c", "5551234567", null, false); run()
++        phones.remove("main")
++        pass(80_000)
++        assertEquals(listOf("ended ringing"), flip.ended)
++    }
++
++    @Test
++    fun `strangers to a call cannot change it`() = World().run {
++        val (main, flip) = pair()
++        flip.core.dial("d", "5551234567"); run()
++        main.core.receive(listOf(BridgeNote(BridgeNote.OVER, "d", JSONObject(), now, "tablet")))
++        assertEquals("d", main.core.call?.id)
++        main.core.receive(listOf(BridgeNote(BridgeNote.TONE, "d", JSONObject().put("key", "1"), now, "tablet")))
++        assertTrue(main.host.none { it.startsWith("tone") })
++    }
++
++    @Test
++    fun `codes and letters are not sent to the main phone`() {
++        listOf("*#06#", "*72", "1-800-FLOWERS", "5", "").forEach { assertTrue(it, !BridgeNumbers.isOrdinary(it)) }
++        listOf("+1 (555) 123-4567", "5551234567", "211").forEach { assertTrue(it, BridgeNumbers.isOrdinary(it)) }
++    }
++
++    @Test
++    fun `sound keeps its pace and its pitch`() {
++        val pace = BridgePacer(10)
++        assertEquals(listOf(0L, 7L, 14L), listOf(pace.wait(100), pace.wait(103), pace.wait(106)))
++        assertEquals("late, so no rush", listOf(0L, 10L), listOf(pace.wait(500), pace.wait(500)))
++        assertEquals(480, BridgeAudio.standard(ShortArray(160), 16_000, 1).size)
++        assertEquals(480, BridgeAudio.standard(ShortArray(882), 44_100, 2).size)
++        assertEquals(listOf<Short>(0, 50, 100, 100), BridgeAudio.standard(shortArrayOf(0, 100), 24_000, 1).toList())
++        assertEquals(listOf<Short>(15), BridgeAudio.standard(shortArrayOf(10, 20), 48_000, 2).toList())
++    }
++}
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 19e71e4b..78f87db0 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -34,6 +34,8 @@ ez-vcard = "0.12.2"
+ matrix-crypto = "26.12.17"
+ #Drawing the sign-in QR code (SuperAwesomeMagicalMobile)
+ zxing = "3.5.4"
++#Sound between your phones (SuperAwesomeMagicalMobile)
++webrtc = "150.7871.10"
+ [libraries]
+ #AndroidX
+ androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "androidx-constraintlayout" }
+@@ -59,6 +61,7 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
+ #Matrix encryption (SuperAwesomeMagicalMobile)
+ matrix-crypto = { module = "org.matrix.rustcomponents:crypto-android", version.ref = "matrix-crypto" }
+ zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
++webrtc = { module = "io.github.webrtc-sdk:android", version.ref = "webrtc" }
+ [bundles]
+ room = [
+     "androidx-room-ktx",
