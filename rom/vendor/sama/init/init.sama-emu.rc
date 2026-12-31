@@ -1,0 +1,7 @@
+# SuperAwesomeMagicalMobile, emulator builds only (config/sama.mk).
+
+on early-init
+    # The Pixel 7's kernel gives each process 512 GiB of address space (39-bit); the x86_64
+    # emulator gives 128 TiB. Without this limit the emulator passes builds that can't start on
+    # the phone: that's how the first hardened_malloc build bootlooped it (D84).
+    setrlimit as 549755813888 549755813888

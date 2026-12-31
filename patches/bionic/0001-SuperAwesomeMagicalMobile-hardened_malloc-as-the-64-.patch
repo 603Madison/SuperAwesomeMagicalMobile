@@ -1,0 +1,117 @@
+From f270e5221eee0d7d9e673a3ebd36971b63b033ee Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 15:42:48 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: hardened_malloc as the 64-bit
+ allocator (D84)
+
+64-bit libc uses GrapheneOS's hardened_malloc instead of Scudo; 32-bit
+keeps Scudo. Arch-gated in libc/Android.bp via multilib.lib64. No init
+wiring: hardened_malloc initialises lazily on first allocation.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+---
+ libc/Android.bp               | 24 ++++++++++++++++++++++++
+ libc/bionic/malloc_common.cpp | 15 +++++++++++++++
+ libc/bionic/malloc_common.h   | 18 +++++++++++++++++-
+ 3 files changed, 56 insertions(+), 1 deletion(-)
+
+diff --git a/libc/Android.bp b/libc/Android.bp
+index 73cda9a..5d9b66b 100644
+--- a/libc/Android.bp
++++ b/libc/Android.bp
+@@ -65,6 +65,15 @@ bionic_cc_defaults {
+     cflags: libc_common_flags + [
+         "-DUSE_SCUDO",
+     ],
++    // SuperAwesomeMagicalMobile (D84): hardened_malloc on 64-bit, Scudo on 32-bit.
++    multilib: {
++        lib64: {
++            cflags: [
++                "-UUSE_SCUDO",
++                "-DUSE_HARDENED_MALLOC",
++            ],
++        },
++    },
+     asflags: libc_common_flags,
+     conlyflags: ["-std=gnu99"],
+     cppflags: [],
+@@ -194,6 +203,21 @@ cc_defaults {
+         "-DUSE_SCUDO",
+     ],
+     header_libs: ["gwp_asan_headers"],
++    // SuperAwesomeMagicalMobile (D84): hardened_malloc on 64-bit, Scudo on 32-bit.
++    multilib: {
++        lib64: {
++            cflags: [
++                "-UUSE_SCUDO",
++                "-DUSE_HARDENED_MALLOC",
++            ],
++            whole_static_libs: [
++                "libhardened_malloc",
++            ],
++            exclude_static_libs: [
++                "libscudo",
++            ],
++        },
++    },
+     product_variables: {
+         malloc_low_memory: {
+             cflags: ["-UUSE_SCUDO"],
+diff --git a/libc/bionic/malloc_common.cpp b/libc/bionic/malloc_common.cpp
+index 2ae9068..f28e9a4 100644
+--- a/libc/bionic/malloc_common.cpp
++++ b/libc/bionic/malloc_common.cpp
+@@ -47,6 +47,21 @@
+ #include "heap_tagging.h"
+ #include "heap_zero_init.h"
+ #include "malloc_common.h"
++
++// SuperAwesomeMagicalMobile (D84): hardened_malloc doesn't export malloc_info on Android (upstream
++// guards it out, leaving it to the integrator), so provide one. malloc_info is a diagnostic that
++// writes an XML summary; this writes a minimal valid report. The dispatch table's Malloc(malloc_info)
++// and the public malloc_info() both resolve here when hardened_malloc is the allocator (64-bit).
++#if defined(USE_HARDENED_MALLOC)
++extern "C" int h_malloc_info(int, FILE* fp) {
++  if (fp == nullptr) {
++    errno = EINVAL;
++    return -1;
++  }
++  fputs("<malloc version=\"hardened_malloc-1\">\n</malloc>\n", fp);
++  return 0;
++}
++#endif
+ #include "malloc_limit.h"
+ #include "malloc_tagged_pointers.h"
+ 
+diff --git a/libc/bionic/malloc_common.h b/libc/bionic/malloc_common.h
+index 4afcc4a..c74e231 100644
+--- a/libc/bionic/malloc_common.h
++++ b/libc/bionic/malloc_common.h
+@@ -55,7 +55,23 @@ __END_DECLS
+ 
+ #else // __has_feature(hwaddress_sanitizer)
+ 
+-#if defined(USE_SCUDO)
++// SuperAwesomeMagicalMobile (D84): hardened_malloc, GrapheneOS's hardening allocator, on 64-bit
++// (the build defines USE_HARDENED_MALLOC for lib64 and leaves 32-bit on Scudo). H_MALLOC_PREFIX
++// makes h_malloc.h declare the h_-prefixed symbols the library exports, instead of aliasing them
++// to the plain names. hardened_malloc initialises itself lazily on first allocation, so no init
++// wiring is needed here.
++#if defined(USE_HARDENED_MALLOC)
++
++#define H_MALLOC_PREFIX 1
++#include "h_malloc.h"
++#define Malloc(function)  h_ ## function
++// h_malloc.h guards h_malloc_info out on Android (#ifndef __ANDROID__), though the library still
++// exports it; declare it here so the dispatch table can use it (as GrapheneOS's bionic does).
++__BEGIN_DECLS
++int h_malloc_info(int options, FILE* fp);
++__END_DECLS
++
++#elif defined(USE_SCUDO)
+ 
+ #include "scudo.h"
+ #define Malloc(function)  scudo_ ## function
+-- 
+2.56.1
+

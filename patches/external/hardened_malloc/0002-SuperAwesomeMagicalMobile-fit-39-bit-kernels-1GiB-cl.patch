@@ -1,0 +1,51 @@
+From 19a23181448a8b5115c82bc15fe3b82cae5b6124 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 10:53:28 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: fit 39-bit kernels: 1GiB class
+ regions, full-size region table (D84)
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ Android.bp | 6 +++++-
+ h_malloc.c | 7 +++++++
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/Android.bp b/Android.bp
+index b3eae64..8c0448c 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -24,7 +24,11 @@ common_cflags = [
+     "-DREGION_QUARANTINE_QUEUE_LENGTH=1024",
+     "-DREGION_QUARANTINE_SKIP_THRESHOLD=33554432", // 32MiB
+     "-DFREE_SLABS_QUARANTINE_RANDOM_LENGTH=32",
+-    "-DCONFIG_CLASS_REGION_SIZE=34359738368", // 32GiB
++    // SuperAwesomeMagicalMobile (D84): 1GiB, not 32GiB. The allocator reserves 2 x this x 49 size
++    // classes in every process: 98GiB here, ~3TiB upstream. The Pixel 7's kernel gives a process
++    // 512GiB (39-bit), so upstream's value can't start anything. sama-build pixel checks this.
++    "-DCONFIG_CLASS_REGION_SIZE=1073741824", // 1GiB
++    "-DCONFIG_MAX_REGION_TABLE_SIZE=262144",
+     "-DN_ARENA=1",
+     "-DCONFIG_STATS=true",
+     "-DCONFIG_SELF_INIT=false",
+diff --git a/h_malloc.c b/h_malloc.c
+index 4032de4..e7872e7 100644
+--- a/h_malloc.c
++++ b/h_malloc.c
+@@ -949,7 +949,14 @@ struct quarantine_info {
+ };
+ 
+ #define INITIAL_REGION_TABLE_SIZE 128
++// SuperAwesomeMagicalMobile (D84): upstream sizes this table from CLASS_REGION_SIZE. Our class regions
++// are small (39-bit kernels), which would limit a process to ~6,000 live large allocations, so the
++// table keeps the size it has upstream with 32GiB regions. It only costs 12MiB of address space.
++#ifdef CONFIG_MAX_REGION_TABLE_SIZE
++#define MAX_REGION_TABLE_SIZE ((size_t)CONFIG_MAX_REGION_TABLE_SIZE)
++#else
+ #define MAX_REGION_TABLE_SIZE (CLASS_REGION_SIZE / PAGE_SIZE / sizeof(struct region_metadata))
++#endif
+ static_assert(MAX_REGION_TABLE_SIZE >= INITIAL_REGION_TABLE_SIZE,
+     "max region table smaller than initial region table");
+ 
+-- 
+2.56.1
+
