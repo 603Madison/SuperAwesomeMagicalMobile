@@ -1,0 +1,27 @@
+{
+  "comment": "What build/publish-fdroid puts in our F-Droid repo (D122). 'repos': apps taken from our other F-Droid repos, whose signed lists are checked against the pinned fingerprint. 'releases': apps with only GitHub releases, each checked against its pinned signing certificate. 'flip': the flip phone apps this repo builds (build/build-flip).",
+  "repos": [
+    {"name": "SuperAwesomeMagicalMusic", "address": "https://603madison.github.io/SuperAwesomeMagicalMusic/repo",
+     "fingerprint": "ED2C0523BC9120F63952EAE882FA4C0FBD3153967130C0A4ADF1AF98D07B5283"},
+    {"name": "SuperAwesomeMagicalWeather", "address": "https://603madison.github.io/SuperAwesomeMagicalWeather/repo",
+     "fingerprint": "959FA8D3634E3CF7409BA1D5BD1C438FD68B9FC169C47E429E16800FD076DBBF"},
+    {"name": "SuperAwesomeMagicalHealth", "address": "https://603madison.github.io/SuperAwesomeMagicalHealth/fdroid/repo",
+     "fingerprint": "0E7544D531E710F53AA540D01256556AD42A62D7ABDC64CF0424339FFBEBB580"}
+  ],
+  "releases": [
+    {"repo": "603Madison/SuperAwesomeMagicalEmail", "asset": "SuperAwesomeMagicalEmail-v*.apk", "signer": "8de570b22b1ce693bc56e5102b74af57e32952c26ef036e6fa203b7d8721cd2b",
+     "name": "SuperAwesomeMagicalEmail", "summary": "Your family's mailboxes, from your own server", "license": "GPL-3.0-only"},
+    {"repo": "603Madison/SAM-DeviceOrchestrator", "asset": "SuperAwesomeMagicalOrchestrator-v*.apk", "signer": "8686b8721c2d854e211c2265f46adb9a227a640c45cd0b945eeb968e7f37491a",
+     "name": "SuperAwesomeMagicalOrchestrator", "summary": "Your devices, working together", "license": "GPL-3.0-only"}
+  ],
+  "flip": [
+    {"file": "SamaFlipHome.apk", "name": "SAM Home (flip phone)", "license": "Apache-2.0",
+     "summary": "A home screen for flip phones that works with keys"},
+    {"file": "SamaFlipStore.apk", "name": "SAM Store (flip phone)", "license": "Apache-2.0",
+     "summary": "Installs and updates our apps with keys only"},
+    {"file": "SamaFlipWifi.apk", "name": "SAM Wi-Fi (flip phone)", "license": "Apache-2.0",
+     "summary": "Joins free Wi-Fi at shops you allow"},
+    {"file": "SamaMessages.apk", "name": "SAM Messages (flip phone)", "license": "GPL-3.0-only",
+     "summary": "Texts, and your main phone's texts and calls"}
+  ]
+}
