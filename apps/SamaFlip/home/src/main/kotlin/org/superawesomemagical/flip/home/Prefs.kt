@@ -20,6 +20,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("light", false)
         set(v) = sp.edit().putBoolean("light", v).apply()
 
+    /** The picture behind the home screen. */
+    var background: Background
+        get() = Background.of(sp.getString("background", null))
+        set(v) = sp.edit().putString("background", v.id).apply()
+
     var largeText: Boolean
         get() = sp.getBoolean("large", false)
         set(v) = sp.edit().putBoolean("large", v).apply()

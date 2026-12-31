@@ -33,6 +33,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
@@ -84,8 +85,10 @@ class HomeActivity : Activity() {
     }
 
     private fun build() {
-        sam = homeSam(this)
+        val prefs = Prefs(this)
+        sam = prefs.background.sam(this, prefs)
         val p = sam.p
+        val picture = prefs.background.view(this)
         window.statusBarColor = p.bg
         window.navigationBarColor = p.bg
         window.decorView.setBackgroundColor(p.bg)
@@ -126,11 +129,14 @@ class HomeActivity : Activity() {
         val bar = softKeyBar(sam, leftLabel, "Apps", rightLabel)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(p.bg)
+            if (picture == null) setBackgroundColor(p.bg)
             addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(30)))
         }
-        setContentView(root)
+        setContentView(FrameLayout(this).apply {
+            picture?.let { addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+            addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        })
         // TCL feature phones: labels go in TCL's own bottom bar, and ours is hidden.
         if (TclMenuBar.label(this, leftLabel, "Apps", rightLabel)) bar.visibility = View.GONE
     }

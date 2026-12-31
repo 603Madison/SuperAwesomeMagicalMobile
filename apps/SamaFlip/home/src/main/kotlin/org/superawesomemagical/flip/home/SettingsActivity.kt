@@ -51,6 +51,12 @@ class SettingsActivity : Activity() {
         rows += Row("Theme", if (prefs.lightTheme) "Light" else "Dark") {
             prefs.lightTheme = !prefs.lightTheme; rebuild()
         }
+        rows += Row("Home screen background", prefs.background.label) {
+            val choices = Background.entries.map { b ->
+                Row(b.label, icon = b.thumbnail(this)?.let { picture -> { picture } }) { prefs.background = b; rebuild() }
+            }
+            Dialogs.list(this, homeSam(this), "Home screen background", choices)
+        }
         rows += Row("Text size", if (prefs.largeText) "Large" else "Normal") {
             prefs.largeText = !prefs.largeText; rebuild()
         }
