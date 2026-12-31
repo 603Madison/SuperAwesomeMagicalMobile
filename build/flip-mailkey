@@ -10,15 +10,16 @@
 #
 # Why: TCL's system opens its own messaging app before any other app hears about the key, so
 # "Teach a key" can't catch it. Renaming the key in the phone's key list fixes that. It's done as
-# a small Magisk module (sama_mailkey), so the phone's own files stay as they are.
+# a small Magisk module (sama_mailkey), so the phone's own files stay as they are. If another module
+# already replaces the key list, the one line is changed in that module's copy, with a backup.
 # If the keys ever act up:  adb shell su -c 'touch /data/adb/modules/sama_mailkey/disable'
-# and restart the phone. The way to do this comes from https://github.com/neutronscott/flip2/wiki
+# (or that other module's name) and restart the phone. The way to do this comes from https://github.com/neutronscott/flip2/wiki
 set -uo pipefail
 
 mode=apply; offer=1
 case "${1:-}" in
   "") ;; --check) mode=check ;; --undo) mode=undo ;; --report) mode=report ;; --no-restart) offer=0 ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,17p' "$0"; exit 1 ;;
 esac
 
 # This part runs on the phone, as root. It ends with one RESULT line.
@@ -27,9 +28,21 @@ KL=${KL:-/system/usr/keylayout/matrix-keypad.kl}
 MODS=${MODS:-/data/adb/modules}
 M=$MODS/sama_mailkey
 end() { echo "RESULT $*"; exit 0; }
+# good NEW OLD: only the mail key's line may differ. Otherwise the keypad could stop working.
+rest() { grep -vE '^key[[:space:]]+30[[:space:]]' "$1" | md5sum; }
+good() {
+  [ "$(rest "$1")" = "$(rest "$2")" ] && [ "$(wc -l < "$1")" = "$(wc -l < "$2")" ] &&
+    [ "$(grep -cE '^key[[:space:]]+30[[:space:]]+ENVELOPE' "$1")" = 1 ]
+}
 [ "$(id -u)" = 0 ] || end noroot
 [ -d "$MODS" ] || end nomagisk
 if [ "$1" = undo ]; then
+  # Put back the line in another module's key list, if we changed one.
+  for b in "$MODS"/*/matrix-keypad.kl.before-sama; do
+    [ -f "$b" ] || continue
+    cat "$b" > "${b%/*}/system/usr/keylayout/matrix-keypad.kl" && rm -f "$b" && sync && end undone
+    end failed
+  done
   [ -d "$M" ] || end notthere
   rm -rf "$M" && end undone || end failed
 fi
@@ -38,24 +51,35 @@ echo "Magisk modules: $(ls "$MODS" | tr '\n' ' ')"
 line=$(grep -E '^key[[:space:]]+30[[:space:]]' "$KL")
 echo "The mail key now: $line"
 other=$(ls "$MODS"/*/system/usr/keylayout/matrix-keypad.kl 2>/dev/null | grep -v "/sama_mailkey/")
-[ -z "$other" ] || { echo "Another module changes the keys: $other"; end other; }
+[ -z "$other" ] || echo "Another module changes the keys: $other"
 case "$line" in
   *ENVELOPE*) end already ;;
   *MESSENGER*) ;;
   *) end unknown ;;
 esac
+# Only one module can replace the key list. If one already does, change the line in its copy.
+# That's only safe when it's exactly one module and its copy is the one in use.
+if [ -n "$other" ]; then
+  O=${other%/system/usr/keylayout/matrix-keypad.kl}
+  [ "$(echo "$other" | wc -l)" = 1 ] && [ ! -f "$O/disable" ] && [ ! -f "$O/remove" ] &&
+    [ ! -e "$M" ] && cmp -s "$other" "$KL" || end other
+  [ "$1" = check ] && end can
+  b=$O/matrix-keypad.kl.before-sama
+  t=$O/matrix-keypad.kl.new
+  cp "$other" "$b" && cmp -s "$other" "$b" || { rm -f "$b"; end failed; }
+  sed -E '/^key[[:space:]]+30[[:space:]]/s/MESSENGER/ENVELOPE/' "$b" > "$t"
+  if good "$t" "$b" && cat "$t" > "$other" && cmp -s "$t" "$other"; then
+    rm -f "$t"; sync; end done
+  fi
+  cat "$b" > "$other"; rm -f "$t" "$b"; end failed
+fi
 [ -f "$M/system/usr/keylayout/matrix-keypad.kl" ] && [ ! -f "$M/disable" ] && end restart
 [ "$1" = check ] && end can
 rm -rf "$M"
 mkdir -p "$M/system/usr/keylayout" || end failed
 new=$M/system/usr/keylayout/matrix-keypad.kl
 sed -E '/^key[[:space:]]+30[[:space:]]/s/MESSENGER/ENVELOPE/' "$KL" > "$new"
-# Only that one line may differ. Otherwise the keypad could stop working, so take it back.
-rest() { grep -vE '^key[[:space:]]+30[[:space:]]' "$1" | md5sum; }
-if [ "$(rest "$new")" != "$(rest "$KL")" ] || [ "$(wc -l < "$new")" != "$(wc -l < "$KL")" ] ||
-   [ "$(grep -cE '^key[[:space:]]+30[[:space:]]+ENVELOPE' "$new")" != 1 ]; then
-  rm -rf "$M"; end failed
-fi
+good "$new" "$KL" || { rm -rf "$M"; end failed; }
 cat > "$M/module.prop" <<'PROP'
 id=sama_mailkey
 name=SAM mail key
@@ -84,7 +108,7 @@ if [ $mode = report ]; then
   {
     adb shell getprop ro.build.fingerprint
     echo "== key list"; adb shell 'grep -nE "^key[[:space:]]+30[[:space:]]|MESSENGER|ENVELOPE" /system/usr/keylayout/*.kl /vendor/usr/keylayout/*.kl 2>/dev/null'
-    echo "== modules"; adb shell "su -c 'ls /data/adb/modules; cat /data/adb/modules/sama_mailkey/system/usr/keylayout/matrix-keypad.kl | grep -E \"^key[[:space:]]+30[[:space:]]\"'" 2>&1
+    echo "== modules"; adb shell "su -c 'ls /data/adb/modules; cat /data/adb/modules/*/system/usr/keylayout/matrix-keypad.kl | grep -E \"^key[[:space:]]+30[[:space:]]\"'" 2>&1
     echo "== texting app"; adb shell settings get secure sms_default_application
     echo "== key helper"; adb shell settings get secure enabled_accessibility_services
     echo "== messaging apps"; adb shell pm list packages | grep -iE 'mms|messag|sms'
@@ -101,7 +125,7 @@ if [ $mode = report ]; then
 fi
 
 if [ $mode = apply ]; then
-  read -r -p "Rename the mail key with a small Magisk module, so SAM Home can use it? [Y/n] " r
+  read -r -p "Rename the mail key using Magisk, so SAM Home can use it? [Y/n] " r
   [[ $r =~ ^[Nn] ]] && exit 0
 fi
 echo "The phone may ask whether \"Shell\" gets root. Choose Grant (you have about 10 seconds)."
@@ -116,10 +140,10 @@ case "$(echo "$out" | sed -n 's/^RESULT //p' | tail -1)" in
   undone) echo "OK: taken away. The mail key goes back to normal after a restart."; restart=1 ;;
   restart) echo "Already installed, but not active yet. Restart the phone."; restart=1 ;;
   can) echo "This phone can do it. Run ./flip-mailkey to go ahead." ;;
-  already) echo "The mail key is already renamed. If it still opens the wrong app, turn on the key"
-           echo "helper: SAM Home settings -> Key helper." ;;
+  already) echo "The mail key is already renamed. If you haven't restarted the phone since, do that."
+           echo "If it still opens the wrong app, turn on the key helper: SAM Home settings -> Key helper." ;;
   notthere) echo "It wasn't installed. Nothing to undo." ;;
-  other) echo "Stopped, nothing changed: another module already changes the keys. Send me the lines above." ;;
+  other) echo "Stopped, nothing changed: other modules change the keys in a way this can't combine. Send me the lines above." ;;
   unknown) echo "Stopped, nothing changed: this phone names its mail key differently. Send me the lines above." ;;
   nofile) echo "Stopped, nothing changed: this phone has no matrix-keypad key list." ;;
   nomagisk) echo "Stopped, nothing changed: root works, but there's no Magisk module folder." ;;

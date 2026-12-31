@@ -125,6 +125,7 @@ On this phone, TCL's own system most likely takes the mail key before any app he
 
 - `./flip-mailkey --check` only looks and changes nothing.
 - `./flip-mailkey` adds a small Magisk module, `sama_mailkey`, and restarts the phone.
+- If another module already replaces the key list (such as `disable_favorite_contacts_key`), it changes only the mail key's line in that module's copy and keeps a backup. If that module gets updated, run it again.
 - `./flip-mailkey --undo` takes it away.
 
 It copies the phone's own key list and changes that one line. It stops if the key has a different name, or if another module already changes the keys. **Not confirmed on a real phone yet.** Without Magisk there's no fix for now. The idea comes from the [Flip 2 community wiki](https://github.com/neutronscott/flip2/wiki).
