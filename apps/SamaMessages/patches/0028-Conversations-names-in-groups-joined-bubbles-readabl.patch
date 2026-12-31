@@ -1,4 +1,4 @@
-From 7bf4a2ae6be497c17c7e8f1c198ba343bab99f5c Mon Sep 17 00:00:00 2001
+From 63fb3f2c2810018688b354d871a32f71144767ae Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 31 Dec 2026 14:17:52 -0500
 Subject: [PATCH] Conversations: names in groups, joined bubbles, readable
@@ -6,11 +6,13 @@ Subject: [PATCH] Conversations: names in groups, joined bubbles, readable
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
 ---
+ app/build.gradle.kts                          |   2 +
  app/src/main/assets/fonts/Lexend-VF.ttf       | Bin 0 -> 175756 bytes
  app/src/main/assets/licenses/lexend.txt       |  93 ++++++++++++++
  .../main/kotlin/org/fossify/messages/App.kt   |   2 +
  .../messages/activities/ThreadActivity.kt     |  22 +++-
  .../messages/adapters/ThreadAdapter.kt        |  95 ++++++++++----
+ .../org/fossify/messages/helpers/Config.kt    |   3 +-
  .../org/fossify/messages/helpers/Look.kt      | 119 ++++++++++++++++++
  .../fossify/messages/models/ThreadItems.kt    |   2 +-
  .../fossify/messages/views/BubbleTextView.kt  |  27 ++++
@@ -23,7 +25,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  app/src/main/res/values/styles.xml            |   8 ++
  .../org/fossify/messages/helpers/LookTest.kt  |  28 +++++
  gradle/libs.versions.toml                     |   2 +-
- 17 files changed, 414 insertions(+), 51 deletions(-)
+ 19 files changed, 418 insertions(+), 52 deletions(-)
  create mode 100644 app/src/main/assets/fonts/Lexend-VF.ttf
  create mode 100644 app/src/main/assets/licenses/lexend.txt
  create mode 100644 app/src/main/kotlin/org/fossify/messages/helpers/Look.kt
@@ -31,6 +33,19 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  delete mode 100644 app/src/main/res/drawable/item_received_background.xml
  create mode 100644 app/src/test/kotlin/org/fossify/messages/helpers/LookTest.kt
 
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index c0a4e648..ce5427da 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -164,6 +164,8 @@ dependencies {
+     implementation(libs.zxing.core)
+     // SuperAwesomeMagicalMobile: sound between your two phones (WebRTC, BSD)
+     implementation(libs.webrtc)
++    testImplementation("junit:junit:4.13.2")
++    testImplementation("org.json:json:20250517")
+     ksp(libs.androidx.room.compiler)
+     detektPlugins(libs.compose.detekt)
+ }
 diff --git a/app/src/main/assets/fonts/Lexend-VF.ttf b/app/src/main/assets/fonts/Lexend-VF.ttf
 new file mode 100644
 index 0000000000000000000000000000000000000000..f70999106bfa76d48051b73ad7c888573663879c
@@ -2263,6 +2278,20 @@ index 5176a7ee..6200f4b3 100644
              is ThreadError -> oldItem.messageText == (newItem as ThreadError).messageText
              is ThreadSent -> oldItem.delivered == (newItem as ThreadSent).delivered
              is Message -> Message.areContentsTheSame(oldItem, newItem as Message)
+diff --git a/app/src/main/kotlin/org/fossify/messages/helpers/Config.kt b/app/src/main/kotlin/org/fossify/messages/helpers/Config.kt
+index fd33992c..0b3292d5 100644
+--- a/app/src/main/kotlin/org/fossify/messages/helpers/Config.kt
++++ b/app/src/main/kotlin/org/fossify/messages/helpers/Config.kt
+@@ -44,7 +44,8 @@ class Config(context: Context) : BaseConfig(context) {
+             .apply()
+ 
+     var sendGroupMessageMMS: Boolean
+-        get() = prefs.getBoolean(SEND_GROUP_MESSAGE_MMS, false)
++        // SuperAwesomeMagicalMobile: a group is a group unless you say otherwise. Off sends everyone their own text.
++        get() = prefs.getBoolean(SEND_GROUP_MESSAGE_MMS, true)
+         set(sendGroupMessageMMS) = prefs.edit()
+             .putBoolean(SEND_GROUP_MESSAGE_MMS, sendGroupMessageMMS).apply()
+ 
 diff --git a/app/src/main/kotlin/org/fossify/messages/helpers/Look.kt b/app/src/main/kotlin/org/fossify/messages/helpers/Look.kt
 new file mode 100644
 index 00000000..52e7d8ae
