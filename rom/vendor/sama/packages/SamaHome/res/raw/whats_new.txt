@@ -1,5 +1,22 @@
-id: 2026-12-27
+id: 2027-01-release-2
 The short version
+• Type a town or ZIP code in an app and it's found, without Google.
+• The home screen looks a little different. You can switch that off at the bottom of this page.
+• SAM Messages works better with your other phone.
+
+What you'll notice
+• Home screen: the icons at the bottom sit on a rounded panel, and the search in the app list has a purple icon.
+• Finding places: the list of towns and ZIP codes is on the phone, so nobody sees what you look for. Street addresses don't work.
+
+Texts and calls on both phones (off until you set it up)
+• Texts from my main phone: your other phone shows this phone's texts, and answers from this phone's number. Group texts and pictures don't work there yet.
+• Verifying is easier: pick the device to compare emoji with, or type your recovery key.
+• Reactions show as a small badge on the message.
+
+Google's apps, if you want them
+• You can keep them in Android's Private Space, away from everything else. The switch "Allow Google Play services" in App info now works there too.
+
+From the update of 27 December
 • From now on, updates install on the phone itself again, without a cable.
 • A few things look different. You can switch the new looks off at the bottom of this page.
 • Most of the new features stay off until you turn them on.
