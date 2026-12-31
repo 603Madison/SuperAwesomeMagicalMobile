@@ -1,0 +1,180 @@
+From 7bb5ee6afbcbebfc42d872ff3a739a22fbb0f2f6 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 27 Dec 2026 17:22:17 -0500
+Subject: [PATCH 17/19] Matrix copies say who wrote them
+
+Element showed every copy as written by you, because your own account writes
+both sides. Now a received text reads "Name: text" (their number if they aren't
+a contact, the sender in a group) and one you sent reads "You: text", with the
+name in bold. The plain text, sender and time also go with each copy, for your
+other phone to read.
+---
+ .../fossify/messages/matrix/MatrixCopies.kt   |  5 ++-
+ .../fossify/messages/matrix/MatrixManager.kt  | 43 ++++++++++++++-----
+ .../org/fossify/messages/matrix/MatrixMms.kt  | 15 +++----
+ app/src/main/res/values/strings.xml           |  1 +
+ 4 files changed, 43 insertions(+), 21 deletions(-)
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
+index ef176f08..f362d59a 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
+@@ -17,6 +17,8 @@ internal data class MatrixCopy(
+     val file: MatrixFile? = null,
+     /** How often sending [file] went wrong. A file that never works mustn't hold up the texts after it. */
+     val tries: Int = 0,
++    /** Who wrote an incoming text: their number. Empty for your own, and for older copies. */
++    val from: String = "",
+ ) {
+     /** Both, because the tries can be used up quickly while the server has a problem. */
+     fun isHopeless(now: Long) = tries >= MAX_TRIES && now - at > MAX_WAIT_MS
+@@ -39,7 +41,7 @@ internal object MatrixCopies {
+             MatrixCopy(one.getString("id"), one.getString("address"), one.getString("direction"),
+                 one.getString("text"), one.getLong("at"),
+                 one.optJSONObject("file")?.let { file -> MatrixFile(file.getString("uri"), file.getString("mime"), file.getString("name")) },
+-                one.optInt("tries"))
++                one.optInt("tries"), one.optString("from"))
+         }
+     }
+ 
+@@ -49,6 +51,7 @@ internal object MatrixCopies {
+             .put("text", it.text).put("at", it.at).apply {
+                 it.file?.let { file -> put("file", JSONObject().put("uri", file.uri).put("mime", file.mime).put("name", file.name)) }
+                 if (it.tries > 0) put("tries", it.tries)
++                if (it.from.isNotEmpty()) put("from", it.from)
+             }
+     }).toString()
+ }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index 9aeb1f7e..806390d9 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -23,6 +23,7 @@ import android.content.Context
+ import android.content.Intent
+ import android.net.Uri
+ import android.telephony.PhoneNumberUtils
++import android.text.TextUtils
+ import android.text.format.DateUtils
+ import android.util.Log
+ import androidx.core.app.NotificationCompat
+@@ -33,6 +34,7 @@ import org.fossify.messages.bridge.BridgeManager
+ import org.fossify.messages.extensions.config
+ import org.fossify.messages.extensions.conversationsDB
+ import org.fossify.messages.extensions.getMessages
++import org.fossify.messages.extensions.getNameAndPhotoFromPhoneNumber
+ import org.fossify.messages.extensions.getThreadId
+ import org.fossify.messages.extensions.markThreadMessagesRead
+ import org.fossify.messages.extensions.messagesDB
+@@ -232,20 +234,22 @@ object MatrixManager {
+     fun noteSendFailed(context: Context, address: String) =
+         enqueue(context, address, MatrixCopies.STATUS, context.getString(R.string.sama_matrix_note_failed))
+ 
+-    // Your own account mirrors both sides, so mark the direction: an incoming text is shown as-is,
+-    // your reply is prefixed so you can tell them apart in Element.
++    // Your own account writes both sides, so each copy says who wrote it when it's sent (see label()).
+     private fun mirror(context: Context, address: String, body: String, incoming: Boolean) =
+-        if (incoming) enqueue(context, address, "incoming", body) else enqueue(context, address, "outgoing", "↩ $body")
++        if (incoming) enqueue(context, address, "incoming", listOf(body to null), from = address)
++        else enqueue(context, address, "outgoing", listOf(body to null))
+ 
+     private fun enqueue(context: Context, address: String, direction: String, text: String) =
+         enqueue(context, address, direction, listOf(text to null))
+ 
+     /** Writes copies down, then tries to deliver them. If that fails, MatrixOutboxJob tries again. */
+-    internal fun enqueue(context: Context, address: String, direction: String, parts: List<Pair<String, MatrixFile?>>) {
++    internal fun enqueue(
++        context: Context, address: String, direction: String, parts: List<Pair<String, MatrixFile?>>, from: String = "",
++    ) {
+         if (address.isBlank() || parts.isEmpty()) return
+         val app = context.applicationContext
+         val now = System.currentTimeMillis()
+-        val new = parts.map { (text, file) -> MatrixCopy("sama-${UUID.randomUUID()}", address, direction, text, now, file) }
++        val new = parts.map { (text, file) -> MatrixCopy("sama-${UUID.randomUUID()}", address, direction, text, now, file, from = from) }
+         synchronized(syncLock) {
+             if (!keepsCopies(app)) return
+             saveCopies(app, copies(app) + new)
+@@ -318,15 +322,34 @@ object MatrixManager {
+         fun dated(text: String) = if (System.currentTimeMillis() - copy.at < LATE_COPY_MS) text else
+             context.getString(R.string.sama_matrix_late_copy, text, DateUtils.formatDateTime(context, copy.at,
+                 DateUtils.FORMAT_SHOW_TIME or if (DateUtils.isToday(copy.at)) 0 else DateUtils.FORMAT_SHOW_DATE)).trim()
+-        val marker = JSONObject().put("direction", copy.direction)
+-        if (!status) marker.put("address", copy.address)
++        // The plain text, sender and time too: your other phone puts the text in its own inbox from these.
++        val marker = JSONObject().put("direction", copy.direction).put("at", copy.at)
++        if (!status) marker.put("address", copy.address).put("text", copy.text)
++        if (copy.from.isNotEmpty()) marker.put("from", copy.from)
++        val label = if (status) null else label(context, copy)
++        fun labelled(text: String) = if (label == null || text.isBlank()) text else "$label: $text"
+         val content = copy.file?.let { file ->
+-            uploaded(context, copy, file, dated(copy.text)) ?: JSONObject().put("msgtype", "m.text")
+-                .put("body", dated("${copy.text} ${context.getString(R.string.sama_matrix_file_not_copied, file.name)}".trim()))
+-        } ?: JSONObject().put("msgtype", if (status) "m.notice" else "m.text").put("body", dated(copy.text))
++            // A picture without words still says who sent it.
++            uploaded(context, copy, file, dated(if (copy.text.isBlank()) label.orEmpty() else labelled(copy.text))) ?: JSONObject().put("msgtype", "m.text")
++                .put("body", dated(labelled("${copy.text} ${context.getString(R.string.sama_matrix_file_not_copied, file.name)}".trim())))
++        } ?: JSONObject().put("msgtype", if (status) "m.notice" else "m.text").put("body", dated(labelled(copy.text))).apply {
++            // Element shows the name in bold.
++            if (label != null) put("format", "org.matrix.custom.html").put("formatted_body",
++                dated("<b>${TextUtils.htmlEncode(label)}:</b> ${TextUtils.htmlEncode(copy.text).replace("\n", "<br>")}"))
++        }
+         send(context, roomId, content.put(MatrixReplies.MARKER, marker), copy.id)
+     }
+ 
++    /**
++     * Who wrote it, as Element shows it: "You", or the contact's name (their number if they aren't a
++     * contact). Older copies still in the queue start with "↩" instead and keep it.
++     */
++    private fun label(context: Context, copy: MatrixCopy): String? = when {
++        copy.text.startsWith("↩") -> null
++        copy.direction == "outgoing" -> context.getString(R.string.sama_matrix_label_you)
++        else -> context.getNameAndPhotoFromPhoneNumber(copy.from.ifEmpty { copy.address }).name
++    }
++
+     /** The message for a file, or null if it can't be copied. Throws if it should be tried again later. */
+     private fun uploaded(context: Context, copy: MatrixCopy, file: MatrixFile, caption: String): JSONObject? {
+         if (copy.isHopeless(System.currentTimeMillis())) return null
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt
+index e7ff5722..c6aff1a9 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt
+@@ -48,20 +48,15 @@ object MatrixMms {
+     private fun mirror(context: Context, message: Message, incoming: Boolean) {
+         if (!MatrixManager.isEnabled(context)) return
+         val room = room(message)
+-        // In a group, say who wrote it.
+-        val sender = message.senderName.ifBlank { message.senderPhoneNumber }
+-        val caption = if (!incoming) "↩" else if (MatrixPeople.isGroup(room)) sender else ""
++        // Who wrote it goes with the copy; Element shows it as a name (MatrixManager.label).
++        val sender = if (incoming) message.senderPhoneNumber.ifBlank { room } else ""
+         val files = message.attachment?.attachments.orEmpty().map {
+             val mime = MatrixFiles.mime(it.mimetype)
+             MatrixFile(it.uriString, mime, MatrixFiles.name(it.filename, mime, MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)))
+         }
+-        val text = when {
+-            message.body.isBlank() -> null
+-            !incoming -> "↩ ${message.body}"
+-            caption.isNotEmpty() -> "$caption: ${message.body}"
+-            else -> message.body
+-        }
+-        MatrixManager.enqueue(context, room, if (incoming) "incoming" else "outgoing", files.map { caption to it } + listOfNotNull(text?.let { it to null }))
++        val text = message.body.takeIf { it.isNotBlank() }
++        MatrixManager.enqueue(context, room, if (incoming) "incoming" else "outgoing",
++            files.map { "" to it } + listOfNotNull(text?.let { it to null }), from = sender)
+     }
+ 
+     /** What sending a file came to. */
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 1756f432..33a77382 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -247,6 +247,7 @@
+     <string name="sama_matrix_ended_title">Matrix sync stopped</string>
+     <string name="sama_matrix_ended_text">Your homeserver signed this phone out. Texts still work. Tap to sign in again.</string>
+     <string name="sama_matrix_note_failed">⚠ That text didn\'t send. Open SAM Messages on the phone to try again.</string>
++    <string name="sama_matrix_label_you">You</string>
+     <string name="sama_matrix_late_copy">%1$s\n\n🕒 %2$s (copied late)</string>
+     <string name="sama_matrix_file_not_copied">📎 %1$s couldn\'t be copied. If you didn\'t delete it, it\'s still in SAM Messages on the phone.</string>
+     <string name="sama_matrix_note_late">⚠ Not sent: \"%1$s\" waited more than an hour because the phone was offline. Send it again if you still want to.</string>
+-- 
+2.56.1
+

@@ -12,13 +12,18 @@ import android.provider.Settings
  * update until the person turns them on.
  */
 object LookChanges {
-    /** One change you can see, with the Settings.Secure switch (1 or not set: on) that undoes it. */
-    class Change(val id: String, val title: Int, val setting: String)
+    /**
+     * One change you can see, with the Settings.Secure switch (1 or not set: on) that undoes it.
+     * [onlyHere]: no other page has this switch, so What's new always shows it.
+     */
+    class Change(val id: String, val title: Int, val setting: String, val onlyHere: Boolean = false)
 
     /** Add a line whenever an update changes something people see without asking for it. */
     private val ALL = listOf(
         Change("next-up", R.string.look_change_next_up, NextUp.SETTING),
         Change("lock-screen-weather", R.string.look_change_weather, WeatherGlance.SETTING),
+        // Read by SettingExplanations.java in Settings and LineageParts (D99).
+        Change("explain-button", R.string.look_change_explain, "sama_explain_button", onlyHere = true),
     )
 
     private const val KEY_KNOWN = "looks_known"
@@ -53,9 +58,9 @@ object LookChanges {
         return plan.show.size
     }
 
-    /** The changes that came with the last update that had any. */
+    /** The changes that came with the last update that had any, and those with no other page. */
     fun shown(context: Context): List<Change> {
         val ids = prefs(context).getStringSet(KEY_SHOWN, null).orEmpty()
-        return ALL.filter { it.id in ids }
+        return ALL.filter { it.onlyHere || it.id in ids }
     }
 }

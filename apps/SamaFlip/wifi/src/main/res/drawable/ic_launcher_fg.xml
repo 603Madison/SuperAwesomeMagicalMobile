@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile. SPDX-License-Identifier: Apache-2.0 -->
+<!-- Wi-Fi waves, even stroke weight (D24), white on SAM purple. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M33,49 Q54,31 75,49 M41,58 Q54,47 67,58" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,64 a4.5,4.5 0 1 0 0.01,0 Z" />
+</vector>

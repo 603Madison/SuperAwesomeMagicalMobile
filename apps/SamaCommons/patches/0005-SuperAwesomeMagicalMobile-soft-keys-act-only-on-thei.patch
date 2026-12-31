@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Tue, 22 Dec 2026 12:52:06 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: soft keys act only on their own
+ press (D85)
+
+The release of the key press that opened the app was treated as a new
+press, so SAM Messages opened with its menu showing.
+---
+ .../kotlin/org/fossify/commons/helpers/KeypadSupport.kt  | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt b/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt
+index eb79e0045..b785c7220 100644
+--- a/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt
++++ b/commons/src/main/kotlin/org/fossify/commons/helpers/KeypadSupport.kt
+@@ -21,6 +21,10 @@ object KeypadSupport {
+     private object NoForeground
+     private val saved = WeakHashMap<View, Any>()
+ 
++    // Soft keys whose press this screen saw. Acting on the release alone would also catch the
++    // release of the press that opened this screen (the home screen opens apps on the press).
++    private val pressed = WeakHashMap<AppCompatActivity, Int>()
++
+     fun install(activity: AppCompatActivity) {
+         labelTclBar(activity)
+         val observer = activity.window.decorView.viewTreeObserver
+@@ -57,7 +61,10 @@ object KeypadSupport {
+         val left = code == KeyEvent.KEYCODE_SOFT_LEFT || code == KeyEvent.KEYCODE_MENU
+         val right = code == KeyEvent.KEYCODE_SOFT_RIGHT
+         if (!left && !right) return false
+-        if (event.action == KeyEvent.ACTION_UP && event.repeatCount == 0) {
++        if (event.action == KeyEvent.ACTION_DOWN) {
++            // A key held since before this screen opened arrives as a repeat; that isn't ours.
++            if (event.repeatCount == 0) pressed[activity] = code
++        } else if (event.action == KeyEvent.ACTION_UP && pressed.remove(activity) == code && !event.isCanceled) {
+             if (left) {
+                 val toolbar = findToolbar(activity.window.decorView)
+                 if (toolbar?.showOverflowMenu() != true) activity.openOptionsMenu()
+-- 
+2.56.1
+
