@@ -1,5 +1,5 @@
 {
-  "comment": "What build/publish-fdroid puts in our F-Droid repo (D122). 'repos': apps taken from our other F-Droid repos, whose signed lists are checked against the pinned fingerprint. 'releases': apps with only GitHub releases, each checked against its pinned signing certificate. 'flip': the flip phone apps this repo builds (build/build-flip).",
+  "comment": "What build/publish-fdroid puts in our F-Droid repo (D122). 'repos': apps taken from our other F-Droid repos, whose signed lists are checked against the pinned fingerprint. 'releases': apps with only GitHub releases, each checked against its pinned signing certificate. 'flip': the apps this repo builds with build/build-flip; 'everywhere' marks one that's for ordinary phones too.",
   "repos": [
     {"name": "SuperAwesomeMagicalMusic", "address": "https://603madison.github.io/SuperAwesomeMagicalMusic/repo",
      "fingerprint": "ED2C0523BC9120F63952EAE882FA4C0FBD3153967130C0A4ADF1AF98D07B5283"},
@@ -21,7 +21,8 @@
      "summary": "Installs and updates our apps with keys only"},
     {"file": "SamaFlipWifi.apk", "name": "SAM Wi-Fi (flip phone)", "license": "Apache-2.0",
      "summary": "Joins free Wi-Fi at shops you allow"},
-    {"file": "SamaMessages.apk", "name": "SAM Messages (flip phone)", "license": "GPL-3.0-only",
-     "summary": "Texts, and your main phone's texts and calls"}
+    {"file": "SamaMessages.apk", "name": "SAM Messages", "license": "GPL-3.0-only", "everywhere": true,
+     "summary": "Your texts, encrypted to your own Matrix server if you like",
+     "description": "The full app, for ordinary phones and flip phones (Android 8 and newer). Texts and picture messages, scheduled sending, and if you want, all of it encrypted to your own Matrix server.\n\nOn a second phone it can also show your main phone's texts and take its calls. For that, the main phone has to run SuperAwesomeMagicalMobile.\n\nOn SuperAwesomeMagicalMobile itself, SAM Messages is built in and updates with the system. It has a different signature there, so this copy can't replace it."}
   ]
 }

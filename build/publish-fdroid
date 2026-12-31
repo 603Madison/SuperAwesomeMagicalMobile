@@ -125,7 +125,7 @@ for r in cfg["repos"]:
             known[pkg] = (en("name"), en("summary"), en("description"), m.get("license", ""), m.get("sourceCode", ""))
 def one(pattern, x, source):
     for f in glob.glob(os.path.join(work, "repo", pattern)):
-        known[badging(f)[0]] = (x["name"], x["summary"], x["summary"] + ".", x["license"], source)
+        known[badging(f)[0]] = (x["name"], x["summary"], x.get("description", x["summary"] + "."), x["license"], source)
 for x in cfg["releases"]: one(x["asset"], x, "https://github.com/" + x["repo"])
 for x in cfg["flip"]: one(x["file"], x, ours)
 for f in sorted(glob.glob(os.path.join(work, "repo", "*.apk"))):
@@ -180,10 +180,11 @@ page, site, address, fp, cfg = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3
 index = json.load(open(site + "/repo/index-v2.json"))
 flip = {"org.superawesomemagical.flip.home", "org.superawesomemagical.flip.store", "org.superawesomemagical.flip.wifi",
         "org.superawesomemagical.messages", "app.northvane.mini", "com.music.mini"}
+both = {x["name"] for x in cfg["flip"] if x.get("everywhere")}   # shown in both lists
 def cards(want):
     out = []
     for pkg, p in sorted(index["packages"].items(), key=lambda x: x[1]["metadata"]["name"]["en-US"].lower()):
-        if (pkg in flip) != want: continue
+        if (pkg in flip) != want and p["metadata"]["name"]["en-US"] not in both: continue
         v = max(p["versions"].values(), key=lambda x: x["manifest"]["versionCode"]); m = p["metadata"]
         out.append('<li><b>{}</b> {}<br><span>{}</span><br><a href="repo{}">Download the APK</a> ({} MB)</li>'.format(
             html.escape(m["name"]["en-US"]), html.escape(v["manifest"]["versionName"]),
