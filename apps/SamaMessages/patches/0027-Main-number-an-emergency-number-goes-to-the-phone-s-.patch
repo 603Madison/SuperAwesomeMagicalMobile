@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 10:44:59 -0500
+Subject: [PATCH] Main number: an emergency number goes to the phone's own
+ dialer as soon as it's typed
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt
+index 6bc184b1..42848c27 100644
+--- a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt
+@@ -6,7 +6,9 @@ import android.content.ComponentName
+ import android.content.Context
+ import android.content.pm.PackageManager
+ import android.os.Bundle
++import android.text.Editable
+ import android.text.InputType
++import android.text.TextWatcher
+ import android.view.KeyEvent
+ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+@@ -64,6 +66,12 @@ class BridgeDialActivity : AppCompatActivity() {
+             listOf(number, go, about).forEach { addView(it, row) }
+         })
+         number.requestFocus()
++        number.addTextChangedListener(object : TextWatcher {
++            override fun afterTextChanged(typed: Editable) { emergency() }
++            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
++            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
++        })
++        emergency()
+     }
+ 
+     override fun onNewIntent(intent: android.content.Intent) {
+@@ -77,7 +85,20 @@ class BridgeDialActivity : AppCompatActivity() {
+         return true
+     }
+ 
++    /**
++     * The moment an emergency number is typed, this phone's own dialer takes over with the number in
++     * it. So calling for help takes the same keys as always: the number, then Call.
++     */
++    private fun emergency(): Boolean {
++        val typed = number.text.toString().trim()
++        if (typed.isEmpty() || !BridgeManager.isEmergency(this, typed)) return false
++        BridgeDial.ownDialer(this, typed)
++        finish()
++        return true
++    }
++
+     private fun call() {
++        if (isFinishing || emergency()) return
+         val typed = number.text.toString().trim()
+         if (BridgeNumbers.plain(typed).isEmpty()) return
+         // *#06# and the like are for this phone.

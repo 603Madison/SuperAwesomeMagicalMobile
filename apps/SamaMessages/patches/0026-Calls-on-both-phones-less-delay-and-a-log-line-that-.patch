@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 10:29:14 -0500
+Subject: [PATCH] Calls on both phones: less delay, and a log line that says
+ where it comes from
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeMedia.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeMedia.kt
+index babb9ef9..f9fd72ca 100644
+--- a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeMedia.kt
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeMedia.kt
+@@ -10,6 +10,7 @@
+ package org.fossify.messages.bridge
+ 
+ import android.content.Context
++import android.net.wifi.WifiManager
+ import android.os.Build
+ import android.os.Handler
+ import android.os.ParcelFileDescriptor
+@@ -27,12 +28,15 @@ import org.webrtc.MediaConstraints
+ import org.webrtc.MediaStream
+ import org.webrtc.PeerConnection
+ import org.webrtc.PeerConnectionFactory
++import org.webrtc.RTCStats
++import org.webrtc.RTCStatsReport
+ import org.webrtc.RtpTransceiver
+ import org.webrtc.SdpObserver
+ import org.webrtc.SessionDescription
+ import org.webrtc.audio.JavaAudioDeviceModule
+ import java.nio.ByteBuffer
+ import java.nio.ByteOrder
++import java.util.Locale
+ import java.util.concurrent.locks.LockSupport
+ 
+ /** Everything in here runs on [handler]'s thread, except where it says so. */
+@@ -65,9 +69,23 @@ internal class BridgeMedia(
+     private val microphone = pipes?.let { Hear(it.hearOut) }
+     private val reconnect = Runnable(::findNewWay)
+ 
++    /** Wi-Fi that dozes between packets delivers the sound late, in bursts. Android picks what applies. */
++    @Suppress("DEPRECATION")
++    private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)?.let { wifi ->
++        listOfNotNull(
++            WifiManager.WIFI_MODE_FULL_HIGH_PERF,
++            if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else null,
++        ).map { mode -> wifi.createWifiLock(mode, "sama:call-$mode").apply { setReferenceCounted(false) } }
++    }.orEmpty()
++
++    private val measure = Runnable(::logDelay)
++    private var lastDelay = 0.0
++    private var lastPlayed = 0.0
++
+     init {
+         load(context)
+-        val builder = JavaAudioDeviceModule.builder(context)
++        // Android's quick way to the speaker. The ordinary one keeps much more sound waiting.
++        val builder = JavaAudioDeviceModule.builder(context).setUseLowLatency(true)
+         if (microphone != null) builder.setInputSampleRate(BridgeAudio.RATE).setAudioBufferCallback(microphone)
+         module = builder.createAudioDeviceModule()
+         if (pipes != null) {
+@@ -89,6 +107,8 @@ internal class BridgeMedia(
+             tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
+             // Also finds the way over mobile data when you walk out of the Wi-Fi.
+             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
++            // After a hiccup, catch up quickly instead of staying behind.
++            audioJitterBufferFastAccelerate = true
+         }
+         val now = factory.createPeerConnection(config, Watcher())
+         if (now == null) {
+@@ -96,6 +116,8 @@ internal class BridgeMedia(
+             return      // BridgeCore gives up by itself after a while
+         }
+         peer = now
++        wifi.forEach { runCatching { it.acquire() } }
++        handler.postDelayed(measure, MEASURE_MS)
+         now.addTrack(track, listOf("call"))
+         if (offer == null) offerAnew() else apply(offer, true)
+         early.forEach { (sdp, isOffer) -> apply(sdp, isOffer) }
+@@ -180,11 +202,37 @@ internal class BridgeMedia(
+         handler.postDelayed(reconnect, RETRY_MS)
+     }
+ 
++    /** Where the delay comes from, for "adb logcat -s SamaBridge". Numbers only: nothing about the call. */
++    private fun logDelay() {
++        val now = peer ?: return
++        if (closed) return
++        now.getStats { report -> handler.post { if (!closed) logDelay(report) } }
++        handler.postDelayed(measure, MEASURE_MS)
++    }
++
++    private fun logDelay(report: RTCStatsReport) {
++        fun RTCStats.number(name: String) = (members[name] as? Number)?.toDouble() ?: 0.0
++        val all = report.statsMap.values
++        val way = all.firstOrNull { it.type == "candidate-pair" && it.members["nominated"] == true && it.members["state"] == "succeeded" }
++        val heard = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" } ?: return
++        val kind = way?.members?.get("localCandidateId")?.let { report.statsMap[it] }?.members?.get("candidateType")
++        val delay = heard.number("jitterBufferDelay")
++        val played = heard.number("jitterBufferEmittedCount")
++        val waiting = if (played > lastPlayed) (delay - lastDelay) / (played - lastPlayed) * 1000 else 0.0
++        lastDelay = delay
++        lastPlayed = played
++        Log.i(TAG, "delay: there and back %.0f ms, waiting here %.0f ms, uneven by %.0f ms, lost %.0f, way %s".format(
++            Locale.ROOT, (way?.number("currentRoundTripTime") ?: 0.0) * 1000, waiting,
++            heard.number("jitter") * 1000, heard.number("packetsLost"), kind))
++    }
++
+     fun mute(on: Boolean) = module.setMicrophoneMute(on)
+ 
+     override fun close() {
+         if (closed) return
+         closed = true
++        handler.removeCallbacks(measure)
++        wifi.forEach { runCatching { if (it.isHeld) it.release() } }
+         sink?.let { runCatching { hearing?.removeSink(it) } }
+         peer?.let {
+             it.close()
+@@ -330,8 +378,9 @@ internal class BridgeMedia(
+         private const val BATCH_MS = 200L
+         private const val SETTLE_MS = 1_500L
+         private const val RETRY_MS = 6_000L
+-        private const val MAX_FRAMES = 12
+-        private const val KEEP_FRAMES = 3
++        private const val MEASURE_MS = 10_000L
++        private const val MAX_FRAMES = 6
++        private const val KEEP_FRAMES = 2
+         private var loaded = false
+ 
+         @Synchronized

@@ -1027,3 +1027,18 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **How it's recognized:** Google's library posts it in its own notification category, `com.google.android.gms.availability`. We checked this in the Wendy's app. An app that puts the message in a category of its own isn't caught, and neither is a message inside the app.
 - **How:** frameworks/base patch 0157 (`SamaMissingPlayNotice`) drops it and tells our Google Play app, which asks (GmsCompat patch 0007).
 - **Status:** written. The system part was compiled by hand, the question wasn't. Not tried on the emulator or a phone yet.
+
+### D121: Less delay in calls on both phones 🏗
+- **Owner (2026-12-31):** the main number feature has a significant delay in the audio. "It feels like talking on an iridium phone right now lol."
+- **Not the relay:** the server has none, so the phones talked straight to each other. That points at the phones themselves.
+- **Found by reading the code, not measured yet:**
+  - The Pixel's sound into the real call used Android's standard buffer, and we kept it full. Now 40 ms, or the least Android allows (`CallSound.kt`).
+  - Two queues between SAM Messages and Calls could stay 120 ms behind for a whole call. Now 60 ms at most.
+  - The other phone's speaker used the ordinary, slower way. Now WebRTC's low-latency mode.
+  - Wi-Fi was free to doze between packets. Now both phones ask it not to. On the Pixel, Android may ignore that while the screen is off.
+  - After a hiccup, WebRTC now catches up faster.
+- **Can't be removed:** the phone network's own delay, and the hop between your phones. A call through two phones is always a little later than a normal one.
+- **The price:** less waiting sound means less room for hiccups. If it crackles, `TRACK_MS`, `LATE` and `MAX_FRAMES` are the numbers to raise.
+- **Measure it:** `adb logcat -s SamaBridge SamaCalls` during a call. Every 10 seconds SamaBridge says where the delay is.
+- **How:** Messages patch 0026 (sama15) on both phones, and `SamaCalls` on the Pixel.
+- **Status:** not built or tried yet.

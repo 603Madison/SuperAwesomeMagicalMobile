@@ -99,7 +99,13 @@ class CallSound(context: Context, private val pipes: Bridge.Pipes) {
         format(AudioFormat.CHANNEL_IN_MONO)).also { it.startRecording() }
 
     private fun openTrack(): AudioTrack = audio.getCallUplinkInjectionAudioTrack(
-        format(AudioFormat.CHANNEL_OUT_MONO)).also { it.play() }
+        format(AudioFormat.CHANNEL_OUT_MONO)).also {
+        // We fill whatever room there is, and all of it is delay. Android gives at least what it needs.
+        val before = it.bufferSizeInFrames
+        val now = it.setBufferSizeInFrames(Share.RATE / 1000 * TRACK_MS)
+        Log.i(TAG, "sound into the call: ${now * 1000 / Share.RATE} ms waiting, was ${before * 1000 / Share.RATE} ms")
+        it.play()
+    }
 
     private fun format(channel: Int) = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
         .setSampleRate(Share.RATE).setChannelMask(channel).build()
@@ -177,5 +183,6 @@ class CallSound(context: Context, private val pipes: Bridge.Pipes) {
 
     private companion object {
         const val TAG = "SamaCalls"
+        const val TRACK_MS = 40
     }
 }
