@@ -325,6 +325,7 @@ Our apps on the phone's own Android 11, installed over USB without wiping it (D8
 - [x] Mail key opens SAM Messages, and other spare keys can be taught (key helper). Tested on the emulator with hardware-level key presses; still to check on the real phone.
 - [x] Reminders and app limits inside SAM Home (0.4.0), and a clear highlight in SAM Messages' menus (sama4).
 - [~] SAM Wi-Fi: free Wi-Fi spots on the flip (D79), as its own app. *Emulator only so far; try it at a real shop.*
+- [~] SAM House (Home Assistant), SAM Health and SAM Photos (Immich) on the flip (D124, D125, D126). *Work on the emulator against real servers. Left: a signed build, and the real phone.*
 - [ ] A VPN on the flip for open Wi-Fi, like the Pixel's Wi-Fi VPN rule.
 - [ ] Cross-device sync with the main phone: Matrix SMS sync (D83) first.
 

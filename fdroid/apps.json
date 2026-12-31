@@ -21,6 +21,9 @@
      "summary": "Installs and updates our apps with keys only"},
     {"file": "SamaFlipWifi.apk", "name": "SAM Wi-Fi (flip phone)", "license": "Apache-2.0",
      "summary": "Joins free Wi-Fi at shops you allow"},
+    {"file": "SamaFlipHouse.apk", "name": "SAM House (flip phone)", "license": "Apache-2.0", "summary": "Your Home Assistant lights, locks and more, with keys only"},
+    {"file": "SamaFlipHealth.apk", "name": "SAM Health (flip phone)", "license": "Apache-2.0", "summary": "Log water, mood, medicine and habits to your own health server"},
+    {"file": "SamaFlipPhotos.apk", "name": "SAM Photos (flip phone)", "license": "Apache-2.0", "summary": "Your Immich photos, with keys only"},
     {"file": "SamaMessages.apk", "name": "SAM Messages", "license": "GPL-3.0-only", "everywhere": true,
      "summary": "Your texts, encrypted to your own Matrix server if you like",
      "description": "The full app, for ordinary phones and flip phones (Android 8 and newer). Texts and picture messages, scheduled sending, and if you want, all of it encrypted to your own Matrix server.\n\nOn a second phone it can also show your main phone's texts and take its calls. For that, the main phone has to run SuperAwesomeMagicalMobile.\n\nOn SuperAwesomeMagicalMobile itself, SAM Messages is built in and updates with the system. It has a different signature there, so this copy can't replace it."}

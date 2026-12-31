@@ -36,7 +36,7 @@ case "$mode" in
   --flip)
     [ -s "$SAMA_ROOT/prebuilt-flip/apps.txt" ] || die "no flip apps: run build/build-flip"
     mkdir -p "$DIR/flip"
-    cp "$SAMA_ROOT"/prebuilt-flip/{SamaFlipHome,SamaFlipStore,SamaFlipWifi,SamaMessages}.apk "$DIR/flip/"
+    cp "$SAMA_ROOT"/prebuilt-flip/SamaFlip*.apk "$SAMA_ROOT/prebuilt-flip/SamaMessages.apk" "$DIR/flip/"
     log "the flip apps in the next publish are now:"; grep '^Sama' "$SAMA_ROOT/prebuilt-flip/apps.txt" | cut -d' ' -f2,3
     exit 0 ;;
   --install)
@@ -103,6 +103,10 @@ rmdir "$work/dl" 2>/dev/null || rm -rf "$work/dl"
 for f in SamaFlipHome SamaFlipStore SamaFlipWifi SamaMessages; do
   [ -s "$DIR/flip/$f.apk" ] || die "no $DIR/flip/$f.apk: run build/publish-fdroid --flip once the flip apps are tested"
   cp "$DIR/flip/$f.apk" "$work/repo/"
+done
+# Newer apps, only once a --flip has put them there.
+for f in SamaFlipHouse SamaFlipHealth SamaFlipPhotos; do
+  if [ -s "$DIR/flip/$f.apk" ]; then cp "$DIR/flip/$f.apk" "$work/repo/"; fi
 done
 
 # ---------------------------------------------------------------- Anything new?
@@ -179,6 +183,7 @@ import html, json, sys
 page, site, address, fp, cfg = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3], sys.argv[4], json.load(open(sys.argv[5]))
 index = json.load(open(site + "/repo/index-v2.json"))
 flip = {"org.superawesomemagical.flip.home", "org.superawesomemagical.flip.store", "org.superawesomemagical.flip.wifi",
+        "org.superawesomemagical.flip.house", "org.superawesomemagical.flip.health", "org.superawesomemagical.flip.photos",
         "org.superawesomemagical.messages", "app.northvane.mini", "com.music.mini"}
 both = {x["name"] for x in cfg["flip"] if x.get("everywhere")}   # shown in both lists
 def cards(want):
