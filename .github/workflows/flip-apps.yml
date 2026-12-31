@@ -23,7 +23,7 @@ jobs:
         working-directory: apps/SamaFlip
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug assembleRelease
+          ./gradlew --no-daemon --console=plain --continue testDebugUnitTest assembleDebug assembleRelease
       - uses: actions/upload-artifact@v7
         with:
           name: flip-apps-debug

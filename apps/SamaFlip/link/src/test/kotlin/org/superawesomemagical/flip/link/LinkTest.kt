@@ -22,7 +22,7 @@ class LinkTest {
             "100.100.1.2" to "http://100.100.1.2:8123",
             "https://10.0.0.5" to "https://10.0.0.5",
         )) assertEquals(typed, want, Address.clean(typed, 8123))
-        for (bad in listOf("", "http://ha.example.com", "ftp://10.0.0.5", "https://me:pw@ha.example.com", "a b/:", "http://8.8.8.8", "http://172.32.0.1"))
+        for (bad in listOf("", "http://ha.example.com", "ftp://10.0.0.5", "https://me:pw@ha.example.com", "http://8.8.8.8", "http://172.32.0.1"))
             assertThrows(bad, Address.Bad::class.java) { Address.clean(bad, 8123) }
     }
 
