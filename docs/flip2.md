@@ -11,7 +11,7 @@
 
 | App | What it does on the flip | State |
 |---|---|---|
-| **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order, [reminders](#reminders) and [app limits](#app-limits). | ✅ Ready (0.4.0) |
+| **SAM Home** | Home screen: greeting, big clock, date, and only what needs you (next alarm, unread texts, missed calls, low battery). App list in your order, [reminders](#reminders) and [app limits](#app-limits). | ✅ Ready (0.6.0) |
 | **SAM Messages** | Texts, with a focus ring, soft keys, and the message box ready to type in. | ✅ Ready (1.10.3-sama7). Matrix sync is encrypted, and tested on the emulator only so far ([how to set it up](messaging.md#where-stage-1-is-2026-12-22)). |
 | **SAM Store** | Installs and updates apps from our trusted repos (Weather, Music), with keys only. Checks each repo's signature and each app's checksum and developer signature before Android asks you to confirm. Apps made for touchscreens are hidden unless you turn them on. | ✅ Ready |
 | **SAM Wi-Fi** | Joins free Wi-Fi at shops you allow (McDonald's, Hannaford and more) and accepts their terms page for you. Off until you turn it on. | 🧪 Tested on the emulator only |
@@ -69,6 +69,8 @@ Your existing texts stay either way. They're stored by the phone, not by the tex
 | **1 to 9** | Opens the app with that number straight away |
 | **Left soft key**, or hold **OK** | The app's options: move up, move down, move to the top, hide, limits, app info, uninstall |
 | **Right soft key** or **Back** | Back to the home screen |
+
+**Background:** an aurora picture. Pick another one, or none, in SAM Home settings → **Home screen background**: hot spring, trees, lake, mountains or plain. Lists stay plain, so they're easy to read.
 
 At the bottom of the app list: **Hidden apps** and **SAM Home settings** (your name for the greeting, 12/24-hour clock, dark or light, text size, what each shortcut key opens, and a **Key test**).
 

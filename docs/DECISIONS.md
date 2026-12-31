@@ -984,3 +984,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Flip calls (patch 0018):** the call service watches for the lid for the whole call. The phone reporting its keys as hidden counts, and so does the screen going off while the call screen shows. A screen that only times out elsewhere doesn't hang up. Opening **Main number** or Messages during a call goes back to it. Logged under `SamaBridge`.
 - **Later the same day (patches 0020–0025):** the left soft key opens the main menu on keypad phones. Reactions show as a small badge on the message, from either phone and in Element. A bridged call is now a real Android (Telecom) call, because the TCL's red key otherwise just goes to the home screen. The caller also shows on the flip's outer screen.
 - **Tried on the owner's phones (2026-12-27):** the red key and closing the phone both hang up, and the outer screen shows the caller. Ships as sama14.
+
+### D120: Aurora pictures on the flip's home screen 🏗
+- **Owner (2026-12-31):** "let me set an aurora on home screen as a background! maybe add one that looks good OOB".
+- **What:** four aurora photos, or plain, in SAM Home settings. The hot spring one is the default: purple and green like the rest of SAM. All are public domain or CC0 (`apps/SamaFlip/home/BACKGROUND-CREDITS.md`).
+- **Readable:** `tools/make-flip-backgrounds.py` dims only what's bright behind the text, and stops if any text drops below WCAG AA (4.5:1).
+- **Only the home screen.** Lists keep a plain background.
+- **Status:** SAM Home 0.6.0. Not built or tried on the phone yet.

@@ -35,6 +35,11 @@ data class Palette(
             onFocus = 0xFFFFFFFF.toInt(), text = 0xFF1C1A24.toInt(), quiet = 0xFF5E5970.toInt(),
             name = 0xFF5B3FD1.toInt(), date = 0xFF1E63B8.toInt(),
         )
+        /** On top of a picture: DARK with lighter text. tools/make-flip-backgrounds.py checks it. */
+        val PICTURE = DARK.copy(
+            text = 0xFFFFFFFF.toInt(), quiet = 0xFFFFFFFF.toInt(),
+            name = 0xFFD6CBFF.toInt(), date = 0xFFBFDFFF.toInt(),
+        )
     }
 }
 
@@ -54,8 +59,8 @@ object Fonts {
 }
 
 /** Per-screen helper: the current palette and text size, plus small view builders. */
-class Sam(val context: Context, val light: Boolean = false, val large: Boolean = false) {
-    val p: Palette = if (light) Palette.LIGHT else Palette.DARK
+class Sam(val context: Context, val light: Boolean = false, val large: Boolean = false,
+          val p: Palette = if (light) Palette.LIGHT else Palette.DARK) {
     val scale = if (large) 1.2f else 1f
 
     fun dp(v: Number): Int = (v.toFloat() * context.resources.displayMetrics.density).roundToInt()
