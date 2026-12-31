@@ -5,6 +5,8 @@
 #   ./flip-mailkey          look, ask, then rename the key and offer to restart the phone
 #   ./flip-mailkey --check  only look; changes nothing
 #   ./flip-mailkey --undo   take it away again
+#   ./flip-mailkey --report press the mail key once; writes down what the phone does with it
+#   --no-restart            don't offer to restart (flip-setup uses this)
 #
 # Why: TCL's system opens its own messaging app before any other app hears about the key, so
 # "Teach a key" can't catch it. Renaming the key in the phone's key list fixes that. It's done as
@@ -13,10 +15,10 @@
 # and restart the phone. The way to do this comes from https://github.com/neutronscott/flip2/wiki
 set -uo pipefail
 
-mode=apply
+mode=apply; offer=1
 case "${1:-}" in
-  "") ;; --check) mode=check ;; --undo) mode=undo ;;
-  *) sed -n '2,13p' "$0"; exit 1 ;;
+  "") ;; --check) mode=check ;; --undo) mode=undo ;; --report) mode=report ;; --no-restart) offer=0 ;;
+  *) sed -n '2,15p' "$0"; exit 1 ;;
 esac
 
 # This part runs on the phone, as root. It ends with one RESULT line.
@@ -76,6 +78,28 @@ if ! adb shell command -v su | grep -q su; then
   echo "This phone has no root for adb (no \"su\"), even if a Magisk app is installed."; exit 1
 fi
 
+if [ $mode = report ]; then
+  # Only the key itself and which app opens. No texts, numbers or names.
+  out=flip-mailkey-report.txt
+  {
+    adb shell getprop ro.build.fingerprint
+    echo "== key list"; adb shell 'grep -nE "^key[[:space:]]+30[[:space:]]|MESSENGER|ENVELOPE" /system/usr/keylayout/*.kl /vendor/usr/keylayout/*.kl 2>/dev/null'
+    echo "== modules"; adb shell "su -c 'ls /data/adb/modules; cat /data/adb/modules/sama_mailkey/system/usr/keylayout/matrix-keypad.kl | grep -E \"^key[[:space:]]+30[[:space:]]\"'" 2>&1
+    echo "== texting app"; adb shell settings get secure sms_default_application
+    echo "== key helper"; adb shell settings get secure enabled_accessibility_services
+    echo "== messaging apps"; adb shell pm list packages | grep -iE 'mms|messag|sms'
+  } | tr -d '\r' > "$out"
+  adb logcat -c
+  tmp=$(mktemp); timeout 12 adb shell getevent -l > "$tmp" 2>/dev/null &
+  echo "Press the mail key ONCE now, on the home screen. (12 seconds)"
+  wait
+  # Number keys are left out, in case one got pressed.
+  { echo "== the key"; grep EV_KEY "$tmp" | grep -vE 'KEY_[0-9] ' | head -20
+    echo "== what opened"; adb logcat -d -b system -b main | grep -E 'ActivityTaskManager.*START|WindowManager.*[Kk]ey|interceptKey' | sed 's/dat=[^ ]*/dat=(left out)/g' | tail -20
+  } | tr -d '\r' >> "$out"
+  rm -f "$tmp"; echo "Written to $out. Send me that file."; exit 0
+fi
+
 if [ $mode = apply ]; then
   read -r -p "Rename the mail key with a small Magisk module, so SAM Home can use it? [Y/n] " r
   [[ $r =~ ^[Nn] ]] && exit 0
@@ -103,6 +127,7 @@ case "$(echo "$out" | sed -n 's/^RESULT //p' | tail -1)" in
       echo "then Superuser, and allow \"Shell\". Then run this again." ;;
   *) echo "It didn't work, and nothing was left behind." ;;
 esac
+[ $offer = 0 ] && exit $((1 - restart))
 if [ $restart = 1 ] && [ $mode != check ]; then
   read -r -p "Restart the phone now? [Y/n] " r; [[ $r =~ ^[Nn] ]] || adb reboot
 fi

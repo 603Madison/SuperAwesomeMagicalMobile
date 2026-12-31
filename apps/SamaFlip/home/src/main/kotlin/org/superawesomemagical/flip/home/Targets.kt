@@ -7,8 +7,10 @@ package org.superawesomemagical.flip.home
 
 import org.superawesomemagical.flip.ui.*
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Telephony
@@ -83,9 +85,37 @@ object Targets {
         return start(context, Limits(context).gate(intent, null) ?: intent)
     }
 
-    /** Opens the dialer with a first digit typed, so pressing a number on home starts a call. */
-    fun dial(context: Context, digits: String) =
-        start(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(digits))))
+    // What typing a number on the home screen opens.
+    const val TYPE_AUTO = ""          // the main number if it's set up, else this phone
+    const val TYPE_MAIN = "main"
+    const val TYPE_PHONE = "phone"
+    const val TYPE_ASK = "ask"
+
+    /** "Main number" in SAM Messages (D108): only there while calls are shared between your phones. */
+    private val MAIN_NUMBER = ComponentName("org.superawesomemagical.messages", "org.fossify.messages.bridge.BridgeDialActivity")
+
+    /** From this version on, an emergency number typed there goes to the phone's own dialer at once. */
+    private const val SAFE_VERSION = 41L
+
+    fun canUseMain(context: Context): Boolean = try {
+        // Not found while it's switched off.
+        context.packageManager.getActivityInfo(MAIN_NUMBER, 0)
+        context.packageManager.getPackageInfo(MAIN_NUMBER.packageName, 0).longVersionCode >= SAFE_VERSION
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    /** Which dialer typed [digits] go to; TYPE_ASK if you want to be asked. Codes like *#06# are for this phone. */
+    fun dialer(context: Context, prefs: Prefs, digits: String): String = when {
+        digits.any { it == '*' || it == '#' } || !canUseMain(context) -> TYPE_PHONE
+        prefs.typing == TYPE_AUTO -> TYPE_MAIN
+        else -> prefs.typing
+    }
+
+    /** Opens a dialer with what you typed so far, so pressing a number on home starts a call. */
+    fun dial(context: Context, digits: String, main: Boolean) = start(context,
+        if (main) Intent().setComponent(MAIN_NUMBER).putExtra("number", digits)
+        else Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(digits))))
 
     private fun messagesIntent(context: Context): Intent {
         val pkg = Telephony.Sms.getDefaultSmsPackage(context)

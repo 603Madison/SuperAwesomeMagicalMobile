@@ -20,6 +20,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("light", false)
         set(v) = sp.edit().putBoolean("light", v).apply()
 
+    /** What typing a number on the home screen opens: a Targets.TYPE_ value. */
+    var typing: String
+        get() = sp.getString("typing", Targets.TYPE_AUTO) ?: Targets.TYPE_AUTO
+        set(v) = sp.edit().putString("typing", v).apply()
+
+    /** The picture behind the home screen. */
+    var background: Background
+        get() = Background.of(sp.getString("background", null))
+        set(v) = sp.edit().putString("background", v.id).apply()
+
     var largeText: Boolean
         get() = sp.getBoolean("large", false)
         set(v) = sp.edit().putBoolean("large", v).apply()

@@ -1042,3 +1042,18 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Measure it:** `adb logcat -s SamaBridge SamaCalls` during a call. Every 10 seconds SamaBridge says where the delay is.
 - **How:** Messages patch 0026 (sama15) on both phones, and `SamaCalls` on the Pixel.
 - **Status:** not built or tried yet.
+
+### D120: Aurora pictures on the flip's home screen 🏗
+- **Owner (2026-12-31):** "let me set an aurora on home screen as a background! maybe add one that looks good OOB".
+- **What:** four aurora photos, or plain, in SAM Home settings. The hot spring one is the default: purple and green like the rest of SAM. All are public domain or CC0 (`apps/SamaFlip/home/BACKGROUND-CREDITS.md`).
+- **Readable:** `tools/make-flip-backgrounds.py` dims only what's bright behind the text, and stops if any text drops below WCAG AA (4.5:1).
+- **Only the home screen.** Lists keep a plain background.
+- **Status:** SAM Home 0.6.0. Not built or tried on the phone yet.
+
+### D123: Typing a number on the flip opens Main number 🏗
+- **Owner (2026-12-31):** typing a number on the home screen opens the phone's own dialer, "but i really want it to open the main number dialer, or at least give me a choice".
+- **What:** it opens Main number when calls are shared between the phones. SAM Home settings → *Typing a number* has Main number, This phone, or Ask each time. Codes with * or # always go to this phone. The green key still opens the phone's own dialer.
+- **Emergency numbers:** the moment one is typed in Main number, the phone's own dialer takes over with the number filled in. So 911 takes the same keys as before: the number, then Call. SAM Home only prefers Main number with a SAM Messages that does this (sama15).
+- **Mail key:** on a rooted flip, `flip-setup` now offers to free it with `flip-mailkey` (owner, 2026-12-31: using Magisk is fine). `flip-mailkey --report` writes down what the phone does with the key, for if it still opens the wrong app.
+- **Updates:** SAM Store on the flip reads our combined repo (D122), so SAM Home, Store, Wi-Fi and Messages can update without a cable.
+- **Status:** SAM Home 0.6.0. Not built or tried yet.

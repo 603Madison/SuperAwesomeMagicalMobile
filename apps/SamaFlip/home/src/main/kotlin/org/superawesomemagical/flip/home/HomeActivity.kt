@@ -33,6 +33,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
@@ -60,6 +61,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        typed = ""
         showRinging()
         Reminders.onRing = { showRinging() }
         build()  // cheap, and picks up any change made in Settings
@@ -84,8 +86,10 @@ class HomeActivity : Activity() {
     }
 
     private fun build() {
-        sam = homeSam(this)
+        val prefs = Prefs(this)
+        sam = prefs.background.sam(this, prefs)
         val p = sam.p
+        val picture = prefs.background.view(this)
         window.statusBarColor = p.bg
         window.navigationBarColor = p.bg
         window.decorView.setBackgroundColor(p.bg)
@@ -126,11 +130,14 @@ class HomeActivity : Activity() {
         val bar = softKeyBar(sam, leftLabel, "Apps", rightLabel)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(p.bg)
+            if (picture == null) setBackgroundColor(p.bg)
             addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(30)))
         }
-        setContentView(root)
+        setContentView(FrameLayout(this).apply {
+            picture?.let { addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+            addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        })
         // TCL feature phones: labels go in TCL's own bottom bar, and ours is hidden.
         if (TclMenuBar.label(this, leftLabel, "Apps", rightLabel)) bar.visibility = View.GONE
     }
@@ -215,10 +222,25 @@ class HomeActivity : Activity() {
         return if (pct <= 20) "Battery low: $pct%" else null
     }
 
+    /** Digits typed here, until a dialer is on screen: fast typing mustn't lose any. */
+    private var typed = ""
+
+    private fun type(key: Char) {
+        typed += key
+        when (Targets.dialer(this, sam.prefs, typed)) {
+            Targets.TYPE_MAIN -> Targets.dial(this, typed, main = true)
+            Targets.TYPE_ASK -> Dialogs.list(this, homeSam(this), "Call from", listOf(
+                Row("Main number", number = 1) { Targets.dial(this, typed, main = true) },
+                Row("This phone", number = 2) { Targets.dial(this, typed, main = false) },
+            )).setOnCancelListener { typed = "" }
+            else -> Targets.dial(this, typed, main = false)
+        }
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val prefs = sam.prefs
         TaughtKeys.target(prefs, event)?.let { if (event.repeatCount == 0) Targets.open(this, apps, it); return true }
-        Keys.dialChar(keyCode)?.let { Targets.dial(this, it.toString()); return true }
+        Keys.dialChar(keyCode)?.let { if (event.repeatCount == 0) type(it); return true }
         when {
             Keys.isOk(keyCode) -> Targets.open(this, apps, Targets.MENU)
             Keys.isSoftLeft(keyCode) -> Targets.open(this, apps, prefs.shortcut("soft_left"))

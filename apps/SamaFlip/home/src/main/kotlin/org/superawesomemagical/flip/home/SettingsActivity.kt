@@ -51,8 +51,21 @@ class SettingsActivity : Activity() {
         rows += Row("Theme", if (prefs.lightTheme) "Light" else "Dark") {
             prefs.lightTheme = !prefs.lightTheme; rebuild()
         }
+        rows += Row("Home screen background", prefs.background.label) {
+            val choices = Background.entries.map { b ->
+                Row(b.label, icon = b.thumbnail(this)?.let { picture -> { picture } }) { prefs.background = b; rebuild() }
+            }
+            Dialogs.list(this, homeSam(this), "Home screen background", choices)
+        }
         rows += Row("Text size", if (prefs.largeText) "Large" else "Normal") {
             prefs.largeText = !prefs.largeText; rebuild()
+        }
+        rows += Row("Typing a number", typingLabel(prefs)) {
+            Dialogs.list(this, homeSam(this), "Typing a number opens", listOf(
+                Row("Main number", "Calls from your main phone's number") { prefs.typing = Targets.TYPE_MAIN; rebuild() },
+                Row("This phone", "The phone's own dialer") { prefs.typing = Targets.TYPE_PHONE; rebuild() },
+                Row("Ask each time") { prefs.typing = Targets.TYPE_ASK; rebuild() },
+            ))
         }
         for (key in Prefs.SHORTCUT_KEYS) {
             rows += Row(KEY_NAMES.getValue(key), Targets.label(apps, prefs.shortcut(key))) { pickTarget(key) }
@@ -97,6 +110,13 @@ class SettingsActivity : Activity() {
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         rows += Row("About", "SAM Home $version. Apache-2.0. Lexend font: SIL Open Font License.")
         return rows
+    }
+
+    private fun typingLabel(prefs: Prefs): String = when {
+        prefs.typing == Targets.TYPE_PHONE -> "Opens this phone's dialer"
+        !Targets.canUseMain(this) -> "Opens this phone's dialer. Main number needs \"Calls on both phones\" and the newest SAM Messages"
+        prefs.typing == Targets.TYPE_ASK -> "Asks each time"
+        else -> "Opens Main number"
     }
 
     /** The pop-up for a shortcut key: nothing, the built-ins, then every app. */
