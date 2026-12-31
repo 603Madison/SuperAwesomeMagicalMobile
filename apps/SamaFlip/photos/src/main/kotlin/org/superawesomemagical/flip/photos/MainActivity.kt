@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         toast("Looking…")
         work.run({ immich.albums() }, failed = { toast(Http.words(it)) }) { list ->
             if (list.isEmpty()) toast("No albums yet.") else Dialogs.list(this, screen.sam, "Albums", list.mapIndexed { i, a ->
-                Row(a.name.ifBlank { "No name" }, "${a.count}", number = (i + 1).takeIf { it <= 9 }) { open(a.name, JSONObject().put("order", "desc").put("albumIds", JSONArray(listOf(a.id)))) }
+                Row(a.name.ifBlank { "No name" }, if (a.count == 1) "1 photo or video" else "${a.count} photos and videos", number = (i + 1).takeIf { it <= 9 }) { open(a.name, JSONObject().put("order", "desc").put("albumIds", JSONArray(listOf(a.id)))) }
             })
         }
     }

@@ -37,6 +37,7 @@ class ViewActivity : Activity() {
     private lateinit var picture: ImageView
     private lateinit var words: TextView
     private lateinit var stage: FrameLayout
+    private lateinit var bar: LinearLayout
     private var video: VideoView? = null
     private var bytes: ByteArray? = null
     private var zoomed = false
@@ -57,24 +58,34 @@ class ViewActivity : Activity() {
             addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(words, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
-        val bar = softKeyBar(sam, "Save", "Zoom", "Back")
+        bar = LinearLayout(this)
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(stage, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, sam.dp(30)))
         })
-        if (TclMenuBar.label(this, "Save", "Zoom", "Back")) bar.visibility = View.GONE
         // Android may have closed the app in the background and only bring this screen back.
         if (Looking.photos.isEmpty()) finish() else show()
     }
 
     override fun onDestroy() { super.onDestroy(); endVideo(); work.close(); Looking.stopped() }
 
+    /** What the keys do right now. A video can't be saved here, so its left key says nothing. */
+    private fun keys() {
+        val p = Looking.photos.getOrNull(Looking.at) ?: return
+        val left = if (p.video) "" else "Save"
+        val center = if (p.video) { if (video?.isPlaying == true) "Pause" else "Play" } else if (zoomed) "Whole" else "Zoom"
+        if (TclMenuBar.label(this, left, center, "Back")) { bar.visibility = View.GONE; return }
+        bar.removeAllViews()
+        bar.addView(softKeyBar(sam, left, center, "Back"), LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
     private fun show() {
         endVideo()
         zoomed = false
         bytes = null
         val p = Looking.photos[Looking.at]
+        keys()
         picture.setImageDrawable(null)
         words.text = "Loading…"
         work.run({ immich.picture(p.id, "preview").let { it to GridActivity.decode(it, 640, 640) } },
@@ -97,6 +108,7 @@ class ViewActivity : Activity() {
     private fun zoom(on: Boolean) {
         val b = (picture.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return
         zoomed = on
+        keys()
         words.visibility = if (on) View.GONE else View.VISIBLE
         if (!on) { picture.scaleType = ImageView.ScaleType.FIT_CENTER; return }
         panX = .5f; panY = .5f
@@ -120,11 +132,11 @@ class ViewActivity : Activity() {
     }
 
     private fun play() {
-        video?.let { if (it.isPlaying) it.pause() else it.start(); return }
+        video?.let { if (it.isPlaying) it.pause() else it.start(); keys(); return }
         words.text = "Loading the video…"
         video = VideoView(this).apply {
             isFocusable = false
-            setOnPreparedListener { words.visibility = View.GONE; start() }
+            setOnPreparedListener { words.visibility = View.GONE; start(); keys() }
             setOnCompletionListener { endVideo() }
             setOnErrorListener { _, _, _ -> endVideo(); toast("This phone can't play that video."); true }
             setVideoURI(Uri.parse(immich.video(Looking.photos[Looking.at].id)), immich.headers)
@@ -137,6 +149,7 @@ class ViewActivity : Activity() {
         video = null
         words.visibility = View.VISIBLE
         Looking.photos.getOrNull(Looking.at)?.let { words.text = GridActivity.date(it) + if (it.video) " · OK plays it" else "" }
+        keys()
     }
 
     /** The screen-sized copy, in Pictures: outside DCIM, so it isn't sent back to the server. */
