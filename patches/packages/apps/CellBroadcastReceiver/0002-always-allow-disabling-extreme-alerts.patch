@@ -1,0 +1,18 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Micay <daniel.micay@grapheneos.org>
+Date: Mon, 4 Mar 2024 18:05:35 -0500
+Subject: [PATCH] always allow disabling extreme alerts
+
+
+diff --git a/res/values-mcc724/config.xml b/res/values-mcc724/config.xml
+index ea0728b1..d56fc1dd 100644
+--- a/res/values-mcc724/config.xml
++++ b/res/values-mcc724/config.xml
+@@ -56,7 +56,4 @@
+     <string-array name="etws_alerts_range_strings" translatable="false"></string-array>
+     <string-array name="etws_test_alerts_range_strings" translatable="false"></string-array>
+ 
+-    <!-- Whether to allow user to disable opt-out -->
+-    <bool name="disable_extreme_alert_settings">true</bool>
+-
+ </resources>

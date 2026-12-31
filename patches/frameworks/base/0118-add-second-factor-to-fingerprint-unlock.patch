@@ -1,0 +1,853 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 12 Nov 2025 16:11:57 +0200
+Subject: [PATCH] add second factor to fingerprint unlock
+
+
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java b/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java
+index 60fea65ac..9356475c7 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java
+@@ -47,8 +47,11 @@ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STR
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_AUTH_REQUIRED_AFTER_USER_LOCKDOWN;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_BIOMETRIC_AUTH_REQUIRED_FOR_SECURE_LOCK_DEVICE;
+ import static com.android.systemui.Flags.glanceableHubV2;
++import static com.android.keyguard.KeyguardUpdateMonitorCallback.SecondFactorStatus.Disabled;
++import static com.android.keyguard.KeyguardUpdateMonitorCallback.SecondFactorStatus.Enabled;
+ import static com.android.systemui.Flags.simPinBouncerReset;
+ import static com.android.systemui.statusbar.policy.DevicePostureController.DEVICE_POSTURE_OPENED;
++import static java.util.Objects.requireNonNull;
+ 
+ import android.annotation.AnyThread;
+ import android.annotation.MainThread;
+@@ -119,6 +122,7 @@ import com.android.internal.logging.InstanceId;
+ import com.android.internal.logging.UiEventLogger;
+ import com.android.internal.util.LatencyTracker;
+ import com.android.internal.widget.LockPatternUtils;
++import com.android.keyguard.KeyguardUpdateMonitorCallback.SecondFactorStatus;
+ import com.android.keyguard.logging.KeyguardUpdateMonitorLogger;
+ import com.android.keyguard.logging.SimLogger;
+ import com.android.settingslib.Utils;
+@@ -191,6 +195,7 @@ import java.util.Optional;
+ import java.util.Set;
+ import java.util.TimeZone;
+ import java.util.concurrent.Executor;
++import java.util.function.BooleanSupplier;
+ import java.util.stream.Collectors;
+ 
+ import javax.inject.Inject;
+@@ -904,6 +909,8 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+         Trace.endSection();
+     }
+ 
++    public static final String BSF_TAG = "BiometricSecondFactor";
++
+     /**
+      * Indicates if STRONG_BIOMETRIC_AUTH_REQUIRED_FOR_SECURE_LOCK_DEVICE flag is set for a given
+      * userId.
+@@ -922,29 +929,43 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+ 
+     @VisibleForTesting
+     public void onFingerprintAuthenticated(int userId, boolean isStrongBiometric) {
++        final boolean isBiometricSecondFactorEnabled;
+         try {
+             Assert.isMainThread();
+             Trace.beginSection("KeyguardUpdateMonitor#onFingerprintAuthenticated");
+             mUserFingerprintAuthenticated.put(userId,
+                     new BiometricAuthenticated(true, isStrongBiometric));
++            isBiometricSecondFactorEnabled = mLockPatternUtils.isBiometricSecondFactorEnabled(userId)
++                    && !getUserCanSkipBouncer(userId);
+             // Update/refresh trust state only if user can skip bouncer
+             if (getUserCanSkipBouncer(userId)) {
++                // Called by pendingSecondFactorAction after second factor succeeds.
+                 mTrustManager.unlockedByBiometricForUser(userId, FINGERPRINT);
+             }
+             // Don't send cancel if authentication succeeds
+             mFingerprintCancelSignal = null;
+             mLogger.logFingerprintSuccess(userId, isStrongBiometric);
++            // Assuming we aren't in BIOMETRIC_STATE_STOPPED (refer to comments on
++            // DEFAULT_CANCEL_SIGNAL_TIMEOUT), this call is essentially a no-op. Actually, before my
++            // fixes to #updateFingerprintListeningState, it was a bug to call this here. It would
++            // probably make sense to call this after state is set to BIOMETRIC_STATE_STOPPED, which
++            // happens after we return. No point removing as it is called by BiometricUnlockController
++            // anyway.
+             updateFingerprintListeningState(BIOMETRIC_ACTION_UPDATE);
++            SecondFactorStatus secondFactorStatus = isBiometricSecondFactorEnabled ? Enabled : Disabled;
+             for (int i = 0; i < mCallbacks.size(); i++) {
+                 KeyguardUpdateMonitorCallback cb = mCallbacks.get(i).get();
+                 if (cb != null) {
+-                    cb.onBiometricAuthenticated(userId, FINGERPRINT,
+-                            isStrongBiometric);
++                    // secondFactorStatus param is redundant but will help prevent silent bugs
++                    // being introduced by future code and is now something that all callbacks should
++                    // consider.
++                    cb.onBiometricAuthenticated(userId, FINGERPRINT,isStrongBiometric,
++                            secondFactorStatus);
+                 }
+             }
+ 
+-            mHandler.sendMessageDelayed(
+-                    mHandler.obtainMessage(MSG_BIOMETRIC_AUTHENTICATION_CONTINUE),
++             // Upstream doesn't check getUserCanSkipBouncer, so not going to check SecondFactorStatus == Disabled.
++             mHandler.sendMessageDelayed(mHandler.obtainMessage(MSG_BIOMETRIC_AUTHENTICATION_CONTINUE),
+                     FINGERPRINT_CONTINUE_DELAY_MS);
+ 
+             // Only authenticate fingerprint once when assistant is visible
+@@ -963,6 +984,59 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+         } finally {
+             Trace.endSection();
+         }
++        if (getUserCanSkipBouncer(userId)) {
++            // This can enable non-strong biometrics, which shouldn't happen until after the second
++            // factor succeeds. Called by pendingSecondFactorAction below after second factor succeeds.
++            reportSuccessfulBiometricUnlock(isStrongBiometric, userId);
++        }
++
++        if (isBiometricSecondFactorEnabled) {
++            Log.d(BSF_TAG, "onFingerprintAuthenticated, userId: " + userId + ", isStrongBiometric: " + isStrongBiometric);
++            // pendingSecondFactorAction lambda is executed after second factor PIN is verified.
++            // Returning false from it stops the unlock sequence.
++            BooleanSupplier pendingSecondFactorAction = () -> {
++                FingerprintManager fpm = requireNonNull(mFpm, "fingerprintManager");
++                int res = fpm.addPendingAuthTokenToKeyStore(userId);
++
++                switch (res) {
++                    case FingerprintManager.SUCCESS:
++                        break;
++                    case FingerprintManager.ERROR_UNABLE_TO_ADD_AUTH_TOKEN_TO_KEYSTORE:
++                        Log.e(BSF_TAG, "addPendingAuthTokenToKeyStore returned ERROR_UNABLE_TO_ADD_AUTH_TOKEN_TO_KEYSTORE");
++                        return false;
++                    case FingerprintManager.ERROR_NO_PENDING_AUTH_TOKEN:
++                        Log.e(BSF_TAG, "addPendingAuthTokenToKeyStore returned ERROR_NO_PENDING_AUTH_TOKEN");
++                        return false;
++                    default:
++                        Log.e(BSF_TAG, "addPendingAuthTokenToKeyStore returned unknown value: " + res);
++                        return false;
++                }
++
++                mTrustManager.unlockedByBiometricForUser(userId, FINGERPRINT);
++                reportSuccessfulBiometricUnlock(isStrongBiometric, userId);
++                return true;
++            };
++            Assert.isMainThread();
++            pendingSecondFactorActions.put(userId, pendingSecondFactorAction);
++            Log.d(BSF_TAG, "onFingerprintAuthenticated: added pendingSecondFactorAction");
++        }
++
++        Trace.endSection();
++    }
++
++    private static final SparseArray<BooleanSupplier> pendingSecondFactorActions =
++            new SparseArray<>();
++
++    @Nullable
++    static BooleanSupplier getAndRemovePendingSecondFactorAction(int userId) {
++        Assert.isMainThread();
++
++        BooleanSupplier res = pendingSecondFactorActions.get(userId);
++        if (res == null) {
++            return null;
++        }
++        pendingSecondFactorActions.remove(userId);
++        return res;
+     }
+ 
+     private void reportSuccessfulBiometricUnlock(boolean isStrongBiometric, int userId) {
+@@ -1221,9 +1295,13 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+         for (int i = 0; i < mCallbacks.size(); i++) {
+             KeyguardUpdateMonitorCallback cb = mCallbacks.get(i).get();
+             if (cb != null) {
++                SecondFactorStatus secondFactorStatus =
++                        mLockPatternUtils.isBiometricSecondFactorEnabled(userId) ?
++                                Enabled : Disabled;
+                 cb.onBiometricAuthenticated(userId,
+                         FACE,
+-                        isStrongBiometric);
++                        isStrongBiometric,
++                        secondFactorStatus);
+             }
+         }
+ 
+@@ -1240,6 +1318,12 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+             // Report unlock with strong or non-strong biometric
+             reportSuccessfulBiometricUnlock(isStrongBiometric, userId);
+         }
++        if (getUserCanSkipBouncer(userId)) {
++            // This can enable non-strong biometrics, which shouldn't happen until after the second
++            // factor succeeds. Called by LockPatternUtils#reportSuccessfulPasswordAttempt after
++            // second factor succeeds.
++            reportSuccessfulBiometricUnlock(isStrongBiometric, userId);
++        }
+ 
+         Trace.endSection();
+     }
+@@ -1486,9 +1570,14 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+     }
+ 
+     /**
+-     * Returns whether the user is unlocked with biometrics.
++     * Returns whether the user is unlocked with biometrics. If biometric second factor is enabled
++     * for the user then false is always returned.
+      */
+     public boolean getUserUnlockedWithBiometric(int userId) {
++        if (mLockPatternUtils.isBiometricSecondFactorEnabled(userId)) {
++            return false;
++        }
++
+         BiometricAuthenticated fingerprint = mUserFingerprintAuthenticated.get(userId);
+         boolean fingerprintAllowed = fingerprint != null && fingerprint.mAuthenticated
+                 && isUnlockingWithBiometricAllowedSafe(fingerprint.mIsStrongBiometric);
+@@ -1497,6 +1586,14 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+         return fingerprintAllowed || unlockedByFace;
+     }
+ 
++    public boolean getUserAuthenticatedWithFingerprint(int userId) {
++        return mUserFingerprintAuthenticated.contains(userId);
++    }
++
++    public void setUserAuthenticatedWithFingerprint(int userId, boolean isStrongBiometric) {
++        mUserFingerprintAuthenticated.put(userId,
++                new BiometricAuthenticated(true, isStrongBiometric));
++    }
+ 
+     /**
+      * Returns whether the user is unlocked with face.
+@@ -1510,9 +1607,14 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+ 
+     /**
+      * Returns whether the user is unlocked with a biometric that is currently bypassing
+-     * the lock screen.
++     * the lock screen. If biometric second factor is enabled for the user then false is always
++     * returned.
+      */
+     public boolean getUserUnlockedWithBiometricAndIsBypassing(int userId) {
++        if (mLockPatternUtils.isBiometricSecondFactorEnabled(userId)) {
++            return false;
++        }
++
+         BiometricAuthenticated fingerprint = mUserFingerprintAuthenticated.get(userId);
+         // fingerprint always bypasses
+         boolean fingerprintAllowed = fingerprint != null && fingerprint.mAuthenticated
+@@ -1598,7 +1700,9 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+         // STRONG_AUTH_REQUIRED_AFTER_LOCKOUT which is the same as mFingerprintLockedOutPermanent;
+         // however the strong auth tracker does not include the temporary lockout
+         // mFingerprintLockedOut.
+-        if (!mStrongAuthTracker.isUnlockingWithBiometricAllowed(isStrongBiometric)) {
++        int userId = mSelectedUserInteractor.getSelectedUserId();
++        if (!mStrongAuthTracker.isUnlockingWithBiometricAllowed(isStrongBiometric)
++                || getUserWaitingForStrongAuthUpdateAfterSecondFactorLockout(userId)) {
+             return false;
+         }
+         boolean isFaceLockedOut =
+@@ -2100,6 +2204,9 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+ 
+         @Override
+         public void onStrongAuthRequiredChanged(int userId) {
++            if ((getStrongAuthForUser(userId) & STRONG_AUTH_REQUIRED_AFTER_LOCKOUT) != 0) {
++                setUserWaitingForStrongAuthUpdateAfterSecondFactorLockout(userId, false);
++            }
+             notifyStrongAuthAllowedChanged(userId);
+         }
+ 
+@@ -3105,6 +3212,18 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+                 && !mUserHasTrust.get(mSelectedUserInteractor.getSelectedUserId(), false);
+     }
+ 
++    private final SparseBooleanArray mUserWaitingForStrongAuthUpdateAfterSecondFactorLockout =
++            new SparseBooleanArray();
++
++    protected void setUserWaitingForStrongAuthUpdateAfterSecondFactorLockout(int userId,
++            boolean value) {
++        mUserWaitingForStrongAuthUpdateAfterSecondFactorLockout.put(userId, value);
++    }
++
++    private boolean getUserWaitingForStrongAuthUpdateAfterSecondFactorLockout(int userId) {
++        return mUserWaitingForStrongAuthUpdateAfterSecondFactorLockout.get(userId);
++    }
++
+     @VisibleForTesting
+     protected boolean shouldListenForFingerprint(boolean isUdfps) {
+         final int user = mSelectedUserInteractor.getSelectedUserId();
+@@ -3137,9 +3256,19 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+                         && mIsSystemUser
+                         && biometricEnabledForUser
+                         && !isUserInLockdown(user);
+-        final boolean strongerAuthRequired = !isUnlockingWithFingerprintAllowed();
++
++        final boolean strongerAuthRequired = !isUnlockingWithFingerprintAllowedSafe();
++        final boolean fingerprintAuthenticated = getUserAuthenticatedWithFingerprint(user);
++        final boolean biometricSecondFactorEnabled = mLockPatternUtils
++                .isBiometricSecondFactorEnabled(user);
+         final boolean shouldListenBouncerState =
+-                !strongerAuthRequired || !isPrimaryBouncerShowingOrWillBeShowing();
++                (!strongerAuthRequired || !isPrimaryBouncerShowingOrWillBeShowing())
++                        // Disable fp on second factor bouncer. Can't truly know if we are on second
++                        // factor bouncer because it depends on isUnlockingWithFingerprintAllowed,
++                        // which can change at any given point. Worst case we end up disabled on
++                        // primary bouncer, but even in that case the first leg of
++                        // shouldListenBouncerState will usually be false anyway.
++                        && !(fingerprintAuthenticated && biometricSecondFactorEnabled);
+         final boolean isUdfpsAuthRequiredOnCommunal =
+                 !mCommunalShowing || isAlternateBouncerShowing();
+ 
+@@ -3979,12 +4108,27 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+         clearFingerprintRecognized(unlockedUser);
+     }
+ 
+-    private void clearFingerprintRecognized(int unlockedUser) {
++    protected void clearFingerprintRecognized(int unlockedUser) {
+         Assert.isMainThread();
+         mUserFingerprintAuthenticated.clear();
+         mTrustManager.clearAllBiometricRecognized(FINGERPRINT, unlockedUser);
+         mLogger.d("clearFingerprintRecognized");
+ 
++        if (mFpm != null) {
++            mFpm.clearPendingAuthTokens();
++        }
++        Assert.isMainThread();
++        final int psfaSize = pendingSecondFactorActions.size();
++        if (psfaSize != 0) {
++            int[] keys = new int[psfaSize];
++            for (int i = 0; i < psfaSize; ++i) {
++                keys[i] = pendingSecondFactorActions.keyAt(i);
++            }
++            pendingSecondFactorActions.clear();
++            Log.d(BSF_TAG, "clearFingerprintRecognized: cleared pendingActions, "
++                    + "past keys: " + Arrays.toString(keys) + ", unlockedUser: " + unlockedUser);
++        }
++
+         for (int i = 0; i < mCallbacks.size(); i++) {
+             KeyguardUpdateMonitorCallback cb = mCallbacks.get(i).get();
+             if (cb != null) {
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitorCallback.java b/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitorCallback.java
+index a0a7f153e..7af6c2cce 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitorCallback.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitorCallback.java
+@@ -215,13 +215,25 @@ public class KeyguardUpdateMonitorCallback {
+      */
+     public void onBiometricAuthFailed(BiometricSourceType biometricSourceType) { }
+ 
++    // Use custom type instead of boolean in case upstream overloads/extends this callback
++    // themselves.
++    public enum SecondFactorStatus {
++        Enabled, Disabled
++    }
++
++    // Keep this overload to reduce amount of changes required in upstream tests.
++    public void onBiometricAuthenticated(int userId, BiometricSourceType biometricSourceType,
++            boolean isStrongBiometric) {
++        onBiometricAuthenticated(userId, biometricSourceType, isStrongBiometric, SecondFactorStatus.Disabled);
++    }
++
+     /**
+      * Called when a biometric is authenticated.
+      * @param userId the user id for which the biometric sample was authenticated
+      * @param biometricSourceType
+      */
+     public void onBiometricAuthenticated(int userId, BiometricSourceType biometricSourceType,
+-            boolean isStrongBiometric) { }
++            boolean isStrongBiometric, SecondFactorStatus secondFactorStatus) { }
+ 
+     /**
+      * Called when a biometric is detected but not successfully authenticated.
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/AuthRippleController.kt b/packages/SystemUI/src/com/android/systemui/biometrics/AuthRippleController.kt
+index 5f7e5d4cf..faff5bacd 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/AuthRippleController.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/AuthRippleController.kt
+@@ -24,6 +24,7 @@ import android.hardware.biometrics.BiometricSourceType
+ import android.util.DisplayMetrics
+ import androidx.annotation.VisibleForTesting
+ import androidx.lifecycle.repeatOnLifecycle
++import com.android.internal.widget.LockPatternUtils
+ import com.android.keyguard.KeyguardUpdateMonitor
+ import com.android.keyguard.KeyguardUpdateMonitorCallback
+ import com.android.keyguard.logging.KeyguardLogger
+@@ -46,6 +47,7 @@ import com.android.systemui.statusbar.commandline.Command
+ import com.android.systemui.statusbar.commandline.CommandRegistry
+ import com.android.systemui.statusbar.policy.ConfigurationController
+ import com.android.systemui.statusbar.policy.KeyguardStateController
++import com.android.systemui.user.domain.interactor.SelectedUserInteractor
+ import com.android.systemui.util.ViewController
+ import java.io.PrintWriter
+ import javax.inject.Inject
+@@ -76,6 +78,7 @@ constructor(
+     private val logger: KeyguardLogger,
+     private val authRippleInteractor: AuthRippleInteractor,
+     private val facePropertyRepository: FacePropertyRepository,
++    private val selectedUserInteractor: SelectedUserInteractor,
+     rippleView: AuthRippleView?,
+ ) : ViewController<AuthRippleView>(rippleView), CoreStartable {
+ 
+@@ -130,8 +133,15 @@ constructor(
+ 
+     private fun showUnlockRippleInternal(biometricSourceType: BiometricSourceType) {
+         val keyguardNotShowing = !keyguardStateController.isShowing
++        // TODO: When adding this I noticed there is a bug that prevents unlock ripple from
++        //  displaying when a user adds and then deletes a second factor. It occurs even when
++        //  setting a second factor and then deleting it before going to the lockscreen. It occurs
++        //  when changing primary credential also, so we probably didn't introduce it.
++        val secondFactorEnabled = LockPatternUtils(sysuiContext).isBiometricSecondFactorEnabled(
++            selectedUserInteractor.getSelectedUserId())
+         val unlockNotAllowed =
+-            !keyguardUpdateMonitor.isUnlockingWithBiometricAllowed(biometricSourceType)
++            !keyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(biometricSourceType) ||
++                secondFactorEnabled
+         if (keyguardNotShowing || unlockNotAllowed) {
+             logger.notShowingUnlockRipple(keyguardNotShowing, unlockNotAllowed)
+             return
+@@ -207,6 +217,7 @@ constructor(
+                 userId: Int,
+                 biometricSourceType: BiometricSourceType,
+                 isStrongBiometric: Boolean,
++                secondFactorStatus: SecondFactorStatus,
+             ) {
+                 if (biometricSourceType == BiometricSourceType.FINGERPRINT) {
+                     if (SceneContainerFlag.isEnabled) {
+@@ -214,7 +225,13 @@ constructor(
+                             AuthRippleInteractor.AuthRippleEvent.FadeOut
+                         )
+                     } else {
+-                        mView.fadeDwellRipple()
++                        if (secondFactorStatus == SecondFactorStatus.Enabled) {
++                            // Do same as in #onBiometricAuthFailed as want to keep second factor UI
++                            // in sync with going from 3rd UDFPS failure to bouncer.
++                            mView.retractDwellRipple()
++                        } else {
++                            mView.fadeDwellRipple()
++                        }
+                     }
+                 }
+             }
+diff --git a/packages/SystemUI/src/com/android/systemui/bouncer/ui/binder/KeyguardBouncerViewBinder.kt b/packages/SystemUI/src/com/android/systemui/bouncer/ui/binder/KeyguardBouncerViewBinder.kt
+index 32812636d..16f428e08 100644
+--- a/packages/SystemUI/src/com/android/systemui/bouncer/ui/binder/KeyguardBouncerViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/bouncer/ui/binder/KeyguardBouncerViewBinder.kt
+@@ -388,11 +388,22 @@ object KeyguardBouncerViewBinder {
+ 
+                     launch {
+                         viewModel.bouncerRequestedWhenAlreadyShowing.collect {
+-                            // This will be a no-op except for when fingerprint authenticated
+-                            // while the primary bouncer is showing. It would seem this is only
+-                            // possible for non-UDFPS devices, but there might be edge cases or bugs
+-                            // where UDFPS is displayed on top of primary bouncer.
+-                            securityContainerController.showPrimarySecurityScreen(false)
++                            // We get here when fp authenticated while the primary bouncer is
++                            // showing. If KUM#getUserCanSkipBouncer is true then we should dismiss
++                            // immediately. This same dismissal attempt is also done when showing
++                            // the bouncer initially as part of PrimaryBouncerInteractor#show.
++                            val dismissed = securityContainerController.dismiss(
++                                selectedUserInteractor.getSelectedUserId()
++                            )
++                            if (!dismissed) {
++                                // This will be a no-op except for when fingerprint authenticated
++                                // while the primary bouncer is showing (as well as SIM PIN/PUK,
++                                // which is discussed in SBKVM#showPrimaryBouncer). It would seem
++                                // this is only possible for non-UDFPS devices, but there might be
++                                // edge cases or bugs where UDFPS is displayed on top of primary
++                                // bouncer.
++                                securityContainerController.showPrimarySecurityScreen(false)
++                            }
+                             viewModel.notifyBouncerRequestedWhenAlreadyShowingHandled()
+                         }
+                     }
+diff --git a/packages/SystemUI/src/com/android/systemui/classifier/FalsingCollectorImpl.java b/packages/SystemUI/src/com/android/systemui/classifier/FalsingCollectorImpl.java
+index d408a242e..d168d9a6a 100644
+--- a/packages/SystemUI/src/com/android/systemui/classifier/FalsingCollectorImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/classifier/FalsingCollectorImpl.java
+@@ -136,7 +136,8 @@ class FalsingCollectorImpl implements FalsingCollector {
+                 @Override
+                 public void onBiometricAuthenticated(int userId,
+                         BiometricSourceType biometricSourceType,
+-                        boolean isStrongBiometric) {
++                        boolean isStrongBiometric,
++                        SecondFactorStatus secondFactorStatus) {
+                     if (userId == mUserInteractor.get().getSelectedUserId()
+                             && biometricSourceType == BiometricSourceType.FACE) {
+                         mFalsingDataProvider.setJustUnlockedWithFace(true);
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java
+index 942dc489e..8bfc65fcc 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java
+@@ -41,6 +41,7 @@ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STR
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_AUTH_REQUIRED_AFTER_TIMEOUT;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_AUTH_REQUIRED_AFTER_USER_LOCKDOWN;
+ import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_AUTH_REQUIRED_FOR_UNATTENDED_UPDATE;
++import static com.android.keyguard.KeyguardUpdateMonitorCallback.SecondFactorStatus.Disabled;
+ import static com.android.systemui.DejankUtils.whitelistIpcs;
+ import static com.android.systemui.Flags.simPinBouncerReset;
+ import static com.android.systemui.keyguard.ui.viewmodel.LockscreenToDreamingTransitionViewModel.DREAMING_ANIMATION_DURATION_MS;
+@@ -925,13 +926,13 @@ public class KeyguardViewMediator implements CoreStartable,
+ 
+         @Override
+         public void onBiometricAuthenticated(int userId, BiometricSourceType biometricSourceType,
+-                boolean isStrongBiometric) {
++                boolean isStrongBiometric, SecondFactorStatus secondFactorStatus) {
+             if (userId != mSelectedUserInteractor.getSelectedUserId()) {
+                 Log.w(TAG, "onBiometricAuthenticated() invoked for userId: " + userId + ", current "
+                         + "userId: " + mSelectedUserInteractor.getSelectedUserId());
+                 return;
+             }
+-            if (mLockPatternUtils.isSecure(userId)) {
++            if (mLockPatternUtils.isSecure(userId) && secondFactorStatus == Disabled) {
+                 mLockPatternUtils.getDevicePolicyManager().reportSuccessfulBiometricAttempt(
+                         userId);
+             }
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/data/repository/DeviceEntryFingerprintAuthRepository.kt b/packages/SystemUI/src/com/android/systemui/keyguard/data/repository/DeviceEntryFingerprintAuthRepository.kt
+index 4cf71797d..4715bc057 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/data/repository/DeviceEntryFingerprintAuthRepository.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/data/repository/DeviceEntryFingerprintAuthRepository.kt
+@@ -212,7 +212,11 @@ constructor(
+                                 userId: Int,
+                                 biometricSourceType: BiometricSourceType,
+                                 isStrongBiometric: Boolean,
++                                secondFactorStatus: SecondFactorStatus,
+                             ) {
++                                if (secondFactorStatus == SecondFactorStatus.Enabled) {
++                                    return
++                                }
+                                 sendUpdateIfFingerprint(
+                                     biometricSourceType,
+                                     SuccessFingerprintAuthenticationStatus(
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+index 7ddb19ca3..bca1fbaa3 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+@@ -1667,8 +1667,9 @@ public class KeyguardIndicationController {
+ 
+         @Override
+         public void onBiometricAuthenticated(int userId, BiometricSourceType biometricSourceType,
+-                boolean isStrongBiometric) {
+-            super.onBiometricAuthenticated(userId, biometricSourceType, isStrongBiometric);
++                boolean isStrongBiometric, SecondFactorStatus secondFactorStatus) {
++            super.onBiometricAuthenticated(userId, biometricSourceType, isStrongBiometric,
++                    secondFactorStatus);
+             hideBiometricMessage();
+             if (biometricSourceType == FACE) {
+                 mFaceAcquiredMessageDeferral.reset();
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java
+index 14f66c88f..bd55261f1 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java
+@@ -19,6 +19,7 @@ package com.android.systemui.statusbar.phone;
+ import static android.app.StatusBarManager.SESSION_KEYGUARD;
+ import static android.security.Flags.secureLockDevice;
+ import static android.service.dreams.Flags.dreamsV2;
++import static com.android.keyguard.KeyguardUpdateMonitorCallback.SecondFactorStatus.Disabled;
+ 
+ import android.annotation.IntDef;
+ import android.content.res.Resources;
+@@ -215,12 +216,14 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+         public final int userId;
+         public final BiometricSourceType biometricSourceType;
+         public final boolean isStrongBiometric;
++        public final SecondFactorStatus secondFactorStatus;
+ 
+         PendingAuthenticated(int userId, BiometricSourceType biometricSourceType,
+-                boolean isStrongBiometric) {
++                boolean isStrongBiometric, SecondFactorStatus secondFactorStatus) {
+             this.userId = userId;
+             this.biometricSourceType = biometricSourceType;
+             this.isStrongBiometric = isStrongBiometric;
++            this.secondFactorStatus = secondFactorStatus;
+         }
+     }
+ 
+@@ -450,15 +453,19 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+ 
+     @Override
+     public void onBiometricAuthenticated(int userId, BiometricSourceType biometricSourceType,
+-            boolean isStrongBiometric) {
++            boolean isStrongBiometric, SecondFactorStatus secondFactorStatus) {
+         Trace.beginSection("BiometricUnlockController#onBiometricAuthenticated");
+         try {
+             if (mUpdateMonitor.isGoingToSleep()) {
++                if (secondFactorStatus == SecondFactorStatus.Enabled) {
++                    mUpdateMonitor.clearFingerprintRecognized();
++                    return;
++                }
+                 mLogger.deferringAuthenticationDueToSleep(userId,
+                         biometricSourceType,
+                         mPendingAuthenticated != null);
+                 mPendingAuthenticated = new PendingAuthenticated(userId, biometricSourceType,
+-                        isStrongBiometric);
++                        isStrongBiometric, secondFactorStatus);
+                 return;
+             }
+             mBiometricType = biometricSourceType;
+@@ -471,7 +478,7 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+             boolean unlockWithBypassAllowed =
+                     mKeyguardStateController.isOccluded()
+                             || mKeyguardBypassController.onBiometricAuthenticated(
+-                            biometricSourceType, isStrongBiometric);
++                            biometricSourceType, isStrongBiometric, secondFactorStatus);
+ 
+             if (secureLockDevice() && mSecureLockDeviceInteractor.get().isSecureLockDeviceEnabled()
+                     .getValue() && biometricSourceType == BiometricSourceType.FACE
+@@ -481,7 +488,7 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+                 return;
+             } else if (unlockWithBypassAllowed) {
+                 mKeyguardViewMediator.userActivity();
+-                startWakeAndUnlock(biometricSourceType, isStrongBiometric);
++                startWakeAndUnlock(biometricSourceType, isStrongBiometric, secondFactorStatus);
+             } else {
+                 if (SceneContainerFlag.isEnabled()) {
+                     // Always unlock with scene container enabled. device unlock state should always
+@@ -502,10 +509,11 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+      * Wake and unlock the device in response to successful authentication using biometrics.
+      * @param biometricSourceType Biometric source that was used to authenticate.
+      * @param isStrongBiometric
++     * @param secondFactorStatus
+      */
+     public void startWakeAndUnlock(BiometricSourceType biometricSourceType,
+-                                   boolean isStrongBiometric) {
+-        int mode = calculateMode(biometricSourceType, isStrongBiometric);
++            boolean isStrongBiometric, SecondFactorStatus secondFactorStatus) {
++        int mode = calculateMode(biometricSourceType, isStrongBiometric, secondFactorStatus);
+         if (mode == MODE_WAKE_AND_DISMISS
+                 || mode == MODE_WAKE_AND_DISMISS_PULSING || mode == MODE_DISMISS
+                 || mode == MODE_WAKE_AND_DISMISS_FROM_DREAM || mode == MODE_DISMISS_BOUNCER) {
+@@ -634,29 +642,41 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+     }
+ 
+     private @WakeAndUnlockMode int calculateMode(BiometricSourceType biometricSourceType,
+-            boolean isStrongBiometric) {
++            boolean isStrongBiometric, SecondFactorStatus secondFactorStatus) {
+         if (biometricSourceType == BiometricSourceType.FACE
+                 || biometricSourceType == BiometricSourceType.IRIS) {
+             return calculateModeForPassiveAuth(isStrongBiometric);
+         } else {
+-            return calculateModeForFingerprint(isStrongBiometric);
++            return calculateModeForFingerprint(isStrongBiometric, secondFactorStatus);
+         }
+     }
+ 
+-    private @WakeAndUnlockMode int calculateModeForFingerprint(boolean isStrongBiometric) {
++    private @WakeAndUnlockMode int calculateModeForFingerprint(boolean isStrongBiometric,
++            SecondFactorStatus secondFactorStatus) {
+         final boolean unlockingAllowed =
+-                mUpdateMonitor.isUnlockingWithBiometricAllowed(isStrongBiometric);
++                mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(isStrongBiometric) &&
++                secondFactorStatus == Disabled;
+         final boolean deviceInteractive = mUpdateMonitor.isDeviceInteractive();
+         final boolean keyguardShowing = mKeyguardStateController.isShowing();
+         final boolean deviceDreaming = mUpdateMonitor.isDreaming();
+-
+         logCalculateModeForFingerprint(unlockingAllowed, deviceInteractive,
+                 keyguardShowing, deviceDreaming, isStrongBiometric);
+         if (!deviceInteractive) {
+             if (!keyguardShowing && !mScreenOffAnimationController.isKeyguardShowDelayed()) {
++                // The purpose of this code is not entirely clear. It appears that
++                // !deviceInteractive && !keyguardShowing is only true when the primary credential
++                // is None (not Swipe). When primary is None, it's not possible for the user to have
++                // a fingerprint registered. Perhaps there is a very small window where the
++                // screen is off, keyguard has yet to show (or be set as showing delayed) and the
++                // fingerprint is being listened for.
++
++                // !keyguardShowing implies mKeyguardStateController.isUnlocked(), so this
++                // conditional is always true. Everything is running in the same thread so not
++                // possible for this implication to be invalidated externally.
+                 if (mKeyguardStateController.isUnlocked()) {
+                     return MODE_ONLY_WAKE;
+                 }
++                // This is unreachable.
+                 return MODE_ONLY_WAKE;
+             } else if (mDozeScrimController.isPulsing() && unlockingAllowed) {
+                 return MODE_WAKE_AND_DISMISS_PULSING;
+@@ -674,7 +694,13 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+                 return MODE_DISMISS_BOUNCER;
+             } else if (unlockingAllowed) {
+                 return MODE_DISMISS;
+-            } else if (!isBouncerShowing()) {
++            } else {
++                // As of 15 QPR1, the alternate bouncer is displayed when switching to a user that
++                // has fingerprint unlock enabled. This makes upstream's conditional on
++                // !isBouncerShowing() incorrect, as they should only be
++                // checking the primary bouncer not showing. We remove the conditional entirely, as
++                // second factor auth requires MODE_SHOW_BOUNCER even when the primary is showing
++                // for non-UDFPS devices.
+                 return MODE_SHOW_BOUNCER;
+             }
+         }
+@@ -705,7 +731,7 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+         final boolean deviceInteractive = mUpdateMonitor.isDeviceInteractive();
+         final boolean isKeyguardShowing = mKeyguardStateController.isShowing();
+         final boolean unlockingAllowed =
+-                mUpdateMonitor.isUnlockingWithBiometricAllowed(isStrongBiometric);
++                mUpdateMonitor.isUnlockingWithBiometricAllowedSafe(isStrongBiometric);
+         final boolean deviceDreaming = mUpdateMonitor.isDreaming();
+         final boolean bypass = mKeyguardBypassController.getBypassEnabled()
+                 || mAuthController.isUdfpsFingerDown();
+@@ -919,9 +945,12 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+                         mLogger.finishedGoingToSleepWithPendingAuth();
+                         PendingAuthenticated pendingAuthenticated = mPendingAuthenticated;
+                         // Post this to make sure it's executed after the device is fully locked.
+-                        mHandler.post(() -> onBiometricAuthenticated(pendingAuthenticated.userId,
++                        mHandler.post(() -> {
++                            onBiometricAuthenticated(pendingAuthenticated.userId,
+                                 pendingAuthenticated.biometricSourceType,
+-                                pendingAuthenticated.isStrongBiometric));
++                                pendingAuthenticated.isStrongBiometric,
++                                pendingAuthenticated.secondFactorStatus);
++                        });
+                         mPendingAuthenticated = null;
+                     }
+                     Trace.endSection();
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardBypassController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardBypassController.kt
+index 481dda9f2..90130cbad 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardBypassController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardBypassController.kt
+@@ -24,6 +24,7 @@ import android.provider.Settings
+ import android.util.Log
+ import com.android.app.tracing.ListenersTracing.forEachTraced
+ import com.android.app.tracing.coroutines.launchTraced as launch
++import com.android.keyguard.KeyguardUpdateMonitorCallback.SecondFactorStatus
+ import com.android.systemui.Dumpable
+ import com.android.systemui.dagger.SysUISingleton
+ import com.android.systemui.dagger.qualifiers.Application
+@@ -93,6 +94,7 @@ constructor(
+     private data class PendingUnlock(
+         val pendingUnlockType: BiometricSourceType,
+         val isStrongBiometric: Boolean,
++        val secondFactorStatus: SecondFactorStatus
+     )
+ 
+     lateinit var unlockController: BiometricUnlockController
+@@ -198,6 +200,7 @@ constructor(
+     fun onBiometricAuthenticated(
+         biometricSourceType: BiometricSourceType,
+         isStrongBiometric: Boolean,
++        secondFactorStatus: SecondFactorStatus,
+     ): Boolean {
+         if (biometricSourceType == BiometricSourceType.FACE && bypassEnabled) {
+             val can = canBypass()
+@@ -212,7 +215,8 @@ constructor(
+                         "qsExpanded=$qsExpanded",
+                 )
+                 if (isPulseExpanding || qsExpanded) {
+-                    pendingUnlock = PendingUnlock(biometricSourceType, isStrongBiometric)
++                    pendingUnlock = PendingUnlock(biometricSourceType, isStrongBiometric,
++                        secondFactorStatus)
+                 }
+             }
+             return can
+@@ -226,11 +230,13 @@ constructor(
+                 onBiometricAuthenticated(
+                     pendingUnlock!!.pendingUnlockType,
+                     pendingUnlock!!.isStrongBiometric,
++                    pendingUnlock!!.secondFactorStatus,
+                 )
+             ) {
+                 unlockController.startWakeAndUnlock(
+                     pendingUnlock!!.pendingUnlockType,
+                     pendingUnlock!!.isStrongBiometric,
++                    pendingUnlock!!.secondFactorStatus,
+                 )
+                 pendingUnlock = null
+             }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardStatusBarViewController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardStatusBarViewController.java
+index bbe51fca6..e1b69dcc9 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardStatusBarViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardStatusBarViewController.java
+@@ -19,7 +19,7 @@ package com.android.systemui.statusbar.phone;
+ import static android.app.StatusBarManager.DISABLE2_SYSTEM_ICONS;
+ import static android.app.StatusBarManager.DISABLE_SYSTEM_INFO;
+ 
+-
++import static com.android.keyguard.KeyguardUpdateMonitorCallback.SecondFactorStatus.Disabled;
+ import static com.android.systemui.statusbar.StatusBarState.KEYGUARD;
+ import static com.android.systemui.util.kotlin.JavaAdapterKt.collectFlow;
+ 
+@@ -226,10 +226,15 @@ public class KeyguardStatusBarViewController extends ViewController<KeyguardStat
+                 public void onBiometricAuthenticated(
+                         int userId,
+                         BiometricSourceType biometricSourceType,
+-                        boolean isStrongBiometric) {
++                        boolean isStrongBiometric,
++                        SecondFactorStatus secondFactorStatus) {
++                    // mFirstBypassAttempt should only be true on devices that have face auth
++                    // enabled. We're trying not to handle callbacks for face auth as they can't be
++                    // tested, but in this case we will be cautious and add the check in case there
++                    // is some edge case where this conditional is true for fingerprint auth.
+                     if (mFirstBypassAttempt
+-                            && mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(
+-                                    isStrongBiometric)) {
++                            && mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(
++                                    isStrongBiometric) && secondFactorStatus == Disabled) {
+                         mDelayShowingKeyguardStatusBar = true;
+                     }
+                 }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarKeyguardViewManager.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarKeyguardViewManager.java
+index be4c8ea08..cdefb9f8c 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarKeyguardViewManager.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarKeyguardViewManager.java
+@@ -856,20 +856,36 @@ public class StatusBarKeyguardViewManager implements RemoteInputController.Callb
+      */
+     @Override
+     public void showPrimaryBouncer(boolean scrimmed, String reason) {
++        // TODO: SIM PIN/PUK insertion code does not call through here. Despite that, it might be
++        //  possible for a user with second factor enabled to complete a fingerprint auth just
++        //  after inserting a SIM with a PIN/PUK, and then KSCC#showSecurityScreen would be called
++        //  with SIM PIN/PUK prior to preparing the fullscreen bouncer. Need to verify that this is
++        //  not done.
++
+         hideAlternateBouncer(
+                 /* updateScrim= */ false,
+                 // When the scene framework is on, don't ever clear the pending dismiss action from
+                 /* clearDismissAction= */ false);
+-        if (mKeyguardStateController.isShowing() && !isBouncerShowing()) {
+-            if (SceneContainerFlag.isEnabled()) {
+-                mDeviceEntryInteractorLazy.get().attemptDeviceEntry(
++        if (mKeyguardStateController.isShowing()) {
++            if (!isBouncerShowing()) {
++                if (SceneContainerFlag.isEnabled()) {
++                    mDeviceEntryInteractorLazy.get().attemptDeviceEntry(
+                         /* loggingReason */ "SBKVM.showPrimaryBouncer, reason: " + reason,
+-                        /* callback */ null,
+-                        /* skipShowingAlternateBouncer */ true
+-
+-                );
++                            /* callback */ null,
++                            /* skipShowingAlternateBouncer */ true);
++                } else {
++                    mPrimaryBouncerInteractor.show(scrimmed, reason);
++                }
+             } else {
+-                mPrimaryBouncerInteractor.show(scrimmed, reason);
++                if (SceneContainerFlag.isEnabled()) {
++                    throw new IllegalStateException(
++                            "Handle SceneContainerFlag in SBKVM#showPrimaryBouncer!");
++                }
++                // This will either dismiss the Keyguard (if KUM#getUserCanSkipBouncer is true) or
++                // display the appropriate SecurityMode in KSCC. These are the same outcomes that
++                // a caller can expect when calling #showPrimaryBouncer while the bouncer is not
++                // showing.
++                mPrimaryBouncerInteractor.notifyBouncerRequestedWhenAlreadyShowing();
+             }
+         }
+         updateStates();
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/policy/KeyguardStateControllerImpl.java b/packages/SystemUI/src/com/android/systemui/statusbar/policy/KeyguardStateControllerImpl.java
+index 9758ec59c..e1dc7168f 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/policy/KeyguardStateControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/policy/KeyguardStateControllerImpl.java
+@@ -17,7 +17,7 @@
+ package com.android.systemui.statusbar.policy;
+ 
+ import static android.hardware.biometrics.BiometricSourceType.FACE;
+-
++import static com.android.keyguard.KeyguardUpdateMonitorCallback.SecondFactorStatus.Disabled;
+ import static com.android.systemui.flags.Flags.LOCKSCREEN_ENABLE_LANDSCAPE;
+ 
+ import android.annotation.NonNull;
+@@ -471,9 +471,10 @@ public class KeyguardStateControllerImpl implements KeyguardStateController {
+ 
+         @Override
+         public void onBiometricAuthenticated(int userId, BiometricSourceType biometricSourceType,
+-                boolean isStrongBiometric) {
++                boolean isStrongBiometric, SecondFactorStatus secondFactorStatus) {
+             Trace.beginSection("KeyguardUpdateMonitorCallback#onBiometricAuthenticated");
+-            if (mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(isStrongBiometric)) {
++            if (mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowedSafe(isStrongBiometric) &&
++                    secondFactorStatus == Disabled) {
+                 update(false /* updateAlways */);
+             }
+             Trace.endSection();

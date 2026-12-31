@@ -1,0 +1,536 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:59:58 -0500
+Subject: [PATCH] Quiet unknown callers: calm notifications for calls that were
+ kept quiet
+
+A call that call screening asked to keep silent gets its own quiet
+channel, both while it rings and once it's missed. The missed call offers
+"Reply with a text" and "Call back". Phone settings link to the page
+of the Calls app.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/java/com/android/dialer/app/calllog/CallLogNotificationsActivity.java b/java/com/android/dialer/app/calllog/CallLogNotificationsActivity.java
+index b8488c5..567673f 100644
+--- a/java/com/android/dialer/app/calllog/CallLogNotificationsActivity.java
++++ b/java/com/android/dialer/app/calllog/CallLogNotificationsActivity.java
+@@ -48,6 +48,9 @@ public class CallLogNotificationsActivity extends AppCompatActivity {
+    */
+   public static final String EXTRA_MISSED_CALL_NUMBER = "MISSED_CALL_NUMBER";
+ 
++  /** Optional boolean extra: a call screening app kept the call quiet. */
++  public static final String EXTRA_SILENCED = "SILENCED";
++
+   @Override
+   protected void onCreate(Bundle savedInstanceState) {
+     super.onCreate(savedInstanceState);
+@@ -62,7 +65,9 @@ public class CallLogNotificationsActivity extends AppCompatActivity {
+       case ACTION_SEND_SMS_FROM_MISSED_CALL_NOTIFICATION:
+         MissedCallNotifier.getInstance(this)
+             .sendSmsFromMissedCall(
+-                intent.getStringExtra(EXTRA_MISSED_CALL_NUMBER), intent.getData());
++                intent.getStringExtra(EXTRA_MISSED_CALL_NUMBER),
++                intent.getData(),
++                intent.getBooleanExtra(EXTRA_SILENCED, false));
+         break;
+       default:
+         LogUtil.d("CallLogNotificationsActivity.onCreate", "could not handle: " + intent);
+diff --git a/java/com/android/dialer/app/calllog/CallLogNotificationsQueryHelper.java b/java/com/android/dialer/app/calllog/CallLogNotificationsQueryHelper.java
+index 00d08de..799f9a2 100644
+--- a/java/com/android/dialer/app/calllog/CallLogNotificationsQueryHelper.java
++++ b/java/com/android/dialer/app/calllog/CallLogNotificationsQueryHelper.java
+@@ -262,6 +262,8 @@ public class CallLogNotificationsQueryHelper {
+     public final String accountId;
+     public final String countryIso;
+     public final long dateMs;
++    /** Whether it didn't ring because a call screening app silenced it. */
++    public final boolean silenced;
+ 
+     public NewCall(
+         Uri callsUri,
+@@ -271,7 +273,8 @@ public class CallLogNotificationsQueryHelper {
+         String accountComponentName,
+         String accountId,
+         String countryIso,
+-        long dateMs) {
++        long dateMs,
++        boolean silenced) {
+       this.callsUri = callsUri;
+       this.voicemailUri = voicemailUri;
+       this.number = number;
+@@ -280,6 +283,7 @@ public class CallLogNotificationsQueryHelper {
+       this.accountId = accountId;
+       this.countryIso = countryIso;
+       this.dateMs = dateMs;
++      this.silenced = silenced;
+     }
+   }
+ 
+@@ -297,7 +301,8 @@ public class CallLogNotificationsQueryHelper {
+       Calls.PHONE_ACCOUNT_COMPONENT_NAME,
+       Calls.PHONE_ACCOUNT_ID,
+       Calls.COUNTRY_ISO,
+-      Calls.DATE
++      Calls.DATE,
++      Calls.MISSED_REASON
+     };
+ 
+     private static final int ID_COLUMN_INDEX = 0;
+@@ -308,6 +313,7 @@ public class CallLogNotificationsQueryHelper {
+     private static final int PHONE_ACCOUNT_ID_COLUMN_INDEX = 5;
+     private static final int COUNTRY_ISO_COLUMN_INDEX = 6;
+     private static final int DATE_COLUMN_INDEX = 7;
++    private static final int MISSED_REASON_COLUMN_INDEX = 8;
+ 
+     private final ContentResolver contentResolver;
+     private final Context context;
+@@ -429,7 +435,10 @@ public class CallLogNotificationsQueryHelper {
+           cursor.getString(PHONE_ACCOUNT_COMPONENT_NAME_COLUMN_INDEX),
+           cursor.getString(PHONE_ACCOUNT_ID_COLUMN_INDEX),
+           cursor.getString(COUNTRY_ISO_COLUMN_INDEX),
+-          cursor.getLong(DATE_COLUMN_INDEX));
++          cursor.getLong(DATE_COLUMN_INDEX),
++          (cursor.getLong(MISSED_REASON_COLUMN_INDEX)
++                  & Calls.USER_MISSED_CALL_SCREENING_SERVICE_SILENCED)
++              != 0);
+     }
+   }
+ }
+diff --git a/java/com/android/dialer/app/calllog/MissedCallNotifier.java b/java/com/android/dialer/app/calllog/MissedCallNotifier.java
+index 85ca135..1427ef9 100644
+--- a/java/com/android/dialer/app/calllog/MissedCallNotifier.java
++++ b/java/com/android/dialer/app/calllog/MissedCallNotifier.java
+@@ -23,6 +23,7 @@ import android.app.BroadcastOptions;
+ import android.app.Notification;
+ import android.app.PendingIntent;
+ import android.app.admin.DevicePolicyManager;
++import android.content.ActivityNotFoundException;
+ import android.content.ComponentName;
+ import android.content.Context;
+ import android.content.Intent;
+@@ -145,6 +146,8 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+ 
+     Notification.Builder groupSummary = createNotificationBuilder();
+     boolean useCallList = newCalls != null;
++    // Only when every call in the group was silenced: a normal missed call stays noticeable.
++    boolean allSilenced = useCallList && newCalls.stream().allMatch(call -> call.silenced);
+ 
+     if (count == 1) {
+       LogUtil.i(
+@@ -161,7 +164,8 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+                   null,
+                   null,
+                   null,
+-                  System.currentTimeMillis());
++                  System.currentTimeMillis(),
++                  false);
+ 
+       // TODO: look up caller ID that is not in contacts.
+       ContactInfo contactInfo =
+@@ -172,7 +176,11 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+                 NOTIFICATION_MISSED_WORK_CALL_TITLE,
+                 () -> context.getString(R.string.notification_missedWorkCallTitle));
+       } else {
+-        titleText = context.getString(R.string.notification_missedCallTitle);
++        titleText =
++            context.getString(
++                allSilenced
++                    ? R.string.notification_quietCallTitle
++                    : R.string.notification_missedCallTitle);
+       }
+ 
+       if (TextUtils.equals(contactInfo.name, contactInfo.formattedNumber)
+@@ -191,7 +199,11 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+         groupSummary.setLargeIcon(photoIcon);
+       }
+     } else {
+-      titleText = context.getString(R.string.notification_missedCallsTitle);
++      titleText =
++          context.getString(
++              allSilenced
++                  ? R.string.notification_quietCallsTitle
++                  : R.string.notification_missedCallsTitle);
+       expandedText = context.getString(R.string.notification_missedCallsMsg, count);
+     }
+ 
+@@ -216,10 +228,13 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+         .setGroupSummary(useCallList)
+         .setOnlyAlertOnce(useCallList)
+         .setPublicVersion(publicSummaryBuilder.build())
+-        .setChannelId(NotificationChannelId.MISSED_CALL);
++        .setChannelId(
++            allSilenced ? NotificationChannelId.QUIET_CALL : NotificationChannelId.MISSED_CALL);
+ 
+     Notification notification = groupSummary.build();
+-    configureLedOnNotification(notification);
++    if (!allSilenced) {
++      configureLedOnNotification(notification);
++    }
+ 
+     LogUtil.i("MissedCallNotifier.updateMissedCallNotification", "adding missed call notification");
+     DialerNotificationManager.notify(
+@@ -305,7 +320,9 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+     int titleResId =
+         contactInfo.userType == ContactsUtils.USER_TYPE_WORK
+             ? R.string.notification_missedWorkCallTitle
+-            : R.string.notification_missedCallTitle;
++            : call.silenced
++                ? R.string.notification_quietCallTitle
++                : R.string.notification_missedCallTitle;
+     Notification.Builder publicBuilder =
+         createNotificationBuilder(call).setContentTitle(context.getText(titleResId));
+ 
+@@ -344,6 +361,17 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+     if (UserManagerCompat.isUserUnlocked(context)) {
+       if (!TextUtils.isEmpty(call.number)
+           && !TextUtils.equals(call.number, context.getString(R.string.handle_restricted))) {
++        // For a silenced call, answering with a text comes first.
++        boolean canText = !PhoneNumberHelper.isUriNumber(call.number);
++        if (call.silenced && canText) {
++          builder.addAction(
++              new Notification.Action.Builder(
++                      Icon.createWithResource(context, R.drawable.quantum_ic_message_vd_theme_24),
++                      context.getString(R.string.notification_quietCall_reply),
++                      createSendSmsFromNotificationPendingIntent(call))
++                  .build());
++        }
++
+         builder.addAction(
+             new Notification.Action.Builder(
+                     Icon.createWithResource(context, R.drawable.quantum_ic_phone_vd_theme_24),
+@@ -351,19 +379,21 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+                     createCallBackPendingIntent(call.number, call.callsUri))
+                 .build());
+ 
+-        if (!PhoneNumberHelper.isUriNumber(call.number)) {
++        if (!call.silenced && canText) {
+           builder.addAction(
+               new Notification.Action.Builder(
+                       Icon.createWithResource(context, R.drawable.quantum_ic_message_vd_theme_24),
+                       context.getString(R.string.notification_missedCall_message),
+-                      createSendSmsFromNotificationPendingIntent(call.number, call.callsUri))
++                      createSendSmsFromNotificationPendingIntent(call))
+                   .build());
+         }
+       }
+     }
+ 
+     Notification notification = builder.build();
+-    configureLedOnNotification(notification);
++    if (!call.silenced) {
++      configureLedOnNotification(notification);
++    }
+     return notification;
+   }
+ 
+@@ -386,7 +416,10 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+                 CallLogNotificationsService.createCancelSingleMissedCallPendingIntent(
+                     context, call.callsUri))
+             .setContentIntent(createCallLogPendingIntent(call.callsUri))
+-            .setChannelId(NotificationChannelId.MISSED_CALL);
++            .setChannelId(
++                call.silenced
++                    ? NotificationChannelId.QUIET_CALL
++                    : NotificationChannelId.MISSED_CALL);
+ 
+     return builder;
+   }
+@@ -405,11 +438,23 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   }
+ 
+-  /** Trigger an intent to send an sms from a missed call number. */
+-  public void sendSmsFromMissedCall(String number, Uri callUri) {
++  /**
++   * Trigger an intent to send an sms from a missed call number.
++   *
++   * @param silenced the call was kept quiet: offer ready-made texts first
++   */
++  public void sendSmsFromMissedCall(String number, Uri callUri, boolean silenced) {
+     closeSystemDialogs(context);
+     CallLogNotificationsQueryHelper.markSingleMissedCallInCallLogAsRead(context, callUri);
+     MissedCallNotificationCanceller.cancelSingle(context, callUri);
++    if (silenced) {
++      try {
++        context.startActivity(QuietCallers.getReplyIntent(number));
++        return;
++      } catch (ActivityNotFoundException e) {
++        LogUtil.w("MissedCallNotifier.sendSmsFromMissedCall", "no reply page, opening a text");
++      }
++    }
+     DialerUtils.startActivityWithErrorToast(
+         context, IntentUtil.getSendSmsIntent(number).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   }
+@@ -449,12 +494,12 @@ public class MissedCallNotifier implements Worker<Pair<Integer, String>, Void> {
+             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+   }
+ 
+-  private PendingIntent createSendSmsFromNotificationPendingIntent(
+-      String number, @NonNull Uri callUri) {
++  private PendingIntent createSendSmsFromNotificationPendingIntent(@NonNull NewCall call) {
+     Intent intent = new Intent(context, CallLogNotificationsActivity.class);
+     intent.setAction(CallLogNotificationsActivity.ACTION_SEND_SMS_FROM_MISSED_CALL_NOTIFICATION);
+-    intent.putExtra(CallLogNotificationsActivity.EXTRA_MISSED_CALL_NUMBER, number);
+-    intent.setData(callUri);
++    intent.putExtra(CallLogNotificationsActivity.EXTRA_MISSED_CALL_NUMBER, call.number);
++    intent.putExtra(CallLogNotificationsActivity.EXTRA_SILENCED, call.silenced);
++    intent.setData(call.callsUri);
+     // Use FLAG_UPDATE_CURRENT to make sure any previous pending intent is updated with the new
+     // extra.
+     return PendingIntent.getActivity(context, 0, intent,
+diff --git a/java/com/android/dialer/app/calllog/QuietCallers.java b/java/com/android/dialer/app/calllog/QuietCallers.java
+new file mode 100644
+index 0000000..7abb480
+--- /dev/null
++++ b/java/com/android/dialer/app/calllog/QuietCallers.java
+@@ -0,0 +1,46 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.dialer.app.calllog;
++
++import android.content.Intent;
++import android.net.Uri;
++import android.telecom.PhoneAccount;
++
++import androidx.annotation.NonNull;
++
++/** The app that keeps unknown callers quiet: its settings, and its page of ready-made texts. */
++public final class QuietCallers {
++
++  private static final String PACKAGE = "org.superawesomemagical.calls";
++  private static final String ACTION_REPLY = "org.superawesomemagical.calls.action.REPLY";
++  private static final String ACTION_SETTINGS = "org.superawesomemagical.calls.action.SETTINGS";
++
++  /** Opens a page to pick a text for this number. It never sends anything by itself. */
++  @NonNull
++  public static Intent getReplyIntent(@NonNull String number) {
++    return new Intent(ACTION_REPLY, Uri.fromParts(PhoneAccount.SCHEME_TEL, number, null))
++        .setPackage(PACKAGE)
++        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++  }
++
++  @NonNull
++  public static Intent getSettingsIntent() {
++    return new Intent(ACTION_SETTINGS).setPackage(PACKAGE);
++  }
++
++  private QuietCallers() {}
++}
+diff --git a/java/com/android/dialer/app/res/values/strings.xml b/java/com/android/dialer/app/res/values/strings.xml
+index 7800d41..8d5f0f4 100644
+--- a/java/com/android/dialer/app/res/values/strings.xml
++++ b/java/com/android/dialer/app/res/values/strings.xml
+@@ -73,6 +73,12 @@
+        The user will be able to send text messages using the phone number.
+        [CHAR LIMIT=18] -->
+   <string name="notification_missedCall_message">Message</string>
++  <!-- Missed call notification label for one call that didn't ring because it was silenced -->
++  <string name="notification_quietCallTitle">Quiet missed call</string>
++  <!-- Missed call notification label for several calls that didn't ring -->
++  <string name="notification_quietCallsTitle">Quiet missed calls</string>
++  <!-- Action on a silenced missed call: pick a text to answer with -->
++  <string name="notification_quietCall_reply">Reply with a text</string>
+   <!-- Hardcoded number used for restricted incoming phone numbers. -->
+   <string name="handle_restricted" translatable="false">RESTRICTED</string>
+   <!-- Format for a post call message. (ex. John Doe: Give me a call when you're free.) -->
+@@ -467,6 +473,9 @@
+   <!-- Label for the call settings section [CHAR LIMIT=30] -->
+   <string name="call_settings_label">Calls</string>
+ 
++  <!-- Label for the page that keeps unknown callers quiet [CHAR LIMIT=30] -->
++  <string name="quiet_callers_label">Quiet unknown callers</string>
++
+   <!-- Label for the blocked numbers settings section [CHAR LIMIT=30] -->
+   <string name="manage_blocked_numbers_label">Blocked numbers</string>
+ 
+diff --git a/java/com/android/dialer/app/settings/DialerSettingsActivity.java b/java/com/android/dialer/app/settings/DialerSettingsActivity.java
+index 060518e..084dd12 100644
+--- a/java/com/android/dialer/app/settings/DialerSettingsActivity.java
++++ b/java/com/android/dialer/app/settings/DialerSettingsActivity.java
+@@ -40,9 +40,11 @@ import androidx.preference.PreferenceManager;
+ 
+ import com.android.dialer.R;
+ import com.android.dialer.app.BaseActivity;
++import com.android.dialer.app.calllog.QuietCallers;
+ import com.android.dialer.common.LogUtil;
+ import com.android.dialer.compat.telephony.TelephonyManagerCompat;
+ import com.android.dialer.lookup.LookupSettingsFragment;
++import com.android.dialer.util.DialerUtils;
+ import com.android.dialer.util.PermissionsUtil;
+ import com.android.dialer.voicemail.settings.VoicemailSettingsFragment;
+ import com.android.voicemail.VoicemailClient;
+@@ -179,6 +181,16 @@ public class DialerSettingsActivity extends BaseActivity implements
+         phoneAccountSettings.setIconSpaceReserved(false);
+         getPreferenceScreen().addPreference(phoneAccountSettings);
+       }
++      Preference quietCallers = new Preference(getContext());
++      quietCallers.setTitle(R.string.quiet_callers_label);
++      quietCallers.setIconSpaceReserved(false);
++      quietCallers.setOnPreferenceClickListener(
++          preference -> {
++            DialerUtils.startActivityWithErrorToast(
++                requireContext(), QuietCallers.getSettingsIntent());
++            return true;
++          });
++      getPreferenceScreen().addPreference(quietCallers);
+       if (BlockedNumberContract.canCurrentUserBlockNumbers(getContext())) {
+         Preference blockedCalls = new Preference(getContext());
+         blockedCalls.setTitle(R.string.manage_blocked_numbers_label);
+diff --git a/java/com/android/dialer/notification/NotificationChannelId.java b/java/com/android/dialer/notification/NotificationChannelId.java
+index 5aaf24d..801d2cf 100644
+--- a/java/com/android/dialer/notification/NotificationChannelId.java
++++ b/java/com/android/dialer/notification/NotificationChannelId.java
+@@ -27,6 +27,7 @@ import java.lang.annotation.RetentionPolicy;
+   NotificationChannelId.INCOMING_CALL,
+   NotificationChannelId.ONGOING_CALL,
+   NotificationChannelId.MISSED_CALL,
++  NotificationChannelId.QUIET_CALL,
+   NotificationChannelId.DEFAULT,
+ })
+ public @interface NotificationChannelId {
+@@ -38,5 +39,8 @@ public @interface NotificationChannelId {
+ 
+   String MISSED_CALL = "phone_missed_call";
+ 
++  /** Calls a call screening app silenced: while they come in, and after they were missed. */
++  String QUIET_CALL = "phone_quiet_call";
++
+   String DEFAULT = "phone_default";
+ }
+diff --git a/java/com/android/dialer/notification/NotificationChannelManager.java b/java/com/android/dialer/notification/NotificationChannelManager.java
+index ba51125..616affc 100644
+--- a/java/com/android/dialer/notification/NotificationChannelManager.java
++++ b/java/com/android/dialer/notification/NotificationChannelManager.java
+@@ -82,6 +82,7 @@ public final class NotificationChannelManager {
+     createIncomingCallChannel(context);
+     createOngoingCallChannel(context);
+     createMissedCallChannel(context);
++    createQuietCallChannel(context);
+     createDefaultChannel(context);
+     VoicemailChannelUtils.createAllChannels(context);
+   }
+@@ -107,6 +108,7 @@ public final class NotificationChannelManager {
+     result.add(NotificationChannelId.INCOMING_CALL);
+     result.add(NotificationChannelId.ONGOING_CALL);
+     result.add(NotificationChannelId.MISSED_CALL);
++    result.add(NotificationChannelId.QUIET_CALL);
+     result.add(NotificationChannelId.DEFAULT);
+     result.addAll(VoicemailChannelUtils.getAllChannelIds(context));
+     return result;
+@@ -154,6 +156,19 @@ public final class NotificationChannelManager {
+     context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
+   }
+ 
++  private static void createQuietCallChannel(@NonNull Context context) {
++    // Low importance: listed and in the status bar, but no pop-up, sound, vibration or light.
++    NotificationChannel channel =
++        new NotificationChannel(
++            NotificationChannelId.QUIET_CALL,
++            context.getText(R.string.notification_channel_quiet_call),
++            NotificationManager.IMPORTANCE_LOW);
++    channel.setShowBadge(true);
++    channel.enableLights(false);
++    channel.enableVibration(false);
++    context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
++  }
++
+   private static void createDefaultChannel(@NonNull Context context) {
+     NotificationChannel channel =
+         new NotificationChannel(
+diff --git a/java/com/android/dialer/notification/res/values/strings.xml b/java/com/android/dialer/notification/res/values/strings.xml
+index a3c6935..34224cc 100644
+--- a/java/com/android/dialer/notification/res/values/strings.xml
++++ b/java/com/android/dialer/notification/res/values/strings.xml
+@@ -19,6 +19,8 @@
+   <string name="notification_channel_incoming_call">Incoming calls</string>
+   <string name="notification_channel_ongoing_call">Ongoing calls</string>
+   <string name="notification_channel_missed_call">Missed calls</string>
++  <!-- Calls that were kept quiet because the caller is unknown -->
++  <string name="notification_channel_quiet_call">Quiet calls</string>
+   <string name="notification_channel_voicemail">Voicemails</string>
+   <!-- [CHAR LIMIT=NONE] Catch-all channel for notifications that don't fit into one of the others -->
+   <string name="notification_channel_misc">Default</string>
+diff --git a/java/com/android/incallui/StatusBarNotifier.java b/java/com/android/incallui/StatusBarNotifier.java
+index 8c6aa12..c92da2a 100644
+--- a/java/com/android/incallui/StatusBarNotifier.java
++++ b/java/com/android/incallui/StatusBarNotifier.java
+@@ -280,12 +280,17 @@ public class StatusBarNotifier
+     final boolean isVideoUpgradeRequest =
+         call.getVideoTech().getSessionModificationState()
+             == SessionModificationState.RECEIVED_UPGRADE_TO_VIDEO_REQUEST;
++    // A call screening app asked for silence: no pop-up, no full screen, no tones. It can still be
++    // answered from the notification.
++    final boolean isSilenced =
++        (callState == DialerCallState.INCOMING || callState == DialerCallState.CALL_WAITING)
++            && call.isSilentRingingRequested();
+     final int notificationType;
+     if (callState == DialerCallState.INCOMING
+         || callState == DialerCallState.CALL_WAITING
+         || isVideoUpgradeRequest) {
+         notificationType =
+-            InCallPresenter.getInstance().isShowingInCallUi()
++            isSilenced || InCallPresenter.getInstance().isShowingInCallUi()
+                 ? NOTIFICATION_INCOMING_CALL_QUIET
+                 : NOTIFICATION_INCOMING_CALL;
+     } else {
+@@ -350,7 +355,8 @@ public class StatusBarNotifier
+         }
+         break;
+       case NOTIFICATION_INCOMING_CALL_QUIET:
+-        builder.setChannelId(NotificationChannelId.ONGOING_CALL);
++        builder.setChannelId(
++            isSilenced ? NotificationChannelId.QUIET_CALL : NotificationChannelId.ONGOING_CALL);
+         break;
+       case NOTIFICATION_IN_CALL:
+         publicBuilder.setColorized(true);
+@@ -384,7 +390,8 @@ public class StatusBarNotifier
+     // Fire off the notification
+     Notification notification = builder.build();
+ 
+-    if (dialerRingtoneManager.shouldPlayRingtone(callState, contactInfo.contactRingtoneUri)) {
++    if (!isSilenced
++        && dialerRingtoneManager.shouldPlayRingtone(callState, contactInfo.contactRingtoneUri)) {
+       notification.flags |= Notification.FLAG_INSISTENT;
+       notification.sound = contactInfo.contactRingtoneUri;
+       AudioAttributes.Builder audioAttributes = new AudioAttributes.Builder();
+@@ -395,7 +402,7 @@ public class StatusBarNotifier
+         notification.vibrate = VIBRATE_PATTERN;
+       }
+     }
+-    if (dialerRingtoneManager.shouldPlayCallWaitingTone(callState)) {
++    if (!isSilenced && dialerRingtoneManager.shouldPlayCallWaitingTone(callState)) {
+       LogUtil.v("StatusBarNotifier.buildAndSendNotification", "playing call waiting tone");
+       dialerRingtoneManager.playCallWaitingTone();
+     }
+diff --git a/java/com/android/incallui/call/DialerCall.java b/java/com/android/incallui/call/DialerCall.java
+index b4ea597..58e99f9 100644
+--- a/java/com/android/incallui/call/DialerCall.java
++++ b/java/com/android/incallui/call/DialerCall.java
+@@ -875,6 +875,12 @@ public class DialerCall implements VideoTechListener {
+     return telecomCall == null ? null : telecomCall.getDetails().getExtras();
+   }
+ 
++  /** Whether a call screening app asked for this call to come in without ringing. */
++  public boolean isSilentRingingRequested() {
++    Bundle extras = getExtras();
++    return extras != null && extras.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED);
++  }
++
+   /** @return The child number for the call, or {@code null} if none specified. */
+   public String getChildNumber() {
+     return childNumber;

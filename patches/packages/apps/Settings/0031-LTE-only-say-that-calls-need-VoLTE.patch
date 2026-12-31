@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 19:35:54 -0500
+Subject: [PATCH] LTE only: say that calls need VoLTE
+
+Change-Id: I689d8be89c39170753b1a2db0662ab8e3935484c
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 54734d0a37..f7059dedc9 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -13316,11 +13316,11 @@
+     <!-- Text for Network lte [CHAR LIMIT=NONE] -->
+     <string name="network_lte">LTE (recommended)</string>
+     <!-- Text for Network lte only [CHAR LIMIT=NONE] -->
+-    <string name="network_lte_only">LTE only</string>
++    <string name="network_lte_only">LTE only (calls need VoLTE)</string>
+     <!-- Text for Network 4g [CHAR LIMIT=NONE] -->
+     <string name="network_4G">4G (recommended)</string>
+     <!-- Text for Network 4g only [CHAR LIMIT=NONE] -->
+-    <string name="network_4G_only">4G only</string>
++    <string name="network_4G_only">4G only (calls need VoLTE)</string>
+     <!-- Text for Network 3g [CHAR LIMIT=NONE] -->
+     <string name="network_3G" translatable="false">3G</string>
+     <!-- Text for Network 2g [CHAR LIMIT=NONE] -->

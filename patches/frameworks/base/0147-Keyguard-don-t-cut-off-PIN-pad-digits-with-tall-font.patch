@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 07:23:57 -0500
+Subject: [PATCH] Keyguard: don't cut off PIN pad digits with tall fonts
+
+The digit was measured no taller than its button, so a font with tall
+lines (OpenDyslexic) lost the bottom of every digit. Measure it at its
+real height and centre the digit itself, not its line.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/packages/SystemUI/src/com/android/keyguard/NumPadKey.java b/packages/SystemUI/src/com/android/keyguard/NumPadKey.java
+index b70ff58bc..118e201af 100644
+--- a/packages/SystemUI/src/com/android/keyguard/NumPadKey.java
++++ b/packages/SystemUI/src/com/android/keyguard/NumPadKey.java
+@@ -22,6 +22,7 @@ import static com.android.systemui.Flags.bouncerUiRevamp2;
+ import android.content.Context;
+ import android.content.res.Configuration;
+ import android.content.res.TypedArray;
++import android.graphics.Rect;
+ import android.graphics.Typeface;
+ import android.graphics.drawable.Drawable;
+ import android.graphics.drawable.GradientDrawable;
+@@ -57,6 +58,7 @@ public class NumPadKey extends ViewGroup implements NumPadAnimationListener, Num
+     private int mDigit = -1;
+     private int mTextViewResId;
+     private PasswordTextView mTextView;
++    private final Rect mDigitBounds = new Rect();
+     private boolean mAnimationsEnabled = true;
+     private View mRoot;
+ 
+@@ -226,6 +228,12 @@ public class NumPadKey extends ViewGroup implements NumPadAnimationListener, Num
+     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+         measureChildren(widthMeasureSpec, heightMeasureSpec);
++        // Tall fonts (OpenDyslexic) need more height than the key has. Don't squeeze the digit
++        // into the key, or its lower half is cut off; onLayout centres what can be seen of it.
++        mDigitText.setPadding(0, 0, 0, 0);
++        mDigitText.measure(
++                MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.AT_MOST),
++                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+ 
+         // Set width/height to the same value to ensure a smooth circle for the bg, but shrink
+         // the height to match the old pin bouncer.
+@@ -246,6 +254,11 @@ public class NumPadKey extends ViewGroup implements NumPadAnimationListener, Num
+         int klondikeHeight = mKlondikeText.getMeasuredHeight();
+         int totalHeight = digitHeight + klondikeHeight;
+         int top = getHeight() / 2 - totalHeight / 2;
++        if (klondikeHeight == 0) {
++            // Centre the digit itself, not the font's line, so every font sits in the middle.
++            mDigitText.getPaint().getTextBounds("0", 0, 1, mDigitBounds);
++            top = getHeight() / 2 - mDigitText.getBaseline() - mDigitBounds.centerY();
++        }
+         int centerX = getWidth() / 2;
+         int left = centerX - mDigitText.getMeasuredWidth() / 2;
+         int bottom = top + digitHeight;

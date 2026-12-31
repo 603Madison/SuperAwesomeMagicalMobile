@@ -1,0 +1,71 @@
+From b12b06aa998372e67233caef22f3caee301691d0 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 27 Dec 2026 18:47:56 -0500
+Subject: [PATCH] Keys only: the left soft key opens the main menu
+
+On a phone without a touchscreen, the menu in the top corner (Settings,
+Archived, Recycle bin, Read later, About) could only be reached with the
+pointer. The left soft key, or Menu, now opens the same items as a list.
+---
+ .../messages/activities/MainActivity.kt       | 44 ++++++++++++++-----
+ 1 file changed, 34 insertions(+), 10 deletions(-)
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+index 7eed1efc..eced792b 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+@@ -193,17 +193,41 @@ class MainActivity : SimpleActivity() {
+             searchTextChanged(text)
+         }
+ 
+-        binding.mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
+-            when (menuItem.itemId) {
+-                R.id.sama_show_read_later -> showReadLaterOnly(!isShowingReadLater)
+-                R.id.show_recycle_bin -> launchRecycleBin()
+-                R.id.show_archived -> launchArchivedConversations()
+-                R.id.settings -> launchSettings()
+-                R.id.about -> launchAbout()
+-                else -> return@setOnMenuItemClickListener false
+-            }
+-            return@setOnMenuItemClickListener true
++        binding.mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem -> menuItemPicked(menuItem.itemId) }
++    }
++
++    private fun menuItemPicked(id: Int): Boolean {
++        when (id) {
++            R.id.sama_show_read_later -> showReadLaterOnly(!isShowingReadLater)
++            R.id.show_recycle_bin -> launchRecycleBin()
++            R.id.show_archived -> launchArchivedConversations()
++            R.id.settings -> launchSettings()
++            R.id.about -> launchAbout()
++            else -> return false
+         }
++        return true
++    }
++
++    // SuperAwesomeMagicalMobile: on a phone with keys, the menu in the top corner can only be reached
++    // with a pointer. The left soft key (or Menu) opens the same items as a list instead.
++    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
++        val menuKey = keyCode == android.view.KeyEvent.KEYCODE_SOFT_LEFT || keyCode == android.view.KeyEvent.KEYCODE_MENU ||
++            keyCode == android.view.KeyEvent.KEYCODE_F1
++        if (!menuKey || hasTouch || event.isCanceled) return super.onKeyUp(keyCode, event)
++        val menu = binding.mainMenu.requireToolbar().menu
++        val items = (0 until menu.size()).map { menu.getItem(it) }.filter { it.isVisible && it.isEnabled && it.title != null }
++        if (items.isEmpty()) return super.onKeyUp(keyCode, event)
++        androidx.appcompat.app.AlertDialog.Builder(this)
++            .setItems(items.map { it.title }.toTypedArray()) { _, which -> menuItemPicked(items[which].itemId) }
++            .show()
++        return true
++    }
++
++    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
++        // Taken on the way up (onKeyUp), so Android doesn't also act on it.
++        if (!hasTouch && (keyCode == android.view.KeyEvent.KEYCODE_SOFT_LEFT || keyCode == android.view.KeyEvent.KEYCODE_MENU ||
++                keyCode == android.view.KeyEvent.KEYCODE_F1)) return true
++        return super.onKeyDown(keyCode, event)
+     }
+ 
+     // SuperAwesomeMagicalMobile: only the threads marked "read later". Back shows everything again.
+-- 
+2.56.1
+

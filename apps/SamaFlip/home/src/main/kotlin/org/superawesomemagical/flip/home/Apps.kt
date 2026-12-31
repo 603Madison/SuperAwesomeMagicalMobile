@@ -4,6 +4,7 @@ package org.superawesomemagical.flip.home
 import org.superawesomemagical.flip.ui.*
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.graphics.drawable.Drawable
@@ -53,7 +54,9 @@ class Apps(private val context: Context) {
     }
 
     fun launch(entry: AppEntry) {
-        launcherApps.startMainActivity(entry.component, Process.myUserHandle(), null, null)
+        val open = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(entry.component)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        context.startActivity(Limits(context).gate(open, entry.label) ?: open)
     }
 
     /** Calls [onChange] whenever an app is installed, removed or updated. */

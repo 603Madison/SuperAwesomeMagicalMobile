@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 12:33:58 -0500
+Subject: [PATCH] config: leave out the Google Sans Flex font
+
+Nothing uses it any more: the font names that Google's designs ask for give
+Lexend now.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/config/common_mobile_full.mk b/config/common_mobile_full.mk
+index 34500f1..9083452 100644
+--- a/config/common_mobile_full.mk
++++ b/config/common_mobile_full.mk
+@@ -3,8 +3,7 @@ $(call inherit-product, vendor/lineage/config/common_mobile.mk)
+ 
+ PRODUCT_SIZE := full
+ 
+-# Include GoogleSansFlex font
+-$(call inherit-product-if-exists, external/google-fonts/google-sans-flex/fonts.mk)
++# SuperAwesomeMagicalMobile leaves out GoogleSansFlex: its names give Lexend (D24).
+ 
+ # Apps
+ # SuperAwesomeMagicalMobile leaves out Camelot (PDF viewer), Etar (calendar)
+@@ -31,8 +30,7 @@ PRODUCT_PACKAGES += \
+ 
+ # Fonts
+ PRODUCT_PACKAGES += \
+-    fonts_customization.xml \
+-    FontGoogleSansFlexOverlay
++    fonts_customization.xml
+ 
+ # Include Lineage LatinIME dictionaries
+ PRODUCT_PACKAGE_OVERLAYS += vendor/lineage/overlay/dictionaries

@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 13:05:58 -0500
+Subject: [PATCH] Settings: Show the right name for LTE and LTE only
+
+Plain LTE fell through to the LTE only summary, and a SIM whose mode isn't
+in the list had LTE only ticked, because it was the first entry.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
+index 547fa9954f..589b8a0077 100644
+--- a/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
++++ b/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceController.java
+@@ -541,10 +541,6 @@ public class EnabledNetworkModePreferenceController extends
+                         uiOptions.getType().name() + " index error.");
+             }
+ 
+-            if (!lteOnlyUnsupported) {
+-                addLteOnlyEntry();
+-            }
+-
+             // Compose options based on given values and formats.
+             IntStream.range(0, formatList.size()).forEach(entryIndex -> {
+                 switch (formatList.get(entryIndex)) {
+@@ -599,6 +595,12 @@ public class EnabledNetworkModePreferenceController extends
+                         throw new IllegalArgumentException("Not supported ui options format.");
+                 }
+             });
++            // SuperAwesomeMagicalMobile: "LTE only" comes after the normal choices. The list ticks
++            // its first entry when the current mode isn't listed, and that must not be this one.
++            if (!lteOnlyUnsupported) {
++                addLteOnlyEntry();
++            }
++
+             // SuperAwesomeMagicalMobile: "Satellite", at the bottom (D62), only when this SIM's
+             // carrier has a satellite network.
+             if (SamaSatelliteNetworks.isOffered(mContext, mSubId)) {
+@@ -701,6 +703,10 @@ public class EnabledNetworkModePreferenceController extends
+         void setPreferenceValueAndSummary(int networkMode) {
+             setSelectedEntry(networkMode);
+             switch (networkMode) {
++                case TelephonyManager.NETWORK_MODE_LTE_ONLY:
++                    setSummary(mShow4gForLTE
++                            ? R.string.network_4G_only : R.string.network_lte_only);
++                    break;
+                 case TelephonyManager.NETWORK_MODE_TDSCDMA_WCDMA:
+                 case TelephonyManager.NETWORK_MODE_TDSCDMA_GSM_WCDMA:
+                 case TelephonyManager.NETWORK_MODE_TDSCDMA_GSM:
+@@ -733,10 +739,7 @@ public class EnabledNetworkModePreferenceController extends
+                                 R.string.preferred_network_mode_lte_gsm_umts_summary);
+                         break;
+                     }
+-                case TelephonyManager.NETWORK_MODE_LTE_ONLY:
+-                    setSummary(mShow4gForLTE
+-                            ? R.string.network_4G_only : R.string.network_lte_only);
+-                    break;
++                    // fall through
+                 case TelephonyManager.NETWORK_MODE_LTE_WCDMA:
+                     if (!mIsGlobalCdma) {
+                         setSelectedEntry(TelephonyManager.NETWORK_MODE_LTE_GSM_WCDMA);
+diff --git a/tests/unit/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceControllerTest.java b/tests/unit/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceControllerTest.java
+index f9e66ace67..9ad6420ea9 100644
+--- a/tests/unit/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceControllerTest.java
++++ b/tests/unit/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceControllerTest.java
+@@ -354,6 +354,33 @@ public class EnabledNetworkModePreferenceControllerTest {
+                 String.valueOf(TelephonyManager.NETWORK_MODE_LTE_CDMA_EVDO_GSM_WCDMA));
+     }
+ 
++    @UiThreadTest
++    @Test
++    public void updateState_plainLte_isNotCalledLteOnly() {
++        mockEnabledNetworkMode(TelephonyManager.NETWORK_MODE_LTE_GSM_WCDMA);
++        mockAllowedNetworkTypes(RadioAccessFamily.getRafFromNetworkType(
++                TelephonyManager.NETWORK_MODE_LTE_GSM_WCDMA));
++
++        mController.updateState(mPreference);
++
++        assertThat(String.valueOf(mPreference.getSummary())).isNotEqualTo(
++                ResourcesUtils.getResourcesString(mContext, "network_lte_only"));
++        assertThat(String.valueOf(mPreference.getSummary())).isNotEqualTo(
++                ResourcesUtils.getResourcesString(mContext, "network_4G_only"));
++    }
++
++    @UiThreadTest
++    @Test
++    public void updateState_lteOnly_isNotTheFirstEntry() {
++        mockEnabledNetworkMode(TelephonyManager.NETWORK_MODE_NR_LTE_GSM_WCDMA);
++
++        mController.updateState(mPreference);
++
++        // The first entry is what gets ticked when the current mode isn't in the list.
++        assertThat(String.valueOf(mPreference.getEntryValues()[0])).isNotEqualTo(
++                String.valueOf(TelephonyManager.NETWORK_MODE_LTE_ONLY));
++    }
++
+     @UiThreadTest
+     @Test
+     public void updateState_updateByNetworkMode() {

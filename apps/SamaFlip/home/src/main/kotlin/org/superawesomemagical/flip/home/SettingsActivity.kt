@@ -71,6 +71,9 @@ class SettingsActivity : Activity() {
                 Targets.toast(this, "This phone has no accessibility setting. Use the setup script on a computer.")
             }
         }
+        rows += Row("App limits", Limits(this).limited().size.let { if (it == 0) "None set" else "$it limited" }) {
+            startActivity(LimitsActivity.intent(this, null))
+        }
         rows += Row("Hidden apps", "${apps.hidden().size} hidden") {
             startActivity(Intent(this, MenuActivity::class.java).putExtra(MenuActivity.EXTRA_HIDDEN, true))
         }

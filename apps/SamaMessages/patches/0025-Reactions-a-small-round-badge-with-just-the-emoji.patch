@@ -1,0 +1,106 @@
+From a68fa3bbde88b1115128ea0ff154e5afc2a41cfb Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 27 Dec 2026 20:27:22 -0500
+Subject: [PATCH] Reactions: a small round badge with just the emoji
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The badge was a tall pill with space above the emoji (the font's own padding),
+and said "You 👍" for your own. Now it's 24dp high with the emoji centred,
+and shows only the emoji, each once, like Google Messages.
+---
+ .../fossify/messages/activities/ThreadActivity.kt   | 11 +++++------
+ .../org/fossify/messages/adapters/ThreadAdapter.kt  |  6 +++---
+ app/src/main/res/layout/item_message.xml            | 13 ++++++++-----
+ 3 files changed, 16 insertions(+), 14 deletions(-)
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+index 2ad03d23..697f2142 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+@@ -215,6 +215,7 @@ class ThreadActivity : SimpleActivity() {
+     private var threadItems: List<ThreadItem> = emptyList()
+     // SuperAwesomeMagicalMobile: reactions shown on their message, by stable id (SmsReactions).
+     private var reactions: Map<Long, String> = emptyMap()
++    private var myReactions: Map<Long, String> = emptyMap()
+     private var bus: EventBus? = null
+     private var conversation: Conversation? = null
+     private var participants = ArrayList<SimpleContact>()
+@@ -1392,9 +1393,9 @@ class ThreadActivity : SimpleActivity() {
+         val folded = org.fossify.messages.helpers.SmsReactions.fold(messageSnapshot.map {
+             org.fossify.messages.helpers.SmsReactions.Item(it.getStableId(), it.body, !it.isReceivedMessage())
+         })
+-        reactions = folded.on.mapValues { (_, list) ->
+-            list.joinToString("  ") { (emoji, mine) -> if (mine) getString(R.string.sama_reaction_you, emoji) else emoji }
+-        }
++        // Just the emoji, each once, like Google Messages.
++        reactions = folded.on.mapValues { (_, list) -> list.map { it.first }.distinct().joinToString("") }
++        myReactions = folded.on.mapNotNull { (key, list) -> list.lastOrNull { it.second }?.let { key to it.first } }.toMap()
+ 
+         val subscriptionIdToSimId = HashMap<Int, String>()
+         subscriptionIdToSimId[-1] = "?"
+@@ -1853,9 +1854,7 @@ class ThreadActivity : SimpleActivity() {
+     }
+ 
+     /** What you reacted to [message] with, if anything. */
+-    fun myReaction(message: Message): String? = reactions[message.getStableId()]
+-        ?.split("  ")?.firstOrNull { it.startsWith(getString(R.string.sama_reaction_you, "")) }
+-        ?.removePrefix(getString(R.string.sama_reaction_you, ""))
++    fun myReaction(message: Message): String? = myReactions[message.getStableId()]
+ 
+     private fun clearCurrentMessage() {
+         binding.messageHolder.threadTypeMessage.setText("")
+diff --git a/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt b/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt
+index 8df54bb7..5176a7ee 100644
+--- a/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt
++++ b/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt
+@@ -446,7 +446,7 @@ class ThreadAdapter(
+         setTextColor(textColor)
+         val density = resources.displayMetrics.density
+         background = android.graphics.drawable.GradientDrawable().apply {
+-            cornerRadius = 14 * density
++            cornerRadius = 12 * density
+             setColor(androidx.core.graphics.ColorUtils.blendARGB(backgroundColor, textColor, 0.14f))
+             // A ring in the page's colour, so it looks cut out of the bubble.
+             setStroke((2 * density).toInt(), backgroundColor)
+@@ -455,8 +455,8 @@ class ThreadAdapter(
+             removeRule(RelativeLayout.ALIGN_END)
+             removeRule(RelativeLayout.ALIGN_START)
+             addRule(if (message.isReceivedMessage()) RelativeLayout.ALIGN_END else RelativeLayout.ALIGN_START, R.id.thread_message_body)
+-            marginStart = (10 * density).toInt()
+-            marginEnd = (10 * density).toInt()
++            marginStart = (8 * density).toInt()
++            marginEnd = (8 * density).toInt()
+         }
+         beVisible()
+     }
+diff --git a/app/src/main/res/layout/item_message.xml b/app/src/main/res/layout/item_message.xml
+index 37482b80..3491ed13 100644
+--- a/app/src/main/res/layout/item_message.xml
++++ b/app/src/main/res/layout/item_message.xml
+@@ -70,13 +70,16 @@
+         <TextView
+             android:id="@+id/thread_message_reaction"
+             android:layout_width="wrap_content"
+-            android:layout_height="wrap_content"
++            android:layout_height="24dp"
+             android:layout_below="@+id/thread_message_body"
+-            android:layout_marginTop="-12dp"
++            android:layout_marginTop="-10dp"
+             android:elevation="2dp"
+-            android:paddingHorizontal="6dp"
+-            android:paddingVertical="2dp"
+-            android:textSize="15sp"
++            android:gravity="center"
++            android:includeFontPadding="false"
++            android:maxLines="1"
++            android:minWidth="24dp"
++            android:paddingHorizontal="4dp"
++            android:textSize="13sp"
+             android:visibility="gone"
+             tools:text="😂"
+             tools:visibility="visible" />
+-- 
+2.56.1
+

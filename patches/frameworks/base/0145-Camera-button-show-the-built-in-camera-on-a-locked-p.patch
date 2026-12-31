@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 14:48:17 -0500
+Subject: [PATCH] Camera button: show the built-in camera on a locked phone
+
+Open Camera starts with "Show camera when locked" off, so pressing power
+twice on a locked phone opened a camera nobody could see. It now starts on;
+a choice made in the app always wins. Its gallery and settings still ask to
+unlock.
+
+Also take the "Use it for the camera button?" question away once that app
+is picked in Settings.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/core/java/android/app/ActivityThread.java b/core/java/android/app/ActivityThread.java
+index 2732e55aa..9b40b106c 100644
+--- a/core/java/android/app/ActivityThread.java
++++ b/core/java/android/app/ActivityThread.java
+@@ -8335,6 +8335,7 @@ public final class ActivityThread extends ClientTransactionHandler
+             // don't bring up providers in restricted mode; they may depend on the
+             // app's custom Application class
+             if (!data.restrictedBackupMode) {
++                SamaAppDefaults.apply(app);
+                 if (!ArrayUtils.isEmpty(data.providers)) {
+                     installContentProviders(app, data.providers);
+                 }
+diff --git a/core/java/android/app/SamaAppDefaults.java b/core/java/android/app/SamaAppDefaults.java
+new file mode 100644
+index 000000000..792ab1322
+--- /dev/null
++++ b/core/java/android/app/SamaAppDefaults.java
+@@ -0,0 +1,37 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package android.app;
++
++import android.content.Context;
++import android.content.SharedPreferences;
++
++/**
++ * SuperAwesomeMagicalMobile: a different first-time setting for an app we ship exactly as its
++ * makers built it. Only fills in a setting the person hasn't touched, so their choice always wins.
++ *
++ * <p>Open Camera: "Show camera when locked" starts on. It starts off in the app itself, and then
++ * pressing power twice on a locked phone opens a camera behind the lock screen, where nobody can
++ * see it. Its gallery and settings buttons still ask to unlock first.
++ */
++final class SamaAppDefaults {
++    private static final String OPEN_CAMERA = "net.sourceforge.opencamera";
++    private static final String OPEN_CAMERA_SHOW_WHEN_LOCKED = "preference_show_when_locked";
++
++    private SamaAppDefaults() {}
++
++    /** Runs in the app's own process, before any of its screens. */
++    static void apply(Application app) {
++        if (!OPEN_CAMERA.equals(app.getPackageName())
++                || !app.getApplicationInfo().isSystemApp()) {
++            return;
++        }
++        SharedPreferences prefs = app.getSharedPreferences(
++                OPEN_CAMERA + "_preferences", Context.MODE_PRIVATE);
++        if (!prefs.contains(OPEN_CAMERA_SHOW_WHEN_LOCKED)) {
++            prefs.edit().putBoolean(OPEN_CAMERA_SHOW_WHEN_LOCKED, true).apply();
++        }
++    }
++}
+diff --git a/services/core/java/com/android/server/SamaCameraButtonService.java b/services/core/java/com/android/server/SamaCameraButtonService.java
+index 904d1b0f1..d59cc8ebb 100644
+--- a/services/core/java/com/android/server/SamaCameraButtonService.java
++++ b/services/core/java/com/android/server/SamaCameraButtonService.java
+@@ -17,6 +17,7 @@ import android.content.Intent;
+ import android.content.IntentFilter;
+ import android.content.pm.ApplicationInfo;
+ import android.content.pm.PackageManager;
++import android.database.ContentObserver;
+ import android.net.Uri;
+ import android.os.Handler;
+ import android.os.SystemClock;
+@@ -154,6 +155,22 @@ public final class SamaCameraButtonService extends SystemService {
+         context.registerReceiverForAllUsers(mPackages, packages, null, handler);
+         context.registerReceiver(mAnswer, answerFilter(), null, handler,
+                 Context.RECEIVER_NOT_EXPORTED);
++        context.getContentResolver().registerContentObserver(
++                Settings.Secure.getUriFor(SamaCameraButton.SETTING_PACKAGE), false,
++                new ContentObserver(handler) {
++                    @Override
++                    public void onChange(boolean selfChange, Uri uri, int userId) {
++                        answeredInSettings(userId);
++                    }
++                }, UserHandle.USER_ALL);
++    }
++
++    /** Someone who picked the app in Settings doesn't need the question any more. */
++    private void answeredInSettings(int userId) {
++        if (userId < 0) return;
++        String chosen = Settings.Secure.getStringForUser(getContext().getContentResolver(),
++                SamaCameraButton.SETTING_PACKAGE, userId);
++        if (chosen != null) manager().cancelAsUser(chosen, 0, UserHandle.of(userId));
+     }
+ 
+     private static IntentFilter answerFilter() {

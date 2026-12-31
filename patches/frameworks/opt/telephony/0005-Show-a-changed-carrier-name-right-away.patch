@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 01:47:51 -0500
+Subject: [PATCH] Show a changed carrier name right away
+
+Settings -> SIM -> Carrier name (D68) changes the carrier config, but the
+shown name was only refreshed when something about the network changed too,
+so the old name stayed until the next reconnect. Refresh it when the
+carrier name in the config changed. Display only.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/src/java/com/android/internal/telephony/ServiceStateTracker.java b/src/java/com/android/internal/telephony/ServiceStateTracker.java
+index 0d2bdec..0f68454 100644
+--- a/src/java/com/android/internal/telephony/ServiceStateTracker.java
++++ b/src/java/com/android/internal/telephony/ServiceStateTracker.java
+@@ -4290,11 +4290,15 @@ public class ServiceStateTracker extends Handler {
+ 
+     private void onCarrierConfigurationChanged(int slotIndex) {
+         if (slotIndex != mPhone.getPhoneId()) return;
++        final PersistableBundle oldConfig = mCarrierConfig;
+         mCarrierConfig = getCarrierConfig();
+         log("CarrierConfigChange " + mCarrierConfig);
+ 
+         updateOperatorNamePattern(mCarrierConfig);
+         mCdnr.updateEfFromCarrierConfig(mCarrierConfig);
++        // SuperAwesomeMagicalMobile: show a carrier name the person just chose (or took back) now.
++        // Polling below only updates the shown name if something about the network changed too.
++        if (isCarrierNameDifferent(oldConfig, mCarrierConfig)) updateCarrierDisplayName();
+         mPhone.notifyCallForwardingIndicator();
+ 
+         // Sometimes the network registration information comes before carrier config is ready.
+@@ -4303,6 +4307,14 @@ public class ServiceStateTracker extends Handler {
+         pollStateInternal(false);
+     }
+ 
++    private static boolean isCarrierNameDifferent(PersistableBundle a, PersistableBundle b) {
++        if (a == null || b == null) return a != b;
++        return a.getBoolean(CarrierConfigManager.KEY_CARRIER_NAME_OVERRIDE_BOOL)
++                != b.getBoolean(CarrierConfigManager.KEY_CARRIER_NAME_OVERRIDE_BOOL)
++                || !TextUtils.equals(a.getString(CarrierConfigManager.KEY_CARRIER_NAME_STRING),
++                        b.getString(CarrierConfigManager.KEY_CARRIER_NAME_STRING));
++    }
++
+     /**
+      * Hang up all voice call and turn off radio. Implemented by derived class.
+      */

@@ -1,0 +1,592 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 07:53:55 -0500
+Subject: [PATCH] SystemUI: next up on the lock screen
+
+The next calendar event or reminder gets a line of its own under the
+date: "In 25 min: Dentist". SAM Home reads the calendar and reminders and
+hands SystemUI the next day's worth. Names follow the lock screen's
+setting for private notifications.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/packages/SystemUI/res/values/sama_strings.xml b/packages/SystemUI/res/values/sama_strings.xml
+index 1d67b5d1a..fd1be00cd 100644
+--- a/packages/SystemUI/res/values/sama_strings.xml
++++ b/packages/SystemUI/res/values/sama_strings.xml
+@@ -13,4 +13,16 @@
+     <!-- On the lock screen while a Driving mode is on. Notifications that aren't urgent wait until
+          it ends. -->
+     <string name="sama_keyguard_driving">Quiet while you drive</string>
++    <!-- D97: the lock screen's "next up" line. The time comes first, so it's still there when a long
++         title is cut off. -->
++    <string name="sama_next_up_minutes">In <xliff:g id="minutes" example="25">%1$d</xliff:g> min: <xliff:g id="title" example="Dentist">%2$s</xliff:g></string>
++    <string name="sama_next_up_hours">In <xliff:g id="hours" example="1">%1$d</xliff:g> h: <xliff:g id="title" example="Dentist">%2$s</xliff:g></string>
++    <string name="sama_next_up_hours_minutes">In <xliff:g id="hours" example="1">%1$d</xliff:g> h <xliff:g id="minutes" example="10">%2$d</xliff:g> min: <xliff:g id="title" example="Dentist">%3$s</xliff:g></string>
++    <!-- Something that's going on now, with the time it ends. -->
++    <string name="sama_next_up_until">Until <xliff:g id="time" example="3:00 PM">%1$s</xliff:g>: <xliff:g id="title" example="Dentist">%2$s</xliff:g></string>
++    <!-- On the always-on display: the time it starts. -->
++    <string name="sama_next_up_at"><xliff:g id="time" example="2:30 PM">%1$s</xliff:g>: <xliff:g id="title" example="Dentist">%2$s</xliff:g></string>
++    <!-- Used as the title when the real one is private or missing. -->
++    <string name="sama_next_up_event">calendar event</string>
++    <string name="sama_next_up_reminder">reminder</string>
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardSliceView.java b/packages/SystemUI/src/com/android/keyguard/KeyguardSliceView.java
+index 062ff3828..557d75c3c 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardSliceView.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardSliceView.java
+@@ -71,6 +71,9 @@ public class KeyguardSliceView extends LinearLayout {
+     @VisibleForTesting
+     TextView mTitle;
+     private Row mRow;
++    // SuperAwesomeMagicalMobile (D97): "In 25 min: Dentist" needs the whole width, so it goes on a
++    // line of its own under the row. The provider always sends it last.
++    private KeyguardSliceTextView mSamaNextUp;
+     private int mTextColor;
+     private float mDarkAmount = 0;
+ 
+@@ -108,6 +111,13 @@ public class KeyguardSliceView extends LinearLayout {
+         mIconSize = (int) mContext.getResources().getDimension(R.dimen.widget_icon_size);
+         mIconSizeWithHeader = (int) mContext.getResources().getDimension(R.dimen.header_icon_size);
+         mTitle.setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED);
++        mSamaNextUp = new KeyguardSliceTextView(mContext);
++        mSamaNextUp.setTag(Uri.parse(KeyguardSliceProvider.KEYGUARD_SAMA_NEXT_UP_URI));
++        mSamaNextUp.setMaxLines(2);
++        mSamaNextUp.setTextColor(getTextColor());
++        mSamaNextUp.setVisibility(GONE);
++        addView(mSamaNextUp, new LayoutParams(LayoutParams.MATCH_PARENT,
++                LayoutParams.WRAP_CONTENT));
+     }
+ 
+     @Override
+@@ -126,6 +136,7 @@ public class KeyguardSliceView extends LinearLayout {
+     void hideSlice() {
+         mTitle.setVisibility(GONE);
+         mRow.setVisibility(GONE);
++        mSamaNextUp.setVisibility(GONE);
+         mHasHeader = false;
+         if (mContentChangeListener != null) {
+             mContentChangeListener.run();
+@@ -159,10 +170,17 @@ public class KeyguardSliceView extends LinearLayout {
+         layoutParams.gravity = Gravity.START;
+         mRow.setLayoutParams(layoutParams);
+ 
++        boolean hasNextUp = false;
+         for (int i = startIndex; i < subItemsCount; i++) {
+             RowContent rc = (RowContent) subItems.get(i);
+             SliceItem item = rc.getSliceItem();
+             final Uri itemTag = item.getSlice().getUri();
++            if (itemTag.equals(mSamaNextUp.getTag())) {
++                final SliceItem text = rc.getTitleItem();
++                mSamaNextUp.setText(text == null ? null : text.getText());
++                hasNextUp = true;
++                continue;
++            }
+             // Try to reuse the view if already exists in the layout
+             KeyguardSliceTextView button = mRow.findViewWithTag(itemTag);
+             if (button == null) {
+@@ -205,6 +223,8 @@ public class KeyguardSliceView extends LinearLayout {
+             button.setClickable(pendingIntent != null);
+         }
+ 
++        mSamaNextUp.setVisibility(hasNextUp ? VISIBLE : GONE);
++
+         // Removing old views
+         for (int i = 0; i < mRow.getChildCount(); i++) {
+             View child = mRow.getChildAt(i);
+@@ -231,6 +251,7 @@ public class KeyguardSliceView extends LinearLayout {
+     private void updateTextColors() {
+         final int blendedColor = getTextColor();
+         mTitle.setTextColor(blendedColor);
++        mSamaNextUp.setTextColor(blendedColor);
+         int childCount = mRow.getChildCount();
+         for (int i = 0; i < childCount; i++) {
+             View v = mRow.getChildAt(i);
+@@ -262,6 +283,7 @@ public class KeyguardSliceView extends LinearLayout {
+     void onDensityOrFontScaleChanged() {
+         mIconSize = mContext.getResources().getDimensionPixelSize(R.dimen.widget_icon_size);
+         mIconSizeWithHeader = (int) mContext.getResources().getDimension(R.dimen.header_icon_size);
++        mSamaNextUp.onDensityOrFontScaleChanged();
+ 
+         for (int i = 0; i < mRow.getChildCount(); i++) {
+             View child = mRow.getChildAt(i);
+@@ -272,6 +294,7 @@ public class KeyguardSliceView extends LinearLayout {
+     }
+ 
+     void onOverlayChanged() {
++        mSamaNextUp.onOverlayChanged();
+         for (int i = 0; i < mRow.getChildCount(); i++) {
+             View child = mRow.getChildAt(i);
+             if (child instanceof KeyguardSliceTextView) {
+@@ -446,7 +469,9 @@ public class KeyguardSliceView extends LinearLayout {
+ 
+         private void updatePadding() {
+             boolean hasText = !TextUtils.isEmpty(getText());
+-            boolean isDate = Uri.parse(KeyguardSliceProvider.KEYGUARD_DATE_URI).equals(getTag());
++            // Items that start a line: the date, and "next up" on its own line.
++            boolean isDate = Uri.parse(KeyguardSliceProvider.KEYGUARD_DATE_URI).equals(getTag())
++                    || Uri.parse(KeyguardSliceProvider.KEYGUARD_SAMA_NEXT_UP_URI).equals(getTag());
+             int padding = (int) getContext().getResources()
+                     .getDimension(R.dimen.widget_horizontal_padding) / 2;
+             int iconPadding = (int) mContext.getResources()
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
+index a4f931baf..05520a17f 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardSliceProvider.java
+@@ -22,10 +22,13 @@ import android.app.AutomaticZenRule;
+ import android.app.NotificationManager;
+ import android.app.PendingIntent;
+ import android.content.BroadcastReceiver;
++import android.content.ContentProviderClient;
+ import android.content.ContentResolver;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
++import android.database.ContentObserver;
++import android.database.Cursor;
+ import android.graphics.Typeface;
+ import android.graphics.drawable.Icon;
+ import android.icu.text.DateFormat;
+@@ -35,6 +38,7 @@ import android.media.MediaMetadata;
+ import android.media.session.PlaybackState;
+ import android.net.Uri;
+ import android.os.Handler;
++import android.os.SystemClock;
+ import android.os.Trace;
+ import android.provider.Settings;
+ import android.service.notification.ZenModeConfig;
+@@ -58,6 +62,7 @@ import com.android.systemui.application.ContentProviderContextAvailableCallback;
+ import com.android.systemui.application.ContentProviderContextInitializer;
+ import com.android.systemui.colorextraction.SysuiColorExtractor;
+ import com.android.systemui.dagger.qualifiers.Background;
++import com.android.systemui.dagger.qualifiers.LongRunning;
+ import com.android.systemui.media.NotificationMediaManager;
+ import com.android.systemui.plugins.statusbar.StatusBarStateController;
+ import com.android.systemui.res.R;
+@@ -75,11 +80,16 @@ import com.android.systemui.util.wakelock.SettableWakeLock;
+ import com.android.systemui.util.wakelock.WakeLock;
+ import com.android.systemui.util.wakelock.WakeLockLogger;
+ 
++import java.util.ArrayList;
+ import java.util.Calendar;
++import java.util.Collections;
+ import java.util.Date;
++import java.util.List;
+ import java.util.Locale;
+ import java.util.TimeZone;
++import java.util.concurrent.Executor;
+ import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicBoolean;
+ 
+ import javax.inject.Inject;
+ 
+@@ -197,6 +207,30 @@ public class KeyguardSliceProvider extends SliceProvider implements
+     @Background
+     Handler mBgHandler;
+ 
++    // SuperAwesomeMagicalMobile (D97): "In 25 min: Dentist" on a line of its own, from the
++    // calendar and SAM Home's reminders. SAM Home reads those and hands us the next day's worth.
++    // Settings.Secure sama_lockscreen_next_up=0 turns it off.
++    public static final String KEYGUARD_SAMA_NEXT_UP_URI =
++            "content://com.android.systemui.keyguard/sama_next_up";
++    private static final String SAMA_NEXT_UP_SETTING = "sama_lockscreen_next_up";
++    private static final Uri SAMA_NEXT_UP_SOURCE =
++            Uri.parse("content://org.superawesomemagical.home.nextup/items");
++    /** The list covers a day, so this only has to catch what no change notice told us about. */
++    private static final long SAMA_NEXT_UP_REFRESH_MS = TimeUnit.HOURS.toMillis(1);
++    private static final long SAMA_NEXT_UP_RETRY_MS = TimeUnit.MINUTES.toMillis(1);
++    private final Uri mSamaNextUpUri = Uri.parse(KEYGUARD_SAMA_NEXT_UP_URI);
++    private volatile List<SamaNextUp.Item> mSamaNextUpItems = Collections.emptyList();
++    private volatile int mSamaNextUpUser = android.os.UserHandle.USER_NULL;
++    // Elapsed realtime of the next look; 0 means now.
++    private volatile long mSamaNextUpRefreshAt;
++    private final AtomicBoolean mSamaNextUpLoading = new AtomicBoolean();
++    private String mSamaLastNextUp = "";
++    private ContentObserver mSamaNextUpObserver;
++    // Not mBgHandler: this waits for another app to start, and the list may be slow to read.
++    @Inject
++    @LongRunning
++    Executor mSamaLongRunningExecutor;
++
+     /**
+      * Receiver responsible for time ticking and updating the date format.
+      */
+@@ -273,6 +307,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                 addNextAlarmLocked(builder);
+                 addZenModeLocked(builder);
+                 addSamaCaughtUpLocked(builder);
++                addSamaNextUpLocked(builder);
+                 addPrimaryActionLocked(builder);
+                 slice = builder.build();
+             }
+@@ -354,6 +389,149 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                 .addEndItem(tick, ListBuilder.ICON_IMAGE));
+     }
+ 
++    /** SuperAwesomeMagicalMobile (D97): KeyguardSliceView gives this one its own line. */
++    private void addSamaNextUpLocked(ListBuilder builder) {
++        mSamaLastNextUp = getSamaNextUpLocked();
++        if (mSamaLastNextUp.isEmpty()) return;
++        builder.addRow(new RowBuilder(mSamaNextUpUri).setTitle(mSamaLastNextUp));
++    }
++
++    /**
++     * "In 25 min: Dentist", "Until 3:00 PM: Dentist" while it's on, or "2:30 PM: Dentist" on the
++     * always-on display, which shouldn't redraw every minute. Empty if there's nothing to show.
++     */
++    private String getSamaNextUpLocked() {
++        final Context context = getContext();
++        if (context == null || mUserTracker == null) return "";
++        final int userId = mUserTracker.getUserId();
++        if (mSamaNextUpUser != userId || !isSamaNextUpOn(userId)) return "";
++        final long now = System.currentTimeMillis();
++        final SamaNextUp.Item item = SamaNextUp.pick(mSamaNextUpItems, now);
++        if (item == null) return "";
++        final String title;
++        if (item.title.isEmpty() || !maySamaShowTitles(userId)) {
++            title = context.getString(item.reminder
++                    ? R.string.sama_next_up_reminder : R.string.sama_next_up_event);
++        } else {
++            title = item.title;
++        }
++        if (item.isNow(now)) {
++            return context.getString(R.string.sama_next_up_until, samaTime(item.end, userId), title);
++        }
++        if (mDozing) {
++            return context.getString(R.string.sama_next_up_at, samaTime(item.start, userId), title);
++        }
++        final int minutes = SamaNextUp.minutesUntil(item.start, now);
++        if (minutes < 60) {
++            return context.getString(R.string.sama_next_up_minutes, minutes, title);
++        }
++        return minutes % 60 == 0
++                ? context.getString(R.string.sama_next_up_hours, minutes / 60, title)
++                : context.getString(R.string.sama_next_up_hours_minutes, minutes / 60,
++                        minutes % 60, title);
++    }
++
++    private String samaTime(long time, int userId) {
++        return android.text.format.DateFormat.format(
++                android.text.format.DateFormat.is24HourFormat(getContext(), userId)
++                        ? "HH:mm" : "h:mm a", time).toString();
++    }
++
++    private boolean isSamaNextUpOn(int userId) {
++        return Settings.Secure.getIntForUser(getContext().getContentResolver(),
++                SAMA_NEXT_UP_SETTING, 1, userId) != 0;
++    }
++
++    /** What an event is called is as private as a notification's text: the same settings decide. */
++    private boolean maySamaShowTitles(int userId) {
++        final ContentResolver resolver = getContext().getContentResolver();
++        return Settings.Secure.getIntForUser(resolver,
++                        Settings.Secure.LOCK_SCREEN_SHOW_NOTIFICATIONS, 1, userId) != 0
++                && Settings.Secure.getIntForUser(resolver,
++                        Settings.Secure.LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS, 0, userId) != 0
++                && !mKeyguardUpdateMonitor.isUserInLockdown(userId);
++    }
++
++    /** Reads the list again if it's old, for another user, or {@code now}. */
++    private void refreshSamaNextUp(boolean now) {
++        if (mUserTracker == null || mSamaLongRunningExecutor == null || getContext() == null) return;
++        if (now) mSamaNextUpRefreshAt = 0;
++        final int userId = mUserTracker.getUserId();
++        if (!isSamaNextUpOn(userId)) return;
++        if (userId == mSamaNextUpUser && SystemClock.elapsedRealtime() < mSamaNextUpRefreshAt) {
++            return;
++        }
++        if (!mSamaNextUpLoading.compareAndSet(false, true)) return;
++        mSamaLongRunningExecutor.execute(() -> {
++            // Set before reading, so a change notice during the read makes us read once more.
++            mSamaNextUpRefreshAt = SystemClock.elapsedRealtime() + SAMA_NEXT_UP_REFRESH_MS;
++            final List<SamaNextUp.Item> items = readSamaNextUp(userId);
++            if (items == null) {
++                // Not unlocked since the restart, or SAM Home isn't there: try again in a minute.
++                mSamaNextUpRefreshAt = SystemClock.elapsedRealtime() + SAMA_NEXT_UP_RETRY_MS;
++            }
++            synchronized (this) {
++                mSamaNextUpItems = items == null ? Collections.emptyList() : items;
++                mSamaNextUpUser = userId;
++            }
++            mSamaNextUpLoading.set(false);
++            notifyIfSamaNextUpChanged();
++            if (mSamaNextUpRefreshAt == 0) refreshSamaNextUp(false /* now */);
++        });
++    }
++
++    private List<SamaNextUp.Item> readSamaNextUp(int userId) {
++        final ContentResolver resolver = getContext().createContextAsUser(
++                android.os.UserHandle.of(userId), 0 /* flags */).getContentResolver();
++        // Unstable: if SAM Home crashes, SystemUI must not be taken down with it.
++        try (ContentProviderClient client =
++                     resolver.acquireUnstableContentProviderClient(SAMA_NEXT_UP_SOURCE)) {
++            if (client == null) return null;
++            try (Cursor c = client.query(SAMA_NEXT_UP_SOURCE, null, null, null, null)) {
++                if (c == null) return null;
++                final List<SamaNextUp.Item> items = new ArrayList<>();
++                while (c.moveToNext()) {
++                    items.add(new SamaNextUp.Item(c.getString(0), c.getLong(1), c.getLong(2),
++                            c.getInt(3) != 0));
++                }
++                return items;
++            }
++        } catch (Exception e) {
++            Log.w(TAG, "Could not read what's next up", e);
++            return null;
++        }
++    }
++
++    private void notifyIfSamaNextUpChanged() {
++        final boolean changed;
++        synchronized (this) {
++            changed = !getSamaNextUpLocked().equals(mSamaLastNextUp);
++        }
++        if (changed) notifyChange();
++    }
++
++    private void registerSamaNextUp() {
++        if (mSamaLongRunningExecutor == null) return;
++        mSamaNextUpObserver = new ContentObserver(mBgHandler) {
++            @Override
++            public void onChange(boolean selfChange) {
++                refreshSamaNextUp(true /* now */);
++                // The switch may just have been turned off.
++                notifyIfSamaNextUpChanged();
++            }
++        };
++        try {
++            getContext().getContentResolver().registerContentObserver(SAMA_NEXT_UP_SOURCE,
++                    true /* notifyForDescendants */, mSamaNextUpObserver,
++                    android.os.UserHandle.USER_ALL);
++        } catch (SecurityException e) {
++            // No SAM Home on this build.
++            Log.w(TAG, "Nothing to tell us what's next up", e);
++            mSamaNextUpObserver = null;
++        }
++        refreshSamaNextUp(true /* now */);
++    }
++
+     /** A mode of the "Driving" type is on, e.g. AARE's while the phone is connected to the car. */
+     private boolean isSamaDrivingModeOn() {
+         final ZenModeConfig config = isDndOn() ? mZenModeController.getConfig() : null;
+@@ -446,6 +624,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                             }
+                         });
+             }
++            registerSamaNextUp();
+         }
+         return true;
+     }
+@@ -466,6 +645,10 @@ public class KeyguardSliceProvider extends SliceProvider implements
+                 mSamaCaughtUpJob.cancel(null);
+                 mSamaCaughtUpJob = null;
+             }
++            if (mSamaNextUpObserver != null) {
++                getContext().getContentResolver().unregisterContentObserver(mSamaNextUpObserver);
++                mSamaNextUpObserver = null;
++            }
+             KeyguardSliceProvider.sInstance = null;
+         }
+     }
+@@ -544,10 +727,12 @@ public class KeyguardSliceProvider extends SliceProvider implements
+         // SuperAwesomeMagicalMobile: the greeting changes at 5:00, 12:00 and 17:00 too.
+         final boolean greetingChanged =
+                 !samaGreetingKey(getSamaGreetingLocked()).equals(mSamaLastGreeting);
+-        if (!text.equals(mLastText) || greetingChanged) {
++        final boolean nextUpChanged = !getSamaNextUpLocked().equals(mSamaLastNextUp);
++        if (!text.equals(mLastText) || greetingChanged || nextUpChanged) {
+             mLastText = text;
+             notifyChange();
+         }
++        refreshSamaNextUp(false /* now */);
+     }
+ 
+     /**
+@@ -717,7 +902,9 @@ public class KeyguardSliceProvider extends SliceProvider implements
+             mDozing = isDozing;
+             // SuperAwesomeMagicalMobile: the greeting hides on the always-on display.
+             notify = neededMedia != needsMediaLocked()
+-                    || !samaGreetingKey(getSamaGreetingLocked()).equals(mSamaLastGreeting);
++                    || !samaGreetingKey(getSamaGreetingLocked()).equals(mSamaLastGreeting)
++                    // "In 25 min" when awake, "2:30 PM" on the always-on display.
++                    || !getSamaNextUpLocked().equals(mSamaLastNextUp);
+         }
+         if (notify) {
+             notifyChange();
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/SamaNextUp.java b/packages/SystemUI/src/com/android/systemui/keyguard/SamaNextUp.java
+new file mode 100644
+index 000000000..409194044
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/SamaNextUp.java
+@@ -0,0 +1,69 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.keyguard;
++
++import java.util.List;
++
++/**
++ * SuperAwesomeMagicalMobile (D97): decides what the lock screen's "next up" line shows. Pure logic,
++ * so it can be tested on the build machine.
++ */
++final class SamaNextUp {
++    static final long MINUTE = 60_000L;
++    /** Something this close is always worth showing, even during something else. */
++    static final long SOON = 30 * MINUTE;
++    /** Anything further away than this isn't shown. */
++    static final long AHEAD = 120 * MINUTE;
++    /** Longer things (a work shift, a trip) don't sit on the lock screen all day. */
++    static final long LONGEST_NOW = 4 * 60 * MINUTE;
++
++    /** A calendar event, or a reminder (which has no length). Empty title: private or no name. */
++    static final class Item {
++        final String title;
++        final long start;
++        final long end;
++        final boolean reminder;
++
++        Item(String title, long start, long end, boolean reminder) {
++            this.title = title == null ? "" : title.trim();
++            this.start = start;
++            this.end = end;
++            this.reminder = reminder;
++        }
++
++        boolean isNow(long now) {
++            return start <= now && now < end;
++        }
++    }
++
++    private SamaNextUp() {}
++
++    /**
++     * The one thing to show at {@code now}, or null: first what starts within half an hour, then
++     * what's going on, then what starts within two hours.
++     */
++    static Item pick(List<Item> items, long now) {
++        Item next = null;
++        Item current = null;
++        for (Item item : items) {
++            if (item.start > now) {
++                if (item.start - now <= AHEAD && (next == null || item.start < next.start)) {
++                    next = item;
++                }
++            } else if (item.isNow(now) && item.end - item.start <= LONGEST_NOW
++                    && (current == null || item.end < current.end)) {
++                current = item;
++            }
++        }
++        if (next != null && (current == null || next.start - now <= SOON)) return next;
++        return current;
++    }
++
++    /** Whole minutes until {@code start}, rounded up: never "in 0 min". */
++    static int minutesUntil(long start, long now) {
++        return (int) ((start - now + MINUTE - 1) / MINUTE);
++    }
++}
+diff --git a/packages/SystemUI/tests/src/com/android/systemui/keyguard/SamaNextUpTest.java b/packages/SystemUI/tests/src/com/android/systemui/keyguard/SamaNextUpTest.java
+new file mode 100644
+index 000000000..7cb710706
+--- /dev/null
++++ b/packages/SystemUI/tests/src/com/android/systemui/keyguard/SamaNextUpTest.java
+@@ -0,0 +1,96 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.keyguard;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertSame;
++
++import com.android.systemui.keyguard.SamaNextUp.Item;
++
++import org.junit.Test;
++
++import java.util.Arrays;
++import java.util.Collections;
++
++public class SamaNextUpTest {
++    private static final long NOW = 1_800_000_000_000L;
++
++    private static Item event(int startMinutes, int endMinutes) {
++        return new Item("e", NOW + startMinutes * SamaNextUp.MINUTE,
++                NOW + endMinutes * SamaNextUp.MINUTE, false);
++    }
++
++    private static Item reminder(int minutes) {
++        final long at = NOW + minutes * SamaNextUp.MINUTE;
++        return new Item("r", at, at, true);
++    }
++
++    private static Item pick(Item... items) {
++        return SamaNextUp.pick(Arrays.asList(items), NOW);
++    }
++
++    @Test
++    public void nothing() {
++        assertNull(SamaNextUp.pick(Collections.emptyList(), NOW));
++    }
++
++    @Test
++    public void onlyWithinTwoHours() {
++        final Item edge = event(120, 180);
++        assertSame(edge, pick(edge));
++        assertNull(pick(event(121, 180)));
++    }
++
++    @Test
++    public void nearestFirst() {
++        final Item near = reminder(20);
++        assertSame(near, pick(event(60, 90), near, event(90, 100)));
++    }
++
++    @Test
++    public void currentEventBeatsLaterOne() {
++        final Item now = event(-10, 50);
++        assertSame(now, pick(now, event(60, 90)));
++    }
++
++    @Test
++    public void soonBeatsCurrentEvent() {
++        final Item soon = event(30, 60);
++        assertSame(soon, pick(event(-10, 50), soon));
++    }
++
++    @Test
++    public void currentThatEndsFirst() {
++        final Item shorter = event(-10, 15);
++        assertSame(shorter, pick(event(-60, 60), shorter));
++    }
++
++    @Test
++    public void longEventsDoNotStay() {
++        assertNull(pick(event(-60, 400)));
++        final Item next = event(100, 110);
++        assertSame(next, pick(event(-60, 400), next));
++    }
++
++    @Test
++    public void overIsOver() {
++        assertNull(pick(event(-60, 0), reminder(0), reminder(-5)));
++    }
++
++    @Test
++    public void startingNowIsCurrent() {
++        final Item now = event(0, 30);
++        assertSame(now, pick(now));
++    }
++
++    @Test
++    public void minutesRoundUp() {
++        assertEquals(1, SamaNextUp.minutesUntil(NOW + 1, NOW));
++        assertEquals(1, SamaNextUp.minutesUntil(NOW + SamaNextUp.MINUTE, NOW));
++        assertEquals(2, SamaNextUp.minutesUntil(NOW + SamaNextUp.MINUTE + 1, NOW));
++    }
++}

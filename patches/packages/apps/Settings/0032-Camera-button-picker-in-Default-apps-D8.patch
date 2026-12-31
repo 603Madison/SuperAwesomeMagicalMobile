@@ -1,0 +1,259 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 20:14:42 -0500
+Subject: [PATCH] Camera button picker in Default apps (D8)
+
+Change-Id: I8721fae0d51ebea546d50b3ab155cb29b06e4932
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index c4abae20ad..254f7c84f6 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -2021,6 +2021,21 @@
+                        android:value="@string/menu_key_apps"/>
+         </activity>
+ 
++        <!-- SuperAwesomeMagicalMobile: which app the camera button opens (D8) -->
++        <activity
++            android:name="Settings$SamaCameraButtonActivity"
++            android:exported="true"
++            android:label="@string/sama_camera_button_title">
++            <intent-filter>
++                <action android:name="org.superawesomemagical.settings.CAMERA_BUTTON" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++            <meta-data android:name="com.android.settings.FRAGMENT_CLASS"
++                       android:value="com.android.settings.applications.defaultapps.SamaCameraButtonPicker" />
++            <meta-data android:name="com.android.settings.HIGHLIGHT_MENU_KEY"
++                       android:value="@string/menu_key_apps"/>
++        </activity>
++
+         <activity
+             android:name="Settings$ManageDomainUrlsActivity"
+             android:exported="true"
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 45f7011410..76410bf9d9 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -220,4 +220,16 @@ Pick something you would never type by accident, and very different from your re
+     <!-- Storage Scopes and Contact Scopes -->
+     <string name="storage_scopes">Storage Scopes</string>
+     <string name="contact_scopes">Contact Scopes</string>
++    <!-- Camera button picker (D8) -->
++    <string name="sama_camera_button_title">Camera button</string>
++    <string name="sama_camera_button_built_in"><xliff:g id="app_name" example="Open Camera">%1$s</xliff:g> (built in)</string>
++    <string name="sama_camera_button_unlock_first">Unlock first on the lock screen</string>
++    <string name="sama_camera_button_unlock_first_summary"><xliff:g id="app_name" example="GCam">%1$s</xliff:g> can\'t open while the phone is locked.\n\nOn: unlock the phone, then it opens.\nOff: the built-in camera opens right away.</string>
++    <string name="sama_camera_button_footer">"This app opens when you:
++
++• press the power button twice
++• use the camera shortcut on the lock screen
++• take a photo from inside another app
++
++If you uninstall it, the built-in camera takes over again."</string>
+ </resources>
+diff --git a/res/xml/sama_camera_button_settings.xml b/res/xml/sama_camera_button_settings.xml
+new file mode 100644
+index 0000000000..8ad9f16e9e
+--- /dev/null
++++ b/res/xml/sama_camera_button_settings.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright (C) 2026 SuperAwesomeMagicalMobile
++     SPDX-License-Identifier: Apache-2.0 -->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:key="sama_camera_button_screen"
++    android:title="@string/sama_camera_button_title"
++    settings:staticPreferenceLocation="append" />
+diff --git a/src/com/android/settings/Settings.java b/src/com/android/settings/Settings.java
+index 5562158557..c3d82db4f1 100644
+--- a/src/com/android/settings/Settings.java
++++ b/src/com/android/settings/Settings.java
+@@ -445,6 +445,8 @@ public class Settings extends SettingsActivity {
+     public static class AppNotificationSettingsActivity extends SettingsActivity { /* empty */ }
+     public static class ChannelNotificationSettingsActivity extends SettingsActivity { /* empty */ }
+     public static class ChannelGroupNotificationSettingsActivity extends SettingsActivity { /* empty */ }
++    /** SuperAwesomeMagicalMobile: which app the camera button opens. */
++    public static class SamaCameraButtonActivity extends SettingsActivity { /* empty */ }
+     public static class ManageDomainUrlsActivity extends SettingsActivity { /* empty */ }
+     public static class AutomaticStorageManagerSettingsActivity extends SettingsActivity { /* empty */ }
+     public static class GamesStorageActivity extends SettingsActivity { /* empty */ }
+diff --git a/src/com/android/settings/applications/defaultapps/SamaCameraButtonPicker.java b/src/com/android/settings/applications/defaultapps/SamaCameraButtonPicker.java
+new file mode 100644
+index 0000000000..ad554bd60a
+--- /dev/null
++++ b/src/com/android/settings/applications/defaultapps/SamaCameraButtonPicker.java
+@@ -0,0 +1,151 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.applications.defaultapps;
++
++import android.app.settings.SettingsEnums;
++import android.content.Context;
++import android.content.pm.PackageManager;
++import android.graphics.drawable.Drawable;
++import android.provider.MediaStore;
++import android.provider.Settings;
++import android.util.Log;
++
++import androidx.preference.PreferenceScreen;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.internal.util.SamaCameraButton;
++import com.android.settings.R;
++import com.android.settingslib.applications.DefaultAppInfo;
++import com.android.settingslib.widget.CandidateInfo;
++import com.android.settingslib.widget.FooterPreference;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * SuperAwesomeMagicalMobile: Settings → Apps → Default apps → Camera button (decision D8). Every
++ * app that can be opened as a camera is listed, including ones installed later.
++ */
++public class SamaCameraButtonPicker extends DefaultAppPickerFragment {
++    private static final String TAG = "SamaCameraButton";
++    private static final String KEY_BUILT_IN = "built_in";
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.sama_camera_button_settings;
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.SETTINGS_GESTURE_DOUBLE_TAP_POWER;
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        updateCandidates(); // an app may have come or gone, or the notification changed the choice
++    }
++
++    @Override
++    protected List<? extends CandidateInfo> getCandidates() {
++        final Context context = getContext();
++        final List<CandidateInfo> candidates = new ArrayList<>();
++        final String builtIn = SamaCameraButton.getBuiltIn(context,
++                MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, mUserId);
++        if (builtIn != null) candidates.add(new BuiltIn(builtIn));
++        for (String pkg : SamaCameraButton.getCameras(context, mUserId)) {
++            if (pkg.equals(builtIn)) continue;
++            try {
++                candidates.add(new DefaultAppInfo(context, mPm, mUserId,
++                        mPm.getApplicationInfoAsUser(pkg, 0, mUserId)));
++            } catch (PackageManager.NameNotFoundException e) {
++                Log.w(TAG, "A camera app went away while listing");
++            }
++        }
++        return candidates;
++    }
++
++    @Override
++    protected String getDefaultKey() {
++        final String chosen = chosen(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
++        return chosen != null && getCandidate(chosen) != null ? chosen : KEY_BUILT_IN;
++    }
++
++    @Override
++    protected boolean setDefaultKey(String key) {
++        return Settings.Secure.putStringForUser(getContext().getContentResolver(),
++                SamaCameraButton.SETTING_PACKAGE, KEY_BUILT_IN.equals(key) ? null : key, mUserId);
++    }
++
++    @Override
++    protected void onSelectionPerformed(boolean success) {
++        updateCandidates(); // the lock screen switch depends on the choice
++    }
++
++    private String chosen(String action) {
++        return SamaCameraButton.getChosen(getContext(), action, mUserId);
++    }
++
++    @Override
++    protected void addStaticPreferences(PreferenceScreen screen) {
++        final CandidateInfo app = getCandidate(getDefaultKey());
++        // Only an app that can't open over the lock screen needs this decision.
++        if (app instanceof DefaultAppInfo
++                && chosen(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE) == null) {
++            final SwitchPreferenceCompat unlock = new SwitchPreferenceCompat(getPrefContext());
++            unlock.setKey("sama_camera_button_unlock_first");
++            unlock.setPersistent(false);
++            unlock.setTitle(R.string.sama_camera_button_unlock_first);
++            unlock.setSummary(getString(R.string.sama_camera_button_unlock_first_summary,
++                    app.loadLabel()));
++            unlock.setChecked(SamaCameraButton.isUnlockFirst(getContext(), mUserId));
++            unlock.setOnPreferenceChangeListener((preference, value) ->
++                    Settings.Secure.putIntForUser(getContext().getContentResolver(),
++                            SamaCameraButton.SETTING_UNLOCK_FIRST, (Boolean) value ? 1 : 0,
++                            mUserId));
++            screen.addPreference(unlock);
++        }
++        final FooterPreference footer = new FooterPreference(getPrefContext());
++        footer.setKey("sama_camera_button_footer");
++        footer.setTitle(R.string.sama_camera_button_footer);
++        screen.addPreference(footer);
++    }
++
++    /** The phone's own camera. Stored as "no choice", so it keeps working if that app changes. */
++    private final class BuiltIn extends CandidateInfo {
++        private final String mPackage;
++
++        BuiltIn(String pkg) {
++            super(true /* enabled */);
++            mPackage = pkg;
++        }
++
++        @Override
++        public CharSequence loadLabel() {
++            CharSequence name = mPackage;
++            try {
++                name = mPm.getApplicationInfoAsUser(mPackage, 0, mUserId).loadLabel(mPm);
++            } catch (PackageManager.NameNotFoundException e) {
++                Log.w(TAG, "The built-in camera is missing");
++            }
++            return getString(R.string.sama_camera_button_built_in, name);
++        }
++
++        @Override
++        public Drawable loadIcon() {
++            try {
++                return mPm.getApplicationInfoAsUser(mPackage, 0, mUserId).loadIcon(mPm);
++            } catch (PackageManager.NameNotFoundException e) {
++                return null;
++            }
++        }
++
++        @Override
++        public String getKey() {
++            return KEY_BUILT_IN;
++        }
++    }
++}
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index 948d84d192..b795163346 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -64,6 +64,7 @@ import com.android.settings.applications.appops.BackgroundCheckSummary;
+ import com.android.settings.applications.assist.ManageAssist;
+ import com.android.settings.applications.contacts.ContactsStorageSettings;
+ import com.android.settings.applications.manageapplications.ManageApplications;
++import com.android.settings.applications.defaultapps.SamaCameraButtonPicker;
+ import com.android.settings.applications.managedomainurls.ManageDomainUrls;
+ import com.android.settings.applications.specialaccess.deviceadmin.DeviceAdminSettings;
+ import com.android.settings.applications.specialaccess.interactacrossprofiles.InteractAcrossProfilesDetails;
+@@ -361,6 +362,7 @@ public class SettingsGateway {
+             ResetDashboardFragment.class.getName(),
+             NightDisplaySettings.class.getName(),
+             ManageDomainUrls.class.getName(),
++            SamaCameraButtonPicker.class.getName(),
+             AutomaticStorageManagerSettings.class.getName(),
+             StorageDashboardFragment.class.getName(),
+             SystemDashboardFragment.class.getName(),

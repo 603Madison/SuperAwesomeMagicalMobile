@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 18:05:57 -0500
+Subject: [PATCH] sama: plain-language wording for the fingerprint PIN
+
+Change-Id: I72f6cf3fe336e5efd97becf10433d29668501e99
+
+diff --git a/packages/SystemUI/res-keyguard/values/strings.xml b/packages/SystemUI/res-keyguard/values/strings.xml
+index 9efbb587e..23d9f3a17 100644
+--- a/packages/SystemUI/res-keyguard/values/strings.xml
++++ b/packages/SystemUI/res-keyguard/values/strings.xml
+@@ -25,10 +25,10 @@
+     <string name="keyguard_enter_pin">Enter PIN</string>
+ 
+     <!-- Instructions telling the user to enter their biometric second factor PIN password to unlock the keyguard [CHAR LIMIT=30] -->
+-    <string name="keyguard_enter_your_biometric_second_factor_pin">Enter your second factor PIN</string>
++    <string name="keyguard_enter_your_biometric_second_factor_pin">Enter your fingerprint PIN</string>
+ 
+     <!-- Instructions telling the user to enter their biometric second factor PIN password to unlock the keyguard [CHAR LIMIT=48] -->
+-    <string name="keyguard_enter_biometric_second_factor_pin">Enter second factor PIN</string>
++    <string name="keyguard_enter_biometric_second_factor_pin">Enter fingerprint PIN</string>
+ 
+     <!-- Instructions telling the user to enter their pattern to unlock the keyguard [CHAR LIMIT=30] -->
+     <string name="keyguard_enter_your_pattern">Enter your pattern</string>
+@@ -142,10 +142,10 @@
+     <string name="kg_wrong_pin_try_again">Wrong PIN. Try again.</string>
+ 
+     <!-- Message shown when user enters wrong biometric second factor PIN -->
+-    <string name="kg_wrong_biometric_second_factor_pin">Wrong second factor PIN</string>
++    <string name="kg_wrong_biometric_second_factor_pin">Wrong fingerprint PIN</string>
+ 
+     <!-- Message shown when user enters wrong biometric second factor PIN [CHAR LIMIT=48] -->
+-    <string name="kg_wrong_biometric_second_factor_pin_try_again">Wrong second factor PIN. Try again.</string>
++    <string name="kg_wrong_biometric_second_factor_pin_try_again">Wrong fingerprint PIN. Try again.</string>
+ 
+     <!-- Message shown when user enters wrong PIN/password/pattern below the main message, for ex: "Wrong PIN. Try again" in line 1 and the following text in line 2.  [CHAR LIMIT=70] -->
+     <string name="kg_wrong_input_try_fp_suggestion">Or unlock with fingerprint</string>
+@@ -237,7 +237,7 @@
+     <!-- Message shown when primary auth is locked out after too many attempts. Here primary refers
+          to it being a PIN, although biometric auth is secondary. Confusing terminology overlap.
+          [CHAR LIMIT=70]  -->
+-    <string name="kg_primary_auth_locked_out_biometric_second_factor_pin">Too many attempts with incorrect second factor PIN</string>
++    <string name="kg_primary_auth_locked_out_biometric_second_factor_pin">Too many tries with the wrong fingerprint PIN</string>
+ 
+     <!-- Message shown when duplicate primary auth attempt is detected [CHAR LIMIT=70]  -->
+     <string name="kg_primary_auth_duplicate_guess_pin">Already tried that PIN. Try another.</string>
+@@ -326,8 +326,8 @@
+     </string>
+     <!-- Message shown in dialog when max number of attempts are reached for biometric second factor PIN screen of keyguard -->
+     <string name="kg_too_many_failed_biometric_second_factor_pin_attempts_dialog_message">
+-        You have incorrectly typed your second factor PIN <xliff:g id="number">%1$d</xliff:g> times.
+-        \n\nMust use primary authentication now.
++        You typed the wrong fingerprint PIN <xliff:g id="number">%1$d</xliff:g> times.
++        \n\nUse your normal PIN or password now.
+     </string>
+     <!-- Message shown in dialog when max number of attempts are reached for password screen of keyguard -->
+     <string name="kg_too_many_failed_password_attempts_dialog_message">

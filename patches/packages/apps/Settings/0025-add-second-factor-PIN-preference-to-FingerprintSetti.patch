@@ -1,0 +1,733 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Fri, 14 Nov 2025 01:43:12 +0200
+Subject: [PATCH] add second factor PIN preference to FingerprintSettings
+
+Change-Id: If3df0ca71d8de9bc0369a74344c74d19fc28f267
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 86b942708b..a3502f9d4e 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -1099,6 +1099,13 @@
+     <!-- Positive button of the confirmation dialog displayed to the user when they attempt to delete biometric second factor PIN -->
+     <string name="biometric_second_factor_pin_delete_confirmation_dialog_positive_button">Delete</string>
+ 
++    <!-- Title of preference within fingerprint settings for biometric second factor PIN -->
++    <string name="biometric_second_factor_pin_title">Second factor PIN</string>
++    <!-- Summary of preference within fingerprint settings for biometric second factor PIN when setup is needed -->
++    <string name="biometric_second_factor_pin_setup_summary">Setup needed</string>
++    <!-- Summary of preference within fingerprint settings for biometric second factor PIN when it has been setup -->
++    <string name="biometric_second_factor_pin_empty_summary"></string>
++
+     <!-- Introduction detail message shown in fingerprint enrollment introduction screen in setup wizard. [CHAR LIMIT=NONE]-->
+     <string name="security_settings_fingerprint_v2_enroll_introduction_message_setup">When you see this icon, use your fingerprint for authentication, like when you sign in to apps or approve a purchase</string>
+     <!-- Introduction subtitle message shown in fingerprint enrollment introduction screen in setup wizard. [CHAR LIMIT=NONE]-->
+diff --git a/res/xml/security_settings_fingerprint.xml b/res/xml/security_settings_fingerprint.xml
+index 965295826d..65225c8d3f 100644
+--- a/res/xml/security_settings_fingerprint.xml
++++ b/res/xml/security_settings_fingerprint.xml
+@@ -63,8 +63,7 @@
+     <PreferenceCategory
+         android:key="security_settings_fingerprint_unlock_category"
+         android:title="@string/security_settings_fingerprint_settings_preferences_category"
+-        settings:controller="com.android.settings.biometrics.fingerprint.FingerprintUnlockCategoryController"
+-        settings:isPreferenceVisible="false">
++        settings:controller="com.android.settings.biometrics.fingerprint.FingerprintUnlockCategoryController">
+ 
+         <com.android.settingslib.RestrictedSwitchPreference
+             android:key="@string/security_settings_require_screen_on_to_auth_key"
+@@ -81,6 +80,11 @@
+             settings:keywords="@string/security_settings_screen_off_unlock_udfps_keywords"
+             settings:controller="com.android.settings.biometrics.fingerprint.FingerprintSettingsScreenOffUnlockUdfpsPreferenceController"
+             settings:isPreferenceVisible="false"/>
++
++        <androidx.preference.Preference
++            android:key="biometric_second_factor_pin"
++            android:title="@string/biometric_second_factor_pin_title" />
++
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+diff --git a/src/com/android/settings/biometrics/fingerprint/BiometricSecondFactorPinPreferenceController.java b/src/com/android/settings/biometrics/fingerprint/BiometricSecondFactorPinPreferenceController.java
+new file mode 100644
+index 0000000000..5f7cf8dcdc
+--- /dev/null
++++ b/src/com/android/settings/biometrics/fingerprint/BiometricSecondFactorPinPreferenceController.java
+@@ -0,0 +1,154 @@
++package com.android.settings.biometrics.fingerprint;
++
++import static com.android.internal.widget.LockDomain.Secondary;
++
++import android.app.admin.DevicePolicyManager;
++import android.app.settings.SettingsEnums;
++import android.content.Context;
++import android.content.Intent;
++import android.os.UserManager;
++import android.text.TextUtils;
++
++import androidx.fragment.app.Fragment;
++import androidx.preference.Preference;
++
++import com.android.internal.widget.LockPatternUtils;
++import com.android.internal.widget.LockscreenCredential;
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++import com.android.settings.overlay.FeatureFactory;
++import com.android.settings.password.ChooseBiometricSecondFactorPin;
++import com.android.settings.security.screenlock.BiometricSecondFactorPinSettings;
++import com.android.settingslib.RestrictedLockUtils;
++import com.android.settingslib.RestrictedLockUtilsInternal;
++
++/**
++ * Controller for the biometric second factor PIN preference. If the user does not have a second
++ * factor PIN set, launches an Activity for creating one, otherwise launches the settings for the
++ * second factor PIN.
++ */
++public class BiometricSecondFactorPinPreferenceController extends BasePreferenceController {
++
++    private final LockPatternUtils mLockPatternUtils;
++    private final UserManager mUserManager;
++
++    protected final Fragment mHost;
++
++    private int mUserId = -1;
++    private LockscreenCredential mPrimaryCredential;
++
++    private int mSettingsRequestCode;
++    private int mChooseRequestCode;
++
++    public BiometricSecondFactorPinPreferenceController(Context context, Fragment host, String key) {
++        super(context, key);
++
++        mHost = host;
++        mUserManager = context.getSystemService(UserManager.class);
++        mLockPatternUtils = FeatureFactory.getFeatureFactory()
++                .getSecurityFeatureProvider()
++                .getLockPatternUtils(context);
++
++    }
++
++    public void setUserId(int userId) {
++        mUserId = userId;
++    }
++    public void setPrimaryCredential(LockscreenCredential primaryCredential) {
++        mPrimaryCredential = primaryCredential;
++    }
++
++    public void setSettingsRequestCode(int value) {
++        mSettingsRequestCode = value;
++    }
++
++    public void setChooseRequestCode(int value) {
++        mChooseRequestCode = value;
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.FINGERPRINT;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        if (!isAvailable()) {
++            return null;
++        }
++
++        if (mLockPatternUtils.isSecure(mUserId, Secondary)) {
++            return mContext.getResources().getString(
++                    R.string.biometric_second_factor_pin_empty_summary);
++        }
++        return mContext.getResources().getString(
++                R.string.biometric_second_factor_pin_setup_summary);
++
++    }
++
++    @Override
++    public boolean handlePreferenceTreeClick(Preference preference) {
++        if (!TextUtils.equals(preference.getKey(), getPreferenceKey())) {
++            return super.handlePreferenceTreeClick(preference);
++        }
++
++        if (mLockPatternUtils.isSecure(mUserId, Secondary)) {
++            launchSettings();
++        } else {
++            launchChoose();
++        }
++
++        return true;
++    }
++
++    public void launchSettings() {
++        mHost.startActivityForResult(getSettingsIntent(), mSettingsRequestCode);
++    }
++
++    private Intent getSettingsIntent() {
++        BiometricSecondFactorPinSettings.IntentBuilder builder =
++                new BiometricSecondFactorPinSettings.IntentBuilder(mContext)
++                        .setSourceMetricsCateogry(getMetricsCategory())
++                        .setUserId(mUserId)
++                        .setPrimaryCredential(mPrimaryCredential);
++
++        return builder.build();
++    }
++
++    private void launchChoose() {
++        mHost.startActivityForResult(getChooseIntent(), mChooseRequestCode);
++    }
++
++    private Intent getChooseIntent() {
++        ChooseBiometricSecondFactorPin.IntentBuilder builder =
++                new ChooseBiometricSecondFactorPin.IntentBuilder(mContext)
++                        .setUserId(mUserId)
++                        .setPrimaryCredential(mPrimaryCredential);
++
++        return builder.build();
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        if (!mLockPatternUtils.checkUserSupportsBiometricSecondFactor(mUserId, false)) {
++            return DISABLED_FOR_USER;
++        }
++
++        if (!FingerprintSettingsKeyguardUnlockPreferenceController.isChecked(mContext, mUserId)) {
++            return CONDITIONALLY_UNAVAILABLE;
++        }
++
++        return FingerprintSettingsKeyguardUnlockPreferenceController.getAvailabilityStatus(mContext, mUserManager, getRestrictingAdmin(), mUserId);
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        preference.setVisible(isAvailable());
++    }
++
++    protected RestrictedLockUtils.EnforcedAdmin getRestrictingAdmin() {
++        return RestrictedLockUtilsInternal.checkIfKeyguardFeaturesDisabled(
++                mContext, DevicePolicyManager.KEYGUARD_DISABLE_FINGERPRINT, mUserId);
++    }
++}
+diff --git a/src/com/android/settings/biometrics/fingerprint/FingerprintSettings.java b/src/com/android/settings/biometrics/fingerprint/FingerprintSettings.java
+index be90827b78..c300bc2728 100644
+--- a/src/com/android/settings/biometrics/fingerprint/FingerprintSettings.java
++++ b/src/com/android/settings/biometrics/fingerprint/FingerprintSettings.java
+@@ -52,6 +52,7 @@ import android.hardware.fingerprint.FingerprintSensorPropertiesInternal;
+ import android.os.Bundle;
+ import android.os.CancellationSignal;
+ import android.os.Handler;
++import android.os.Looper;
+ import android.os.UserHandle;
+ import android.os.UserManager;
+ import android.text.InputFilter;
+@@ -85,6 +86,7 @@ import androidx.preference.PreferenceViewHolder;
+ import androidx.preference.TwoStatePreference;
+ 
+ import com.android.internal.widget.LockPatternUtils;
++import com.android.internal.widget.LockscreenCredential;
+ import com.android.settings.R;
+ import com.android.settings.SubSettings;
+ import com.android.settings.Utils;
+@@ -101,10 +103,12 @@ import com.android.settings.dashboard.DashboardFragment;
+ import com.android.settings.flags.Flags;
+ import com.android.settings.msds.MSDLPlayerWrapper;
+ import com.android.settings.overlay.FeatureFactory;
++import com.android.settings.password.ChooseBiometricSecondFactorPin;
+ import com.android.settings.password.ChooseLockGeneric;
+ import com.android.settings.password.ChooseLockSettingsHelper;
+ import com.android.settings.password.ConfirmDeviceCredentialActivity;
+ import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settings.security.screenlock.BiometricSecondFactorPinSettings;
+ import com.android.settingslib.HelpUtils;
+ import com.android.settingslib.RestrictedLockUtils;
+ import com.android.settingslib.RestrictedLockUtilsInternal;
+@@ -197,7 +201,7 @@ public class FingerprintSettings extends SubSettings {
+                     @Override
+                     public List<AbstractPreferenceController>
+                             createPreferenceControllers(Context context) {
+-                        return createThePreferenceControllers(context);
++                        return createThePreferenceControllers(context, null);
+                     }
+ 
+                     private boolean hasEnrolledFingerprints(Context context) {
+@@ -211,7 +215,7 @@ public class FingerprintSettings extends SubSettings {
+                 };
+ 
+         private static List<AbstractPreferenceController> createThePreferenceControllers(Context
+-                context) {
++                context, FingerprintSettingsFragment host) {
+             final List<AbstractPreferenceController> controllers = new ArrayList<>();
+             FingerprintManager manager = Utils.getFingerprintManagerOrNull(context);
+             if (manager == null || !manager.isHardwareDetected()) {
+@@ -226,38 +230,35 @@ public class FingerprintSettings extends SubSettings {
+                     break;
+                 }
+             }
++
++            controllers.add(new FingerprintUnlockCategoryController(context,
++                    KEY_FINGERPRINT_UNLOCK_CATEGORY));
++
+             if (!isUdfps && context.getResources().getBoolean(
+                     org.lineageos.platform.internal.R.bool.config_fingerprintWakeAndUnlock)) {
+-                controllers.add(
+-                        new FingerprintUnlockCategoryController(
+-                                context,
+-                                KEY_FINGERPRINT_UNLOCK_CATEGORY
+-                        ));
+                 controllers.add(
+                         new FingerprintSettingsRequireScreenOnToAuthPreferenceController(
+                                 context,
+                                 KEY_REQUIRE_SCREEN_ON_TO_AUTH
+                         ));
+             } else if (screenOffUnlockUdfps()) {
+-                controllers.add(
+-                        new FingerprintUnlockCategoryController(
+-                                context,
+-                                KEY_FINGERPRINT_UNLOCK_CATEGORY
+-                        ));
+                 controllers.add(
+                         new FingerprintSettingsScreenOffUnlockUdfpsPreferenceController(
+                                 context,
+                                 KEY_SCREEN_OFF_FINGERPRINT_UNLOCK
+                         ));
+-            } else if (getExtPreferenceProvider(context).getSize() > 0) {
+-                controllers.add(
+-                        new FingerprintUnlockCategoryController(
+-                                context,
+-                                KEY_FINGERPRINT_UNLOCK_CATEGORY
+-                        ));
+             }
+             controllers.add(new FingerprintsEnrolledCategoryPreferenceController(context,
+                     KEY_FINGERPRINTS_ENROLLED_CATEGORY));
++            {
++                var c = new BiometricSecondFactorPinPreferenceController(context, host,
++                                KEY_BIOMETRIC_SECOND_FACTOR_PIN);
++                c.setSettingsRequestCode(
++                        BIOMETRIC_SECOND_FACTOR_PIN_SETTINGS_REQUEST);
++                c.setChooseRequestCode(
++                        BIOMETRIC_SECOND_FACTOR_PIN_CHOOSE_REQUEST);
++                controllers.add(c);
++            }
+             return controllers;
+         }
+ 
+@@ -285,6 +286,8 @@ public class FingerprintSettings extends SubSettings {
+         private static final String KEY_IS_ENROLLING = "is_enrolled";
+         private static final String KEY_IS_LAUNCHING_EXT_PREF = "is_launching_ext_pref";
+         private static final String KEY_HAS_RUN_CHALLENGE_INVOKER = "has_run_challenge_invoker";
++        private static final String KEY_LAUNCHED_BIOMETRIC_SECOND_FACTOR_PIN_ACTIVITY =
++                "launched_biometric_second_factor_pin_activity";
+         @VisibleForTesting
+         static final String KEY_REQUIRE_SCREEN_ON_TO_AUTH =
+                 "security_settings_require_screen_on_to_auth";
+@@ -293,6 +296,7 @@ public class FingerprintSettings extends SubSettings {
+                 "security_settings_screen_off_unlock_udfps";
+         private static final String KEY_FINGERPRINTS_ENROLLED_CATEGORY =
+                 "security_settings_fingerprints_enrolled";
++        private static final String KEY_BIOMETRIC_SECOND_FACTOR_PIN = "biometric_second_factor_pin";
+         @VisibleForTesting
+         static final String KEY_FINGERPRINT_UNLOCK_CATEGORY =
+                 "security_settings_fingerprint_unlock_category";
+@@ -317,6 +321,8 @@ public class FingerprintSettings extends SubSettings {
+         private static final int CONFIRM_REQUEST = 101;
+         @VisibleForTesting
+         static final int CHOOSE_LOCK_GENERIC_REQUEST = 102;
++        public static final int BIOMETRIC_SECOND_FACTOR_PIN_SETTINGS_REQUEST = 9999;
++        public static final int BIOMETRIC_SECOND_FACTOR_PIN_CHOOSE_REQUEST = 9998;
+         @VisibleForTesting
+         static final int ADD_FINGERPRINT_REQUEST = 10;
+         private static final int AUTO_ADD_FIRST_FINGERPRINT_REQUEST = 11;
+@@ -328,6 +334,8 @@ public class FingerprintSettings extends SubSettings {
+         private List<AbstractPreferenceController> mControllers;
+         private FingerprintUnlockCategoryController
+                 mFingerprintUnlockCategoryPreferenceController;
++        private BiometricSecondFactorPinPreferenceController
++                mBiometricSecondFactorPinPreferenceController;
+         @VisibleForTesting
+         public FingerprintSettingsRequireScreenOnToAuthPreferenceController
+                 mRequireScreenOnToAuthPreferenceController;
+@@ -339,12 +347,14 @@ public class FingerprintSettings extends SubSettings {
+         private PreferenceCategory mFingerprintsEnrolledCategory;
+         private PreferenceCategory mFingerprintUnlockCategory;
+         private PreferenceCategory mFingerprintUnlockFooter;
++        private Preference mBiometricSecondFactorPin;
+ 
+         private FingerprintManager mFingerprintManager;
+         private FingerprintUpdater mFingerprintUpdater;
+         private List<FingerprintSensorPropertiesInternal> mSensorProperties;
+         private boolean mInFingerprintLockout;
+         private byte[] mToken;
++        private LockscreenCredential mUserPassword;
+         private boolean mLaunchedConfirm;
+         private boolean mBiometricsAuthenticationRequested;
+         private boolean mHasFirstEnrolled = true;
+@@ -358,6 +368,7 @@ public class FingerprintSettings extends SubSettings {
+         @NonNull private final ArrayList<String> mExtPrefKeys = new ArrayList<>();
+         /** Use to make sure ChallengeGeneratedInvokers have been run */
+         private boolean mHasRunChallengeInvoker = false;
++        private boolean mLaunchedBiometricSecondFactorPinActivity;
+ 
+         private long mChallenge;
+         private long mGkPwHandle;
+@@ -488,6 +499,11 @@ public class FingerprintSettings extends SubSettings {
+          * Add new preferences from FingerprintExtPreferencesProvider
+          */
+         public void setupExtFingerprintPreferences() {
++            mBiometricSecondFactorPin = findPreference(KEY_BIOMETRIC_SECOND_FACTOR_PIN);
++            if (mBiometricSecondFactorPinPreferenceController != null) {
++                mBiometricSecondFactorPinPreferenceController.updateState(mBiometricSecondFactorPin);
++            }
++
+             FingerprintExtPreferencesProvider preferencesProvider = getExtPreferenceProvider(
+                     requireContext());
+             for (int index = 0; index < preferencesProvider.getSize(); ++index) {
+@@ -635,6 +651,15 @@ public class FingerprintSettings extends SubSettings {
+             mHasFirstEnrolled = mFingerprintManager.hasEnrolledFingerprints(mUserId);
+ 
+             if (savedInstanceState != null) {
++                mLaunchedBiometricSecondFactorPinActivity = savedInstanceState.getBoolean(
++                        KEY_LAUNCHED_BIOMETRIC_SECOND_FACTOR_PIN_ACTIVITY
++                );
++                mUserPassword = savedInstanceState.getParcelable(
++                        ChooseLockSettingsHelper.EXTRA_KEY_PASSWORD);
++                mBiometricSecondFactorPinPreferenceController.setPrimaryCredential(mUserPassword);
++                // This controller needs userId set in #onActivityResult, but upstream doesn't set
++                // them until #onResume.
++                mBiometricSecondFactorPinPreferenceController.setUserId(mUserId);
+                 mFingerprintsRenaming = (HashMap<Integer, String>)
+                         savedInstanceState.getSerializable("mFingerprintsRenaming");
+                 mToken = savedInstanceState.getByteArray(
+@@ -835,6 +860,8 @@ public class FingerprintSettings extends SubSettings {
+                     ((FingerprintSettingsPreferenceController) controller).setUserId(mUserId);
+                 } else if (controller instanceof FingerprintUnlockCategoryController) {
+                     ((FingerprintUnlockCategoryController) controller).setUserId(mUserId);
++                } else if (controller instanceof BiometricSecondFactorPinPreferenceController c) {
++                    c.setUserId(mUserId);
+                 }
+             }
+ 
+@@ -843,7 +870,8 @@ public class FingerprintSettings extends SubSettings {
+             // user instead of the user with |mUserId|.
+             if ((!isUdfps() && isScreenOffUnlcokSupported())
+                     || (screenOffUnlockUdfps() && isScreenOffUnlcokSupported())
+-                    || getExtPreferenceProvider(requireContext()).getSize() > 0) {
++                    || getExtPreferenceProvider(requireContext()).getSize() > 0
++                    || mBiometricSecondFactorPinPreferenceController != null) {
+                 addFingerprintUnlockCategory();
+             }
+             final int descriptionRes = FeatureFactory.getFeatureFactory()
+@@ -973,19 +1001,22 @@ public class FingerprintSettings extends SubSettings {
+                         mScreenOffUnlockUdfpsPreferenceController.getAvailabilityStatus();
+                 updatePreferenceVisibility(status, mScreenOffUnlockUdfpsPreference);
+             }
+-
+-            final int categoryStatus =
+-                    mFingerprintUnlockCategoryPreferenceController.getAvailabilityStatus();
+-            updatePreferenceVisibility(categoryStatus, mFingerprintUnlockCategory);
++            if (mBiometricSecondFactorPinPreferenceController != null) {
++                mBiometricSecondFactorPinPreferenceController.updateState(mBiometricSecondFactorPin);
++            }
+ 
+             if (!mExtPrefKeys.isEmpty()) {
+                 for (String key: mExtPrefKeys) {
+                     Preference preference = mFingerprintUnlockCategory.findPreference(key);
+                     if (preference != null) {
+-                        updatePreferenceVisibility(categoryStatus, preference);
++                        updatePreferenceVisibility(AVAILABLE, preference);
+                     }
+                 }
+             }
++            // needs to be called last since it checks the children state
++            final int categoryStatus =
++                    mFingerprintUnlockCategoryPreferenceController.getAvailabilityStatus();
++            updatePreferenceVisibility(categoryStatus, mFingerprintUnlockCategory);
+         }
+ 
+         private void updatePreferenceVisibility(int availabilityStatus, Preference preference) {
+@@ -1033,8 +1064,12 @@ public class FingerprintSettings extends SubSettings {
+                     use(FingerprintSettingsKeyguardUnlockPreferenceController.class);
+             fpUnlockController.setUserId(mUserId);
+             fpUnlockController.displayPreference(getPreferenceScreen());
+-            findPreference(fpUnlockController.getPreferenceKey())
+-                    .setOnPreferenceChangeListener(fpUnlockController);
++            Preference fpUnlockPref = findPreference(fpUnlockController.getPreferenceKey());
++            fpUnlockPref.setOnPreferenceChangeListener(fpUnlockController);
++            fpUnlockPref.setOnPreferenceClickListener(p -> {
++                updateFingerprintUnlockCategoryVisibility();
++                return false;
++            });
+ 
+             // Setup use fingerprint to verify it's you in apps preference
+             final FingerprintSettingsAppsPreferenceController fingerprintAppController =
+@@ -1202,7 +1237,8 @@ public class FingerprintSettings extends SubSettings {
+         public void onStop() {
+             super.onStop();
+             if (!getActivity().isChangingConfigurations() && !mLaunchedConfirm && !mIsEnrolling
+-                    && mLaunchedExtPrefKey.isEmpty()) {
++                    && mLaunchedExtPrefKey.isEmpty()
++                    && !mLaunchedBiometricSecondFactorPinActivity) {
+                 Log.d(TAG, "Finish activity for unknown stop");
+                 setResult(RESULT_TIMEOUT);
+                 getActivity().finish();
+@@ -1221,6 +1257,10 @@ public class FingerprintSettings extends SubSettings {
+ 
+         @Override
+         public void onSaveInstanceState(final Bundle outState) {
++            outState.putBoolean(KEY_LAUNCHED_BIOMETRIC_SECOND_FACTOR_PIN_ACTIVITY,
++                    mLaunchedBiometricSecondFactorPinActivity);
++            outState.putParcelable(ChooseLockSettingsHelper.EXTRA_KEY_PASSWORD,
++                    mUserPassword != null ? mUserPassword.duplicate() : null);
+             outState.putByteArray(ChooseLockSettingsHelper.EXTRA_KEY_CHALLENGE_TOKEN,
+                     mToken);
+             outState.putBoolean(KEY_LAUNCHED_CONFIRM, mLaunchedConfirm);
+@@ -1254,6 +1294,8 @@ public class FingerprintSettings extends SubSettings {
+                 showRenameDialog(fp);
+             } else if (KEY_FINGERPRINT_CHECK_ENROLLED.equals(key)) {
+                 showCheckEnrolledDialog();
++            } else if (KEY_BIOMETRIC_SECOND_FACTOR_PIN.equals(key)) {
++                mLaunchedBiometricSecondFactorPinActivity = true;
+             }
+             return super.onPreferenceTreeClick(pref);
+         }
+@@ -1347,7 +1389,23 @@ public class FingerprintSettings extends SubSettings {
+ 
+         private List<AbstractPreferenceController> buildPreferenceControllers(Context context) {
+             final List<AbstractPreferenceController> controllers =
+-                    createThePreferenceControllers(context);
++                    createThePreferenceControllers(context, this);
++            if (controllers == null) {
++                return controllers;
++            }
++
++            for (AbstractPreferenceController controller : controllers) {
++                switch (controller.getPreferenceKey()) {
++                    case KEY_FINGERPRINT_UNLOCK_CATEGORY:
++                        mFingerprintUnlockCategoryPreferenceController =
++                                (FingerprintUnlockCategoryController) controller;
++                        continue;
++                    case KEY_BIOMETRIC_SECOND_FACTOR_PIN:
++                        mBiometricSecondFactorPinPreferenceController =
++                                (BiometricSecondFactorPinPreferenceController) controller;
++                }
++            }
++
+             if (!isUdfps() && isScreenOffUnlcokSupported()) {
+                 for (AbstractPreferenceController controller : controllers) {
+                     if (controller.getPreferenceKey() == KEY_FINGERPRINT_UNLOCK_CATEGORY) {
+@@ -1408,6 +1466,15 @@ public class FingerprintSettings extends SubSettings {
+                         } else {
+                             handleAuthenticationSuccessful(mGkPwHandle);
+                         }
++                        if (data.hasExtra(ChooseLockSettingsHelper.EXTRA_KEY_PASSWORD)) {
++                            mUserPassword = data.getParcelableExtra(
++                                    ChooseLockSettingsHelper.EXTRA_KEY_PASSWORD);
++                            mBiometricSecondFactorPinPreferenceController.setPrimaryCredential(
++                                    mUserPassword);
++                        } else {
++                            Log.d(TAG, "Current primary credential missing");
++                            finish();
++                        }
+                     } else {
+                         Log.d(TAG, "Data null or GK PW missing");
+                         finish();
+@@ -1493,6 +1560,32 @@ public class FingerprintSettings extends SubSettings {
+                     }
+                 }
+                 mLaunchedExtPrefKey = "";
++            } else if (requestCode == BIOMETRIC_SECOND_FACTOR_PIN_CHOOSE_REQUEST) {
++                mLaunchedBiometricSecondFactorPinActivity = false;
++                // This technique of relying on the launched Activity to indicate timeout isn't
++                // perfect. If an app calls finish() for something other than RESULT_TIMEOUT, but
++                // the app is in background, then on returning to foreground there will be no
++                // RESULT_TIMEOUT. This is easily seen by adding a sleep(1000ms) before the finish()
++                // call and going to background during this time.
++                // The technique is used inconsistently throughout Settings app, such as
++                // ChooseLockGeneric using it, but not ChooseLockPassword. However, it is used
++                // consistently within FingerprintSettings, so I use it for second factor.
++                if (resultCode == ChooseBiometricSecondFactorPin
++                        .ChooseBiometricSecondFactorPinFragment.RESULT_NOT_FOREGROUND) {
++                    getActivity().setResult(RESULT_TIMEOUT);
++                    getActivity().finish();
++                } else if (resultCode == ChooseBiometricSecondFactorPin
++                        .ChooseBiometricSecondFactorPinFragment.RESULT_FINISHED) {
++                    mLaunchedBiometricSecondFactorPinActivity = true;
++                    mBiometricSecondFactorPinPreferenceController.launchSettings();
++                }
++            } else if (requestCode == BIOMETRIC_SECOND_FACTOR_PIN_SETTINGS_REQUEST) {
++                mLaunchedBiometricSecondFactorPinActivity = false;
++                if (resultCode ==
++                        BiometricSecondFactorPinSettings.RESULT_NOT_FOREGROUND) {
++                    getActivity().setResult(RESULT_TIMEOUT);
++                    getActivity().finish();
++                }
+             }
+         }
+ 
+@@ -1565,6 +1658,15 @@ public class FingerprintSettings extends SubSettings {
+             if (getActivity().isFinishing()) {
+                 mFingerprintManager.revokeChallenge(mUserId, mChallenge);
+             }
++
++            if (mUserPassword != null) {
++                mUserPassword.zeroize();
++            }
++            new Handler(Looper.myLooper()).postDelayed(() -> {
++                System.gc();
++                System.runFinalization();
++                System.gc();
++            }, 5000);
+         }
+ 
+         private Drawable getHighlightDrawable() {
+@@ -1652,6 +1754,7 @@ public class FingerprintSettings extends SubSettings {
+                         true);
+                 intent.putExtra(Intent.EXTRA_USER_ID, mUserId);
+                 intent.putExtra(ChooseLockSettingsHelper.EXTRA_KEY_REQUEST_GK_PW_HANDLE, true);
++                intent.putExtra(ChooseLockSettingsHelper.EXTRA_KEY_RETURN_CREDENTIALS, true);
+                 intent.putExtra(ChooseLockSettingsHelper.EXTRA_KEY_FOR_FINGERPRINT, true);
+                 startActivityForResult(intent, CHOOSE_LOCK_GENERIC_REQUEST);
+             }
+diff --git a/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsKeyguardUnlockPreferenceController.java b/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsKeyguardUnlockPreferenceController.java
+index 88f0a125d0..854d601c92 100644
+--- a/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsKeyguardUnlockPreferenceController.java
++++ b/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsKeyguardUnlockPreferenceController.java
+@@ -26,10 +26,12 @@ import android.os.UserManager;
+ import android.provider.Settings;
+ 
+ import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
+ import androidx.preference.Preference;
+ 
+ import com.android.settings.Utils;
+ import com.android.settings.biometrics.activeunlock.ActiveUnlockStatusUtils;
++import com.android.settingslib.RestrictedLockUtils;
+ 
+ public class FingerprintSettingsKeyguardUnlockPreferenceController
+         extends FingerprintSettingsPreferenceController {
+@@ -62,8 +64,12 @@ public class FingerprintSettingsKeyguardUnlockPreferenceController
+ 
+     @Override
+     public boolean isChecked() {
+-        return Settings.Secure.getIntForUser(mContext.getContentResolver(),
+-                FINGERPRINT_KEYGUARD_ENABLED, DEFAULT, getUserId()) == ON;
++        return isChecked(mContext, getUserId());
++    }
++
++    public static boolean isChecked(Context context, int userId) {
++        return Settings.Secure.getIntForUser(context.getContentResolver(),
++                FINGERPRINT_KEYGUARD_ENABLED, DEFAULT, userId) == ON;
+     }
+ 
+     @Override
+@@ -90,18 +96,23 @@ public class FingerprintSettingsKeyguardUnlockPreferenceController
+ 
+     @Override
+     public int getAvailabilityStatus() {
+-        if (mUserManager.isManagedProfile(getUserId()) || !Utils.hasFingerprintHardware(mContext)) {
++        return getAvailabilityStatus(mContext, mUserManager, getRestrictingAdmin(), getUserId());
++    }
++
++    public static int getAvailabilityStatus(Context context, UserManager userManager,
++            @Nullable RestrictedLockUtils.EnforcedAdmin restrictingAdmin, int userId) {
++        if (userManager.isManagedProfile(userId) || !Utils.hasFingerprintHardware(context)) {
+             return UNSUPPORTED_ON_DEVICE;
+         }
+         final ActiveUnlockStatusUtils activeUnlockStatusUtils =
+-                new ActiveUnlockStatusUtils(mContext);
++                new ActiveUnlockStatusUtils(context);
+         if (activeUnlockStatusUtils.isAvailable()) {
+-            return getAvailabilityFromRestrictingAdmin();
++            return getAvailabilityFromRestrictingAdmin(restrictingAdmin);
+         }
+-        return getAvailabilityFromRestrictingAdmin();
++        return getAvailabilityFromRestrictingAdmin(restrictingAdmin);
+     }
+ 
+-    private int getAvailabilityFromRestrictingAdmin() {
+-        return getRestrictingAdmin() != null ? DISABLED_FOR_USER : AVAILABLE;
++    private static int getAvailabilityFromRestrictingAdmin(@Nullable RestrictedLockUtils.EnforcedAdmin restrictingAdmin) {
++        return restrictingAdmin != null ? DISABLED_FOR_USER : AVAILABLE;
+     }
+ }
+diff --git a/tests/robotests/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsFragmentTest.java b/tests/robotests/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsFragmentTest.java
+index 9964f19224..a6314fdecb 100644
+--- a/tests/robotests/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsFragmentTest.java
++++ b/tests/robotests/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsFragmentTest.java
+@@ -78,6 +78,7 @@ import androidx.preference.Preference;
+ import androidx.test.core.app.ApplicationProvider;
+ 
+ import com.android.settings.biometrics.fingerprint.feature.FingerprintExtPreferencesProvider;
++import com.android.internal.widget.LockPatternUtils;
+ import com.android.settings.biometrics.fingerprint.feature.PrimarySwitchIntentPreference;
+ import com.android.settings.msds.MSDLPlayerWrapper;
+ import com.android.settings.password.ChooseLockSettingsHelper;
+@@ -163,6 +164,10 @@ public class FingerprintSettingsFragmentTest {
+     private FingerprintAuthenticateSidecar mFingerprintAuthenticateSidecar;
+     private FingerprintRemoveSidecar mFingerprintRemoveSidecar;
+ 
++    private FakeFeatureFactory mFeatureFactory;
++    @Mock
++    private LockPatternUtils mLockPatternUtils;
++
+     @Before
+     public void setUp() {
+         ShadowUtils.setFingerprintManager(mFingerprintManager);
+@@ -187,6 +192,11 @@ public class FingerprintSettingsFragmentTest {
+                 .getExtPreferenceProvider(mContext))
+                 .thenReturn(mExtPreferencesProvider);
+         when(mExtPreferencesProvider.getSize()).thenReturn(0);
++
++        when(mFakeFeatureFactory.securityFeatureProvider.getLockPatternUtils(mContext))
++                .thenReturn(mLockPatternUtils);
++
++        when(mLockPatternUtils.checkUserSupportsBiometricSecondFactor(anyInt())).thenReturn(true);
+         MSDLPlayerWrapper.INSTANCE.setPlayer(mMSDLPlayer);
+     }
+ 
+diff --git a/tests/robotests/testutils/com/android/settings/testutils/shadow/ShadowLockPatternUtils.java b/tests/robotests/testutils/com/android/settings/testutils/shadow/ShadowLockPatternUtils.java
+index 5787b6e61c..341a7546cf 100644
+--- a/tests/robotests/testutils/com/android/settings/testutils/shadow/ShadowLockPatternUtils.java
++++ b/tests/robotests/testutils/com/android/settings/testutils/shadow/ShadowLockPatternUtils.java
+@@ -16,6 +16,8 @@
+ 
+ package com.android.settings.testutils.shadow;
+ 
++import static com.android.internal.widget.LockDomain.Primary;
++
+ import android.app.admin.DevicePolicyManager;
+ import android.app.admin.PasswordMetrics;
+ import android.content.ComponentName;
+@@ -26,6 +28,7 @@ import android.os.UserHandle;
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ 
++import com.android.internal.widget.LockDomain;
+ import com.android.internal.widget.LockPatternUtils;
+ import com.android.internal.widget.LockscreenCredential;
+ import com.android.internal.widget.VerifyCredentialResponse;
+@@ -53,6 +56,8 @@ public class ShadowLockPatternUtils {
+     private static Map<Integer, Boolean> sUserToBiometricAllowedMap = new HashMap<>();
+     private static Map<Integer, Boolean> sUserToLockPatternEnabledMap = new HashMap<>();
+     private static Map<Integer, Integer> sKeyguardStoredPasswordQualityMap = new HashMap<>();
++    private static Map<Integer, Integer> sKeyguardStoredPasswordQualityMapSecondary =
++            new HashMap<>();
+     private static Map<Integer, Duration> sUserToLockoutEndTimeMap = new HashMap<>();
+ 
+     private static boolean sIsUserOwnsFrpCredential;
+@@ -103,7 +108,14 @@ public class ShadowLockPatternUtils {
+ 
+     @Implementation
+     protected int getKeyguardStoredPasswordQuality(int userHandle) {
+-        return sKeyguardStoredPasswordQualityMap.getOrDefault(userHandle, /* defaultValue= */ 1);
++        return getKeyguardStoredPasswordQuality(userHandle, Primary);
++    }
++
++    @Implementation
++    protected int getKeyguardStoredPasswordQuality(int userHandle, LockDomain lockDomain) {
++        Map<Integer, Integer> passwordQualityMap = lockDomain == Primary ?
++                sKeyguardStoredPasswordQualityMap : sKeyguardStoredPasswordQualityMapSecondary;
++        return passwordQualityMap.getOrDefault(userHandle, /* defaultValue= */ 1);
+     }
+ 
+     @Implementation

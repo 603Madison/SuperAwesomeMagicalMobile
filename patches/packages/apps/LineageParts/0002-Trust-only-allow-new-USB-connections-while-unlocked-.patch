@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 13:26:23 -0500
+Subject: [PATCH] Trust: only allow new USB connections while unlocked by
+ default
+
+Matches the default in frameworks/base's UsbDeviceManager, and says in plain
+language what the setting does.
+
+Change-Id: I185c8943cc839f4a4dbad69d96f6826a8f2f19f5
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 955324b..d80b1fd 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -719,7 +719,7 @@
+     <string name="trust_warnings_selinux">SELinux status</string>
+     <string name="trust_warnings_keys">Build signature</string>
+     <string name="trust_restrict_usb_title">Restrict USB</string>
+-    <string name="trust_restrict_usb_summary">Control support for USB connections such as earphones, storage devices, input (mice, keyboards, joysticks) and ADB</string>
++    <string name="trust_restrict_usb_summary">Stops a stranger from plugging something into your locked phone to get at it. With \"Allow USB connections when unlocked\", new USB connections to a locked phone only charge it. Unlock the phone to use a computer, car, headphones or a keyboard. Anything connected before you lock keeps working.</string>
+     <string name="trust_restrict_usb_always">Deny USB connections</string>
+     <string name="trust_restrict_usb_keyguard">Allow USB connections when unlocked</string>
+     <string name="trust_restrict_usb_disabled">Always allow USB connections</string>
+diff --git a/res/xml/trust_preferences.xml b/res/xml/trust_preferences.xml
+index 0e87739..6a02619 100644
+--- a/res/xml/trust_preferences.xml
++++ b/res/xml/trust_preferences.xml
+@@ -30,7 +30,7 @@
+             android:summary="@string/trust_restrict_usb_summary"
+             android:entries="@array/trust_restrict_usb_entries"
+             android:entryValues="@array/trust_restrict_usb_values"
+-            android:defaultValue="0" />
++            android:defaultValue="1" />
+ 
+         <ListPreference
+             android:key="sms_security_check_limit"

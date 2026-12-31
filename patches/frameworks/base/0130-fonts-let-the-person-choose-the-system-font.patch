@@ -1,0 +1,257 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 21:20:34 -0500
+Subject: [PATCH] fonts: let the person choose the system font
+
+The font family named in Settings.Global.sama_font also becomes
+"sans-serif". Apps started after the change use it; everything else
+does after a restart. Only fonts we ship and know work are accepted.
+
+
+diff --git a/services/core/java/com/android/server/graphics/fonts/FontManagerService.java b/services/core/java/com/android/server/graphics/fonts/FontManagerService.java
+index 14821cf03..22f3e9528 100644
+--- a/services/core/java/com/android/server/graphics/fonts/FontManagerService.java
++++ b/services/core/java/com/android/server/graphics/fonts/FontManagerService.java
+@@ -193,6 +193,11 @@ public final class FontManagerService extends IFontManager.Stub {
+                 // Wait for FontManagerService to start since it will be needed after this point.
+                 mServiceStarted.join();
+             }
++            if (phase == SystemService.PHASE_BOOT_COMPLETED) {
++                // Apps that start from now on get the new font. The rest get it after a restart.
++                SamaFont.watch(getContext().getContentResolver(),
++                        mService::updateFontMapForNewApps);
++            }
+         }
+     }
+ 
+@@ -274,7 +279,7 @@ public final class FontManagerService extends IFontManager.Stub {
+                 // If there is no updatable font directory, `initialize` will have already loaded
+                 // the system font map, so there's no need to set the system font map again here.
+                 synchronized (mUpdatableFontDirLock) {
+-                    if  (mUpdatableFontDir != null) {
++                    if  (mUpdatableFontDir != null || !SamaFont.isBuiltIn()) {
+                         setSystemFontMap();
+                     }
+                 }
+@@ -335,7 +340,11 @@ public final class FontManagerService extends IFontManager.Stub {
+                     // for all apps.
+                     Typeface.loadPreinstalledSystemFontMap();
+                 }
+-                setSerializedFontMap(serializeSystemServerFontMap());
++                if (SamaFont.isBuiltIn()) {
++                    setSerializedFontMap(serializeSystemServerFontMap());
++                } else {
++                    updateSerializedFontMap();
++                }
+                 return;
+             }
+             mUpdatableFontDir.loadFontFileMap();
+@@ -440,9 +449,15 @@ public final class FontManagerService extends IFontManager.Stub {
+     public @NonNull FontConfig getSystemFontConfig() {
+         synchronized (mUpdatableFontDirLock) {
+             if (mUpdatableFontDir == null) {
+-                return SystemFonts.getSystemPreinstalledFontConfig();
++                return SamaFont.apply(SystemFonts.getSystemPreinstalledFontConfig());
+             }
+-            return mUpdatableFontDir.getSystemFontConfig();
++            return SamaFont.apply(mUpdatableFontDir.getSystemFontConfig());
++        }
++    }
++
++    private void updateFontMapForNewApps() {
++        synchronized (mUpdatableFontDirLock) {
++            updateSerializedFontMap();
+         }
+     }
+ 
+diff --git a/services/core/java/com/android/server/graphics/fonts/SamaFont.java b/services/core/java/com/android/server/graphics/fonts/SamaFont.java
+new file mode 100644
+index 000000000..301ebb810
+--- /dev/null
++++ b/services/core/java/com/android/server/graphics/fonts/SamaFont.java
+@@ -0,0 +1,118 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.graphics.fonts;
++
++import android.annotation.NonNull;
++import android.content.ContentResolver;
++import android.database.ContentObserver;
++import android.graphics.Typeface;
++import android.os.Handler;
++import android.os.SystemProperties;
++import android.provider.Settings;
++import android.text.FontConfig;
++import android.util.Slog;
++
++import com.android.internal.annotations.VisibleForTesting;
++import com.android.internal.os.BackgroundThread;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Set;
++
++/**
++ * SuperAwesomeMagicalMobile: the font the person chose for the whole phone.
++ *
++ * <p>The choice is the name of a font family from fonts.xml, in {@link #SETTING}. That family then
++ * also answers to "sans-serif", the name behind the default font. Everything else, such as the
++ * fallback fonts for other scripts, stays the same. Fonts load before settings can be read, so the
++ * choice is copied to a system property for the next start.
++ */
++final class SamaFont {
++    private static final String TAG = "SamaFont";
++
++    /** Settings.Global. Missing, empty or unknown means the built-in font. */
++    static final String SETTING = "sama_font";
++    private static final String PROPERTY = "persist.sys.sama_font";
++
++    /** Only fonts with everything the system needs, so a typo can't leave the phone unreadable. */
++    private static final Set<String> ALLOWED =
++            Set.of("atkinson-hyperlegible", "opendyslexic", "roboto");
++
++    private SamaFont() {}
++
++    @NonNull
++    static String chosen() {
++        final String name = SystemProperties.get(PROPERTY, "");
++        return ALLOWED.contains(name) ? name : "";
++    }
++
++    static boolean isBuiltIn() {
++        return chosen().isEmpty();
++    }
++
++    /** Copies the choice to the property now and at every change, then calls {@code changed}. */
++    static void watch(@NonNull ContentResolver resolver, @NonNull Runnable changed) {
++        final Handler handler = BackgroundThread.getHandler();
++        final Runnable check = () -> {
++            final String setting = Settings.Global.getString(resolver, SETTING);
++            final String name = setting != null && ALLOWED.contains(setting) ? setting : "";
++            if (name.equals(chosen())) return;
++            Slog.i(TAG, "Font: " + (name.isEmpty() ? "built-in" : name));
++            SystemProperties.set(PROPERTY, name);
++            changed.run();
++        };
++        resolver.registerContentObserver(Settings.Global.getUriFor(SETTING), false,
++                new ContentObserver(handler) {
++                    @Override
++                    public void onChange(boolean selfChange) {
++                        check.run();
++                    }
++                });
++        handler.post(check);
++    }
++
++    @NonNull
++    static FontConfig apply(@NonNull FontConfig config) {
++        return apply(config, chosen());
++    }
++
++    /** Returns {@code config} with the family called {@code name} as the default one too. */
++    @VisibleForTesting
++    @NonNull
++    static FontConfig apply(@NonNull FontConfig config, @NonNull String name) {
++        if (name.isEmpty()) return config;
++        final List<FontConfig.NamedFamilyList> families = config.getNamedFamilyLists();
++        FontConfig.NamedFamilyList chosen = null;
++        for (FontConfig.NamedFamilyList family : families) {
++            if (name.equals(family.getName())) chosen = family;
++        }
++        if (chosen == null) {
++            Slog.w(TAG, "No font family called " + name);
++            return config;
++        }
++        final List<FontConfig.NamedFamilyList> result = new ArrayList<>(families.size());
++        for (FontConfig.NamedFamilyList family : families) {
++            result.add(Typeface.DEFAULT_FAMILY.equals(family.getName())
++                    ? new FontConfig.NamedFamilyList(chosen.getFamilies(), family.getName(),
++                            family.getFallback())
++                    : family);
++        }
++        return new FontConfig(config.getFontFamilies(), config.getAliases(), result,
++                config.getLocaleFallbackCustomizations(), config.getLastModifiedTimeMillis(),
++                config.getConfigVersion());
++    }
++}
+diff --git a/services/tests/servicestests/src/com/android/server/graphics/fonts/SamaFontTest.java b/services/tests/servicestests/src/com/android/server/graphics/fonts/SamaFontTest.java
+new file mode 100644
+index 000000000..60bff9767
+--- /dev/null
++++ b/services/tests/servicestests/src/com/android/server/graphics/fonts/SamaFontTest.java
+@@ -0,0 +1,61 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.graphics.fonts;
++
++import static com.google.common.truth.Truth.assertThat;
++
++import android.text.FontConfig;
++
++import androidx.test.filters.SmallTest;
++import androidx.test.runner.AndroidJUnit4;
++
++import org.junit.Test;
++import org.junit.runner.RunWith;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++
++@SmallTest
++@RunWith(AndroidJUnit4.class)
++public final class SamaFontTest {
++    private final List<FontConfig.FontFamily> mLexend = new ArrayList<>();
++    private final List<FontConfig.FontFamily> mRoboto = new ArrayList<>();
++    private final FontConfig mConfig = new FontConfig(Collections.emptyList(),
++            Collections.emptyList(),
++            List.of(new FontConfig.NamedFamilyList(mLexend, "sans-serif", null),
++                    new FontConfig.NamedFamilyList(mLexend, "lexend", null),
++                    new FontConfig.NamedFamilyList(mRoboto, "roboto", null)),
++            Collections.emptyList(), 7, 3);
++
++    @Test
++    public void chosenFamilyBecomesTheDefault() {
++        FontConfig result = SamaFont.apply(mConfig, "roboto");
++        assertThat(result.getNamedFamilyLists()).hasSize(3);
++        assertThat(result.getNamedFamilyLists().get(0).getName()).isEqualTo("sans-serif");
++        assertThat(result.getNamedFamilyLists().get(0).getFamilies()).isSameInstanceAs(mRoboto);
++        assertThat(result.getNamedFamilyLists().get(1).getFamilies()).isSameInstanceAs(mLexend);
++        assertThat(result.getLastModifiedTimeMillis()).isEqualTo(7);
++        assertThat(result.getConfigVersion()).isEqualTo(3);
++    }
++
++    @Test
++    public void builtInOrUnknownChangesNothing() {
++        assertThat(SamaFont.apply(mConfig, "")).isSameInstanceAs(mConfig);
++        assertThat(SamaFont.apply(mConfig, "wingdings")).isSameInstanceAs(mConfig);
++    }
++}

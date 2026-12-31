@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sat, 26 Dec 2026 04:33:05 -0500
+Subject: [PATCH] SAM Voice: say "Your words" when no app is named
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../java/com/k2fsa/sherpa/onnx/tts/engine/ListenActivity.kt     | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenActivity.kt b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenActivity.kt
+index 431ad2f..b8dbe5b 100644
+--- a/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenActivity.kt
++++ b/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/ListenActivity.kt
+@@ -124,7 +124,7 @@ class ListenActivity : ComponentActivity() {
+                     )
+                 }
+                 Text(
+-                    (if (app != null) "Your words go to $app. " else "") + "They're understood on this phone. English only.",
++                    (if (app != null) "Your words go to $app. They're" else "Your words are") + " understood on this phone. English only.",
+                     style = MaterialTheme.typography.bodyMedium,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                 )

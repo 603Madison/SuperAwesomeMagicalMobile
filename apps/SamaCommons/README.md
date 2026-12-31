@@ -11,3 +11,8 @@ Patches:
 2. **Keypad support (D85).** A clear focus ring while using keys (never in touch mode), left soft
    key / Menu opens the screen's menu, right soft key goes back. For the flip companion phone,
    and it helps keyboard users on any phone.
+3. **TCL soft-key bar (D85).** Labels the bar TCL flips add to every window, which was a black strip.
+4. **Clear menu highlight (D85).** The item the keys are on in a pop-up menu gets an outline in the
+   menu's text colour instead of a faint grey bar. Touch phones look the same.
+5. **Soft keys act only on their own press (D85).** The home screen opens apps when a key goes down,
+   so the app saw that key come up and opened its menu. Now it ignores a release without a press.

@@ -19,10 +19,23 @@ android_app {
     required: ["sama-home-default-permissions.xml"],
 }
 
-// Grants the notification permission at first boot, for What's new (D71).
+// Grants notifications for What's new (D71) and the calendar for Next up (D97) at first boot.
 prebuilt_etc {
     name: "sama-home-default-permissions.xml",
     src: "default-permissions.xml",
     sub_dir: "default-permissions",
     system_ext_specific: true,
+}
+
+// Putting off visual changes: what happens to new looks after an update (D103).
+java_test_host {
+    name: "SamaHomeLookPlanTest",
+    srcs: [
+        "src/org/superawesomemagical/home/LookPlan.kt",
+        "tests/**/*.kt",
+    ],
+    static_libs: ["junit"],
+    test_options: {
+        unit_test: true,
+    },
 }

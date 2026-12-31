@@ -1,0 +1,26 @@
+// "Font": Lexend, Atkinson Hyperlegible, OpenDyslexic or Roboto for the whole phone (D6, D90).
+// Shown in Settings > Display, and as a page of the setup wizard. The system does the work: see
+// SamaFont.java in patches/frameworks/base. No internet permission. Our own code.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "SamaFonts",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    static_libs: [
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibSettingsTheme",
+        "setupcompat",
+        "setupdesign",
+    ],
+    optimize: {
+        enabled: false,
+    },
+}

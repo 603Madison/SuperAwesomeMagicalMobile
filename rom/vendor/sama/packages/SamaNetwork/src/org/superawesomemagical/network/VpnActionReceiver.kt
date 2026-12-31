@@ -17,6 +17,10 @@ class VpnActionReceiver : BroadcastReceiver() {
             PAUSE -> engine.pauseHere()
             RESUME -> engine.resume()
             PAUSE_ENDED -> engine.apply()
+            TRUST -> engine.trustHere(true)
+            NOT_TRUSTED -> engine.trustHere(false)
+            ADD_ROUTER -> engine.addRouterHere()
+            CHECK_HOME -> engine.trustChanged()
         }
     }
 
@@ -25,6 +29,11 @@ class VpnActionReceiver : BroadcastReceiver() {
         const val PAUSE = "org.superawesomemagical.network.action.PAUSE"
         const val RESUME = "org.superawesomemagical.network.action.RESUME"
         const val PAUSE_ENDED = "org.superawesomemagical.network.action.PAUSE_ENDED"
+
+        const val TRUST = "org.superawesomemagical.network.action.TRUST"
+        const val NOT_TRUSTED = "org.superawesomemagical.network.action.NOT_TRUSTED"
+        const val ADD_ROUTER = "org.superawesomemagical.network.action.ADD_ROUTER"
+        const val CHECK_HOME = "org.superawesomemagical.network.action.CHECK_HOME"
 
         fun pending(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
             context, action.hashCode(), Intent(action).setClass(context, VpnActionReceiver::class.java),

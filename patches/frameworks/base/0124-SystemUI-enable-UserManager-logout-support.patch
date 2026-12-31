@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 24 Dec 2025 16:49:24 +0200
+Subject: [PATCH] SystemUI: enable UserManager logout support
+
+
+diff --git a/packages/SystemUI/src/com/android/systemui/user/data/repository/UserRepositoryImpl.kt b/packages/SystemUI/src/com/android/systemui/user/data/repository/UserRepositoryImpl.kt
+index da753622b..c0b528638 100644
+--- a/packages/SystemUI/src/com/android/systemui/user/data/repository/UserRepositoryImpl.kt
++++ b/packages/SystemUI/src/com/android/systemui/user/data/repository/UserRepositoryImpl.kt
+@@ -223,10 +223,6 @@ constructor(
+         selectedUser
+             .map { selectedUser ->
+                 when {
+-                    !resources.getBoolean(
+-                        com.android.internal.R.bool.config_userSwitchingMustGoThroughLoginScreen
+-                    ) -> false
+-
+                     selectedUser.selectionStatus != SelectionStatus.SELECTION_COMPLETE -> false
+ 
+                     else ->

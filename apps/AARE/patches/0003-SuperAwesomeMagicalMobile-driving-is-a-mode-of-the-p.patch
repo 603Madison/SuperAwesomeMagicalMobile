@@ -1,0 +1,200 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 07:42:31 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: driving is a mode of the phone
+
+From Android 15, Do Not Disturb while connected is an Android mode of the
+Driving type: what isn't urgent stays out of sight until the drive ends, the
+lock screen goes dim, and the mode can be changed in Settings. Older Android
+versions keep the plain Do Not Disturb.
+
+On by default where Do Not Disturb access is already granted.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../main/java/net/prototux/aare/Settings.kt   |  7 +-
+ .../java/net/prototux/aare/car/DrivingMode.kt | 86 ++++++++++++++++++-
+ app/src/main/res/values/strings.xml           |  6 +-
+ 3 files changed, 93 insertions(+), 6 deletions(-)
+
+diff --git a/app/src/main/java/net/prototux/aare/Settings.kt b/app/src/main/java/net/prototux/aare/Settings.kt
+index b48001bd..f1198159 100644
+--- a/app/src/main/java/net/prototux/aare/Settings.kt
++++ b/app/src/main/java/net/prototux/aare/Settings.kt
+@@ -512,9 +512,12 @@ class Settings(context: Context) {
+         get() = prefs.getStringSet("muted_message_apps", emptySet()).orEmpty()
+         set(v) = prefs.edit { putStringSet("muted_message_apps", HashSet(v)) }
+ 
+-    /** Do Not Disturb (priority only) while connected to the car. */
++    /**
++     * Do Not Disturb (priority only) while connected to the car. Until the user chooses, it's on if
++     * Do Not Disturb access is there: SuperAwesomeMagicalMobile grants it on new phones.
++     */
+     var dndWhileDriving: Boolean
+-        get() = prefs.getBoolean("dnd_driving", false)
++        get() = prefs.getBoolean("dnd_driving", net.prototux.aare.car.DrivingMode.accessGranted(appContext))
+         set(v) = prefs.edit { putBoolean("dnd_driving", v) }
+ 
+     /** Answer people who write while connected, once per conversation per drive. */
+diff --git a/app/src/main/java/net/prototux/aare/car/DrivingMode.kt b/app/src/main/java/net/prototux/aare/car/DrivingMode.kt
+index 5d259843..9ef91195 100644
+--- a/app/src/main/java/net/prototux/aare/car/DrivingMode.kt
++++ b/app/src/main/java/net/prototux/aare/car/DrivingMode.kt
+@@ -1,18 +1,31 @@
+ package net.prototux.aare.car
+ 
++import android.app.AutomaticZenRule
+ import android.app.NotificationManager
++import android.content.ComponentName
+ import android.content.Context
+ import android.content.SharedPreferences
++import android.net.Uri
++import android.os.Build
++import android.service.notification.Condition
++import android.service.notification.ZenDeviceEffects
++import android.service.notification.ZenPolicy
++import androidx.annotation.RequiresApi
+ import net.prototux.aare.DiagLog
++import net.prototux.aare.R
+ import net.prototux.aare.Settings
+ import net.prototux.aare.notify.CarNotificationListener
++import net.prototux.aare.ui.MainActivity
+ 
+ /**
+  * What changes on the phone while it drives the car, like Android Auto's driving settings: Do Not
+  * Disturb (calls and priority conversations still come through), and an automatic reply to people
+  * who write, once per conversation per drive.
++ *
++ * From Android 15 it's one of the phone's own modes, "Driving" ([DrivingZenMode]): what isn't
++ * urgent also stays out of sight until the drive ends, and the user can change the mode in Settings.
+  */
+-class DrivingMode(context: Context, private val settings: Settings) {
++class DrivingMode(private val context: Context, private val settings: Settings) {
+     private val nm = context.getSystemService(NotificationManager::class.java)
+     private val prefs = state(context)
+     private var previousFilter: Int? = null
+@@ -21,6 +34,16 @@ class DrivingMode(context: Context, private val settings: Settings) {
+     fun start() {
+         restoreLeftOver(nm, prefs)
+         if (!settings.dndWhileDriving || !nm.isNotificationPolicyAccessGranted) return
++        if (Build.VERSION.SDK_INT >= 35) {
++            // Saved first here too, for the same reason as below.
++            prefs.edit().putBoolean(KEY_MODE_ON, true).commit()
++            runCatching { DrivingZenMode.set(context, nm, true) }
++                .onSuccess { DiagLog.add("driving: Driving mode on"); return }
++                .onFailure {
++                    DiagLog.add("driving: no Driving mode (${it.message}), using Do Not Disturb")
++                    prefs.edit().remove(KEY_MODE_ON).apply()
++                }
++        }
+         val current = nm.currentInterruptionFilter
+         // Already quieter than "priority only": leave it.
+         if (current != NotificationManager.INTERRUPTION_FILTER_ALL) return
+@@ -33,6 +56,7 @@ class DrivingMode(context: Context, private val settings: Settings) {
+     }
+ 
+     fun stop() {
++        endMode(context, nm, prefs)
+         previousFilter?.let { f -> runCatching { if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(f) } }
+         if (previousFilter != null) prefs.edit().remove(KEY_PREVIOUS_FILTER).apply()
+         previousFilter = null
+@@ -50,6 +74,7 @@ class DrivingMode(context: Context, private val settings: Settings) {
+ 
+     companion object {
+         private const val KEY_PREVIOUS_FILTER = "previous_interruption_filter"
++        private const val KEY_MODE_ON = "mode_on"
+ 
+         fun accessGranted(context: Context) = context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+ 
+@@ -57,7 +82,19 @@ class DrivingMode(context: Context, private val settings: Settings) {
+          * Undoes a Do Not Disturb left on by a drive that never ended (the app was killed or
+          * crashed mid-drive). Call it when the app or service starts, never while a session runs.
+          */
+-        fun recover(context: Context) = restoreLeftOver(context.getSystemService(NotificationManager::class.java), state(context))
++        fun recover(context: Context) {
++            val nm = context.getSystemService(NotificationManager::class.java)
++            restoreLeftOver(nm, state(context))
++            endMode(context, nm, state(context))
++        }
++
++        private fun endMode(context: Context, nm: NotificationManager, prefs: SharedPreferences) {
++            if (Build.VERSION.SDK_INT < 35 || !prefs.getBoolean(KEY_MODE_ON, false)) return
++            // Forgotten only once it's off, so a failure is tried again at the next start.
++            runCatching { if (nm.isNotificationPolicyAccessGranted) DrivingZenMode.set(context, nm, false) }
++                .onSuccess { prefs.edit().remove(KEY_MODE_ON).apply(); DiagLog.add("driving: Driving mode off") }
++                .onFailure { DiagLog.add("driving: couldn't end Driving mode: ${it.message}") }
++        }
+ 
+         private fun state(context: Context): SharedPreferences =
+             context.applicationContext.getSharedPreferences("driving_mode", Context.MODE_PRIVATE)
+@@ -76,3 +113,48 @@ class DrivingMode(context: Context, private val settings: Settings) {
+         }
+     }
+ }
++
++/**
++ * The phone's "Driving" mode (Settings > Modes). Calls, repeat callers, alarms, reminders, calendar
++ * events, media, starred people's messages and priority conversations come through. Everything else
++ * makes no sound and stays out of sight, then shows up when the drive ends. Apps that read
++ * notifications (ours, for the car screen) still get all of them. Navigation isn't hidden: Android
++ * exempts foreground services.
++ *
++ * The user's own changes to the mode win: Android keeps them, and an existing mode isn't touched.
++ */
++@RequiresApi(35)
++private object DrivingZenMode {
++    private val CONDITION: Uri = Uri.parse("condition://net.prototux.aare/driving")
++
++    fun set(context: Context, nm: NotificationManager, on: Boolean) {
++        val id = nm.automaticZenRules.entries.firstOrNull { it.value.conditionId == CONDITION }?.key
++            ?: if (on) nm.addAutomaticZenRule(rule(context)) else return // Deleted by the user: nothing to end.
++        val summary = context.getString(R.string.driving_mode_trigger)
++        nm.setAutomaticZenRuleState(id,
++            Condition(CONDITION, summary, if (on) Condition.STATE_TRUE else Condition.STATE_FALSE, Condition.SOURCE_CONTEXT))
++    }
++
++    private fun rule(context: Context) = AutomaticZenRule.Builder(context.getString(R.string.driving_mode_name), CONDITION)
++        .setType(AutomaticZenRule.TYPE_DRIVING)
++        .setTriggerDescription(context.getString(R.string.driving_mode_trigger))
++        .setConfigurationActivity(ComponentName(context, MainActivity::class.java))
++        .setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
++        .setZenPolicy(
++            ZenPolicy.Builder()
++                .disallowAllSounds()
++                .allowCalls(ZenPolicy.PEOPLE_TYPE_ANYONE)
++                .allowRepeatCallers(true)
++                .allowAlarms(true)
++                .allowReminders(true)
++                .allowEvents(true)
++                .allowMedia(true)
++                .allowMessages(ZenPolicy.PEOPLE_TYPE_STARRED)
++                .allowConversations(ZenPolicy.CONVERSATION_SENDERS_IMPORTANT)
++                .allowPriorityChannels(true)
++                .hideAllVisualEffects()
++                .build())
++        // A plain, dim lock screen that doesn't light up by itself.
++        .setDeviceEffects(ZenDeviceEffects.Builder().setShouldDimWallpaper(true).setShouldSuppressAmbientDisplay(true).build())
++        .build()
++}
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index e4bdb36d..6d3525c7 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<resources>
++<resources xmlns:tools="http://schemas.android.com/tools">
+     <string name="app_name">AARE</string>
+     <string name="mirror_touch_description">Lets you use the phone screen from the car: AARE replays the touches made on the car screen on the phone, and checks which app is in front so the phone screen stays paused while driving unless it shows a navigation app. AARE reads nothing else.</string>
+     <string name="mirror_locked_placeholder">The phone screen is paused while the phone is locked. Unlock the phone to show it.</string>
+@@ -480,7 +480,9 @@
+     <string name="msg_hint_apps">Messaging apps (WhatsApp, Signal, SMS…) also have their own page in the car\'s app list.</string>
+     <string name="msg_section_while_driving">While driving</string>
+     <string name="msg_toggle_dnd_title">Do Not Disturb</string>
+-    <string name="msg_toggle_dnd_subtitle">Silence the phone while connected; calls and priority conversations still come through</string>
++    <string name="msg_toggle_dnd_subtitle">While connected, notifications that aren\'t urgent wait quietly until you arrive. Calls, alarms and priority conversations still come through</string>
++    <string name="driving_mode_name" tools:ignore="MissingTranslation">Driving</string>
++    <string name="driving_mode_trigger" tools:ignore="MissingTranslation">While connected to the car</string>
+     <string name="msg_check_dnd_access_title">Allow AARE to turn on Do Not Disturb</string>
+     <string name="msg_check_dnd_access_subtitle">Android asks once</string>
+     <string name="msg_toggle_autoreply_title">Auto-reply</string>

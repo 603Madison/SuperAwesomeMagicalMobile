@@ -1,0 +1,309 @@
+From 38b0232fdce83809970eeb95cf605115f713ee4f Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 27 Dec 2026 20:08:09 -0500
+Subject: [PATCH] Calls on the other phone: Android knows about them, so the
+ red key and closing end them
+
+A recording on the TCL flip showed why hanging up didn't work: its red key is a
+power key, which Android turns into "go home" because it didn't know about the
+call, and closing the phone sends a key of its own (scan code 252) without
+turning the screen off. The "keys hidden" setting the last fix watched reads
+closed even while it's open.
+
+Now a call through the main phone is a self-managed Telecom call, so the phone's
+own keys and lid end it like any other call, and the caller's number and name
+are known to the phone. As fallbacks on a phone with keys: leaving the call
+screen with the red key (home) hangs up, and scan code 252 on the call screen
+hangs up. Every key on the call screen is logged, for other phones.
+---
+ app/src/main/AndroidManifest.xml              |  11 ++
+ .../messages/bridge/BridgeCallActivity.kt     |  27 +++
+ .../fossify/messages/bridge/BridgeManager.kt  |  10 +-
+ .../fossify/messages/bridge/BridgeTelecom.kt  | 164 ++++++++++++++++++
+ 4 files changed, 211 insertions(+), 1 deletion(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/bridge/BridgeTelecom.kt
+
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 914bdcbc..03ca92f8 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -34,6 +34,8 @@
+     <!-- Lets a flip phone show the call instead of a banner that its keys can't reach. Off unless
+          you, or flip-setup, allow it. -->
+     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
++    <!-- SuperAwesomeMagicalMobile (D108): a call through the main phone is a "self-managed" call. -->
++    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+ 
+     <uses-permission android:name="android.permission.READ_CONTACTS" />
+     <uses-permission
+@@ -632,5 +634,14 @@
+                 <category android:name="android.intent.category.LAUNCHER" />
+             </intent-filter>
+         </activity-alias>
++        <!-- SuperAwesomeMagicalMobile (D108): lets Android know about a call through the main phone. -->
++        <service
++            android:name=".bridge.BridgeConnectionService"
++            android:exported="true"
++            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
++            <intent-filter>
++                <action android:name="android.telecom.ConnectionService" />
++            </intent-filter>
++        </service>
+     </application>
+ </manifest>
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt
+index 3ad1d84d..3900bcc6 100644
+--- a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt
+@@ -108,6 +108,31 @@ class BridgeCallActivity : AppCompatActivity() {
+         onScreen = true
+     }
+ 
++    private var leaving = false
++
++    // On a flip phone the red key may be a power key that only goes to the home screen. Leaving the
++    // call that way ends it, like the phone's own calls. (Back leaves it running: it's handled above.)
++    override fun onUserLeaveHint() {
++        super.onUserLeaveHint()
++        val call = BridgeManager.shown ?: return
++        if (touch || leaving) return
++        android.util.Log.i("SamaBridge", "hanging up: left the call screen (red key or home), stage ${call.stage}")
++        BridgeManager.hangUp()
++    }
++
++    // Closing a TCL flip phone sends a key of its own (scan code 252). Logged, so other phones can be added.
++    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
++        if (!touch && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
++            android.util.Log.i("SamaBridge", "key ${event.keyCode} (scan ${event.scanCode}) on the call screen")
++            if (event.scanCode == LID_SCAN_CODE && BridgeManager.shown != null) {
++                android.util.Log.i("SamaBridge", "hanging up: the phone was closed")
++                BridgeManager.hangUp()
++                return true
++            }
++        }
++        return super.dispatchKeyEvent(event)
++    }
++
+     override fun onStop() {
+         onScreen = false
+         leftAt = SystemClock.elapsedRealtime()
+@@ -223,6 +248,7 @@ class BridgeCallActivity : AppCompatActivity() {
+     }
+ 
+     private fun ownDialer(number: String) {
++        leaving = true
+         dialing = null
+         BridgeDial.ownDialer(this, number)
+         finish()
+@@ -370,6 +396,7 @@ class BridgeCallActivity : AppCompatActivity() {
+     companion object {
+         const val ANSWER = "org.fossify.messages.bridge.ANSWER"
+         private const val NUMBER = "number"
++        private const val LID_SCAN_CODE = 252
+ 
+         @Volatile
+         private var onScreen = false
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt
+index ccf6cf32..badda191 100644
+--- a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeManager.kt
+@@ -81,9 +81,13 @@ internal object BridgeManager {
+ 
+     private var running: Running? = null
+ 
++    @Volatile
++    private var appContext: Context? = null
++
+     /** Makes it match the switch. Safe to call at any time. */
+     @Synchronized
+     fun update(context: Context) {
++        appContext = context.applicationContext
+         val on = MatrixManager.takesCalls(context)
+         val now = running
+         if (on == (now != null)) return
+@@ -411,7 +415,11 @@ internal object BridgeManager {
+         private set
+ 
+     private fun tellScreens() {
+-        screens.post { listeners.toList().forEach { it() } }
++        screens.post {
++            // Android has to know about the call too, or the phone's own keys can't end it.
++            appContext?.let { runCatching { BridgeTelecom.follow(it) } }
++            listeners.toList().forEach { it() }
++        }
+     }
+ 
+     fun title(context: Context, name: String?, number: String?): String =
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeTelecom.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeTelecom.kt
+new file mode 100644
+index 00000000..3893e9d5
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeTelecom.kt
+@@ -0,0 +1,164 @@
++// SuperAwesomeMagicalMobile: tells Android about a call through your main phone (D108), as a
++// "self-managed" call. Without this, the phone thinks it isn't in a call: on a TCL flip phone the red
++// key (a power key there) then just goes to the home screen, and closing the phone does nothing,
++// while the call goes on out of reach. With it, those end the call like any other, and the phone
++// knows not to sleep or play music over it. This app still shows its own call screen.
++package org.fossify.messages.bridge
++
++import android.content.ComponentName
++import android.content.Context
++import android.net.Uri
++import android.os.Bundle
++import android.telecom.Connection
++import android.telecom.ConnectionRequest
++import android.telecom.ConnectionService
++import android.telecom.DisconnectCause
++import android.telecom.PhoneAccount
++import android.telecom.PhoneAccountHandle
++import android.telecom.TelecomManager
++import android.util.Log
++import org.fossify.messages.R
++
++internal object BridgeTelecom {
++    private const val TAG = "SamaBridge"
++    private const val ACCOUNT = "sama-main-number"
++    const val EXTRA_NAME = "org.superawesomemagical.bridge.NAME"
++
++    /** Only touched on the main thread. */
++    private var callId: String? = null
++    private var connection: BridgeConnection? = null
++
++    fun account(context: Context) = PhoneAccountHandle(ComponentName(context, BridgeConnectionService::class.java), ACCOUNT)
++
++    private fun telecom(context: Context): TelecomManager? = context.getSystemService(TelecomManager::class.java)
++
++    private fun register(context: Context): Boolean = try {
++        telecom(context)?.registerPhoneAccount(
++            PhoneAccount.builder(account(context), context.getString(R.string.sama_bridge_from_main))
++                .setCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED)
++                .build()
++        )
++        true
++    } catch (e: Exception) {
++        Log.w(TAG, "the phone won't take calls from this app", e)
++        false
++    }
++
++    /** After every change to the call. On the main thread. */
++    fun follow(context: Context) {
++        val call = BridgeManager.shown
++        if (call == null || call.why != null) return end()
++        if (call.id != callId) {
++            end()
++            callId = call.id
++            if (!register(context)) return
++            val address = Uri.fromParts(PhoneAccount.SCHEME_TEL, call.number ?: "", null)
++            try {
++                if (call.incoming) {
++                    telecom(context)?.addNewIncomingCall(account(context), Bundle().apply {
++                        putParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS, address)
++                        putBundle(TelecomManager.EXTRA_INCOMING_CALL_EXTRAS, Bundle().apply { putString(EXTRA_NAME, call.name) })
++                    })
++                } else {
++                    telecom(context)?.placeCall(address, Bundle().apply {
++                        putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, account(context))
++                        putBundle(TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS, Bundle().apply { putString(EXTRA_NAME, call.name) })
++                    })
++                }
++                Log.i(TAG, "told the phone about the call (${if (call.incoming) "incoming" else "outgoing"})")
++            } catch (e: Exception) {
++                Log.w(TAG, "couldn't tell the phone about the call", e)
++            }
++        }
++        val now = connection ?: return
++        if (call.stage == BridgeCore.Stage.ACTIVE && now.state != Connection.STATE_ACTIVE) now.setActive()
++    }
++
++    fun attach(made: BridgeConnection) {
++        if (callId == null) {
++            // The call ended before the phone got back to us.
++            made.close(DisconnectCause.LOCAL)
++            return
++        }
++        connection = made
++        BridgeManager.shown?.takeIf { it.stage == BridgeCore.Stage.ACTIVE }?.let { made.setActive() }
++    }
++
++    private fun end() {
++        connection?.close(DisconnectCause.LOCAL)
++        connection = null
++        callId = null
++    }
++
++    /** Ended by the phone itself: the red key, closing it, a headset button. */
++    fun endedByPhone(made: BridgeConnection) {
++        if (connection === made) {
++            connection = null
++            callId = null
++        }
++        Log.i(TAG, "hanging up: the phone ended the call")
++        BridgeManager.hangUp()
++    }
++}
++
++internal class BridgeConnection(private val context: Context) : Connection() {
++    init {
++        connectionProperties = PROPERTY_SELF_MANAGED
++        audioModeIsVoip = true
++        connectionCapabilities = CAPABILITY_MUTE
++    }
++
++    private var closed = false
++
++    fun close(cause: Int) {
++        if (closed) return
++        closed = true
++        setDisconnected(DisconnectCause(cause))
++        destroy()
++    }
++
++    // Answering needs the microphone, which Android only gives from a screen you can see.
++    override fun onAnswer() {
++        context.startActivity(BridgeCallActivity.intent(context).setAction(BridgeCallActivity.ANSWER))
++    }
++
++    override fun onShowIncomingCallUi() {
++        context.startActivity(BridgeCallActivity.intent(context))
++    }
++
++    override fun onReject() = byPhone(DisconnectCause.REJECTED)
++    override fun onDisconnect() = byPhone(DisconnectCause.LOCAL)
++    override fun onAbort() = byPhone(DisconnectCause.CANCELED)
++
++    private fun byPhone(cause: Int) {
++        if (closed) return
++        close(cause)
++        BridgeTelecom.endedByPhone(this)
++    }
++}
++
++class BridgeConnectionService : ConnectionService() {
++    override fun onCreateIncomingConnection(account: PhoneAccountHandle?, request: ConnectionRequest): Connection =
++        made(request).apply { setRinging() }
++
++    override fun onCreateOutgoingConnection(account: PhoneAccountHandle?, request: ConnectionRequest): Connection =
++        made(request).apply { setDialing() }
++
++    private fun made(request: ConnectionRequest): BridgeConnection {
++        val address = request.address ?: request.extras?.getParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS)
++        return BridgeConnection(applicationContext).apply {
++            setAddress(address, TelecomManager.PRESENTATION_ALLOWED)
++            // Who it is, for whatever else on the phone shows calls (an outer screen, a watch).
++            request.extras?.getString(BridgeTelecom.EXTRA_NAME)?.let { setCallerDisplayName(it, TelecomManager.PRESENTATION_ALLOWED) }
++            android.os.Handler(mainLooper).post { BridgeTelecom.attach(this) }
++        }
++    }
++
++    override fun onCreateIncomingConnectionFailed(account: PhoneAccountHandle?, request: ConnectionRequest?) {
++        Log.w("SamaBridge", "the phone wouldn't take the incoming call (another call on?)")
++    }
++
++    override fun onCreateOutgoingConnectionFailed(account: PhoneAccountHandle?, request: ConnectionRequest?) {
++        Log.w("SamaBridge", "the phone wouldn't take the outgoing call (another call on?)")
++    }
++}
+-- 
+2.56.1
+

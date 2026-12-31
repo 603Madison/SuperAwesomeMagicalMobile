@@ -4,8 +4,11 @@
 package org.superawesomemagical.network
 
 import android.app.AlarmManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -46,6 +49,32 @@ class RuleEngine(private val context: Context) {
     @Volatile var signInNetwork: String? = null
         private set
 
+    /** Whether the Wi-Fi network in use is trusted, and has proved it's the real one (D92). */
+    @Volatile var trust = TrustState.NOT_TRUSTED
+        private set
+
+    /** True if the network in use is Wi-Fi without a password, which is never trusted. */
+    @Volatile var networkOpen = false
+        private set
+
+    /** The access point (BSSID) the phone is connected to, or null. */
+    @Volatile var router: String? = null
+        private set
+
+    /** The network in use itself, for talking to a server on it. */
+    @Volatile var network: Network? = null
+        private set
+
+    @Volatile private var roaming = false
+    private var home = HomeResult.NOT_SET
+    private var homeTries = 0
+    /** Goes up whenever the network or its checks change, so a late answer is ignored. */
+    private var homeRound = 0
+    /** Run (on the engine's thread) whenever something a screen shows may have changed. */
+    val watchers = java.util.concurrent.CopyOnWriteArraySet<Runnable>()
+
+    private val homeRetry = Runnable { askHome() }
+
     /** A free Wi-Fi spot SAM Network is signing in to by itself (D79), or null. */
     @Volatile var spotSigningIn: String? = null
         private set
@@ -68,10 +97,10 @@ class RuleEngine(private val context: Context) {
     private val callback = object : ConnectivityManager.NetworkCallback(
         FLAG_INCLUDE_LOCATION_INFO) {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-            onNetwork(caps)
+            onNetwork(network, caps)
         }
 
-        override fun onLost(network: Network) = onNetwork(null)
+        override fun onLost(network: Network) = onNetwork(null, null)
     }
 
     // Wi-Fi networks, validated or not, to notice sign-in pages. The best network can be mobile
@@ -80,7 +109,7 @@ class RuleEngine(private val context: Context) {
         FLAG_INCLUDE_LOCATION_INFO) {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
             val signIn = if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) {
-                identify(caps).second
+                identify(caps).label
             } else {
                 null
             }
@@ -127,32 +156,158 @@ class RuleEngine(private val context: Context) {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         connectivity.registerNetworkCallback(wifiRequest, wifiCallback, handler)
+        // A changed clock can end a pause; see [Rules.pausedUntil].
+        context.registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                apply()
+            }
+        }, IntentFilter(Intent.ACTION_TIME_CHANGED), Context.RECEIVER_NOT_EXPORTED)
     }
 
-    private fun onNetwork(caps: NetworkCapabilities?) {
-        val (key, label) = identify(caps)
-        if (key == networkKey) return
+    private data class Identity(val key: String?, val label: String?, val open: Boolean = false)
+
+    private fun onNetwork(now: Network?, caps: NetworkCapabilities?) {
+        val (key, label, open) = identify(caps)
+        val bssid = (caps?.transportInfo as? WifiInfo)?.bssid?.takeIf { it != NO_BSSID }?.lowercase()
+        val abroad = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+        val same = key == networkKey && now == network
+        if (same && bssid == router && abroad == roaming && open == networkOpen) return
+        val left = key != networkKey
+        network = now
         networkKey = key
         networkLabel = label
+        networkOpen = open
+        router = bssid
+        roaming = abroad
+        startTrustCheck(same)
+        if (left) {
+            Notices.hideAskTrust(context)
+            maybeAskTrust()
+            TrustedMac.sync(context, key)
+        }
         apply()
     }
 
-    private fun identify(caps: NetworkCapabilities?): Pair<String?, String?> = when {
-        caps == null -> null to null
+    /** Trust settings changed: check the network in use again, then apply its rule. */
+    fun trustChanged() = handler.post {
+        startTrustCheck(sameNetwork = false)
+        TrustedMac.sync(context, networkKey)
+        apply()
+    }
+
+    /** "Trust this network": the tile and the notice. */
+    fun trustHere(on: Boolean) = handler.post {
+        val key = networkKey ?: return@post
+        if (networkOpen || !key.startsWith("wifi:")) return@post
+        Trust.setTrusted(context, key, on)
+        Notices.hideAskTrust(context)
+        trustChanged()
+    }
+
+    /** "Add this router": the access point in use belongs to this network. */
+    fun addRouterHere() = handler.post {
+        val key = networkKey ?: return@post
+        val bssid = router ?: return@post
+        if (trust != TrustState.NEW_ROUTER) return@post
+        Trust.update(context, key) { it.withRouter(bssid) }
+        trustChanged()
+    }
+
+    /** Networks that were forgotten in Settings lose their rule and their trust. */
+    fun savedNetworksChanged() = handler.post {
+        Trust.prune(context, WifiNetworks.saved(context))
+    }
+
+    private fun marked(key: String?) = key != null && Trust.marked(context, key, networkOpen)
+
+    private fun startTrustCheck(sameNetwork: Boolean) {
+        handler.removeCallbacks(homeRetry)
+        homeRound++
+        homeTries = 0
+        val key = networkKey
+        val settings = key?.let { Trust.get(context, it) } ?: NetworkTrust()
+        home = if (marked(key)) TrustLogic.homeStart(settings, sameNetwork, trust, router) else HomeResult.NOT_SET
+        decideTrust()
+        if (home != HomeResult.NOT_SET) askHome()
+    }
+
+    private fun decideTrust() {
+        val key = networkKey
+        trust = if (key == null) TrustState.NOT_TRUSTED
+        else TrustLogic.decide(marked(key), Trust.get(context, key), router, home)
+    }
+
+    private fun askHome() {
+        val key = networkKey ?: return
+        val on = network ?: return
+        val server = Trust.get(context, key).home ?: return
+        val round = homeRound
+        HomeCheck.ask(on, server.host, server.port) { result ->
+            handler.post { if (round == homeRound) homeAnswered(key, server, result) }
+        }
+    }
+
+    private fun homeAnswered(key: String, server: HomeServer, result: HomeCheck.Result) {
+        homeTries++
+        val before = trust
+        if (result is HomeCheck.Result.Answered && result.pin == server.pin) {
+            home = HomeResult.PASSED
+            // This access point is home's, so moving back to it later doesn't interrupt anything.
+            router?.let { r -> Trust.update(context, key) { it.withRouter(r) } }
+        } else {
+            // No answer yet can just mean the Wi-Fi has only now connected: try a few times first.
+            // A different server answering is a clear no.
+            val soon = result is HomeCheck.Result.NoAnswer && homeTries < HOME_TRIES
+            if (!soon) home = HomeResult.FAILED
+            handler.postDelayed(homeRetry, if (soon) HOME_SOON_MILLIS else HOME_LATER_MILLIS)
+        }
+        decideTrust()
+        if (trust != before) {
+            Log.i(TAG, "Home check: $trust")
+            apply()
+        }
+    }
+
+    /** Joining a Wi-Fi network for the first time: ask once whether it's home or work. */
+    private fun maybeAskTrust() {
+        val key = networkKey ?: return
+        if (!key.startsWith("wifi:") || networkOpen || !Rules.engineEnabled(context)) return
+        // Only worth asking when trusting it would change something.
+        if (Rules.get(context, Rules.WIFI_DEFAULT) == Rules.NONE) return
+        if (Rules.hasOwnRule(context, key) || Trust.get(context, key).trusted != null) return
+        if (Trust.asked(context, key)) return
+        Trust.setAsked(context, key, true)
+        Notices.showAskTrust(context, networkLabel ?: "")
+    }
+
+    /** The rule for the network in use, after roaming and trust. */
+    private fun currentRule(key: String): String = when {
+        roaming && Rules.hasOwnRule(context, Rules.ROAMING) -> Rules.get(context, Rules.ROAMING)
+        trust.unproven -> Rules.get(context, Rules.WIFI_DEFAULT)
+        else -> Rules.forNetwork(context, key)
+    }
+
+    /** Whether the network in use has a VPN rule (paused or not). */
+    fun usesVpnHere(): Boolean = networkKey?.let { currentRule(it) != Rules.NONE } ?: false
+
+    private fun identify(caps: NetworkCapabilities?): Identity = when {
+        caps == null -> Identity(null, null)
         caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> {
             val info = caps.transportInfo as? WifiInfo
             val saved = info?.let { i -> WifiNetworks.saved(context).firstOrNull { it.networkId == i.networkId } }
             val name = saved?.name ?: (info?.ssid ?: "Wi-Fi").trim('"')
-            (saved?.key ?: Rules.wifiKey(name)) to name
+            // Not in the saved list: there's no telling it has a password, so it can't be trusted.
+            Identity(saved?.key ?: Rules.wifiKey(name), name, saved?.open ?: true)
         }
         caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
             val subId = (caps.networkSpecifier as? TelephonyNetworkSpecifier)?.subscriptionId
             val sim = subId?.let { simName(it) }
             val label = sim?.let { context.getString(R.string.rule_mobile_sim, it) }
                 ?: context.getString(R.string.rule_mobile)
-            (subId?.let { Rules.simKey(it) } ?: Rules.MOBILE) to label
+            Identity(subId?.let { Rules.simKey(it) } ?: Rules.MOBILE, label)
         }
-        else -> null to null
+        else -> Identity(null, null)
     }
 
     /** The active SIMs as (subscription id, name). */
@@ -169,11 +324,17 @@ class RuleEngine(private val context: Context) {
     /** The escape hatch: no VPN on the current network for an hour. It comes back by itself. */
     fun pauseHere() {
         val key = networkKey ?: return
-        val until = System.currentTimeMillis() + PAUSE_MILLIS
-        Rules.pause(context, key, until)
-        context.getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP, until, VpnActionReceiver.pending(context, VpnActionReceiver.PAUSE_ENDED))
+        Rules.pause(context, key, System.currentTimeMillis() + Rules.PAUSE_MILLIS)
         apply()
+    }
+
+    /**
+     * Ends the pause on time. Exact, because Android can run an ordinary alarm 45 minutes late, and
+     * set again with every [apply], because alarms don't survive a restart and the pause does.
+     */
+    private fun endPauseAt(until: Long) {
+        context.getSystemService(AlarmManager::class.java)?.setExactAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP, until, VpnActionReceiver.pending(context, VpnActionReceiver.PAUSE_ENDED))
     }
 
     fun resume() {
@@ -193,19 +354,27 @@ class RuleEngine(private val context: Context) {
     /** Applies the current network's rule. Call after any rule or profile change. */
     fun apply() = handler.post {
         refreshTile()
-        if (!Rules.engineEnabled(context)) return@post stopHealthChecks()
+        val on = Rules.engineEnabled(context)
+        val here = networkKey?.takeIf { on && trust == TrustState.TRUSTED }?.let { Trust.get(context, it) }
+        TrustedDns.apply(context, here?.dns)
+        showTrust(on)
+        if (!on) return@post stopHealthChecks()
         val key = networkKey ?: return@post // no network: leave things as they are
         val pausedUntil = Rules.pausedUntil(context, key)
-        if (pausedUntil != null) Notices.showPaused(context, networkLabel ?: "", pausedUntil)
-        else Notices.hidePaused(context)
-        val rule = if (pausedUntil != null) Rules.NONE else Rules.forNetwork(context, key)
-        val lockdown = Rules.killSwitch(context)
+        if (pausedUntil != null) {
+            Notices.showPaused(context, networkLabel ?: "", pausedUntil)
+            endPauseAt(pausedUntil)
+        } else {
+            Notices.hidePaused(context)
+        }
+        val rule = if (pausedUntil != null) Rules.NONE else currentRule(key)
+        val lockdown = Rules.killSwitch(context) && here?.killSwitch != false
         // A Wi-Fi login page: Android's sign-in app is exempt from the VPN and the kill switch
         // ([VpnExemptions]), so the page loads while protection stays on. Just tell the person.
         val signIn = signInNetwork
         if (signIn != null && rule != Rules.NONE && spotSigningIn == null) Notices.showSignIn(context, signIn)
         else Notices.hideSignIn(context)
-        Log.i(TAG, "Network ${networkLabel ?: "?"}: rule $rule, kill switch $lockdown")
+        Log.i(TAG, "Network ${networkLabel ?: "?"}: rule $rule, trust $trust, kill switch $lockdown")
         when {
             rule.startsWith("wg:") && Profiles.exists(context, rule.removePrefix("wg:")) -> {
                 profile = rule.removePrefix("wg:")
@@ -226,6 +395,14 @@ class RuleEngine(private val context: Context) {
                 // Only undo an always-on VPN we set; one the person set themselves stays.
                 if (Rules.managed(context)) setAlwaysOn(null, false)
             }
+        }
+    }
+
+    private fun showTrust(on: Boolean) {
+        when {
+            on && trust == TrustState.NEW_ROUTER -> Notices.showNewRouter(context, networkLabel ?: "")
+            on && trust == TrustState.HOME_CHECK_FAILED -> Notices.showHomeCheckFailed(context, networkLabel ?: "")
+            else -> Notices.hideUnproven(context)
         }
     }
 
@@ -286,13 +463,19 @@ class RuleEngine(private val context: Context) {
     }
 
     private fun refreshTile() {
+        watchers.forEach { it.run() }
         TileService.requestListeningState(context, ComponentName(context, VpnTileService::class.java))
+        TileService.requestListeningState(context, ComponentName(context, TrustTileService::class.java))
     }
 
     private companion object {
         const val TAG = "SamaRuleEngine"
-        const val PAUSE_MILLIS = 60 * 60 * 1000L
         const val FAST_CHECK_MILLIS = 20_000L
         const val SLOW_CHECK_MILLIS = 60_000L
+        /** What Android reports when it won't say which access point it is. */
+        const val NO_BSSID = "02:00:00:00:00:00"
+        const val HOME_TRIES = 4
+        const val HOME_SOON_MILLIS = 3_000L
+        const val HOME_LATER_MILLIS = 10 * 60 * 1000L
     }
 }

@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:22:36 -0500
+Subject: [PATCH] FusedLocation: use GPS while the network provider has no
+ answer
+
+Stock only checks whether a network location provider exists, and then never
+uses GPS for "balanced" requests. Ours always exists, but is off until you
+choose a server, so those apps (Fennec, for one) never got a location. Use
+GPS until the network provider has given a location in the last 10 minutes.
+
+Change-Id: I37910312855ae4fcc04f70fe9b516d256f0b682a
+
+diff --git a/packages/FusedLocation/src/com/android/location/fused/FusedLocationProvider.java b/packages/FusedLocation/src/com/android/location/fused/FusedLocationProvider.java
+index dfcc02339..8a6c72edf 100644
+--- a/packages/FusedLocation/src/com/android/location/fused/FusedLocationProvider.java
++++ b/packages/FusedLocation/src/com/android/location/fused/FusedLocationProvider.java
+@@ -38,6 +38,7 @@ import android.location.provider.LocationProviderBase;
+ import android.location.provider.ProviderProperties;
+ import android.location.provider.ProviderRequest;
+ import android.os.Bundle;
++import android.os.SystemClock;
+ import android.util.Log;
+ import android.util.SparseArray;
+ 
+@@ -65,6 +66,8 @@ public class FusedLocationProvider extends LocationProviderBase {
+     // Maximum request interval at which we will activate GPS (because GPS sometimes consumes
+     // excessive power with large intervals).
+     private static final long MAX_GPS_INTERVAL_MS = 5 * 1000; // 5 seconds
++    // SAMA: how old the network provider's last location may be for us to rely on that provider.
++    private static final long MAX_NETWORK_LOCATION_AGE_NS = 10 * 60 * 1000000000L; // 10 minutes
+ 
+     private final Object mLock = new Object();
+ 
+@@ -172,7 +175,7 @@ public class FusedLocationProvider extends LocationProviderBase {
+         boolean requestAllowsGps = mRequest.getQuality() == QUALITY_HIGH_ACCURACY
+                 && mRequest.getIntervalMillis() <= MAX_GPS_INTERVAL_MS;
+         long gpsInterval =
+-                mGpsPresent && (requestAllowsGps || !mNlpPresent)
++                mGpsPresent && (requestAllowsGps || !networkIsAnsweringLocked())
+                         ? mRequest.getIntervalMillis() : INTERVAL_DISABLED;
+         long networkInterval = mNlpPresent ? mRequest.getIntervalMillis() : INTERVAL_DISABLED;
+ 
+@@ -180,6 +183,19 @@ public class FusedLocationProvider extends LocationProviderBase {
+         mNetworkListener.resetProviderRequest(networkInterval);
+     }
+ 
++    /**
++     * SAMA: stock only asks whether there is a network provider. Ours is always there, but it's
++     * switched off unless you choose a server, and it can't always work out a place. Until it has
++     * given one, GPS has to answer, or apps that ask for a "balanced" location never get any.
++     */
++    @GuardedBy("mLock")
++    private boolean networkIsAnsweringLocked() {
++        Location location = mNetworkListener.getLocation();
++        return mNlpPresent && location != null
++                && SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos()
++                        <= MAX_NETWORK_LOCATION_AGE_NS;
++    }
++
+     @GuardedBy("mLock")
+     void reportBestLocationLocked() {
+         Location bestLocation = chooseBestLocation(mGpsListener.getLocation(),
+@@ -336,6 +352,10 @@ public class FusedLocationProvider extends LocationProviderBase {
+             synchronized (mLock) {
+                 mLocation = location;
+                 reportBestLocationLocked();
++                if (this == mNetworkListener) {
++                    // GPS may not be needed any more
++                    updateRequirementsLocked();
++                }
+             }
+         }
+ 
+@@ -348,6 +368,10 @@ public class FusedLocationProvider extends LocationProviderBase {
+                 }
+ 
+                 mLocation = null;
++                if (this == mNetworkListener) {
++                    // GPS may be needed now
++                    updateRequirementsLocked();
++                }
+             }
+         }
+ 
+diff --git a/packages/FusedLocation/test/src/com/android/location/fused/tests/FusedLocationServiceTest.java b/packages/FusedLocation/test/src/com/android/location/fused/tests/FusedLocationServiceTest.java
+index c4c60ea5a..13b54d56d 100644
+--- a/packages/FusedLocation/test/src/com/android/location/fused/tests/FusedLocationServiceTest.java
++++ b/packages/FusedLocation/test/src/com/android/location/fused/tests/FusedLocationServiceTest.java
+@@ -142,6 +142,21 @@ public class FusedLocationServiceTest {
+         assertThat(mManager.getNextLocation(TIMEOUT_MS)).isEqualTo(location);
+     }
+ 
++    /** SAMA: with no answer from the network provider, a balanced request falls back to GPS. */
++    @Test
++    public void testBalancedRequestUsesGpsWhileNetworkIsSilent() throws Exception {
++        mProvider.setRequest(
++                new ProviderRequest.Builder()
++                        .setQuality(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
++                        .setIntervalMillis(1000)
++                        .build());
++
++        Location location = createLocation(GPS_PROVIDER, mRandom);
++        mLocationManager.setTestProviderLocation(GPS_PROVIDER, location);
++
++        assertThat(mManager.getNextLocation(TIMEOUT_MS)).isEqualTo(location);
++    }
++
+     private static class LocationProviderManagerCapture extends ILocationProviderManager.Stub {
+ 
+         private final LinkedBlockingQueue<Location> mLocations;

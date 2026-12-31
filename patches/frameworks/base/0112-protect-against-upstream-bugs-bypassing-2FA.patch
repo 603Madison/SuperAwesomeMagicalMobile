@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Micay <daniel.micay@grapheneos.org>
+Date: Tue, 14 Jan 2025 18:41:55 -0500
+Subject: [PATCH] protect against upstream bugs bypassing 2FA
+
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/phone/BiometricsUnlockControllerTest.java b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/phone/BiometricsUnlockControllerTest.java
+index 1aac728c9..f9d440603 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/phone/BiometricsUnlockControllerTest.java
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/phone/BiometricsUnlockControllerTest.java
+@@ -253,6 +253,7 @@ public class BiometricsUnlockControllerTest extends SysuiTestCase {
+     }
+ 
+     @Test
++    @org.junit.Ignore("GrapheneOS commit 'protect against upstream bugs bypassing 2FA' doesn't return MODE_WAKE_AND_DISMISS")
+     public void onBiometricAuthenticated_whenDeviceIsAlreadyUnlocked_wakeAndUnlock() {
+         reset(mUpdateMonitor);
+         reset(mStatusBarKeyguardViewManager);
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java
+index 86c37e52c..83ec27a93 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/BiometricUnlockController.java
+@@ -655,7 +655,7 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
+         if (!deviceInteractive) {
+             if (!keyguardShowing && !mScreenOffAnimationController.isKeyguardShowDelayed()) {
+                 if (mKeyguardStateController.isUnlocked()) {
+-                    return MODE_WAKE_AND_DISMISS;
++                    return MODE_ONLY_WAKE;
+                 }
+                 return MODE_ONLY_WAKE;
+             } else if (mDozeScrimController.isPulsing() && unlockingAllowed) {

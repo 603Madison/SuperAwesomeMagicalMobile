@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# build-messages-test: one SAM Messages test build from a worktree, signed with the ROM's release key so it
+# installs over the built-in app with `adb install -r`. Not for releases (goes to test-apps/).
+#   build-messages-test <repo worktree>
+set -euo pipefail
+WT="$1"; SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+OUT="$SAMA_ROOT/test-apps"; BT="$SAMA_ROOT/aare-sdk/build-tools/36.0.0"; KEY="$SAMA_ROOT/.android-certs/releasekey"
+STATUS="$SAMA_ROOT/logs/messages-test-latest.txt"
+echo "started $(date '+%F %T') from $WT ($(git -C "$WT" rev-parse --short HEAD))" >"$STATUS"
+SAMA_TEST_APPS=1 "$WT/build/build-messages"
+in="$OUT/prebuilt-messages/SamaMessages-arm64.apk"; out="$OUT/SamaMessages-arm64-signed.apk"
+podman run --rm --security-opt label=disable --userns=keep-id -v "$SAMA_ROOT:$SAMA_ROOT" localhost/sama-aare:jdk21 bash -euc "
+  '$BT/zipalign' -f -p 4 '$in' '$out.aligned'
+  '$BT/apksigner' sign --key '$KEY.pk8' --cert '$KEY.x509.pem' --out '$out' '$out.aligned'
+  rm -f '$out.aligned' '$out.idsig'
+  '$BT/apksigner' verify --print-certs '$out' | head -3
+"
+# The flip phone's copy, signed with its own key (see build-flip).
+fin="$OUT/prebuilt-messages/SamaMessages-flip.apk"; fout="$OUT/SamaMessages-flip-signed.apk"; FK="$SAMA_ROOT/flip-keys"
+podman run --rm --security-opt label=disable --userns=keep-id -v "$SAMA_ROOT:$SAMA_ROOT" localhost/sama-aare:jdk21 bash -euc "
+  '$BT/zipalign' -f -p 4 '$fin' '$fout.aligned'
+  '$BT/apksigner' sign --ks '$FK/flip.jks' --ks-key-alias flip --ks-pass 'file:$FK/password' --out '$fout' '$fout.aligned'
+  rm -f '$fout.aligned' '$fout.idsig'
+  '$BT/apksigner' verify '$fout'
+"
+echo "DONE $(date '+%F %T'): $out and $fout" >>"$STATUS"

@@ -14,4 +14,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "SamaFlip"
-include(":ui", ":home", ":store")
+include(":ui", ":home", ":store", ":wifi")
