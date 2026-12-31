@@ -61,6 +61,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        typed = ""
         showRinging()
         Reminders.onRing = { showRinging() }
         build()  // cheap, and picks up any change made in Settings
@@ -221,10 +222,25 @@ class HomeActivity : Activity() {
         return if (pct <= 20) "Battery low: $pct%" else null
     }
 
+    /** Digits typed here, until a dialer is on screen: fast typing mustn't lose any. */
+    private var typed = ""
+
+    private fun type(key: Char) {
+        typed += key
+        when (Targets.dialer(this, sam.prefs, typed)) {
+            Targets.TYPE_MAIN -> Targets.dial(this, typed, main = true)
+            Targets.TYPE_ASK -> Dialogs.list(this, homeSam(this), "Call from", listOf(
+                Row("Main number", number = 1) { Targets.dial(this, typed, main = true) },
+                Row("This phone", number = 2) { Targets.dial(this, typed, main = false) },
+            )).setOnCancelListener { typed = "" }
+            else -> Targets.dial(this, typed, main = false)
+        }
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val prefs = sam.prefs
         TaughtKeys.target(prefs, event)?.let { if (event.repeatCount == 0) Targets.open(this, apps, it); return true }
-        Keys.dialChar(keyCode)?.let { Targets.dial(this, it.toString()); return true }
+        Keys.dialChar(keyCode)?.let { if (event.repeatCount == 0) type(it); return true }
         when {
             Keys.isOk(keyCode) -> Targets.open(this, apps, Targets.MENU)
             Keys.isSoftLeft(keyCode) -> Targets.open(this, apps, prefs.shortcut("soft_left"))

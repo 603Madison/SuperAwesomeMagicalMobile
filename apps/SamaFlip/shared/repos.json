@@ -10,8 +10,23 @@
       "name": "SuperAwesomeMagicalMusic",
       "address": "https://603madison.github.io/SuperAwesomeMagicalMusic/repo",
       "fingerprint": "ED2C0523BC9120F63952EAE882FA4C0FBD3153967130C0A4ADF1AF98D07B5283"
+    },
+    {
+      "name": "SuperAwesomeMagical",
+      "address": "https://603madison.github.io/SuperAwesomeMagicalMobile/repo",
+      "fingerprint": "B7B76025653D8621954DF08E278737E68431F37F27D939F90EFFFDF0C2B14903"
     }
   ],
-  "keypadApps": ["app.northvane.mini", "com.music.mini"],
-  "bundle": ["app.northvane.mini", "com.music.mini"]
+  "keypadApps": [
+    "app.northvane.mini",
+    "com.music.mini",
+    "org.superawesomemagical.flip.home",
+    "org.superawesomemagical.flip.store",
+    "org.superawesomemagical.flip.wifi",
+    "org.superawesomemagical.messages"
+  ],
+  "bundle": [
+    "app.northvane.mini",
+    "com.music.mini"
+  ]
 }

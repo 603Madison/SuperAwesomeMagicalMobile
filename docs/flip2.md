@@ -55,7 +55,7 @@ Your existing texts stay either way. They're stored by the phone, not by the tex
 | On the home screen | Does |
 |---|---|
 | **OK** (middle of the D-pad) | Opens the app list |
-| **Number keys**, `*`, `#` | Starts dialing that number |
+| **Number keys**, `*`, `#` | Starts dialing. Opens **Main number** if calls are shared between your phones, else the phone's own dialer. Change it in SAM Home settings → **Typing a number**. Emergency numbers always go to the phone's own dialer |
 | **Call** (green key) | Opens the dialer |
 | **Left soft key** | Messages (change it in settings) |
 | **Right soft key** | Contacts (change it in settings) |

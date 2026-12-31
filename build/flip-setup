@@ -149,6 +149,7 @@ else
       case "$why" in
         INSTALL_FAILED_UPDATE_INCOMPATIBLE) bad "$pkg: a different copy is installed (signed by someone else). Uninstall it on the phone, then run this again." ;;
         INSTALL_FAILED_USER_RESTRICTED|INSTALL_FAILED_VERIFICATION_FAILURE) bad "$pkg: the phone's software blocked installing apps" ;;
+        INSTALL_FAILED_VERSION_DOWNGRADE) good "$pkg: the phone already has a newer version; kept it" ;;
         *) bad "$pkg: ${why:-$out}" ;;
       esac
     fi
@@ -207,6 +208,12 @@ else
         good "key helper is on"
         say "If the mail key still opens something else: SAM Home settings -> Teach a key, press the"
         say "mail key, choose Messages."
+        # TCL's own system takes the mail key first. With root, it can be renamed so it doesn't.
+        if [ $yes = 0 ] && [ -x "$HERE/flip-mailkey" ] && adb shell command -v su | grep -q su; then
+          say "This phone is rooted, so the mail key can be freed from the phone's own messaging app."
+          say "It works after a restart."
+          "$HERE/flip-mailkey" --no-restart && mailkey=1
+        fi
       else bad "the phone wouldn't turn on the key helper (try SAM Home settings -> Key helper)"; fi
     fi
 
@@ -229,5 +236,6 @@ step "Summary"
 for s in "${ok[@]}"; do say "[x] $s"; done
 for s in "${no[@]}"; do say "[ ] $s"; done
 [ ${#no[@]} = 0 ] && say "All done." || say "Some steps didn't work; the notes above say what to do."
+[ "${mailkey:-0}" = 1 ] && say "Restart the phone now, so the mail key works."
 [ $mode = install ] && say "To undo: ./flip-setup --restore  (or --remove to uninstall our apps too)"
 exit 0
