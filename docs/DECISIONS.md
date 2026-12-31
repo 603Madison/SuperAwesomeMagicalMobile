@@ -984,3 +984,18 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Flip calls (patch 0018):** the call service watches for the lid for the whole call. The phone reporting its keys as hidden counts, and so does the screen going off while the call screen shows. A screen that only times out elsewhere doesn't hang up. Opening **Main number** or Messages during a call goes back to it. Logged under `SamaBridge`.
 - **Later the same day (patches 0020–0025):** the left soft key opens the main menu on keypad phones. Reactions show as a small badge on the message, from either phone and in Element. A bridged call is now a real Android (Telecom) call, because the TCL's red key otherwise just goes to the home screen. The caller also shows on the flip's outer screen.
 - **Tried on the owner's phones (2026-12-27):** the red key and closing the phone both hang up, and the outer screen shows the caller. Ships as sama14.
+
+### D121: Less delay in calls on both phones 🏗
+- **Owner (2026-12-31):** the main number feature has a significant delay in the audio. "It feels like talking on an iridium phone right now lol."
+- **Not the relay:** the server has none, so the phones talked straight to each other. That points at the phones themselves.
+- **Found by reading the code, not measured yet:**
+  - The Pixel's sound into the real call used Android's standard buffer, and we kept it full. Now 40 ms, or the least Android allows (`CallSound.kt`).
+  - Two queues between SAM Messages and Calls could stay 120 ms behind for a whole call. Now 60 ms at most.
+  - The other phone's speaker used the ordinary, slower way. Now WebRTC's low-latency mode.
+  - Wi-Fi was free to doze between packets. Now both phones ask it not to. On the Pixel, Android may ignore that while the screen is off.
+  - After a hiccup, WebRTC now catches up faster.
+- **Can't be removed:** the phone network's own delay, and the hop between your phones. A call through two phones is always a little later than a normal one.
+- **The price:** less waiting sound means less room for hiccups. If it crackles, `TRACK_MS`, `LATE` and `MAX_FRAMES` are the numbers to raise.
+- **Measure it:** `adb logcat -s SamaBridge SamaCalls` during a call. Every 10 seconds SamaBridge says where the delay is.
+- **How:** Messages patch 0026 (sama15) on both phones, and `SamaCalls` on the Pixel.
+- **Status:** not built or tried yet.
