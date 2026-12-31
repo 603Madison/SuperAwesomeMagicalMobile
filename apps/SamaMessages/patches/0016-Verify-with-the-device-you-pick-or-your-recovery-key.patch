@@ -1,0 +1,1134 @@
+From ccd5e08817da225423c1ab0b6305d8f32fe9c934 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 27 Dec 2026 12:09:21 -0500
+Subject: [PATCH] Verify with the device you pick or your recovery key, and
+ approve your new devices
+
+Verify this phone: pick which of your devices to compare emoji with (another
+device turning a request down can no longer end it), or type the recovery key
+Element showed you. "Verify session" pressed in Element is followed too, and
+reaches the phone in the background while it waits to be verified.
+
+Approve: once this phone holds your account's signing key (from the recovery
+key, or sent by Element after verifying), a new device's request to be verified
+shows a notification. Comparing emoji makes your account vouch for it, and this
+phone then answers its request for keys. Switch: Approve my new devices.
+---
+ .../messages/matrix/MatrixApprovals.kt        | 110 +++++++++++
+ .../fossify/messages/matrix/MatrixCrypto.kt   |  73 ++++++++
+ .../fossify/messages/matrix/MatrixManager.kt  |  24 ++-
+ .../fossify/messages/matrix/MatrixRecovery.kt | 100 ++++++++++
+ .../messages/matrix/MatrixSignInActivity.kt   |  18 +-
+ .../messages/matrix/MatrixSyncService.kt      |  10 +-
+ .../messages/matrix/MatrixVerification.kt     | 173 +++++++++++++++---
+ .../messages/matrix/MatrixVerifyActivity.kt   | 131 +++++++++++--
+ app/src/main/res/values/strings.xml           |  25 ++-
+ .../messages/matrix/MatrixRecoveryTest.kt     |  53 ++++++
+ 10 files changed, 676 insertions(+), 41 deletions(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixApprovals.kt
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixRecovery.kt
+ create mode 100644 app/src/test/kotlin/org/fossify/messages/matrix/MatrixRecoveryTest.kt
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixApprovals.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixApprovals.kt
+new file mode 100644
+index 00000000..ee3cb74f
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixApprovals.kt
+@@ -0,0 +1,110 @@
++// SuperAwesomeMagicalMobile: approving your new devices from this phone.
++//
++// When you sign in to Matrix somewhere new, that device asks your other devices to verify it. While
++// this phone listens, such a request shows a notification. Tapping it opens the emoji comparison; only
++// "They match" makes your account vouch for the new device. A request for this phone itself (Element's
++// "Verify session") opens the "Verify this phone" screen instead.
++package org.fossify.messages.matrix
++
++import android.app.NotificationChannel
++import android.app.NotificationManager
++import android.app.PendingIntent
++import android.content.Context
++import android.content.Intent
++import android.util.Log
++import androidx.core.app.NotificationCompat
++import org.fossify.messages.R
++
++internal object MatrixApprovals {
++    private const val TAG = "SamaMatrix"
++    private const val CHANNEL = "sama_matrix_approvals"
++    private const val NOTIFICATION_ID = 0x5a50
++
++    /** Another device of yours asking to be verified. */
++    class Asking(val deviceId: String, val flowId: String, val name: String)
++
++    /** The request shown in the notification right now, if any. */
++    @Volatile
++    private var shown: String? = null
++
++    /** The verify screen is open and answers requests itself; no notification meanwhile. */
++    @Volatile
++    var screenOpen = false
++
++    /** After each sync: is one of your devices asking? */
++    fun check(context: Context, crypto: MatrixCrypto) {
++        val me = crypto.session.userId
++        val asking = crypto.machine.getVerificationRequests(me).firstOrNull {
++            !it.weStarted() && !it.isCancelled() && !it.isDone() && !it.isPassive() && !it.isReady() &&
++                it.otherDeviceId() != crypto.session.deviceId
++        }
++        if (asking == null) {
++            if (shown != null) clear(context)
++            return
++        }
++        val flow = asking.flowId()
++        if (flow == shown || screenOpen) return
++        val deviceId = asking.otherDeviceId() ?: return
++        val name = crypto.machine.getDevice(me, deviceId, 0u)?.displayName ?: deviceId
++        val phoneVerified = MatrixManager.isVerified(context)
++        val canApprove = crypto.canApprove()
++        Log.i(TAG, "$deviceId asks to be verified, flow $flow (this phone verified: $phoneVerified, can approve: $canApprove)")
++        shown = flow
++        // This phone not verified yet: the request is Element verifying this phone.
++        notify(context, if (phoneVerified) Asking(deviceId, flow, name) else null, name, canApprove)
++    }
++
++    fun done(context: Context, flowId: String) {
++        if (shown == flowId) clear(context)
++    }
++
++    private fun clear(context: Context) {
++        shown = null
++        context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
++    }
++
++    /** [asking] null: the request is for this phone. */
++    private fun notify(context: Context, asking: Asking?, name: String, canApprove: Boolean) {
++        val manager = context.getSystemService(NotificationManager::class.java)
++        manager.createNotificationChannel(
++            NotificationChannel(CHANNEL, context.getString(R.string.sama_matrix_approvals), NotificationManager.IMPORTANCE_HIGH)
++        )
++        val title: String
++        val text: String
++        when {
++            asking == null -> {
++                title = context.getString(R.string.sama_matrix_approve_this_title)
++                text = context.getString(R.string.sama_matrix_approve_this_text, name)
++            }
++            canApprove -> {
++                title = context.getString(R.string.sama_matrix_approve_title, name)
++                text = context.getString(R.string.sama_matrix_approve_text)
++            }
++            else -> {
++                title = context.getString(R.string.sama_matrix_approve_title, name)
++                text = context.getString(R.string.sama_matrix_approve_no_key)
++            }
++        }
++        val open = MatrixVerifyActivity.intent(context, asking)
++            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
++        manager.notify(
++            NOTIFICATION_ID,
++            NotificationCompat.Builder(context, CHANNEL)
++                .setSmallIcon(R.drawable.ic_messenger)
++                .setContentTitle(title)
++                .setContentText(text)
++                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
++                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
++                .setPriority(NotificationCompat.PRIORITY_HIGH)
++                .setAutoCancel(true)
++                .setTimeoutAfter(TIMEOUT_MS)
++                .setContentIntent(
++                    PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
++                )
++                .build()
++        )
++    }
++
++    /** A request expires after 10 minutes anyway. */
++    private const val TIMEOUT_MS = 10 * 60_000L
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+index 70e9d6f1..23608a49 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+@@ -14,6 +14,7 @@ import org.fossify.messages.bridge.BridgeNote
+ import org.json.JSONArray
+ import org.json.JSONObject
+ import org.matrix.rustcomponents.sdk.crypto.BackupRecoveryKey
++import org.matrix.rustcomponents.sdk.crypto.CrossSigningKeyExport
+ import org.matrix.rustcomponents.sdk.crypto.CryptoStoreException
+ import org.matrix.rustcomponents.sdk.crypto.DecryptionException
+ import org.matrix.rustcomponents.sdk.crypto.Device
+@@ -70,6 +71,59 @@ internal class MatrixCrypto private constructor(
+         return own.trustsOurOwnDevice && !own.hasVerificationViolation && machine.isIdentityVerified(session.userId)
+     }
+ 
++    /**
++     * Your other devices, to pick one to verify with. Before this phone is verified it can't tell
++     * which of them your account vouches for, so they're all listed, newest first.
++     */
++    fun devicesToVerifyWith(): List<Device> = machine.getUserDevices(session.userId, 0u)
++        .filter { it.deviceId != session.deviceId && !it.dehydrated && !it.isBlocked }
++        .sortedByDescending { it.firstTimeSeenTs }
++
++    /** Whether this phone holds your account's signing key, so it can vouch for your new devices. */
++    fun canApprove(): Boolean = isVerified() && machine.crossSigningStatus().hasSelfSigning
++
++    enum class Unlocked { YES, NOT_A_KEY, WRONG_KEY, NOT_SET_UP, NO_CONNECTION }
++
++    /**
++     * Unlocks your account's signing keys with the recovery key Element showed you, then vouches for
++     * this phone with them. The key itself is never saved or sent anywhere.
++     */
++    fun useRecoveryKey(typed: String): Unlocked {
++        val key = MatrixRecovery.decode(typed) ?: return Unlocked.NOT_A_KEY
++        try {
++            val keyId = accountData("m.secret_storage.default_key")?.optString("key")?.takeIf { it.isNotEmpty() }
++                ?: return Unlocked.NOT_SET_UP
++            val about = accountData("m.secret_storage.key.$keyId") ?: return Unlocked.NOT_SET_UP
++            if (about.optString("algorithm") != MatrixRecovery.ALGORITHM) return Unlocked.NOT_SET_UP
++            if (!MatrixRecovery.matches(key, about)) return Unlocked.WRONG_KEY
++            fun secret(name: String) = MatrixRecovery.open(key, keyId, name, accountData(name))
++            val master = secret(MatrixRecovery.MASTER) ?: return Unlocked.NOT_SET_UP
++            val selfSigning = secret(MatrixRecovery.SELF_SIGNING) ?: return Unlocked.NOT_SET_UP
++            val userSigning = secret(MatrixRecovery.USER_SIGNING)
++            // Checks them against the identity your account publishes; a wrong one is refused.
++            machine.importCrossSigningKeys(CrossSigningKeyExport(master, selfSigning, userSigning))
++            secret(MatrixRecovery.BACKUP)?.let(::tryBackupKey)
++            val me = session.userId
++            uploadSignatures(machine.verifyIdentity(me).body)
++            uploadSignatures(machine.verifyDevice(me, session.deviceId).body)
++            Log.i(TAG, "unlocked with the recovery key")
++            return Unlocked.YES
++        } catch (e: IOException) {
++            Log.w(TAG, "couldn't reach the homeserver for the recovery key", e)
++            return Unlocked.NO_CONNECTION
++        } catch (e: Exception) {
++            Log.w(TAG, "the recovery key didn't unlock your keys", e)
++            return Unlocked.WRONG_KEY
++        }
++    }
++
++    /** One item of your account data, or null if it isn't there. */
++    private fun accountData(type: String): JSONObject? = try {
++        ask("GET", "v3/user/${MatrixHttp.enc(session.userId)}/account_data/${MatrixHttp.enc(type)}", null).json
++    } catch (e: MatrixHttpException) {
++        if (e.code == 404) null else throw e
++    }
++
+     // ------------------------------------------------------------------ Messages
+ 
+     /** Encrypts [content] for the verified devices in the room. Returns the m.room.encrypted content. */
+@@ -113,7 +167,10 @@ internal class MatrixCrypto private constructor(
+             nextBatchToken = nextBatch,
+             decryptionSettings = trust,
+         )
++        // A device you verified may be asking this one for keys. The answers need a channel to it first.
++        synchronized(outgoing) { machine.getMissingSessions(listOf(session.userId))?.let(::carry) }
+         carryRequests()
++        askForSigningKeyNowAndThen()
+         return result.toDeviceEvents.mapNotNull { raw ->
+             val event = runCatching { JSONObject(raw) }.getOrNull()
+             when (event?.optString("type")) {
+@@ -127,6 +184,21 @@ internal class MatrixCrypto private constructor(
+         }
+     }
+ 
++    private val lastAsked = AtomicLong(0)
++
++    /** Verified, but without the signing key yet: ask your other devices again, once an hour at most. */
++    private fun askForSigningKeyNowAndThen() {
++        val now = System.currentTimeMillis()
++        val last = lastAsked.get()
++        if (now - last < ASK_AGAIN_MS || !isVerified() || machine.crossSigningStatus().hasSelfSigning) return
++        if (!lastAsked.compareAndSet(last, now)) return
++        try {
++            if (machine.queryMissingSecretsFromOtherSessions()) carryRequests()
++        } catch (e: Exception) {
++            Log.w(TAG, "couldn't ask for the signing key", e)
++        }
++    }
++
+     // ------------------------------------------------------------------ Calls on both phones (D108)
+ 
+     /**
+@@ -284,6 +356,7 @@ internal class MatrixCrypto private constructor(
+         private const val TAG = "SamaMatrix"
+         private const val FOLDER = "matrix-crypto"
+         private const val MAX_ROUNDS = 5
++        private const val ASK_AGAIN_MS = 3600_000L
+ 
+         private val KEY_RULES = EncryptionSettings(
+             algorithm = EventEncryptionAlgorithm.MEGOLM_V1_AES_SHA2,
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index 7310975a..9aeb1f7e 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -76,6 +76,7 @@ object MatrixManager {
+ 
+     private const val KEY_SEND_REPLIES = "send_replies" // off unless you turn it on
+     private const val KEY_CALLS = "calls"              // calls on both phones (D108): off unless you turn it on
++    private const val KEY_APPROVE = "approve"          // show your new devices' requests to be verified: on unless you turn it off
+     private const val KEY_REPLIES_READY = "replies_ready" // false until we know where "now" is
+     private const val KEY_SINCE = "since"              // where the last sync stopped
+     private const val KEY_HANDLED = "handled"          // JSON [ "<fingerprint>" ]: never sent twice
+@@ -151,8 +152,22 @@ object MatrixManager {
+         MatrixSyncService.update(context)
+     }
+ 
+-    /** Whether something needs the connection to stay open. */
+-    fun listens(context: Context): Boolean = sendsReplies(context) || takesCalls(context)
++    /** Whether this phone shows your new devices' requests to be verified, so you can approve them here. On unless you turn it off. */
++    fun approves(context: Context): Boolean =
++        isVerified(context) && prefs(context).getBoolean(KEY_APPROVE, true)
++
++    fun setApproves(context: Context, on: Boolean) {
++        prefs(context).edit().putBoolean(KEY_APPROVE, on).apply()
++        cancelWait()
++        MatrixSyncService.update(context)
++    }
++
++    /**
++     * Whether something needs the connection to stay open. Before this phone is verified it listens
++     * too, so "Verify session" pressed in Element reaches it.
++     */
++    fun listens(context: Context): Boolean =
++        sendsReplies(context) || takesCalls(context) || approves(context) || (isEnabled(context) && !isVerified(context))
+ 
+     /** Ends a sync that's waiting for news, so the next one starts with the current settings. */
+     fun cancelWait() {
+@@ -442,6 +457,11 @@ object MatrixManager {
+         val crypto = crypto(app)?.takeIf { it.session == session } ?: return false
+         val notes = crypto.receive(sync, next)
+         checkStillVerified(app, crypto)
++        try {
++            MatrixApprovals.check(app, crypto)
++        } catch (e: Exception) {
++            Log.w(TAG, "couldn't look for requests to verify", e)
++        }
+         // Before any replies: a ringing phone can't wait.
+         if (notes.isNotEmpty() && takesCalls(app)) BridgeManager.receive(app, notes)
+ 
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixRecovery.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixRecovery.kt
+new file mode 100644
+index 00000000..60ae01cd
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixRecovery.kt
+@@ -0,0 +1,100 @@
++// SuperAwesomeMagicalMobile: verifying this phone with your recovery key instead of another device.
++//
++// Element keeps your account's signing keys on the homeserver, locked with the recovery key it showed
++// you when you set up recovery ("secret storage" in the Matrix specification, m.secret_storage.v1.aes-hmac-sha2).
++// Typing that key here unlocks them on this phone only. Then this phone vouches for itself, and can
++// vouch for your other devices later, the way Element does. The key itself is never saved or sent.
++package org.fossify.messages.matrix
++
++import org.json.JSONObject
++import java.math.BigInteger
++import java.security.MessageDigest
++import java.util.Base64
++import javax.crypto.Cipher
++import javax.crypto.Mac
++import javax.crypto.spec.IvParameterSpec
++import javax.crypto.spec.SecretKeySpec
++
++internal object MatrixRecovery {
++    const val ALGORITHM = "m.secret_storage.v1.aes-hmac-sha2"
++    const val MASTER = "m.cross_signing.master"
++    const val SELF_SIGNING = "m.cross_signing.self_signing"
++    const val USER_SIGNING = "m.cross_signing.user_signing"
++    const val BACKUP = "m.megolm_backup.v1"
++
++    private const val ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
++    private val PREFIX = byteArrayOf(0x8B.toByte(), 0x01)
++    private const val KEY_BYTES = 32
++
++    /**
++     * The 32 bytes inside a recovery key as Element shows it ("EsTc 1234 …"), or null if it isn't one.
++     * Spaces and line breaks don't matter; a typo almost always fails the built-in check.
++     */
++    fun decode(typed: String): ByteArray? {
++        val letters = typed.filterNot { it.isWhitespace() }
++        if (letters.isEmpty() || letters.any { it !in ALPHABET }) return null
++        var number = BigInteger.ZERO
++        val base = BigInteger.valueOf(58)
++        for (c in letters) number = number.multiply(base).add(BigInteger.valueOf(ALPHABET.indexOf(c).toLong()))
++        var bytes = number.toByteArray().dropWhile { it == 0.toByte() }.toByteArray()
++        // Each leading "1" stands for a zero byte.
++        bytes = ByteArray(letters.takeWhile { it == '1' }.length) + bytes
++        if (bytes.size != PREFIX.size + KEY_BYTES + 1) return null
++        if (bytes[0] != PREFIX[0] || bytes[1] != PREFIX[1]) return null
++        if (bytes.fold(0) { parity, b -> parity xor b.toInt() } and 0xFF != 0) return null
++        return bytes.copyOfRange(PREFIX.size, PREFIX.size + KEY_BYTES)
++    }
++
++    /** Whether [key] is the one the account's m.secret_storage.key.* description was made with. */
++    fun matches(key: ByteArray, description: JSONObject): Boolean {
++        val iv = description.optString("iv").takeIf { it.isNotEmpty() } ?: return true   // very old accounts have no check
++        val mac = description.optString("mac").takeIf { it.isNotEmpty() } ?: return true
++        val check = encrypt(key, "", ByteArray(KEY_BYTES), base64(iv))
++        return MessageDigest.isEqual(check.second, base64(mac))
++    }
++
++    /**
++     * Opens one secret from your account data ({"encrypted": {keyId: {iv, ciphertext, mac}}}).
++     * Null if it isn't there or isn't locked with this key. Throws if it was tampered with.
++     */
++    fun open(key: ByteArray, keyId: String, name: String, accountData: JSONObject?): String? {
++        val sealed = accountData?.optJSONObject("encrypted")?.optJSONObject(keyId) ?: return null
++        val (aesKey, macKey) = derive(key, name)
++        val ciphertext = base64(sealed.getString("ciphertext"))
++        val mac = hmac(macKey, ciphertext)
++        check(MessageDigest.isEqual(mac, base64(sealed.getString("mac")))) { "$name was changed by someone without your key" }
++        return String(ctr(aesKey, base64(sealed.getString("iv")), ciphertext))
++    }
++
++    /** Locks [plain] the way [open] expects. Returns (ciphertext, mac). Used for the key check and in tests. */
++    fun encrypt(key: ByteArray, name: String, plain: ByteArray, iv: ByteArray): Pair<ByteArray, ByteArray> {
++        val (aesKey, macKey) = derive(key, name)
++        val ciphertext = ctr(aesKey, iv, plain)
++        return ciphertext to hmac(macKey, ciphertext)
++    }
++
++    /** HKDF-SHA-256 with 32 zero bytes of salt and the secret's name: 32 bytes for AES, 32 for HMAC. */
++    private fun derive(key: ByteArray, name: String): Pair<ByteArray, ByteArray> {
++        val prk = hmac(ByteArray(32), key)
++        val first = hmac(prk, name.toByteArray() + 1)
++        val second = hmac(prk, first + name.toByteArray() + 2)
++        return first to second
++    }
++
++    private fun hmac(key: ByteArray, data: ByteArray): ByteArray =
++        Mac.getInstance("HmacSHA256").run {
++            init(SecretKeySpec(key, "HmacSHA256"))
++            doFinal(data)
++        }
++
++    private fun ctr(key: ByteArray, iv: ByteArray, data: ByteArray): ByteArray =
++        Cipher.getInstance("AES/CTR/NoPadding").run {
++            init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
++            doFinal(data)
++        }
++
++    // Matrix writes base64 without padding, which Java's decoder accepts.
++    private fun base64(text: String): ByteArray = Base64.getDecoder().decode(text)
++
++    private operator fun ByteArray.plus(b: Int): ByteArray = this + byteArrayOf(b.toByte())
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+index e8e2feb2..46442072 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+@@ -47,6 +47,8 @@ class MatrixSignInActivity : AppCompatActivity() {
+     private lateinit var verify: Button
+     private lateinit var replies: SwitchCompat
+     private lateinit var repliesAbout: TextView
++    private lateinit var approve: SwitchCompat
++    private lateinit var approveAbout: TextView
+     private lateinit var calls: SwitchCompat
+     private lateinit var callsAbout: TextView
+     private lateinit var callsShare: Button
+@@ -85,6 +87,14 @@ class MatrixSignInActivity : AppCompatActivity() {
+             }
+         }
+         repliesAbout = label(R.string.sama_matrix_replies_about)
++        approve = SwitchCompat(this).apply {
++            text = getString(R.string.sama_matrix_approve_switch)
++            setOnClickListener {
++                MatrixManager.setApproves(this@MatrixSignInActivity, isChecked)
++                refresh()
++            }
++        }
++        approveAbout = label(R.string.sama_matrix_approve_about)
+         calls = SwitchCompat(this).apply {
+             text = getString(R.string.sama_bridge_switch)
+             setOnClickListener { turnCalls(isChecked) }
+@@ -102,7 +112,7 @@ class MatrixSignInActivity : AppCompatActivity() {
+         val root = LinearLayout(this).apply {
+             orientation = LinearLayout.VERTICAL
+             setPadding(pad, pad, pad, pad)
+-            listOf(status, trouble, verify, address, next, options, intro, replies, repliesAbout, calls, callsAbout, callsShare,
++            listOf(status, trouble, verify, address, next, options, intro, replies, repliesAbout, approve, approveAbout, calls, callsAbout, callsShare,
+                 battery, signOut)
+                 .forEach { addView(it, row) }
+         }
+@@ -181,6 +191,10 @@ class MatrixSignInActivity : AppCompatActivity() {
+         show(verify, on && !verified)
+         show(replies, on)
+         show(repliesAbout, on)
++        show(approve, on)
++        show(approveAbout, on)
++        approve.isEnabled = verified
++        approve.isChecked = MatrixManager.approves(this)
+         show(calls, on)
+         show(callsAbout, on)
+         calls.isEnabled = verified
+@@ -324,7 +338,7 @@ class MatrixSignInActivity : AppCompatActivity() {
+         }
+     }
+ 
+-    private fun openVerify() = startActivity(Intent(this, MatrixVerifyActivity::class.java))
++    private fun openVerify() = startActivity(MatrixVerifyActivity.intent(this, null))
+ 
+     private fun label(text: Int) = TextView(this).apply { setText(text) }
+ 
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
+index 65014195..7e0e2b67 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSyncService.kt
+@@ -1,6 +1,6 @@
+ // SuperAwesomeMagicalMobile: sends replies typed in Matrix as texts (D83, stage 1).
+-// Runs only while you're signed in AND "Send my Matrix replies as texts" or "Calls on both phones"
+-// (D108) is on. It keeps one connection open to your homeserver, so Android requires the quiet notification.
++// Runs only while you're signed in AND "Send my Matrix replies as texts", "Calls on both phones"
++// (D108) or "Approve my new devices" is on, or this phone still waits to be verified. It keeps one connection open to your homeserver, so Android requires the quiet notification.
+ package org.fossify.messages.matrix
+ 
+ import android.app.NotificationChannel
+@@ -109,7 +109,11 @@ class MatrixSyncService : Service() {
+         NotificationCompat.Builder(this, CHANNEL)
+             .setSmallIcon(R.drawable.ic_messenger)
+             .setContentTitle(getString(
+-                if (MatrixManager.takesCalls(this)) R.string.sama_bridge_running else R.string.sama_matrix_replies_running
++                when {
++                    MatrixManager.takesCalls(this) -> R.string.sama_bridge_running
++                    MatrixManager.sendsReplies(this) -> R.string.sama_matrix_replies_running
++                    else -> R.string.sama_matrix_listening
++                }
+             ))
+             .setContentIntent(
+                 PendingIntent.getActivity(
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerification.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerification.kt
+index 5399f182..8282568c 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerification.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerification.kt
+@@ -1,6 +1,9 @@
+-// SuperAwesomeMagicalMobile: verifying this phone against Element by comparing emoji (D83).
+-// Both screens show the same seven pictures only if nobody is in between. After that, your account
+-// vouches for this phone, and this phone knows which of your devices are really yours.
++// SuperAwesomeMagicalMobile: verifying by comparing emoji (D83), both ways.
++//
++// This phone: you pick which of your devices to compare with (or type your recovery key instead), and
++// a request Element sends this phone ("Verify session" in its list of sessions) is followed too.
++// Another device: once this phone holds your account's signing keys, it can vouch for a new device of
++// yours the way Element does. Both screens show the same seven pictures only if nobody is in between.
+ package org.fossify.messages.matrix
+ 
+ import android.content.Context
+@@ -11,20 +14,34 @@ import org.matrix.rustcomponents.sdk.crypto.Sas
+ import org.matrix.rustcomponents.sdk.crypto.SasState
+ import org.matrix.rustcomponents.sdk.crypto.VerificationRequest
+ 
+-/** One attempt. [show] is called from a background thread whenever there's something new to show. */
+-internal class MatrixVerification(context: Context, private val show: (Step) -> Unit) {
++/**
++ * One attempt. [approving] is another device's request to answer; null verifies this phone.
++ * [show] is called from a background thread whenever there's something new to show.
++ */
++internal class MatrixVerification(
++    context: Context,
++    private val approving: MatrixApprovals.Asking?,
++    private val show: (Step) -> Unit,
++) {
+     sealed interface Step {
+         object Starting : Step
+         /** The account has no Matrix identity yet, so there's nothing to verify against. */
+         object NeedsElement : Step
+-        object WaitingForElement : Step
++        /** Which device to compare with, or the recovery key. Requests from Element are followed meanwhile. */
++        class Choose(val devices: List<Choice>, val problem: RecoveryProblem?) : Step
++        class WaitingFor(val name: String?) : Step
++        object Unlocking : Step
+         class Compare(val emoji: List<Int>) : Step
+         object Finishing : Step
+         object Verified : Step
++        class Approved(val name: String) : Step
+         class Failed(val why: Why) : Step
+     }
+ 
+-    enum class Why { NO_CONNECTION, CANCELLED, MISMATCH, TIMED_OUT }
++    class Choice(val deviceId: String, val name: String)
++
++    enum class Why { NO_CONNECTION, CANCELLED, MISMATCH, TIMED_OUT, GONE, NO_SIGNING_KEY }
++    enum class RecoveryProblem { NOT_A_KEY, WRONG_KEY, NOT_SET_UP, NO_CONNECTION }
+ 
+     private val app = context.applicationContext
+ 
+@@ -44,6 +61,16 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+     private var answered = false
+     private var shownEmoji = false
+ 
++    // What you chose on the screen, picked up by the background thread.
++    @Volatile
++    private var chosen: Choice? = null
++    @Volatile
++    private var askedAll = false
++
++    @Volatile
++    private var typedKey: String? = null
++    private var devices: List<Choice> = emptyList()
++
+     fun start() = background {
+         try {
+             run()
+@@ -53,6 +80,17 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+         }
+     }
+ 
++    /** Compare with this device, or with all of them (null). */
++    fun choose(choice: Choice?) {
++        if (choice == null) askedAll = true else chosen = choice
++        show(Step.WaitingFor(choice?.name))
++    }
++
++    fun useRecoveryKey(typed: String) {
++        typedKey = typed
++        show(Step.Unlocking)
++    }
++
+     /** "They match." */
+     fun confirm() {
+         if (answered) return
+@@ -64,6 +102,7 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+                 val result = sas?.confirm() ?: return@background
+                 result.requests.forEach(crypto::carry)
+                 result.signatureRequest?.let { crypto.uploadSignatures(it.body) }
++                Log.i(TAG, "confirmed emoji (signature now: ${result.signatureRequest != null})")
+             } catch (e: Exception) {
+                 Log.w(TAG, "couldn't confirm", e)
+                 finish(Step.Failed(Why.NO_CONNECTION))
+@@ -71,7 +110,7 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+         }
+     }
+ 
+-    /** "They don't match." Tells Element too, so neither side trusts the other. */
++    /** "They don't match." Tells the other side too, so neither trusts the other. */
+     fun reject() {
+         if (answered) return
+         answered = true
+@@ -93,12 +132,22 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+         crypto.prepare()
+         if (!MatrixManager.syncOnce(app, 0)) return finish(Step.Failed(Why.NO_CONNECTION))
+         if (!crypto.hasIdentity()) return finish(Step.NeedsElement)
+-        if (crypto.isVerified()) return verified(crypto)
+ 
+-        val asked = crypto.machine.requestSelfVerification(METHODS) ?: return finish(Step.NeedsElement)
+-        request = asked.verification
+-        crypto.carry(asked.request)
+-        show(Step.WaitingForElement)
++        if (approving != null) {
++            // Without the signing key, "They match" would only convince this phone, not your account.
++            if (!crypto.canApprove()) return finish(Step.Failed(Why.NO_SIGNING_KEY))
++            val theirs = crypto.machine.getVerificationRequest(crypto.session.userId, approving.flowId)
++            if (theirs == null || theirs.isCancelled() || theirs.isDone()) return finish(Step.Failed(Why.GONE))
++            Log.i(TAG, "approving ${approving.deviceId}, flow ${approving.flowId}")
++            theirs.accept(METHODS)?.let(crypto::carry)
++            request = theirs
++            show(Step.WaitingFor(approving.name))
++        } else {
++            if (crypto.isVerified()) return verified(crypto)
++            devices = crypto.devicesToVerifyWith().map { Choice(it.deviceId, it.displayName ?: it.deviceId) }
++            Log.i(TAG, "can verify with ${devices.size} device(s)")
++            show(Step.Choose(devices, null))
++        }
+ 
+         val end = SystemClock.elapsedRealtime() + TIME_LIMIT_MS
+         while (!over && (!stopped || answered)) {
+@@ -106,36 +155,99 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+                 cancel("m.timeout")
+                 return finish(Step.Failed(Why.TIMED_OUT))
+             }
++            if (approving == null) {
++                typedKey?.let { typed ->
++                    typedKey = null
++                    if (unlock(crypto, typed)) return
++                }
++                askIfChosen(crypto)
++            }
+             if (!MatrixManager.syncOnce(app, POLL_MS)) {
+                 if (!MatrixManager.isEnabled(app)) return finish(Step.Failed(Why.NO_CONNECTION))
+                 Thread.sleep(RETRY_MS)
+             }
+-            if (answered && crypto.isVerified()) return verified(crypto)
++            if (approving == null && answered && crypto.isVerified()) return verified(crypto)
+             advance(crypto)
+         }
+     }
+ 
++    /** Sends the request once you've picked who to compare with. */
++    private fun askIfChosen(crypto: MatrixCrypto) {
++        if (request != null || sas != null) return
++        val me = crypto.session.userId
++        val pick = chosen
++        val asked = when {
++            // Only the device you picked: another one turning it down can't end it.
++            pick != null -> crypto.machine.requestVerificationWithDevice(me, pick.deviceId, METHODS)
++            askedAll -> crypto.machine.requestSelfVerification(METHODS)
++            else -> return
++        }
++        if (asked == null) {
++            Log.w(TAG, "the library wouldn't make a request (device ${pick?.deviceId ?: "all"})")
++            return finish(Step.Failed(Why.CANCELLED))
++        }
++        Log.i(TAG, "asked ${pick?.deviceId ?: "all devices"}, flow ${asked.verification.flowId()}")
++        request = asked.verification
++        crypto.carry(asked.request)
++    }
++
++    /** True when it's over, one way or the other. */
++    private fun unlock(crypto: MatrixCrypto, typed: String): Boolean {
++        val problem = when (crypto.useRecoveryKey(typed)) {
++            MatrixCrypto.Unlocked.YES -> null
++            MatrixCrypto.Unlocked.NOT_A_KEY -> RecoveryProblem.NOT_A_KEY
++            MatrixCrypto.Unlocked.WRONG_KEY -> RecoveryProblem.WRONG_KEY
++            MatrixCrypto.Unlocked.NOT_SET_UP -> RecoveryProblem.NOT_SET_UP
++            MatrixCrypto.Unlocked.NO_CONNECTION -> RecoveryProblem.NO_CONNECTION
++        }
++        if (problem != null) {
++            Log.i(TAG, "recovery key not used: $problem")
++            show(Step.Choose(devices, problem))
++            return false
++        }
++        // The server tells everyone, this phone included, that it's now vouched for.
++        repeat(UNLOCK_ROUNDS) {
++            if (crypto.isVerified()) {
++                verified(crypto)
++                return true
++            }
++            MatrixManager.syncOnce(app, 2_000)
++        }
++        if (crypto.isVerified()) verified(crypto) else finish(Step.Failed(Why.NO_CONNECTION))
++        return true
++    }
++
+     private fun advance(crypto: MatrixCrypto) {
+         val me = crypto.session.userId
+-        // You may have pressed "Verify" in Element instead of accepting there. Follow that one.
+-        if (sas == null) {
++        // Verifying this phone: you may have pressed "Verify session" in Element instead. Follow that one.
++        if (approving == null && sas == null) {
+             crypto.machine.getVerificationRequests(me)
+-                .firstOrNull { !it.weStarted() && !it.isCancelled() && !it.isDone() && !it.isPassive() && !it.isReady() }
++                .firstOrNull {
++                    !it.weStarted() && !it.isCancelled() && !it.isDone() && !it.isPassive() && !it.isReady() &&
++                        it.flowId() != request?.flowId()
++                }
+                 ?.let { theirs ->
++                    Log.i(TAG, "following a request from ${theirs.otherDeviceId()}, flow ${theirs.flowId()}")
++                    // Ours would only make your other devices ask twice.
++                    request?.takeIf { it.weStarted() }?.cancel()?.let(crypto::carry)
+                     theirs.accept(METHODS)?.let(crypto::carry)
+                     request = theirs
++                    show(Step.WaitingFor(devices.firstOrNull { it.deviceId == theirs.otherDeviceId() }?.name))
+                 }
+         }
+         val current = request ?: return
+         if (current.isCancelled()) {
+             val pictures = sas?.state() as? SasState.Cancelled
+-            return finish(Step.Failed(whyCancelled(pictures?.cancelInfo ?: current.cancelInfo())))
++            val info = pictures?.cancelInfo ?: current.cancelInfo()
++            Log.i(TAG, "cancelled: ${info?.cancelCode} ${info?.reason} (by us: ${info?.cancelledByUs})")
++            return finish(Step.Failed(whyCancelled(info)))
+         }
+ 
+         // If both sides start at once, the library settles which one counts, so always ask it.
+         val active = crypto.machine.getVerification(me, current.flowId())?.asSas()
+             ?: if (current.isReady()) current.startSasVerification()?.let { crypto.carry(it.request); it.sas } else null
+         active ?: return
++        if (sas == null) Log.i(TAG, "comparing emoji, flow ${current.flowId()}")
+         sas = active
+         if (!active.weStarted()) active.accept()?.let(crypto::carry)
+         when (val state = active.state()) {
+@@ -149,6 +261,7 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+                     show(Step.Compare(emoji))
+                 }
+             }
++            is SasState.Done -> if (approving != null) approved(crypto)
+             is SasState.Cancelled -> finish(Step.Failed(whyCancelled(state.cancelInfo)))
+             else -> Unit
+         }
+@@ -163,14 +276,29 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+ 
+     private fun verified(crypto: MatrixCrypto) {
+         if (!MatrixManager.markVerified(app, crypto.session)) return
++        Log.i(TAG, "this phone is verified (can approve: ${crypto.canApprove()})")
+         finish(Step.Verified)
+-        // Element now hands over the key for your encrypted backup, if you have one. Listen for it.
++        // Element now hands over your signing keys and the key for your encrypted backup. Listen for them.
++        askForSecrets(crypto)
++    }
++
++    private fun approved(crypto: MatrixCrypto) {
++        val asking = approving ?: return
++        Log.i(TAG, "approved ${asking.deviceId}")
++        MatrixApprovals.done(app, asking.flowId)
++        finish(Step.Approved(asking.name))
++        // The new device asks this one for the backup key next. The answers go out with these syncs.
++        repeat(SECRET_ROUNDS) { MatrixManager.syncOnce(app, POLL_MS) }
++    }
++
++    private fun askForSecrets(crypto: MatrixCrypto) {
+         try {
+             crypto.machine.queryMissingSecretsFromOtherSessions()
+             crypto.carryRequests()
+             repeat(SECRET_ROUNDS) { MatrixManager.syncOnce(app, POLL_MS) }
++            Log.i(TAG, "after asking for secrets, can approve: ${crypto.canApprove()}")
+         } catch (e: Exception) {
+-            Log.w(TAG, "couldn't ask for the backup key", e)
++            Log.w(TAG, "couldn't ask for your keys", e)
+         }
+     }
+ 
+@@ -179,7 +307,7 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+             val crypto = MatrixManager.crypto(app) ?: return
+             (sas?.cancel(code) ?: request?.cancel())?.let(crypto::carry)
+         } catch (e: Exception) {
+-            Log.w(TAG, "couldn't tell Element it's cancelled", e)
++            Log.w(TAG, "couldn't tell the other side it's cancelled", e)
+         }
+     }
+ 
+@@ -195,10 +323,11 @@ internal class MatrixVerification(context: Context, private val show: (Step) ->
+ 
+     companion object {
+         private const val TAG = "SamaMatrix"
+-        private const val POLL_MS = 10_000
++        private const val POLL_MS = 5_000
+         private const val RETRY_MS = 3_000L
+         private const val TIME_LIMIT_MS = 10 * 60_000L
+         private const val SECRET_ROUNDS = 3
++        private const val UNLOCK_ROUNDS = 8
+         private val METHODS = listOf("m.sas.v1")
+ 
+         /** The pictures and names every Matrix app uses, from the Matrix specification. */
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt
+index c8ac52ee..40f53b8f 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixVerifyActivity.kt
+@@ -1,58 +1,89 @@
+-// SuperAwesomeMagicalMobile: the "Verify this phone" screen for Matrix sync (D83).
++// SuperAwesomeMagicalMobile: the "Verify this phone" screen for Matrix sync (D83), which also
++// approves your new devices (opened from MatrixApprovals' notification).
+ // One step at a time, and it works with keys only: Down scrolls, OK presses.
+ package org.fossify.messages.matrix
+ 
++import android.content.Context
++import android.content.Intent
++import android.graphics.Typeface
+ import android.os.Bundle
++import android.text.InputType
+ import android.view.View
+ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+ import android.view.WindowManager
++import android.view.inputmethod.InputMethodManager
+ import android.widget.Button
++import android.widget.EditText
+ import android.widget.LinearLayout
+ import android.widget.TextView
+ import androidx.appcompat.app.AppCompatActivity
+ import org.fossify.messages.R
++import org.fossify.messages.matrix.MatrixVerification.RecoveryProblem
+ import org.fossify.messages.matrix.MatrixVerification.Step
+ import org.fossify.messages.matrix.MatrixVerification.Why
+ 
+ class MatrixVerifyActivity : AppCompatActivity() {
+     private var attempt: MatrixVerification? = null
++    private var approving: MatrixApprovals.Asking? = null
+     private lateinit var text: TextView
+     private lateinit var pictures: TextView
++    private lateinit var choices: LinearLayout
++    private lateinit var recoveryKey: EditText
+     private lateinit var yes: Button
+     private lateinit var no: Button
++    private val pad by lazy { (resources.displayMetrics.density * 16).toInt() }
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+-        title = getString(R.string.sama_matrix_verify)
++        approving = asking(intent)
++        title = approving?.let { getString(R.string.sama_matrix_approve_title, it.name) } ?: getString(R.string.sama_matrix_verify)
+         matchStatusBar()
+         // You'll be looking at the other screen for a while.
+         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+ 
+-        val pad = (resources.displayMetrics.density * 16).toInt()
+         text = TextView(this).apply { textSize = 16f }
+         pictures = TextView(this).apply { textSize = 22f }
++        choices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
++        recoveryKey = EditText(this).apply {
++            hint = getString(R.string.sama_matrix_recovery_hint)
++            // Letters and digits as typed, no suggestions: the keyboard mustn't learn this.
++            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
++                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_MULTI_LINE
++            typeface = Typeface.MONOSPACE
++        }
+         yes = Button(this).pill()
+         no = Button(this).pill()
+         val column = LinearLayout(this).apply {
+             orientation = LinearLayout.VERTICAL
+             setPadding(pad, pad, pad, pad)
+-            val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = pad / 2 }
+-            listOf(text, pictures, yes, no).forEach { addView(it, lp) }
++            listOf(text, pictures, choices, recoveryKey, yes, no).forEach { addView(it, row()) }
+         }
+         showColumn(column)
+         begin()
+     }
+ 
++    override fun onStart() {
++        super.onStart()
++        MatrixApprovals.screenOpen = true
++    }
++
++    override fun onStop() {
++        MatrixApprovals.screenOpen = false
++        super.onStop()
++    }
++
+     override fun onDestroy() {
+         attempt?.stop()
+         super.onDestroy()
+     }
+ 
++    private fun row() = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = pad / 2 }
++
+     private fun begin() {
+         attempt?.stop()
+         lateinit var mine: MatrixVerification
+-        mine = MatrixVerification(this) { step ->
++        mine = MatrixVerification(this, approving) { step ->
+             runOnUiThread { if (attempt === mine && !isDestroyed) render(step) }
+         }
+         attempt = mine
+@@ -61,6 +92,8 @@ class MatrixVerifyActivity : AppCompatActivity() {
+ 
+     private fun render(step: Step) {
+         pictures.visibility = View.GONE
++        choices.visibility = View.GONE
++        recoveryKey.visibility = View.GONE
+         yes.visibility = View.GONE
+         no.visibility = View.GONE
+         when (step) {
+@@ -69,12 +102,19 @@ class MatrixVerifyActivity : AppCompatActivity() {
+                 text.setText(R.string.sama_matrix_verify_needs_element)
+                 button(yes, R.string.sama_matrix_verify_retry) { begin() }
+             }
+-            Step.WaitingForElement -> {
+-                text.setText(R.string.sama_matrix_verify_waiting)
++            is Step.Choose -> choose(step)
++            is Step.WaitingFor -> {
++                val name = step.name
++                text.text = when {
++                    approving != null -> getString(R.string.sama_matrix_approve_waiting, approving?.name)
++                    name != null -> getString(R.string.sama_matrix_verify_waiting_named, name)
++                    else -> getString(R.string.sama_matrix_verify_waiting)
++                }
+                 button(no, android.R.string.cancel) { finish() }
+             }
++            Step.Unlocking -> text.setText(R.string.sama_matrix_recovery_unlocking)
+             is Step.Compare -> {
+-                text.setText(R.string.sama_matrix_verify_compare)
++                text.setText(if (approving != null) R.string.sama_matrix_approve_compare else R.string.sama_matrix_verify_compare)
+                 pictures.text = step.emoji.joinToString("\n") { MatrixVerification.EMOJI[it] }
+                 pictures.visibility = View.VISIBLE
+                 button(yes, R.string.sama_matrix_verify_match) { attempt?.confirm() }
+@@ -88,6 +128,12 @@ class MatrixVerifyActivity : AppCompatActivity() {
+             Step.Verified -> {
+                 text.setText(R.string.sama_matrix_verify_done)
+                 button(yes, android.R.string.ok) { finish() }
++                // Approving your new devices needs the connection open now.
++                MatrixSyncService.update(this)
++            }
++            is Step.Approved -> {
++                text.text = getString(R.string.sama_matrix_approve_done, step.name)
++                button(yes, android.R.string.ok) { finish() }
+             }
+             is Step.Failed -> {
+                 text.setText(
+@@ -96,17 +142,80 @@ class MatrixVerifyActivity : AppCompatActivity() {
+                         Why.CANCELLED -> R.string.sama_matrix_verify_cancelled
+                         Why.MISMATCH -> R.string.sama_matrix_verify_mismatch
+                         Why.TIMED_OUT -> R.string.sama_matrix_verify_timed_out
++                        Why.GONE -> R.string.sama_matrix_approve_gone
++                        Why.NO_SIGNING_KEY -> R.string.sama_matrix_approve_no_key
+                     }
+                 )
+-                button(yes, R.string.sama_matrix_verify_retry) { begin() }
++                if (step.why == Why.GONE || step.why == Why.NO_SIGNING_KEY) button(yes, android.R.string.ok) { finish() }
++                else button(yes, R.string.sama_matrix_verify_retry) { begin() }
++            }
++        }
++    }
++
++    /** Which device to compare with, or the recovery key. */
++    private fun choose(step: Step.Choose) {
++        val problem = step.problem
++        text.text = if (problem == null) getString(R.string.sama_matrix_verify_choose) else getString(
++            when (problem) {
++                RecoveryProblem.NOT_A_KEY -> R.string.sama_matrix_recovery_not_a_key
++                RecoveryProblem.WRONG_KEY -> R.string.sama_matrix_recovery_wrong
++                RecoveryProblem.NOT_SET_UP -> R.string.sama_matrix_recovery_not_set_up
++                RecoveryProblem.NO_CONNECTION -> R.string.sama_matrix_verify_no_connection
++            }
++        )
++        choices.removeAllViews()
++        val buttons = step.devices.map { device ->
++            Button(this).pill().apply {
++                text = getString(R.string.sama_matrix_verify_with, device.name)
++                setOnClickListener { attempt?.choose(device) }
+             }
++        } + Button(this).pill().apply {
++            setText(R.string.sama_matrix_verify_with_any)
++            setOnClickListener { attempt?.choose(null) }
+         }
++        buttons.forEach { choices.addView(it, row()) }
++        choices.visibility = View.VISIBLE
++        recoveryKey.visibility = View.VISIBLE
++        button(yes, R.string.sama_matrix_recovery_use) {
++            val typed = recoveryKey.text.toString()
++            if (typed.isBlank()) {
++                recoveryKey.requestFocus()
++                return@button
++            }
++            recoveryKey.setText("")
++            getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(recoveryKey.windowToken, 0)
++            attempt?.useRecoveryKey(typed)
++        }
++        // The first device is the likeliest; the key field is right below.
++        buttons.first().requestFocus()
+     }
+ 
+     private fun button(button: Button, label: Int, action: () -> Unit) {
+         button.setText(label)
+         button.visibility = View.VISIBLE
+         button.setOnClickListener { action() }
+-        if (button === yes) button.requestFocus()
++        if (button === yes && choices.visibility != View.VISIBLE) button.requestFocus()
++    }
++
++    companion object {
++        private const val EXTRA_DEVICE = "device"
++        private const val EXTRA_FLOW = "flow"
++        private const val EXTRA_NAME = "name"
++
++        /** [asking] null verifies this phone. */
++        internal fun intent(context: Context, asking: MatrixApprovals.Asking?) =
++            Intent(context, MatrixVerifyActivity::class.java).apply {
++                if (asking != null) {
++                    putExtra(EXTRA_DEVICE, asking.deviceId)
++                    putExtra(EXTRA_FLOW, asking.flowId)
++                    putExtra(EXTRA_NAME, asking.name)
++                }
++            }
++
++        private fun asking(intent: Intent): MatrixApprovals.Asking? {
++            val device = intent.getStringExtra(EXTRA_DEVICE) ?: return null
++            val flow = intent.getStringExtra(EXTRA_FLOW) ?: return null
++            return MatrixApprovals.Asking(device, flow, intent.getStringExtra(EXTRA_NAME) ?: device)
++        }
+     }
+ }
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index e1eb5aff..1756f432 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -204,6 +204,29 @@
+     <string name="sama_matrix_verify_starting">Getting ready…</string>
+     <string name="sama_matrix_verify_needs_element">Your Matrix account isn\'t set up for encryption yet.\n\n1. Open Element on your computer or tablet.\n2. Sign in with this account.\n3. Set up recovery if it asks.\n4. Come back here and try again.</string>
+     <string name="sama_matrix_verify_waiting">Now go to Element on your other device.\n\n1. It asks to verify a new device. Accept it.\n2. If it asks how, choose emoji.\n\nThen look here again. This can take a few seconds.</string>
++    <string name="sama_matrix_verify_choose">Verify this phone with one of your other devices, where you\'re already signed in. Pick the one in front of you, then accept on it. Or type your recovery key below instead.\n\nIf you press \"Verify session\" in Element, this phone follows that too while this screen is open.</string>
++    <string name="sama_matrix_verify_with">Verify with %1$s</string>
++    <string name="sama_matrix_verify_with_any">Ask all my devices</string>
++    <string name="sama_matrix_verify_waiting_named">Now go to %1$s.\n\n1. It asks to verify a new device. Accept it.\n2. If it asks how, choose emoji.\n\nThen look here again. This can take a few seconds.</string>
++    <string name="sama_matrix_recovery_hint">Recovery key</string>
++    <string name="sama_matrix_recovery_use">Use recovery key</string>
++    <string name="sama_matrix_recovery_unlocking">Unlocking with your recovery key…</string>
++    <string name="sama_matrix_recovery_not_a_key">That isn\'t a recovery key. It\'s 48 letters and digits in groups of four, which Element showed you when you set up recovery. Check it and try again, or verify with a device.</string>
++    <string name="sama_matrix_recovery_wrong">That recovery key doesn\'t fit this account. Maybe it\'s an old one: Element makes a new key when you reset recovery. Try again, or verify with a device.</string>
++    <string name="sama_matrix_recovery_not_set_up">Your account has no recovery set up, so there\'s nothing to unlock. Set up recovery in Element (Settings, Encryption), or verify with a device.</string>
++    <string name="sama_matrix_approvals">Requests to verify your devices</string>
++    <string name="sama_matrix_approve_title">Approve %1$s?</string>
++    <string name="sama_matrix_approve_text">A device signed in to your Matrix account and wants this phone to vouch for it. Only approve it if you just signed in there yourself. Tap to compare emoji.</string>
++    <string name="sama_matrix_approve_no_key">This phone can\'t approve devices yet: it doesn\'t have your account\'s signing key. Open Matrix in Messages, choose Verify this phone, and type your recovery key once. Or approve it in Element on your computer.</string>
++    <string name="sama_matrix_approve_this_title">Verify this phone?</string>
++    <string name="sama_matrix_approve_this_text">%1$s wants to verify this phone. Tap to compare emoji.</string>
++    <string name="sama_matrix_approve_waiting">Waiting for %1$s. It shows the emoji in a moment. If it asks how, choose emoji there.</string>
++    <string name="sama_matrix_approve_compare">Does the new device show the same pictures, in the same order? Only press \"They match\" if it\'s yours.</string>
++    <string name="sama_matrix_approve_done">✓ Approved. Your account now vouches for %1$s.</string>
++    <string name="sama_matrix_approve_gone">That request is gone. It was answered on another device, cancelled, or it ran out of time. Sign in there again to get a new one.</string>
++    <string name="sama_matrix_approve_switch">Approve my new devices</string>
++    <string name="sama_matrix_approve_about">When you sign in to Matrix somewhere new, this phone shows a notification and can vouch for that device after you compare emoji. Keeps a connection to your homeserver open.</string>
++    <string name="sama_matrix_listening">Matrix is on</string>
+     <string name="sama_matrix_verify_compare">Does Element show the same pictures, in the same order?</string>
+     <string name="sama_matrix_verify_match">They match</string>
+     <string name="sama_matrix_verify_no_match">They don\'t match</string>
+@@ -211,7 +234,7 @@
+     <string name="sama_matrix_verify_done">✓ This phone is verified. New texts are now copied to Matrix, encrypted.</string>
+     <string name="sama_matrix_verify_retry">Try again</string>
+     <string name="sama_matrix_verify_no_connection">Couldn\'t reach your homeserver. Check the connection, then try again.</string>
+-    <string name="sama_matrix_verify_cancelled">It was cancelled in Element. Nothing changed. You can try again.</string>
++    <string name="sama_matrix_verify_cancelled">It was cancelled on the other device. Nothing changed. You can try again: pick the device you\'re using, or use your recovery key.</string>
+     <string name="sama_matrix_verify_mismatch">Not verified. The pictures should always match, so something may be wrong with the connection or the server. Try again on a network you trust. If it keeps happening, don\'t use this server.</string>
+     <string name="sama_matrix_verify_timed_out">Nothing happened for 10 minutes, so this stopped. You can try again.</string>
+     <string name="sama_matrix_verify_again_title">Verify this phone again</string>
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRecoveryTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRecoveryTest.kt
+new file mode 100644
+index 00000000..1e1c72ea
+--- /dev/null
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixRecoveryTest.kt
+@@ -0,0 +1,53 @@
++package org.fossify.messages.matrix
++
++import org.json.JSONObject
++import org.junit.Assert.assertArrayEquals
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++// Expected values made independently, with Python's "cryptography" package, from the secret storage
++// rules in the Matrix specification (key = bytes 1..32).
++class MatrixRecoveryTest {
++    private val typed = "EsT1 H3Wm yHnZ VYce KwM9 c6Gk nX71 3FkR Yz9x vary hjQh 5m7X"
++    private val key = ByteArray(32) { (it + 1).toByte() }
++
++    @Test
++    fun readsARecoveryKey() {
++        assertArrayEquals(key, MatrixRecovery.decode(typed))
++        // Spaces and line breaks don't matter.
++        assertArrayEquals(key, MatrixRecovery.decode(typed.replace(" ", "").chunked(16).joinToString("\n")))
++    }
++
++    @Test
++    fun refusesTypos() {
++        assertNull(MatrixRecovery.decode(typed.replace("H3Wm", "H3Wn")))   // fails the parity check
++        assertNull(MatrixRecovery.decode(typed.dropLast(1)))
++        assertNull(MatrixRecovery.decode(typed.replace('E', '0')))        // not a base58 letter
++        assertNull(MatrixRecovery.decode(""))
++    }
++
++    @Test
++    fun checksTheKeyAgainstTheAccount() {
++        val about = JSONObject()
++            .put("algorithm", MatrixRecovery.ALGORITHM)
++            .put("iv", "AAAAAAAAAAAAAAAAAAAAAA")
++            .put("mac", "R95m8Kq3QQ0D58BESkQfKy1x0Lu+kEwOr6xwfzed7QY")
++        assertTrue(MatrixRecovery.matches(key, about))
++        assertFalse(MatrixRecovery.matches(ByteArray(32), about))
++    }
++
++    @Test
++    fun opensASecret() {
++        val data = JSONObject().put("encrypted", JSONObject().put("kid", JSONObject()
++            .put("iv", "BwcHBwcHBwcAAAAAAAAAAA")
++            .put("ciphertext", "ySM8hKTap75mOM557C/sZVSGDWo")
++            .put("mac", "nf29XiZVg5GN2LgtebNA8NhxVoK5rNlmxXc5zjHAHlU")))
++        assertEquals("bWFzdGVyIGtleSBoZXJl", MatrixRecovery.open(key, "kid", MatrixRecovery.MASTER, data))
++        assertNull(MatrixRecovery.open(key, "other", MatrixRecovery.MASTER, data))
++        // The same ciphertext under another name fails its check instead of opening to rubbish.
++        assertTrue(runCatching { MatrixRecovery.open(key, "kid", MatrixRecovery.SELF_SIGNING, data) }.isFailure)
++    }
++}
+-- 
+2.56.1
+

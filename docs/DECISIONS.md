@@ -966,3 +966,13 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
   2. **Give the phone its own Matrix account.** Your Element replies would then cause a push. It needs a second account on your server and new rooms, and that account can read your texts. Calls still need the open connection.
   3. **Let the phones wake each other for calls:** the phone that starts the call pings your ntfy server itself. It does nothing for replies from Element.
 - **If push is added later:** by default Tuwunel refuses to send pushes to a private address like 192.168.x.x. An ntfy server at home needs an exception in Tuwunel's `ip_range_denylist`.
+
+### D117: Verifying SAM Messages, and approving devices from it 🏗
+- **Problem (owner, 2026-12-27):** SAM Messages couldn't be verified. Element on the computer showed "Verification failed" every time. Element X can't approve new devices, so only Element on the computer could.
+- **Likely causes (no phone log yet):** (1) "Verify session" pressed in Element only worked while the phone's verify screen was open: nothing listened in the background. (2) The phone asked *all* your devices at once. The library ends the whole request if any one device turns it down, so Element X could end it before the computer accepted.
+- **Done (Messages patch 0016):**
+  - **Pick the device** to compare emoji with (a request to that device only), or "Ask all my devices" as before.
+  - **Recovery key:** type the key Element showed when you set up recovery. It unlocks your account's signing keys (Matrix secret storage, `m.secret_storage.v1.aes-hmac-sha2`), checked against the identity your account publishes, and the phone vouches for itself. The key isn't saved. Tested against values made independently with Python's `cryptography`.
+  - **Background:** while the phone waits to be verified it keeps a connection open, so "Verify session" in Element shows a notification on the phone.
+  - **Approve my new devices** (switch, on by default): once the phone has the signing key (from the recovery key, or sent by Element after verifying; it asks again hourly), a new device's request shows "Approve …?". Matching emoji makes your account vouch for it, and the phone then answers its request for the backup key.
+- **Logging:** every step logs under the `SamaMatrix` tag, so the next failure can be read with `adb logcat -s SamaMatrix`.
