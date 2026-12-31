@@ -995,3 +995,14 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Signatures stay the same.** Every app keeps its own project's signature, and it's checked before publishing. So updates install over copies you already have.
 - **How:** `build/publish-fdroid` on the build machine. The repo's key is in `$SAMA_ROOT/fdroid-key`: **back it up.** The flip apps only go in after `--flip`, once they've been tried on the phone.
 - **Address:** through our proxy, because F-Droid 2.0 can't read GitHub's pages directly (D59).
+
+### D127: A nicer conversation screen in SAM Messages 🏗
+- **Owner (2026-12-31):** the app "looks weird", and in a group chat it should show who wrote each message.
+- **Groups:** the name above someone's first message, their photo beside the last one. The top says how many people are in it.
+- **Bubbles:** messages one person sends in a row sit together. A bubble is only as wide as its text.
+- **Colours:** your app colour, made deeper until the text on it passes WCAG AA (4.5:1). Received messages get a soft tint instead of grey.
+- **Less clutter:** no photo in one-to-one chats. The SIM number shows only where it changes. Times read "2:13 PM", "Yesterday, 6:01 PM", "Monday, 6:01 PM".
+- **Lexend** on phones without our system. On our own system it follows the phone's font setting. A font picked in the app's settings still wins.
+- **Group texts go to the whole group by default.** Before, the default was a separate text to each person. The app still asks once before the first one.
+- **How a text is sent:** the send button always says SMS or MMS. The extra line above the box now shows only for MMS.
+- **How:** Messages patch 0028 (sama16), Commons patch 0006. GitHub Actions compiles both and runs the tests (`.github/workflows/messages.yml`).

@@ -134,7 +134,7 @@ Setting it up, the relay server, and what can go wrong: `docs/calls-on-both-phon
 
 ### Design rules
 
-- **The send channel is always visible:** "Sending as SMS" or "Sending via Matrix". **The app never switches channels silently.**
+- **The send channel is always visible:** the send button says SMS or MMS, and later Matrix (D127). **The app never switches channels silently.**
 - **The Matrix part stays completely off until you sign in,** so network-connected code only runs if you choose it.
 - **Push** (with stage 2) goes through UnifiedPush and your own ntfy server, tying into the homelab profile. It works for messages from other people, not for your own account's (D110).
 - Keep the sync backend pluggable, so XMPP can be added later (backlog).
