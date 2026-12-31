@@ -103,7 +103,11 @@ object Targets {
     }
 
     /** The notification shade. Not a public API on Android 11, so it's tried carefully. */
-    private fun openNotifications(context: Context): Boolean = try {
+    /** Our own list, which works with keys. Android's shade only if that can't open. */
+    private fun openNotifications(context: Context): Boolean =
+        start(context, Intent(context, NotificationsActivity::class.java)) || openShade(context)
+
+    private fun openShade(context: Context): Boolean = try {
         @Suppress("WrongConstant")
         val sbm = context.getSystemService("statusbar")
         sbm!!.javaClass.getMethod("expandNotificationsPanel").invoke(sbm)

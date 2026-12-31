@@ -2,7 +2,8 @@
 # flip-setup: puts SuperAwesomeMagicalMobile's flip apps (D85) on a TCL Flip 2 / Dumbphone 2
 # over USB, without wiping or replacing the phone's own system.
 #
-#   ./flip-setup            install the apps, make SAM Home the home screen, offer SAM Messages
+#   ./flip-setup            install the apps, make SAM Home the home screen, offer SAM Messages,
+#                           the mail key and the notification list
 #   ./flip-setup --restore  put the phone's own home screen and texting app back (keeps our apps)
 #   ./flip-setup --remove   --restore, then uninstall our apps too
 #   add --yes to skip the questions
@@ -18,6 +19,7 @@ HOME_PKG="org.superawesomemagical.flip.home"
 HOME_ACT="$HOME_PKG/.HomeActivity"
 MSG_PKG="org.superawesomemagical.messages"
 KEYS_SVC="$HOME_PKG/$HOME_PKG.KeyHelperService"
+ALERTS_SVC="$HOME_PKG/$HOME_PKG.AlertsListener"
 STATE_DIR="$HOME/.sama-flip"
 
 mode=install; yes=0
@@ -114,6 +116,10 @@ if [ $mode != install ]; then
     fi
     good "key helper is off (the mail key does what it did before)"
   fi
+  if sh_ settings get secure enabled_notification_listeners | grep -qF "$ALERTS_SVC"; then
+    sh_ cmd notification disallow_listener "$ALERTS_SVC" >/dev/null
+    good "SAM Home can't read notifications any more"
+  fi
   if [ $mode = remove ]; then
     for p in "$HOME_PKG" org.superawesomemagical.flip.store org.superawesomemagical.flip.wifi "$MSG_PKG" app.northvane.mini com.music.mini; do
       sh_ pm list packages "$p" | grep -q "package:$p\$" || continue
@@ -202,6 +208,17 @@ else
         say "If the mail key still opens something else: SAM Home settings -> Teach a key, press the"
         say "mail key, choose Messages."
       else bad "the phone wouldn't turn on the key helper (try SAM Home settings -> Key helper)"; fi
+    fi
+
+# --- 6. Notifications ----------------------------------------------------------------------
+    step "Notifications"
+    say "Android's pull-down notifications don't work with keys on this phone. SAM Home can show them"
+    say "as a list instead (Down on the home screen). For that it needs to read your notifications."
+    say "It keeps nothing and SAM Home has no internet permission."
+    if ask "Let SAM Home show your notifications?"; then
+      sh_ cmd notification allow_listener "$ALERTS_SVC" >/dev/null
+      if sh_ settings get secure enabled_notification_listeners | grep -qF "$ALERTS_SVC"; then good "SAM Home shows your notifications"
+      else bad "the phone wouldn't allow it (open Notifications in SAM Home and follow the steps)"; fi
     fi
   fi
   sh_ input keyevent KEYCODE_HOME >/dev/null
