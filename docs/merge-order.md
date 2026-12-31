@@ -1,63 +1,47 @@
 # Which pull request goes into which release
 
-**Written 2026-12-26. This is a suggestion. Nothing is merged yet, and you decide.**
+**Written 2026-12-26, updated 2026-12-31.**
 
 ## TL;DR
 
-- All the open work fits together. I merged everything in a throwaway copy. **No code clashes, only text in the docs.**
-- **Release 1:** the automatic-build fix, SAM Messages, and the big Pixel 7 pull request (#15).
-- **Release 2:** finding places without Google, Google in its own space, and a nicer home screen.
+- **Release 1 is out** (panther-20261227-1218, published 2026-12-27).
+- **Merged since then:** #30, #31 and #32 (SAM Messages sama14 and the flip phone's notification list).
+- **Release 2** is one pull request, **#33**: place search, Google in its own space, and the home screen look. It's tested on the emulator first.
 - **After that:** one security feature per release, the riskiest ones last (D84).
-- You don't have to click through this. **Say "go ahead with release 1"** and Claude does the merging, the build and the tests.
 
 ## Three things to know first
 
 1. **Merging doesn't start a build.** The Sunday build only runs when Google has a new security update or new Pixel firmware. Otherwise it says "nothing new" and stops. To get a release sooner, Claude has to build one at night.
 2. **The next automatic build takes everything that is in `main`,** and publishes itself if the tests pass (D60). So don't merge a security feature until the release before it is out and works on your phone.
-3. **The next release needs the cable once.** Updating from the phone itself is broken in every release so far. The fix (#13) is in `main`, but not in a release yet. After release 1, updates should install on the phone.
+3. **Release 1 needs the cable once.** Updating from the phone itself was broken in every release before it. After release 1, updates should install on the phone.
 
-## Release 1: what's finished
+## Release 1: done
 
-Merge in this order:
+Merged: #26, #9, #10, #14, #17, #19, #15, #28. Built, tested on the emulator and published in the night of 2026-12-26.
 
-- [ ] **#26** Automatic build keeps the lockable releases. Do this one first, whatever you decide about the rest.
-- [ ] **#9** Flip phone 0.4.0
-- [ ] **#10** Text extras and encrypted Matrix copies
-- [ ] **#14** Car, browser and QR sign-in, calls on both phones
-- [ ] **#17** Picture and group messages to Matrix
-- [ ] **#19** Scheduled texts no longer get lost
-- [ ] **#15** Everything new on the Pixel 7
-- [ ] **#28** The "What's new" text, and a switch for the question mark button
-
-Before merging:
-
-- [ ] SAM Voice sama6 and SAM Messages sama12 are built and pass on the emulator
-- [ ] SAM Messages sama13 (#19) is built, and scheduled texts pass on the emulator. If that takes too long, #19 can wait for release 2.
-
-After merging, before the build:
-
-- [ ] Build SAM Messages, SAM Voice and the Android Auto app again as release apps. The ROM uses finished app files from the build machine, and those are still the old versions (sama5, sama3, and Android Auto from December 12). **Without this step, calls on both phones and driving mode won't work.**
-- [ ] On the emulator: open "What's new", read the text, and try the question mark switch at the bottom
-
-On your phone afterwards:
+Still to check on your phone:
 
 - [ ] A normal call and a normal text
-- [ ] Your main number on both phones
 - [ ] Speech to text with the real microphone
 - [ ] Updating from the phone itself (at the next release)
 
 ## Release 2: useful things that aren't risky
 
-- [ ] **#16** Find towns and ZIP codes without Google
-- [ ] **#25** Google in its own private space
-- [ ] **#29** Home screen: a panel behind the bottom icons, and a purple search icon. Only looks, with a switch. It can also wait
+**#33** holds all three, so only that one gets merged:
+
+- **#16** Find towns and ZIP codes without Google
+- **#25** Google in its own private space. It has moved off the security features
+- **#29** Home screen: a panel behind the bottom icons, and a purple search icon. Only looks, with a switch
 
 Before merging:
 
-- [ ] Move #25. It sits on top of the security features, so merging it as it is would bring them all along. I checked that its patches also apply without them.
-- [ ] A full build with all three, boot test and privacy check
+- [ ] A full emulator build with all three, boot test and privacy check
 - [ ] Look at the new setup texts, and try the Play Store in the private space
-- [ ] For #29: look at the home screen in light and dark mode, try folders and dragging icons, and add a line to What's new
+- [ ] For #29: look at the home screen in light and dark mode, try folders and dragging icons
+
+After merging, before the Pixel build:
+
+- [ ] Run `build/build-gmscompat`. The ROM takes the finished copy from the build machine, and the old one doesn't have #25
 
 ## Releases 3 to 8: one security feature each
 
@@ -82,17 +66,16 @@ Each one needs a full build, the boot test and the privacy check, and then a few
 ## How to merge (for whoever does it)
 
 - **Use "Create a merge commit".** Not squash and not rebase: the pull requests are stacked, and those two would break the ones on top.
-- **Change the base to `main` before merging the next one in a stack.** #10, #14, #17, #19, #28 and #29 each point at the branch below them. Merged as they are, they go into that branch, not into `main`.
+- **Change the base to `main` before merging the next one in a stack.** #20, #22, #23 and #24 each point at the branch below them. Merged as they are, they go into that branch, not into `main`.
 - **Text clashes to expect,** all in docs:
 
 | When | File | What to do |
 |---|---|---|
-| #15 after the Messages ones | `NOTICE`, `docs/DECISIONS.md` | Keep both sides |
-| #18 after #16 | `docs/DECISIONS.md` | Keep both sides |
+| #18 after #33 | `docs/DECISIONS.md` | Keep both sides |
 | #21 after #18, #20 or #22 | `ROADMAP.md`, `docs/grapheneos-features.md` | Line by line. Keep the newer text for each feature. Keeping both sides would list features twice |
 | `claude/vpn-leaks` | `ROADMAP.md`, `docs/DECISIONS.md` | `ROADMAP.md`: keep the text from `main`. `docs/DECISIONS.md`: keep both sides |
 
-## What I checked
+## What I checked on 2026-12-26
 
 - [x] Merged all the open branches above in this order in a throwaway copy, without #12. #28 and #29 came later and weren't in that copy
 - [x] Every patch applies to a clean copy of the Android source: with everything merged, after the Messages pull requests, after #15, and with each later feature on top of #15 (#20 together with #18)
