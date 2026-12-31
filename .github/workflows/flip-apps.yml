@@ -1,0 +1,31 @@
+# Compiles and tests the flip phone apps (apps/SamaFlip) on GitHub's machines, so mistakes show before
+# the build server makes the real ones. The APKs here are unsigned debug ones, only for the emulator.
+name: Flip apps
+
+on:
+  push:
+    paths: ["apps/SamaFlip/**", ".github/workflows/flip-apps.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Tests, and debug and release APKs
+        working-directory: apps/SamaFlip
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug assembleRelease
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flip-apps-debug
+          path: apps/SamaFlip/*/build/outputs/apk/debug/*.apk
+          retention-days: 7
