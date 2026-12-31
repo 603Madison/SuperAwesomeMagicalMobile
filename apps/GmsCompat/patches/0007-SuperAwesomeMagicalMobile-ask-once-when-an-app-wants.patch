@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 10:23:41 -0500
+Subject: [PATCH] SuperAwesomeMagicalMobile: ask once when an app wants Play
+ services (D119)
+
+The system drops the app's own notification about it, which comes back every
+time, and sends us APP_WANTS_PLAY. One question per app, ever.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 3774f86..9994de8 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -87,6 +87,17 @@
+             android:exported="false"
+             android:directBootAware="true" />
+ 
++        <!-- SuperAwesomeMagicalMobile (D119): sent by the system when an app complains that Google
++             Play services is missing. -->
++        <receiver
++            android:name=".SamaAllowGooglePlayPrompt$WantsPlayReceiver"
++            android:exported="false"
++            android:directBootAware="true">
++            <intent-filter>
++                <action android:name="org.superawesomemagical.gmscompat.APP_WANTS_PLAY" />
++            </intent-filter>
++        </receiver>
++
+         <activity
+             android:name=".MainActivity"
+             android:exported="true"
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index a00ce44..51121c3 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -235,7 +235,7 @@ Some carriers require an entitlement check (GSMA TS.43 with EAP-AKA authenticati
+     <string name="sama_not_installed_text">This side of the phone has no Google apps, and nothing from Google runs here. Most people don\'t need them.\n\nIf you do, install Google Play services and the Play Store once. The phone only accepts them signed by Google, and they run as ordinary apps with no special access. After that, the Play Store keeps them updated.\n\nYou can also keep them only in a private space (Security settings, then Private space). Apps outside it can\'t see them, and Google stops when you lock it. You won\'t get messages from apps in there while it\'s locked.</string>
+     <string name="sama_open_security">Security settings</string>
+     <string name="sama_settings_summary">Google\'s apps as ordinary apps, only if you install them</string>
+-    <string name="sama_allow_gp_channel">New apps from the Play Store</string>
++    <string name="sama_allow_gp_channel">Apps that want Google Play services</string>
+     <string name="sama_allow_gp_title">Let %1$s use Google Play services?</string>
+     <string name="sama_allow_gp_text">Apps can\'t see Google Play services until you allow it. Allow only if this app needs it, for example to sign in with Google or get notifications. You can change it any time in the app\'s App info.</string>
+     <string name="sama_allow_gp_allow">Allow</string>
+diff --git a/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt b/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt
+index 7b32b83..a5b618e 100644
+--- a/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt
++++ b/src/org/superawesomemagical/gmscompat/SamaAllowGooglePlayPrompt.kt
+@@ -18,9 +18,15 @@ import android.ext.settings.app.AswAllowGooglePlay
+  * or SAM Store (D75) installs one that's built with Google's client library, this asks once:
+  * "Let <app> use Google Play services?" with Allow. Ignoring it leaves the switch off; it's always
+  * in the app's App info. Nothing is asked while Play services isn't installed.
++ *
++ * It also asks when an app says it wants Play services (D119): the system drops the app's own
++ * "won't run without Google Play services" notification, which comes back every time, and tells us.
++ * Each app gets one question, ever: not again after a restart, or if the first one was swiped away.
+  */
+ object SamaAllowGooglePlayPrompt {
+     const val CHANNEL = "sama_allow_google_play"
++    private const val PREF_ASKED = "sama_asked_google_play"
++    private const val ACTION_WANTS_PLAY = "org.superawesomemagical.gmscompat.APP_WANTS_PLAY"
+     private const val SAM_STORE = "org.superawesomemagical.store"
+ 
+     fun register(ctx: Context) {
+@@ -29,12 +35,31 @@ object SamaAllowGooglePlayPrompt {
+             override fun onReceive(context: Context, intent: Intent) {
+                 if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+                 val pkg = intent.data?.schemeSpecificPart ?: return
+-                App.bgExecutor().execute { maybeAsk(pkg) }
++                App.bgExecutor().execute { maybeAsk(pkg, wantsPlay = false) }
+             }
+         }, filter, Context.RECEIVER_EXPORTED)
+     }
+ 
+-    private fun maybeAsk(pkg: String) {
++    /** The system says [pkg] just complained that Play services is missing. */
++    class WantsPlayReceiver : BroadcastReceiver() {
++        override fun onReceive(context: Context, intent: Intent) {
++            // Not exported, so only the system can send this.
++            if (intent.action != ACTION_WANTS_PLAY) return
++            val pkg = intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME) ?: return
++            val result = goAsync()
++            App.bgExecutor().execute {
++                try {
++                    if (pkg !in asked()) maybeAsk(pkg, wantsPlay = true)
++                } finally {
++                    result.finish()
++                }
++            }
++        }
++    }
++
++    private fun asked(): Set<String> = App.preferences().getStringSet(PREF_ASKED, null).orEmpty()
++
++    private fun maybeAsk(pkg: String, wantsPlay: Boolean) {
+         val ctx = App.ctx()
+         val pm = ctx.packageManager
+         val info = try {
+@@ -52,7 +77,7 @@ object SamaAllowGooglePlayPrompt {
+         }
+         // Apps the Play Store installed, and apps from SAM Store that use Google's client library
+         // (its Google Play results, e.g. Wendy's). Open-source apps from F-Droid repos rarely do.
+-        val ask = when (installer) {
++        val ask = wantsPlay || when (installer) {
+             PackageId.PLAY_STORE_NAME -> true
+             SAM_STORE -> info.ext().hasFlag(AppInfoExtFlag.HAS_GMSCORE_CLIENT_LIBRARY)
+             else -> false
+@@ -73,6 +98,8 @@ object SamaAllowGooglePlayPrompt {
+             .setAutoCancel(true)
+             .addAction(Notification.Action.Builder(null, ctx.getText(R.string.sama_allow_gp_allow), allow).build())
+             .show(id)
++        // Only the bgExecutor thread gets here, so nothing is lost between reading and writing.
++        App.preferences().edit().putStringSet(PREF_ASKED, asked() + pkg).apply()
+     }
+ 
+     /** Google's own Play services (the OS knows it by its signature), not just the name. */

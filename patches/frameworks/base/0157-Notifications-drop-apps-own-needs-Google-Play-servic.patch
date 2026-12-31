@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 10:23:41 -0500
+Subject: [PATCH] Notifications: drop apps' own "needs Google Play services"
+ nag (D119)
+
+Apps built with Google's client library post it again and again while they
+can't see Play services, even when they work without it. If Play services is
+installed but off for the app, our Google Play app is told, and asks once.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/services/core/java/com/android/server/notification/NotificationManagerService.java b/services/core/java/com/android/server/notification/NotificationManagerService.java
+index 3e5c1b558..a74319a46 100644
+--- a/services/core/java/com/android/server/notification/NotificationManagerService.java
++++ b/services/core/java/com/android/server/notification/NotificationManagerService.java
+@@ -9476,6 +9476,13 @@ public class NotificationManagerService extends SystemService {
+             }
+         }
+ 
++        // SuperAwesomeMagicalMobile (D119): "won't run without Google Play services", over and over.
++        if (policy == ServiceNotificationPolicy.NOT_FOREGROUND_SERVICE
++                && SamaMissingPlayNotice.drop(getContext(), mPackageManagerInternal,
++                        notification, pkg, notificationUid, userId)) {
++            return false;
++        }
++
+         mUsageStats.registerEnqueuedByApp(pkg);
+ 
+         final StatusBarNotification n = new StatusBarNotification(
+diff --git a/services/core/java/com/android/server/notification/SamaMissingPlayNotice.java b/services/core/java/com/android/server/notification/SamaMissingPlayNotice.java
+new file mode 100644
+index 000000000..36477dc7a
+--- /dev/null
++++ b/services/core/java/com/android/server/notification/SamaMissingPlayNotice.java
+@@ -0,0 +1,85 @@
++/*
++ * Copyright (C) 2026 SuperAwesomeMagicalMobile
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.server.notification;
++
++import android.annotation.NonNull;
++import android.annotation.UserIdInt;
++import android.app.Notification;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.PackageManagerInternal;
++import android.os.Binder;
++import android.os.Process;
++import android.os.UserHandle;
++import android.util.ArraySet;
++import android.util.Slog;
++
++import com.android.internal.annotations.GuardedBy;
++import com.android.internal.annotations.VisibleForTesting;
++import com.android.internal.gmscompat.GmsCompatApp;
++
++/**
++ * SuperAwesomeMagicalMobile (D119): "Fidelity won't run without Google Play services".
++ *
++ * Apps built with Google's client library post that notification again and again while they can't
++ * see Play services, even when they work fine without. It's dropped here. If Play services is on the
++ * phone but switched off for the app (D76), our Google Play app is told, and asks once whether to
++ * allow it. If it isn't on the phone, there's nothing to allow and nothing is shown.
++ */
++final class SamaMissingPlayNotice {
++    private static final String TAG = "SamaMissingPlayNotice";
++
++    /** The library's own channel, only used for this (GoogleApiAvailability). */
++    @VisibleForTesting
++    static final String CHANNEL = "com.google.android.gms.availability";
++    private static final String PLAY_SERVICES = "com.google.android.gms";
++
++    static final String ACTION_WANTS_PLAY = "org.superawesomemagical.gmscompat.APP_WANTS_PLAY";
++
++    /** Apps (by uid) already passed on since the phone started, so a nagging app costs nothing. */
++    @GuardedBy("sTold")
++    private static final ArraySet<Integer> sTold = new ArraySet<>();
++
++    private SamaMissingPlayNotice() {}
++
++    /** Whether to drop this notification. */
++    static boolean drop(@NonNull Context context, @NonNull PackageManagerInternal pm,
++            @NonNull Notification notification, @NonNull String pkg, int uid,
++            @UserIdInt int userId) {
++        if (!CHANNEL.equals(notification.getChannelId())) {
++            return false;
++        }
++        final long token = Binder.clearCallingIdentity();
++        try {
++            final boolean installed =
++                    pm.getApplicationInfo(PLAY_SERVICES, 0, Process.SYSTEM_UID, userId) != null;
++            if (installed) {
++                if (!pm.filterAppAccess(PLAY_SERVICES, uid, userId)) {
++                    // The app can see it, so this is about something else, like an old version.
++                    return false;
++                }
++                tell(context, pkg, uid, userId);
++            }
++            Slog.i(TAG, "dropped the Play services notice of " + pkg
++                    + (installed ? "" : " (not installed)"));
++            return true;
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
++    private static void tell(Context context, String pkg, int uid, @UserIdInt int userId) {
++        synchronized (sTold) {
++            if (!sTold.add(uid)) {
++                return;
++            }
++        }
++        final Intent intent = new Intent(ACTION_WANTS_PLAY)
++                .setPackage(GmsCompatApp.PKG_NAME)
++                .putExtra(Intent.EXTRA_PACKAGE_NAME, pkg);
++        context.sendBroadcastAsUser(intent, UserHandle.of(userId));
++    }
++}
