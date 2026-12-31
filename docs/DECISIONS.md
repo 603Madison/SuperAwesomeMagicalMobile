@@ -112,6 +112,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D108 | Calls on both phones: the main phone carries calls for your other phone, over your own Matrix account | 🏗 |
 | D109 | Finding a town or ZIP code by name without Google: a list on the phone, for all apps | 🏗 |
 | D116 | Google in its own space: use Android's Private Space instead of building our own; fix the missing switch and the texts, and write a guide | 🏗 |
+| D119 | "Needs Google Play services" notifications from apps: ask once, then never again | 🏗 |
 
 ---
 
@@ -1015,3 +1016,14 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Flip calls (patch 0018):** the call service watches for the lid for the whole call. The phone reporting its keys as hidden counts, and so does the screen going off while the call screen shows. A screen that only times out elsewhere doesn't hang up. Opening **Main number** or Messages during a call goes back to it. Logged under `SamaBridge`.
 - **Later the same day (patches 0020–0025):** the left soft key opens the main menu on keypad phones. Reactions show as a small badge on the message, from either phone and in Element. A bridged call is now a real Android (Telecom) call, because the TCL's red key otherwise just goes to the home screen. The caller also shows on the flip's outer screen.
 - **Tried on the owner's phones (2026-12-27):** the red key and closing the phone both hang up, and the outer screen shows the caller. Ships as sama14.
+
+### D119: Apps that nag about Google Play services 🏗
+**TL;DR:** some apps keep saying they "won't run without Google Play services", even when they work fine. The phone now asks you once per app, and the app's own message no longer shows.
+
+- **Why (owner, 2026-12-31):** Fidelity's message "pops up constantly", and Fidelity works fine. "Let's just have it ask once and not nag after that."
+- **If Google Play is on the phone but off for the app:** one notification, "Let Fidelity use Google Play services?", with **Allow**. Swipe it away and it never comes back. The switch stays in App info (D76).
+- **If Google Play isn't on the phone:** nothing shows, because there's nothing to allow.
+- **If the app may use Google Play:** nothing changes. Google's messages, for example about an old version, still show.
+- **How it's recognized:** Google's library posts it in its own notification category, `com.google.android.gms.availability`. We checked this in the Wendy's app. An app that puts the message in a category of its own isn't caught, and neither is a message inside the app.
+- **How:** frameworks/base patch 0157 (`SamaMissingPlayNotice`) drops it and tells our Google Play app, which asks (GmsCompat patch 0007).
+- **Status:** written. The system part was compiled by hand, the question wasn't. Not tried on the emulator or a phone yet.
