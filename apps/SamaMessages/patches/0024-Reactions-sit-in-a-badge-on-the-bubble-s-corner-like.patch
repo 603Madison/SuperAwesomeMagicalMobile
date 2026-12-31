@@ -1,0 +1,98 @@
+From 26f8a3f7cbed75748c543d7bee30877fb9cc5456 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 27 Dec 2026 20:21:42 -0500
+Subject: [PATCH] Reactions sit in a badge on the bubble's corner, like in
+ Google Messages
+
+They were added to the end of the message text, inside the bubble. Now they're
+in a small round badge on its lower corner: the right one of a message you got,
+the left one of a message you sent.
+---
+ .../messages/adapters/ThreadAdapter.kt        | 31 +++++++++++++++++--
+ app/src/main/res/layout/item_message.xml      | 15 +++++++++
+ 2 files changed, 44 insertions(+), 2 deletions(-)
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt b/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt
+index 59cc36b3..8df54bb7 100644
+--- a/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt
++++ b/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt
+@@ -392,8 +392,7 @@ class ThreadAdapter(
+         ItemMessageBinding.bind(view).apply {
+             threadMessageHolder.isSelected = selectedKeys.contains(message.getSelectionKey())
+             threadMessageBody.apply {
+-                val reacted = reactions[message.getStableId()]
+-                text = if (reacted == null) message.body else "${message.body}\n$reacted"
++                text = message.body
+                 setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize)
+                 beVisibleIf(message.body.isNotEmpty())
+                 setOnLongClickListener {
+@@ -411,6 +410,7 @@ class ThreadAdapter(
+             } else {
+                 setupSentMessageView(messageBinding = this, message = message)
+             }
++            setupReaction(this, message)
+ 
+             threadMessageAttachmentsHolder.removeAllViews()
+             if (message.attachment?.attachments?.isNotEmpty() == true) {
+@@ -434,6 +434,33 @@ class ThreadAdapter(
+         }
+     }
+ 
++    // SuperAwesomeMagicalMobile: reactions sit in a small badge on the bubble's lower corner, like in
++    // Google Messages: the right corner of a message you got, the left one of a message you sent.
++    private fun setupReaction(binding: ItemMessageBinding, message: Message) = binding.threadMessageReaction.apply {
++        val reacted = reactions[message.getStableId()]
++        if (reacted == null || message.body.isEmpty()) {
++            beGone()
++            return@apply
++        }
++        text = reacted
++        setTextColor(textColor)
++        val density = resources.displayMetrics.density
++        background = android.graphics.drawable.GradientDrawable().apply {
++            cornerRadius = 14 * density
++            setColor(androidx.core.graphics.ColorUtils.blendARGB(backgroundColor, textColor, 0.14f))
++            // A ring in the page's colour, so it looks cut out of the bubble.
++            setStroke((2 * density).toInt(), backgroundColor)
++        }
++        updateLayoutParams<RelativeLayout.LayoutParams> {
++            removeRule(RelativeLayout.ALIGN_END)
++            removeRule(RelativeLayout.ALIGN_START)
++            addRule(if (message.isReceivedMessage()) RelativeLayout.ALIGN_END else RelativeLayout.ALIGN_START, R.id.thread_message_body)
++            marginStart = (10 * density).toInt()
++            marginEnd = (10 * density).toInt()
++        }
++        beVisible()
++    }
++
+     private fun setupReceivedMessageView(messageBinding: ItemMessageBinding, message: Message) {
+         messageBinding.apply {
+             with(ConstraintSet()) {
+diff --git a/app/src/main/res/layout/item_message.xml b/app/src/main/res/layout/item_message.xml
+index a57c387f..37482b80 100644
+--- a/app/src/main/res/layout/item_message.xml
++++ b/app/src/main/res/layout/item_message.xml
+@@ -65,5 +65,20 @@
+             android:textSize="@dimen/normal_text_size"
+             tools:drawableEndCompat="@drawable/scheduled_message_icon"
+             tools:text="Message content" />
++
++        <!-- SuperAwesomeMagicalMobile: reactions, in a badge on the bubble's lower corner (SmsReactions). -->
++        <TextView
++            android:id="@+id/thread_message_reaction"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_below="@+id/thread_message_body"
++            android:layout_marginTop="-12dp"
++            android:elevation="2dp"
++            android:paddingHorizontal="6dp"
++            android:paddingVertical="2dp"
++            android:textSize="15sp"
++            android:visibility="gone"
++            tools:text="😂"
++            tools:visibility="visible" />
+     </RelativeLayout>
+ </androidx.constraintlayout.widget.ConstraintLayout>
+-- 
+2.56.1
+

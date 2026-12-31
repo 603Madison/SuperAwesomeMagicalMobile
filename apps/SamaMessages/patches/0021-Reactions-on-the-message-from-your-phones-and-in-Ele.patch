@@ -1,0 +1,725 @@
+From d6c3ff18c6a4b3ed9242d3bf1f0d05f0e4d35e65 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 27 Dec 2026 19:28:12 -0500
+Subject: [PATCH] Reactions: on the message, from your phones, and in Element
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+SMS has no reactions; iPhones and Google Messages send them as texts like
+Loved “hi” or Reacted 🎉 to “hi”. Such a text now shows as the emoji on the
+message it's about, instead of a text of its own. To react, select a message
+and choose React (a list, so it works with keys): it goes out the way iPhones
+write it, so their phones show it as a reaction too. One reaction per person.
+
+In Element, a reaction someone sends becomes a reaction on that text's copy,
+and one you add in Element goes to them as a text their phone understands. Your
+other phone shows both. Taking back a reaction in Element doesn't send anything
+yet (that event isn't encrypted, so it can't be trusted).
+---
+ .../messages/activities/ThreadActivity.kt     |  38 ++++++
+ .../messages/adapters/ThreadAdapter.kt        |  25 +++-
+ .../fossify/messages/helpers/SmsReactions.kt  | 112 ++++++++++++++++
+ .../fossify/messages/matrix/MatrixCrypto.kt   |   4 +-
+ .../fossify/messages/matrix/MatrixInbox.kt    |  16 ++-
+ .../fossify/messages/matrix/MatrixManager.kt  | 124 +++++++++++++++++-
+ .../fossify/messages/matrix/MatrixReplies.kt  |  17 +++
+ app/src/main/res/menu/cab_thread.xml          |   4 +
+ app/src/main/res/values/strings.xml           |   3 +
+ .../messages/helpers/SmsReactionsTest.kt      |  82 ++++++++++++
+ .../messages/matrix/MatrixInboxTest.kt        |  21 +++
+ 11 files changed, 433 insertions(+), 13 deletions(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/helpers/SmsReactions.kt
+ create mode 100644 app/src/test/kotlin/org/fossify/messages/helpers/SmsReactionsTest.kt
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+index 1f5fcdfc..2ad03d23 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+@@ -213,6 +213,8 @@ class ThreadActivity : SimpleActivity() {
+     private var isActivityVisible = false
+     private var refreshedSinceSent = false
+     private var threadItems: List<ThreadItem> = emptyList()
++    // SuperAwesomeMagicalMobile: reactions shown on their message, by stable id (SmsReactions).
++    private var reactions: Map<Long, String> = emptyMap()
+     private var bus: EventBus? = null
+     private var conversation: Conversation? = null
+     private var participants = ArrayList<SimpleContact>()
+@@ -644,6 +646,9 @@ class ThreadActivity : SimpleActivity() {
+             threadItems = latestThreadItems
+             refreshMenuItems()
+             getOrCreateThreadAdapter().apply {
++                val reactionsChanged = this.reactions != this@ThreadActivity.reactions
++                this.reactions = this@ThreadActivity.reactions
++                if (reactionsChanged) notifyDataSetChanged()
+                 val layoutManager = binding.threadMessagesList.layoutManager as LinearLayoutManager
+                 val lastPosition = itemCount - 1
+                 val lastVisiblePosition = layoutManager.findLastVisibleItemPosition()
+@@ -1383,6 +1388,13 @@ class ThreadActivity : SimpleActivity() {
+ 
+         val messageSnapshot = messages.toSortedMessages()
+         val items = ArrayList<ThreadItem>()
++        // SuperAwesomeMagicalMobile: a reaction text ("Loved “hi”") shows on its message instead.
++        val folded = org.fossify.messages.helpers.SmsReactions.fold(messageSnapshot.map {
++            org.fossify.messages.helpers.SmsReactions.Item(it.getStableId(), it.body, !it.isReceivedMessage())
++        })
++        reactions = folded.on.mapValues { (_, list) ->
++            list.joinToString("  ") { (emoji, mine) -> if (mine) getString(R.string.sama_reaction_you, emoji) else emoji }
++        }
+ 
+         val subscriptionIdToSimId = HashMap<Int, String>()
+         subscriptionIdToSimId[-1] = "?"
+@@ -1396,6 +1408,10 @@ class ThreadActivity : SimpleActivity() {
+         val cnt = messageSnapshot.size
+         for (i in 0 until cnt) {
+             val message = messageSnapshot.getOrNull(i) ?: continue
++            if (message.getStableId() in folded.hidden) {
++                if (!message.read) markMessageRead(message.id, message.isMMS)
++                continue
++            }
+             // do not show the date/time above every message, only if the difference between the 2 messages is at least MIN_DATE_TIME_DIFF_SECS,
+             // or if the message is sent from a different SIM
+             if (shouldShowThreadDateTime(message, prevDateTime, prevSIMId)) {
+@@ -1819,6 +1835,28 @@ class ThreadActivity : SimpleActivity() {
+         }
+     }
+ 
++    /** SuperAwesomeMagicalMobile: sends a reaction to [message] as the text iPhones and Google Messages read. */
++    fun sendReaction(message: Message, emoji: String, removed: Boolean) {
++        val subscriptionId = availableSIMCards.getOrNull(currentSIMCardIndex)?.subscriptionId
++            ?: SmsManager.getDefaultSmsSubscriptionId()
++        val text = org.fossify.messages.helpers.SmsReactions.write(emoji, message.body, removed)
++        try {
++            sendMessageCompat(text, participants.getAddresses(), subscriptionId, emptyList())
++            ensureBackgroundThread {
++                val existingMessages = messages.toSortedMessages()
++                getMessages(threadId, limit = 1).filterNotInByKey(existingMessages) { it.getStableId() }
++                    .forEach { insertOrUpdateMessage(it) }
++            }
++        } catch (e: Exception) {
++            showErrorToast(e)
++        }
++    }
++
++    /** What you reacted to [message] with, if anything. */
++    fun myReaction(message: Message): String? = reactions[message.getStableId()]
++        ?.split("  ")?.firstOrNull { it.startsWith(getString(R.string.sama_reaction_you, "")) }
++        ?.removePrefix(getString(R.string.sama_reaction_you, ""))
++
+     private fun clearCurrentMessage() {
+         binding.messageHolder.threadTypeMessage.setText("")
+         // SuperAwesomeMagicalMobile (D85): keypad phones stay in the message box after sending.
+diff --git a/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt b/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt
+index f7634bc0..59cc36b3 100644
+--- a/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt
++++ b/app/src/main/kotlin/org/fossify/messages/adapters/ThreadAdapter.kt
+@@ -101,6 +101,9 @@ class ThreadAdapter(
+ ) : MyRecyclerViewListAdapter<ThreadItem>(activity, recyclerView, ThreadItemDiffCallback(), itemClick) {
+     private var fontSize = activity.getTextSize()
+ 
++    /** SuperAwesomeMagicalMobile: reactions to show under a message, by stable id. Set by ThreadActivity. */
++    var reactions: Map<Long, String> = emptyMap()
++
+     @SuppressLint("MissingPermission")
+     private val hasMultipleSIMCards = (activity.subscriptionManagerCompat().activeSubscriptionInfoList?.size ?: 0) > 1
+     private val maxChatBubbleWidth = (activity.usableScreenSize.x * 0.8f).toInt()
+@@ -135,6 +138,7 @@ class ThreadAdapter(
+             findItem(R.id.cab_select_text).isVisible = isOneItemSelected && hasText
+             findItem(R.id.cab_properties).isVisible = isOneItemSelected
+             findItem(R.id.cab_restore).isVisible = isRecycleBin
++            findItem(R.id.cab_sama_react).isVisible = isOneItemSelected && hasText && !isRecycleBin
+         }
+     }
+ 
+@@ -153,9 +157,27 @@ class ThreadAdapter(
+             R.id.cab_restore -> askConfirmRestore()
+             R.id.cab_select_all -> selectAll()
+             R.id.cab_properties -> showMessageDetails()
++            R.id.cab_sama_react -> react()
+         }
+     }
+ 
++    // SuperAwesomeMagicalMobile: react to the selected message. A list, so it works with keys too.
++    private fun react() {
++        val message = getSelectedItems().filterIsInstance<Message>().firstOrNull() ?: return
++        val thread = activity as? ThreadActivity ?: return
++        val mine = thread.myReaction(message)
++        val choices = org.fossify.messages.helpers.SmsReactions.CHOICES
++        val labels = choices + listOfNotNull(mine?.let { activity.getString(R.string.sama_reaction_remove, it) })
++        androidx.appcompat.app.AlertDialog.Builder(activity)
++            .setTitle(R.string.sama_reaction_title)
++            .setItems(labels.toTypedArray()) { _, which ->
++                if (which < choices.size) thread.sendReaction(message, choices[which], removed = false)
++                else thread.sendReaction(message, mine!!, removed = true)
++                finishActMode()
++            }
++            .show()
++    }
++
+     override fun getSelectableItemCount() = currentList.filterIsInstance<Message>().size
+ 
+     override fun getIsItemSelectable(position: Int) = !isThreadDateTime(position)
+@@ -370,7 +392,8 @@ class ThreadAdapter(
+         ItemMessageBinding.bind(view).apply {
+             threadMessageHolder.isSelected = selectedKeys.contains(message.getSelectionKey())
+             threadMessageBody.apply {
+-                text = message.body
++                val reacted = reactions[message.getStableId()]
++                text = if (reacted == null) message.body else "${message.body}\n$reacted"
+                 setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize)
+                 beVisibleIf(message.body.isNotEmpty())
+                 setOnLongClickListener {
+diff --git a/app/src/main/kotlin/org/fossify/messages/helpers/SmsReactions.kt b/app/src/main/kotlin/org/fossify/messages/helpers/SmsReactions.kt
+new file mode 100644
+index 00000000..953017f2
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/helpers/SmsReactions.kt
+@@ -0,0 +1,112 @@
++// SuperAwesomeMagicalMobile: reactions over SMS.
++//
++// SMS has no reactions. iPhones and Google Messages send one as an ordinary text instead, like
++//   Loved “see you soon”          (iPhone, the six classic ones)
++//   Reacted 🎉 to “see you soon”  (newer iPhones and Google Messages, any emoji)
++//   Removed a heart from “see you soon”
++// This reads such texts, so a conversation can show the emoji on the message it's about instead of
++// a separate text, and writes them the same way, so those phones show ours as reactions too.
++//
++// No Android code in here, so it can be tested on a computer.
++package org.fossify.messages.helpers
++
++object SmsReactions {
++    /** One reaction text, read. */
++    data class Reaction(val emoji: String, val removed: Boolean, val quoted: String)
++
++    /** A message in a conversation, oldest first. [key] is anything unique. */
++    data class Item(val key: Long, val body: String, val mine: Boolean)
++
++    /** What a conversation looks like with reactions folded in. */
++    class Folded(
++        /** Reaction texts that were matched to their message: don't show them on their own. */
++        val hidden: Set<Long>,
++        /** The reactions on each message, in the order they came. */
++        val on: Map<Long, List<Pair<String, Boolean>>>,
++    )
++
++    private val WORDS = linkedMapOf(
++        "Loved" to "❤️", "Liked" to "👍", "Disliked" to "👎",
++        "Laughed at" to "😂", "Emphasized" to "‼️", "Questioned" to "❓",
++    )
++    private val REMOVED = mapOf(
++        "a heart" to "❤️", "a like" to "👍", "a dislike" to "👎",
++        "a laugh" to "😂", "an exclamation" to "‼️", "a question mark" to "❓",
++    )
++    private const val OPEN = "“\"‘'"
++    private const val CLOSE = "”\"’'"
++    private const val MAX_QUOTE = 100
++    private const val LOOK_BACK = 300
++
++    /** The reaction in [text], or null if it's an ordinary text. */
++    fun read(text: String): Reaction? {
++        val t = text.trim()
++        if (t.length < 4 || t.last() !in CLOSE) return null
++        val start = t.indexOfFirst { it in OPEN }.takeIf { it > 0 } ?: return null
++        val quoted = t.substring(start + 1, t.length - 1)
++        if (quoted.isBlank()) return null
++        val head = t.substring(0, start).trimEnd()
++        WORDS[head]?.let { return Reaction(it, false, quoted) }
++        if (head.startsWith("Removed ") && head.endsWith(" from")) {
++            val what = head.removePrefix("Removed ").removeSuffix(" from").trim()
++            REMOVED[what]?.let { return Reaction(it, true, quoted) }
++            if (isEmoji(what)) return Reaction(what, true, quoted)
++        }
++        if (head.endsWith(" to")) {
++            val what = head.removeSuffix(" to").removePrefix("Reacted ").trim()
++            if (isEmoji(what)) return Reaction(what, false, quoted)
++        }
++        return null
++    }
++
++    /** The text that reacts to [body] with [emoji], the way iPhones write it. */
++    fun write(emoji: String, body: String, removed: Boolean = false): String {
++        val clean = body.trim().replace(Regex("\\s+"), " ")
++        val quoted = "“${if (clean.length > MAX_QUOTE) clean.take(MAX_QUOTE - 1) + "…" else clean}”"
++        val word = WORDS.entries.firstOrNull { it.value == emoji }?.key
++        return when {
++            removed -> "Removed ${REMOVED.entries.firstOrNull { it.value == emoji }?.key ?: emoji} from $quoted"
++            word != null -> "$word $quoted"
++            else -> "Reacted $emoji to $quoted"
++        }
++    }
++
++    /** The emoji offered when you react, the six every iPhone shows first. */
++    val CHOICES = WORDS.values.toList()
++
++    /** Matches each reaction text to the message it's about, looking back from it. */
++    fun fold(items: List<Item>): Folded {
++        val hidden = HashSet<Long>()
++        val on = LinkedHashMap<Long, MutableList<Pair<String, Boolean>>>()
++        items.forEachIndexed { index, item ->
++            val reaction = read(item.body) ?: return@forEachIndexed
++            val from = (index - 1 downTo maxOf(0, index - LOOK_BACK))
++            val target = from.map { items[it] }.firstOrNull { it.key !in hidden && read(it.body) == null && matches(it.body, reaction.quoted) }
++                ?: return@forEachIndexed
++            hidden += item.key
++            val list = on.getOrPut(target.key) { mutableListOf() }
++            if (reaction.removed) {
++                list.indexOfLast { it.first == reaction.emoji && it.second == item.mine }.takeIf { it >= 0 }?.let(list::removeAt)
++            } else {
++                // One reaction per person: a new one replaces the old, like on an iPhone.
++                list.removeAll { it.second == item.mine }
++                list += reaction.emoji to item.mine
++            }
++        }
++        return Folded(hidden, on.filterValues { it.isNotEmpty() })
++    }
++
++    fun matches(body: String, quoted: String): Boolean {
++        val a = body.trim().replace(Regex("\\s+"), " ")
++        val q = quoted.trim().replace(Regex("\\s+"), " ")
++        if (a == q) return true
++        // Long messages are quoted cut short.
++        val cut = q.removeSuffix("…").removeSuffix("...").trimEnd()
++        return cut.length >= 8 && cut.length < q.length && a.startsWith(cut)
++    }
++
++    /** One emoji (possibly several code points), no letters or digits. */
++    private fun isEmoji(s: String): Boolean =
++        s.isNotEmpty() && s.length <= 16 && !s.contains(' ') && s.none { it.isLetterOrDigit() } &&
++            s.codePoints().anyMatch { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || it in 0x1F000..0x1FAFF || it in 0x2600..0x27BF }
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+index 23608a49..9d5b4663 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCrypto.kt
+@@ -127,7 +127,7 @@ internal class MatrixCrypto private constructor(
+     // ------------------------------------------------------------------ Messages
+ 
+     /** Encrypts [content] for the verified devices in the room. Returns the m.room.encrypted content. */
+-    fun encrypt(roomId: String, content: JSONObject): String = synchronized(outgoing) {
++    fun encrypt(roomId: String, content: JSONObject, type: String = "m.room.message"): String = synchronized(outgoing) {
+         val members = ask("GET", "v3/rooms/${MatrixHttp.enc(roomId)}/joined_members", null)
+             .json?.optJSONObject("joined")?.keys()?.asSequence()?.toList().orEmpty()
+         machine.updateTrackedUsers(members)
+@@ -136,7 +136,7 @@ internal class MatrixCrypto private constructor(
+         check(isVerified()) { "this phone isn't verified" }
+         machine.getMissingSessions(members)?.let(::carry)
+         machine.shareRoomKey(roomId, members, KEY_RULES).forEach(::carry)
+-        machine.encrypt(roomId, "m.room.message", content.toString())
++        machine.encrypt(roomId, type, content.toString())
+     }
+ 
+     fun open(event: JSONObject, roomId: String): Opened = try {
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixInbox.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixInbox.kt
+index 8602e953..a72ede09 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixInbox.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixInbox.kt
+@@ -9,6 +9,7 @@
+ // No Android code in here, so it can be tested on a computer.
+ package org.fossify.messages.matrix
+ 
++import org.fossify.messages.helpers.SmsReactions
+ import org.json.JSONObject
+ 
+ object MatrixInbox {
+@@ -34,10 +35,19 @@ object MatrixInbox {
+      *  - Plain text you typed in Element or on another phone: the main phone sends it, so it's yours.
+      *  - Anything this phone wrote itself, notes from the app, edits and reactions: nothing.
+      */
+-    fun text(sealed: MatrixReplies.Sealed, clear: JSONObject, known: String?): Text? {
++    fun text(sealed: MatrixReplies.Sealed, clear: JSONObject, known: String?, textOf: (String) -> String? = { null }): Text? {
+         // Only the device that sent a message is told its transaction id.
+         if (sealed.event.optJSONObject("unsigned")?.optString("transaction_id").orEmpty().isNotEmpty()) return null
+-        if (clear.optString("type") != "m.room.message") return null
++        // A reaction you added in Element: the main phone sends it as a text, so it goes in as one.
++        MatrixReplies.reaction(sealed, clear)?.let { (target, emoji) ->
++            val address = known ?: return null
++            val on = textOf(target) ?: return null
++            return Text(MatrixReplies.fingerprint(sealed.event), sealed.roomId, address, false,
++                SmsReactions.write(emoji, on), sealed.event.optLong("origin_server_ts", 0L))
++        }
++        val type = clear.optString("type")
++        // The main phone writes a reaction it got or sent as a Matrix reaction, with the text it was.
++        if (type != "m.room.message" && !(type == "m.reaction" && clear.optJSONObject("content")?.has(MatrixReplies.MARKER) == true)) return null
+         val content = clear.optJSONObject("content") ?: return null
+         val relations = listOfNotNull(
+             content.optJSONObject("m.relates_to"),
+@@ -54,7 +64,7 @@ object MatrixInbox {
+             val address = marker.optString("address").ifEmpty { known.orEmpty() }.ifEmpty { return null }
+             // Copies from before the plain text was included start with "↩ " instead of a name.
+             val plain = if (marker.has("text")) marker.optString("text") else content.optString("body").removePrefix("↩").trim()
+-            val body = if (content.optString("msgtype") == "m.text") plain else "📎 $plain".trim()
++            val body = if (type == "m.reaction" || content.optString("msgtype") == "m.text") plain else "📎 $plain".trim()
+             if (body.isEmpty()) return null
+             val at = marker.optLong("at", 0L).takeIf { it > 0 } ?: sentAt
+             return Text(fingerprint, sealed.roomId, address, direction == "incoming", body, at)
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index 491cbf40..b2786118 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -34,6 +34,7 @@ import org.fossify.messages.bridge.BridgeManager
+ import org.fossify.messages.extensions.config
+ import org.fossify.messages.extensions.conversationsDB
+ import org.fossify.messages.extensions.getMessages
++import org.fossify.messages.helpers.SmsReactions
+ import org.fossify.messages.extensions.getNameAndPhotoFromPhoneNumber
+ import org.fossify.messages.extensions.getThreadId
+ import org.fossify.messages.extensions.markThreadMessagesRead
+@@ -95,6 +96,10 @@ object MatrixManager {
+     private const val HANDLED_LIMIT = 2000
+     private const val WAITING_LIMIT = 50
+     private const val TIMELINE_LIMIT = 100
++    private const val KEY_EVENTS = "events"            // JSON [ {e: event id, a: address, t: text} ]: for reactions
++    private const val KEY_REACTIONS = "reactions"      // JSON [ {e, g: on event, x: emoji, m: mine} ]
++    private const val EVENTS_LIMIT = 1500
++    private const val EVENT_TEXT_LIMIT = 300
+     private const val INBOX_WAIT_MS = 24 * 3600_000L    // a text's key can come late; after a day it won't
+     private const val POLL_MS = 180_000
+     private const val ALERT_CHANNEL = "sama_matrix_alerts"
+@@ -183,7 +188,7 @@ object MatrixManager {
+         val app = context.applicationContext
+         // A number your main phone hasn't texted with yet gets a new room. The number goes along, so it knows.
+         val roomId = roomFor(app, address) ?: throw IOException("couldn't make a room")
+-        send(app, roomId, MatrixInbox.outgoing(address, body), "sama-${UUID.randomUUID()}")
++        rememberText(app, send(app, roomId, MatrixInbox.outgoing(address, body), "sama-${UUID.randomUUID()}"), address, body)
+         Log.i(TAG, "sent a text through your main phone")
+         true
+     } catch (e: Exception) {
+@@ -364,6 +369,7 @@ object MatrixManager {
+         val marker = JSONObject().put("direction", copy.direction).put("at", copy.at)
+         if (!status) marker.put("address", copy.address).put("text", copy.text)
+         if (copy.from.isNotEmpty()) marker.put("from", copy.from)
++        if (!status && copy.file == null && deliverReaction(context, roomId, copy, marker)) return
+         val label = if (status) null else label(context, copy)
+         fun labelled(text: String) = if (label == null || text.isBlank()) text else "$label: $text"
+         val content = copy.file?.let { file ->
+@@ -375,7 +381,8 @@ object MatrixManager {
+             if (label != null) put("format", "org.matrix.custom.html").put("formatted_body",
+                 dated("<b>${TextUtils.htmlEncode(label)}:</b> ${TextUtils.htmlEncode(copy.text).replace("\n", "<br>")}"))
+         }
+-        send(context, roomId, content.put(MatrixReplies.MARKER, marker), copy.id)
++        val eventId = send(context, roomId, content.put(MatrixReplies.MARKER, marker), copy.id)
++        if (!status && copy.file == null) rememberText(context, eventId, copy.address, copy.text.removePrefix("↩").trim())
+     }
+ 
+     /**
+@@ -544,6 +551,19 @@ object MatrixManager {
+                         takeIn(app, session, sealed, opened.event, known)
+                         continue
+                     }
++                    // A reaction you added in Element goes to them as the text their phone shows as one.
++                    MatrixReplies.reaction(sealed, opened.event)?.let { (target, emoji) ->
++                        val on = textOf(app, target) ?: return@let
++                        val address = known ?: on.optString("a").ifEmpty { null } ?: return@let
++                        val body = SmsReactions.write(emoji, on.optString("t"))
++                        val fingerprint = MatrixReplies.fingerprint(sealed.event)
++                        if (claim(app, fingerprint, session, sending)) {
++                            if (!announced) onReplies()
++                            announced = true
++                            sendReply(app, MatrixReply(sealed.event.getString("event_id"), fingerprint, sealed.roomId, address, body, sealed.ageMs), isText = false)
++                        }
++                    }
++                    if (opened.event.optString("type") == "m.reaction") continue
+                     val address = known ?: adopt(app, sealed.roomId, opened.event) ?: continue
+                     val reply = MatrixReplies.reply(sealed, opened.event, address) ?: continue
+                     // Remembered even when it isn't sent, so it can't be replayed later either.
+@@ -584,7 +604,9 @@ object MatrixManager {
+ 
+     /** On your other phone: a text from your main phone goes in this phone's inbox, once. */
+     private fun takeIn(app: Context, session: MatrixSession, sealed: MatrixReplies.Sealed, clear: JSONObject, known: String?) {
+-        val text = MatrixInbox.text(sealed, clear, known) ?: return
++        val text = MatrixInbox.text(sealed, clear, known) { textOf(app, it)?.optString("t") } ?: return
++        // So a reaction added in Element later can say which text it's on.
++        if (clear.optString("type") == "m.room.message") rememberText(app, sealed.event.optString("event_id").ifEmpty { null }, text.address, text.body)
+         // Group texts and pictures need MMS on this phone. Not yet: they stay in Element.
+         if (MatrixPeople.isGroup(text.address)) return
+         if (!firstTime(app, text.fingerprint, session)) return
+@@ -659,7 +681,8 @@ object MatrixManager {
+         MatrixSyncService.update(context)
+     }
+ 
+-    private fun sendReply(context: Context, reply: MatrixReply) {
++    private fun sendReply(context: Context, reply: MatrixReply, isText: Boolean = true) {
++        if (isText) rememberText(context, reply.eventId, reply.address, reply.body)
+         if (reply.ageMs > MatrixReplies.MAX_AGE_MS) {
+             notice(context, reply.roomId, context.getString(R.string.sama_matrix_note_late, reply.body.take(40)))
+             return
+@@ -956,11 +979,98 @@ object MatrixManager {
+     }
+ 
+     /** Encrypts a message and sends it into a room. Throws if it can't. The same [id] never makes two. */
+-    private fun send(context: Context, roomId: String, content: JSONObject, id: String = txn.incrementAndGet().toString()) {
++    private fun send(
++        context: Context, roomId: String, content: JSONObject, id: String = txn.incrementAndGet().toString(),
++        type: String = "m.room.message",
++    ): String? {
+         val crypto = crypto(context) ?: throw IOException("signed out")
+         requireEncryptedRoom(context, crypto.session, roomId)
+-        val sealed = crypto.encrypt(roomId, content)
+-        MatrixTokens.ask(context, crypto.session, "PUT", "v3/rooms/${enc(roomId)}/send/m.room.encrypted/${enc(id)}", sealed)
++        var sealed = crypto.encrypt(roomId, content, type)
++        // What a reaction is on stays readable outside the encryption, so apps can show it in place.
++        content.optJSONObject("m.relates_to")?.let { sealed = JSONObject(sealed).put("m.relates_to", it).toString() }
++        return MatrixTokens.ask(context, crypto.session, "PUT", "v3/rooms/${enc(roomId)}/send/m.room.encrypted/${enc(id)}", sealed)
++            .json?.optString("event_id")?.takeIf { it.isNotEmpty() }
++    }
++
++    // ------------------------------------------------------------------ Which message is which text (reactions)
++
++    /** Remembers that [eventId] in Matrix is the text [text] with [address], so reactions can find it. */
++    private fun rememberText(context: Context, eventId: String?, address: String, text: String) {
++        if (eventId == null || text.isBlank()) return
++        synchronized(syncLock) {
++            val p = prefs(context)
++            val list = JSONArray(p.getString(KEY_EVENTS, "[]")!!)
++            list.put(JSONObject().put("e", eventId).put("a", address).put("t", text.take(EVENT_TEXT_LIMIT)))
++            val kept = JSONArray((maxOf(0, list.length() - EVENTS_LIMIT) until list.length()).map { list.get(it) })
++            p.edit().putString(KEY_EVENTS, kept.toString()).apply()
++        }
++    }
++
++    private fun events(context: Context): List<JSONObject> {
++        val list = JSONArray(prefs(context).getString(KEY_EVENTS, "[]")!!)
++        return (0 until list.length()).map { list.getJSONObject(it) }
++    }
++
++    /** The text a Matrix message is, if this phone wrote it or saw it. */
++    private fun textOf(context: Context, eventId: String): JSONObject? = events(context).lastOrNull { it.optString("e") == eventId }
++
++    /** The newest Matrix message with [address] that a reaction quoting [quoted] is about. */
++    private fun eventFor(context: Context, address: String, quoted: String): String? =
++        events(context).lastOrNull {
++            MatrixPeople.match(it.optString("a"), address, ::isSameNumber) && SmsReactions.matches(it.optString("t"), quoted)
++        }?.optString("e")
++
++    /** Reactions this phone put in Matrix: reaction event, the message it's on, emoji, and whose. */
++    private fun rememberReaction(context: Context, reactionId: String?, target: String, emoji: String, mine: Boolean) {
++        if (reactionId == null) return
++        synchronized(syncLock) {
++            val p = prefs(context)
++            val list = JSONArray(p.getString(KEY_REACTIONS, "[]")!!)
++            list.put(JSONObject().put("e", reactionId).put("g", target).put("x", emoji).put("m", mine))
++            val kept = JSONArray((maxOf(0, list.length() - EVENTS_LIMIT) until list.length()).map { list.get(it) })
++            p.edit().putString(KEY_REACTIONS, kept.toString()).apply()
++        }
++    }
++
++    private fun takeReaction(context: Context, target: String, emoji: String, mine: Boolean): String? = synchronized(syncLock) {
++        val p = prefs(context)
++        val list = JSONArray(p.getString(KEY_REACTIONS, "[]")!!)
++        val all = (0 until list.length()).map { list.getJSONObject(it) }
++        val found = all.lastOrNull { it.optString("g") == target && it.optString("x") == emoji && it.optBoolean("m") == mine }
++            ?: return null
++        p.edit().putString(KEY_REACTIONS, JSONArray(all - found).toString()).apply()
++        found.optString("e")
++    }
++
++    /**
++     * A reaction text that came or went ("Loved “hi”") becomes a reaction on that message's copy in
++     * Element. True if it did; false: send it as an ordinary copy.
++     */
++    private fun deliverReaction(context: Context, roomId: String, copy: MatrixCopy, marker: JSONObject): Boolean {
++        val reaction = SmsReactions.read(copy.text) ?: return false
++        val target = eventFor(context, copy.address, reaction.quoted) ?: return false
++        val mine = copy.direction == "outgoing"
++        if (reaction.removed) {
++            val earlier = takeReaction(context, target, reaction.emoji, mine) ?: return false
++            val crypto = crypto(context) ?: throw IOException("signed out")
++            MatrixTokens.ask(context, crypto.session, "PUT",
++                "v3/rooms/${enc(roomId)}/redact/${enc(earlier)}/${enc(copy.id)}", "{}")
++            return true
++        }
++        // One reaction per person, like on an iPhone: a new one takes the old one's place.
++        SmsReactions.CHOICES.forEach { old ->
++            takeReaction(context, target, old, mine)?.let { earlier ->
++                runCatching {
++                    MatrixTokens.ask(context, crypto(context)!!.session, "PUT",
++                        "v3/rooms/${enc(roomId)}/redact/${enc(earlier)}/${enc(copy.id + "-" + old.hashCode())}", "{}")
++                }
++            }
++        }
++        val content = JSONObject()
++            .put("m.relates_to", JSONObject().put("rel_type", "m.annotation").put("event_id", target).put("key", reaction.emoji))
++            .put(MatrixReplies.MARKER, marker)
++        rememberReaction(context, send(context, roomId, content, copy.id, type = "m.reaction"), target, reaction.emoji, mine)
++        return true
+     }
+ 
+     private fun enc(s: String) = MatrixHttp.enc(s)
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
+index cd60b656..bf3757c9 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixReplies.kt
+@@ -81,6 +81,23 @@ object MatrixReplies {
+         return MatrixReply(sealed.event.getString("event_id"), fingerprint(sealed.event), sealed.roomId, address, body, sealed.ageMs)
+     }
+ 
++    /**
++     * A reaction you added in Element: the message it's on, and the emoji. Not the reactions this
++     * app writes itself (they carry the marker).
++     */
++    fun reaction(sealed: Sealed, clear: JSONObject): Pair<String, String>? {
++        if (clear.optString("type") != "m.reaction") return null
++        val content = clear.optJSONObject("content") ?: return null
++        if (content.has(MARKER)) return null
++        // Apps put what it relates to outside the encrypted part.
++        val relation = content.optJSONObject("m.relates_to") ?: sealed.event.optJSONObject("content")?.optJSONObject("m.relates_to")
++            ?: return null
++        if (relation.optString("rel_type") != "m.annotation") return null
++        val target = relation.optString("event_id").ifEmpty { return null }
++        val key = relation.optString("key").trim().ifEmpty { return null }
++        return target to key
++    }
++
+     /**
+      * Identifies the encrypted message itself. A server that delivers the same message again under
+      * a new event id can't change this, so it can't make a text go out twice.
+diff --git a/app/src/main/res/menu/cab_thread.xml b/app/src/main/res/menu/cab_thread.xml
+index 2b81f67b..9f4cb0d3 100644
+--- a/app/src/main/res/menu/cab_thread.xml
++++ b/app/src/main/res/menu/cab_thread.xml
+@@ -3,6 +3,10 @@
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     xmlns:tools="http://schemas.android.com/tools"
+     tools:ignore="AppCompatResource,AlwaysShowAction">
++    <item
++        android:id="@+id/cab_sama_react"
++        android:title="@string/sama_reaction_title"
++        app:showAsAction="never" />
+     <item
+         android:id="@+id/cab_copy_to_clipboard"
+         android:icon="@drawable/ic_copy_vector"
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 9b4d0638..e3669272 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -248,6 +248,9 @@
+     <string name="sama_matrix_ended_text">Your homeserver signed this phone out. Texts still work. Tap to sign in again.</string>
+     <string name="sama_matrix_note_failed">⚠ That text didn\'t send. Open SAM Messages on the phone to try again.</string>
+     <string name="sama_matrix_label_you">You</string>
++    <string name="sama_reaction_title">React</string>
++    <string name="sama_reaction_you">You %1$s</string>
++    <string name="sama_reaction_remove">Remove my %1$s</string>
+     <string name="sama_matrix_show_texts">Texts from my main phone</string>
+     <string name="sama_matrix_show_texts_about">For your other phone. Texts your main phone gets and sends show up here too, and what you type here goes out from the main phone\'s number. This phone\'s own number isn\'t used for texts, and its own texts aren\'t copied. On the main phone, turn on \"Send my Matrix replies as texts\". Group texts and pictures stay in Element for now.</string>
+     <string name="sama_matrix_through_main_failed">Not sent: couldn\'t reach your homeserver to send it through your main phone. Try again.</string>
+diff --git a/app/src/test/kotlin/org/fossify/messages/helpers/SmsReactionsTest.kt b/app/src/test/kotlin/org/fossify/messages/helpers/SmsReactionsTest.kt
+new file mode 100644
+index 00000000..8b4c8231
+--- /dev/null
++++ b/app/src/test/kotlin/org/fossify/messages/helpers/SmsReactionsTest.kt
+@@ -0,0 +1,82 @@
++package org.fossify.messages.helpers
++
++import org.fossify.messages.helpers.SmsReactions.Item
++import org.fossify.messages.helpers.SmsReactions.Reaction
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class SmsReactionsTest {
++    @Test
++    fun readsIphoneReactions() {
++        assertEquals(Reaction("❤️", false, "see you soon"), SmsReactions.read("Loved “see you soon”"))
++        assertEquals(Reaction("😂", false, "lol"), SmsReactions.read("Laughed at “lol”"))
++        assertEquals(Reaction("❤️", true, "see you soon"), SmsReactions.read("Removed a heart from “see you soon”"))
++        assertEquals(Reaction("‼️", false, "x y"), SmsReactions.read("Emphasized \"x y\""))
++    }
++
++    @Test
++    fun readsAnyEmoji() {
++        assertEquals(Reaction("🎉", false, "we won"), SmsReactions.read("Reacted 🎉 to “we won”"))
++        assertEquals(Reaction("🎉", true, "we won"), SmsReactions.read("Removed 🎉 from “we won”"))
++        assertEquals(Reaction("👍🏽", false, "ok"), SmsReactions.read("Reacted 👍🏽 to “ok”"))
++    }
++
++    @Test
++    fun ordinaryTextsArent() {
++        assertNull(SmsReactions.read("I loved “the movie”, you?"))
++        assertNull(SmsReactions.read("Loved it"))
++        assertNull(SmsReactions.read("Reacted badly to “that”"))
++        assertNull(SmsReactions.read("“quoted”"))
++    }
++
++    @Test
++    fun writesThemLikeAnIphone() {
++        assertEquals("Loved “see you soon”", SmsReactions.write("❤️", "see you soon"))
++        assertEquals("Reacted 🎉 to “we won”", SmsReactions.write("🎉", "we won"))
++        assertEquals("Removed a like from “ok”", SmsReactions.write("👍", "ok", removed = true))
++        val long = SmsReactions.write("👍", "a".repeat(300))
++        assertTrue(long.length < 120 && long.endsWith("…”"))
++        // And reads back what it writes.
++        assertEquals("❤️", SmsReactions.read(SmsReactions.write("❤️", "hi there"))!!.emoji)
++    }
++
++    @Test
++    fun foldsReactionsOntoTheirMessage() {
++        val folded = SmsReactions.fold(listOf(
++            Item(1, "see you soon", mine = true),
++            Item(2, "Loved “see you soon”", mine = false),
++            Item(3, "ok", mine = false),
++            Item(4, "Liked “ok”", mine = true),
++            Item(5, "Reacted 😂 to “see you soon”", mine = false),   // replaces their heart
++        ))
++        assertEquals(setOf(2L, 4L, 5L), folded.hidden)
++        assertEquals(listOf("😂" to false), folded.on[1])
++        assertEquals(listOf("👍" to true), folded.on[3])
++    }
++
++    @Test
++    fun removingTakesItAway() {
++        val folded = SmsReactions.fold(listOf(
++            Item(1, "hi", mine = true),
++            Item(2, "Loved “hi”", mine = false),
++            Item(3, "Removed a heart from “hi”", mine = false),
++        ))
++        assertEquals(setOf(2L, 3L), folded.hidden)
++        assertNull(folded.on[1])
++    }
++
++    @Test
++    fun aLongMessageQuotedShortStillMatches() {
++        val body = "This is a fairly long message that the other phone cuts short"
++        val folded = SmsReactions.fold(listOf(Item(1, body, true), Item(2, "Liked “This is a fairly long mess…”", false)))
++        assertEquals(listOf("👍" to false), folded.on[1])
++    }
++
++    @Test
++    fun withoutItsMessageItStaysAText() {
++        val folded = SmsReactions.fold(listOf(Item(1, "something else", true), Item(2, "Loved “hi”", false)))
++        assertTrue(folded.hidden.isEmpty())
++    }
++}
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixInboxTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixInboxTest.kt
+index 76a33064..60d29a19 100644
+--- a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixInboxTest.kt
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixInboxTest.kt
+@@ -78,4 +78,25 @@ class MatrixInboxTest {
+             .put("m.new_content", JSONObject().put("body", "fixed")))
+         assertNull(MatrixInbox.text(sealed(), edit, number))
+     }
++
++    @Test
++    fun theirReactionComesInAsTheTextItWas() {
++        val reaction = JSONObject().put("type", "m.reaction").put("content", JSONObject()
++            .put("m.relates_to", JSONObject().put("rel_type", "m.annotation").put("event_id", "\$t").put("key", "❤️"))
++            .put(MatrixReplies.MARKER, JSONObject().put("direction", "incoming").put("address", number).put("text", "Loved “hi”").put("at", 7L)))
++        val text = MatrixInbox.text(sealed(), reaction, null)!!
++        assertTrue(text.incoming)
++        assertEquals("Loved “hi”", text.body)
++    }
++
++    @Test
++    fun yourReactionInElementBecomesTheText() {
++        val reaction = JSONObject().put("type", "m.reaction").put("content", JSONObject()
++            .put("m.relates_to", JSONObject().put("rel_type", "m.annotation").put("event_id", "\$t").put("key", "👍")))
++        assertNull(MatrixInbox.text(sealed(), reaction, number))                       // doesn't know the text
++        val text = MatrixInbox.text(sealed(), reaction, number) { if (it == "\$t") "see you" else null }!!
++        assertFalse(text.incoming)
++        assertEquals("Liked “see you”", text.body)
++        assertEquals("\$t" to "👍", MatrixReplies.reaction(sealed(), reaction))
++    }
+ }
+-- 
+2.56.1
+

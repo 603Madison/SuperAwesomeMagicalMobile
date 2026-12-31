@@ -1,0 +1,206 @@
+From c90e96697c85cbebac3754145f8b5ca2551c7293 Mon Sep 17 00:00:00 2001
+From: sama-build <sama-build@localhost>
+Date: Sun, 27 Dec 2026 17:23:38 -0500
+Subject: [PATCH 18/19] Calls on the other phone: closing it hangs up, and the
+ call is easy to find again
+
+Closing a flip phone during a call through the main phone didn't hang up, and
+the call was then hard to get back to. Now the call service, which runs for the
+whole call, hangs up when the phone reports its lid closed, or when the screen
+goes off while the call screen is showing (End, or the lid). A screen that only
+times out elsewhere doesn't end the call. Opening Main number or Messages during
+a call goes back to it.
+---
+ .../messages/activities/MainActivity.kt       |  5 +++
+ .../messages/bridge/BridgeCallActivity.kt     | 26 ++++++++++-
+ .../messages/bridge/BridgeDialActivity.kt     |  6 +++
+ .../fossify/messages/bridge/BridgeService.kt  | 45 +++++++++++++++++++
+ 4 files changed, 80 insertions(+), 2 deletions(-)
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+index d10fac74..7eed1efc 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/MainActivity.kt
+@@ -1,5 +1,6 @@
+ package org.fossify.messages.activities
+ 
++import org.fossify.messages.matrix.hasTouch
+ import android.annotation.SuppressLint
+ import android.app.role.RoleManager
+ import android.content.Intent
+@@ -112,6 +113,10 @@ class MainActivity : SimpleActivity() {
+         super.onResume()
+         // SuperAwesomeMagicalMobile (D83): does nothing unless Matrix replies are switched on.
+         org.fossify.messages.matrix.MatrixSyncService.update(this)
++        // On a phone with keys, a call through the main phone is hard to find again: opening Messages goes back to it.
++        if (org.fossify.messages.bridge.BridgeManager.shown != null && !hasTouch) {
++            startActivity(org.fossify.messages.bridge.BridgeCallActivity.intent(this))
++        }
+         updateMenuColors()
+         refreshMenuItems()
+ 
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt
+index 1d0e85f3..3ad1d84d 100644
+--- a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeCallActivity.kt
+@@ -69,8 +69,9 @@ class BridgeCallActivity : AppCompatActivity() {
+ 
+     private val screenOff = object : BroadcastReceiver() {
+         // This screen keeps the light on, so it only goes off if you press End or close the phone.
++        // While it rings that declines; once you talk, BridgeService watches, even off this screen.
+         override fun onReceive(context: Context, intent: Intent) {
+-            if (BridgeManager.shown != null) BridgeManager.hangUp()
++            if (BridgeManager.shown?.stage == Stage.RINGING) BridgeManager.hangUp()
+         }
+     }
+ 
+@@ -102,6 +103,17 @@ class BridgeCallActivity : AppCompatActivity() {
+         begin(intent)
+     }
+ 
++    override fun onStart() {
++        super.onStart()
++        onScreen = true
++    }
++
++    override fun onStop() {
++        onScreen = false
++        leftAt = SystemClock.elapsedRealtime()
++        super.onStop()
++    }
++
+     override fun onDestroy() {
+         BridgeManager.listeners -= listener
+         if (!touch) unregisterReceiver(screenOff)
+@@ -332,7 +344,8 @@ class BridgeCallActivity : AppCompatActivity() {
+                 if (event.repeatCount == 0 && call?.stage == Stage.RINGING) answer()
+                 true
+             }
+-            keyCode == KeyEvent.KEYCODE_ENDCALL -> {
++            // Some flip phones send one of these when closed.
++            keyCode == KeyEvent.KEYCODE_ENDCALL || (!touch && keyCode == KeyEvent.KEYCODE_SLEEP) -> {
+                 BridgeManager.hangUp()
+                 true
+             }
+@@ -358,6 +371,15 @@ class BridgeCallActivity : AppCompatActivity() {
+         const val ANSWER = "org.fossify.messages.bridge.ANSWER"
+         private const val NUMBER = "number"
+ 
++        @Volatile
++        private var onScreen = false
++
++        @Volatile
++        private var leftAt = 0L
++
++        /** Showing now, or until a moment ago: the screen going off also stops it. */
++        fun wasJustOnScreen() = onScreen || SystemClock.elapsedRealtime() - leftAt < 2_000
++
+         fun intent(context: Context): Intent = Intent(context, BridgeCallActivity::class.java)
+             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+ 
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt
+index 92d1b977..6bc184b1 100644
+--- a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeDialActivity.kt
+@@ -26,6 +26,12 @@ class BridgeDialActivity : AppCompatActivity() {
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
++        // During a call, this is where you'd look for it: go back to it.
++        if (BridgeManager.shown != null) {
++            startActivity(BridgeCallActivity.intent(this))
++            finish()
++            return
++        }
+         title = getString(R.string.sama_bridge_dial_title)
+         matchStatusBar()
+         val space = (resources.displayMetrics.density * 16).toInt()
+diff --git a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeService.kt b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeService.kt
+index bbbe733f..e7e2f1e7 100644
+--- a/app/src/main/kotlin/org/fossify/messages/bridge/BridgeService.kt
++++ b/app/src/main/kotlin/org/fossify/messages/bridge/BridgeService.kt
+@@ -6,8 +6,11 @@ import android.app.NotificationChannel
+ import android.app.NotificationManager
+ import android.app.PendingIntent
+ import android.app.Service
++import android.content.BroadcastReceiver
+ import android.content.Context
+ import android.content.Intent
++import android.content.IntentFilter
++import android.content.res.Configuration
+ import android.content.pm.ServiceInfo
+ import android.media.AudioAttributes
+ import android.media.AudioFocusRequest
+@@ -20,6 +23,7 @@ import androidx.core.app.NotificationCompat
+ import androidx.core.app.ServiceCompat
+ import androidx.core.content.ContextCompat
+ import org.fossify.messages.R
++import org.fossify.messages.matrix.hasTouch
+ 
+ class BridgeService : Service() {
+     private val audio by lazy { getSystemService(AudioManager::class.java) }
+@@ -33,6 +37,39 @@ class BridgeService : Service() {
+     private var tones: ToneGenerator? = null
+     private var talking = false
+ 
++    // Closing a flip phone ends the call, like its own phone app does. This service runs for the whole
++    // call, so it works even if you left the call screen. Two signs, because phones differ: the screen
++    // goes off, or the phone reports its lid (keys) as hidden.
++    private val keypad by lazy { !hasTouch || resources.configuration.keyboard == Configuration.KEYBOARD_12KEY }
++    private var lidClosed = false
++    private var watching = false
++    private val screenOff = object : BroadcastReceiver() {
++        // Only if the call screen was showing: it keeps the light on, so then it was End or the lid.
++        // Anywhere else the screen just timed out.
++        override fun onReceive(context: Context, intent: Intent) {
++            if (BridgeCallActivity.wasJustOnScreen()) closed("the screen went off on the call screen")
++        }
++    }
++
++    private fun closed(how: String) {
++        val call = BridgeManager.shown ?: return
++        if (call.stage == BridgeCore.Stage.RINGING) return
++        Log.i(TAG, "hanging up: $how")
++        BridgeManager.hangUp()
++    }
++
++    private fun isLidClosed(config: Configuration) =
++        config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_YES ||
++            config.navigationHidden == Configuration.NAVIGATIONHIDDEN_YES
++
++    override fun onConfigurationChanged(newConfig: Configuration) {
++        super.onConfigurationChanged(newConfig)
++        if (!watching) return
++        val now = isLidClosed(newConfig)
++        if (now && !lidClosed) closed("the lid closed")
++        lidClosed = now
++    }
++
+     override fun onBind(intent: Intent?): IBinder? = null
+ 
+     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+@@ -51,6 +88,12 @@ class BridgeService : Service() {
+             audio.mode = AudioManager.MODE_IN_COMMUNICATION
+             speaker(this, false)
+             BridgeManager.listeners += listener
++            if (keypad) {
++                watching = true
++                lidClosed = isLidClosed(resources.configuration)
++                registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
++                Log.i(TAG, "watching for the phone closing (lid closed now: $lidClosed)")
++            }
+         }
+         // BridgeCore works on another thread. Give the call a moment to begin.
+         android.os.Handler(mainLooper).postDelayed(listener, 3_000)
+@@ -78,6 +121,8 @@ class BridgeService : Service() {
+ 
+     override fun onDestroy() {
+         BridgeManager.listeners -= listener
++        if (watching) unregisterReceiver(screenOff)
++        watching = false
+         quiet()
+         if (talking) {
+             speaker(this, false)
+-- 
+2.56.1
+
