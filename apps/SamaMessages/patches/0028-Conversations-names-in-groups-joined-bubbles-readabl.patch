@@ -1,4 +1,4 @@
-From 63fb3f2c2810018688b354d871a32f71144767ae Mon Sep 17 00:00:00 2001
+From 2b1a3380c6946c6faa47d6693206f77c6c8e8d98 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 31 Dec 2026 14:17:52 -0500
 Subject: [PATCH] Conversations: names in groups, joined bubbles, readable
@@ -8,12 +8,12 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
 ---
  app/build.gradle.kts                          |   2 +
  app/src/main/assets/fonts/Lexend-VF.ttf       | Bin 0 -> 175756 bytes
- app/src/main/assets/licenses/lexend.txt       |  93 ++++++++++++++
+ app/src/main/assets/licenses/lexend.txt       |  93 +++++++++++++
  .../main/kotlin/org/fossify/messages/App.kt   |   2 +
  .../messages/activities/ThreadActivity.kt     |  22 +++-
- .../messages/adapters/ThreadAdapter.kt        |  95 ++++++++++----
+ .../messages/adapters/ThreadAdapter.kt        |  95 +++++++++++---
  .../org/fossify/messages/helpers/Config.kt    |   3 +-
- .../org/fossify/messages/helpers/Look.kt      | 119 ++++++++++++++++++
+ .../org/fossify/messages/helpers/Look.kt      | 124 ++++++++++++++++++
  .../fossify/messages/models/ThreadItems.kt    |   2 +-
  .../fossify/messages/views/BubbleTextView.kt  |  27 ++++
  .../res/drawable/item_received_background.xml |  13 --
@@ -23,9 +23,9 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  .../layout_thread_send_message_holder.xml     |   9 +-
  app/src/main/res/values/strings.xml           |   4 +
  app/src/main/res/values/styles.xml            |   8 ++
- .../org/fossify/messages/helpers/LookTest.kt  |  28 +++++
+ .../org/fossify/messages/helpers/LookTest.kt  |  28 ++++
  gradle/libs.versions.toml                     |   2 +-
- 19 files changed, 418 insertions(+), 52 deletions(-)
+ 19 files changed, 423 insertions(+), 52 deletions(-)
  create mode 100644 app/src/main/assets/fonts/Lexend-VF.ttf
  create mode 100644 app/src/main/assets/licenses/lexend.txt
  create mode 100644 app/src/main/kotlin/org/fossify/messages/helpers/Look.kt
@@ -2294,10 +2294,10 @@ index fd33992c..0b3292d5 100644
  
 diff --git a/app/src/main/kotlin/org/fossify/messages/helpers/Look.kt b/app/src/main/kotlin/org/fossify/messages/helpers/Look.kt
 new file mode 100644
-index 00000000..52e7d8ae
+index 00000000..62fd95df
 --- /dev/null
 +++ b/app/src/main/kotlin/org/fossify/messages/helpers/Look.kt
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,124 @@
 +package org.fossify.messages.helpers
 +
 +import android.content.Context
@@ -2408,13 +2408,18 @@ index 00000000..52e7d8ae
 +
 +    private fun opaque(color: Int) = ColorUtils.setAlphaComponent(color, 255)
 +
++    /** Changes only how light it is, so the colour itself stays lively. */
 +    private fun shift(color: Int, towards: Int, contrast: (Int) -> Double): Int {
-+        val start = opaque(color)
-+        for (step in 0..20) {
-+            val c = ColorUtils.blendARGB(start, towards, step * 0.05f)
-+            if (contrast(c) >= READABLE) return c
++        val hsl = FloatArray(3)
++        ColorUtils.colorToHSL(opaque(color), hsl)
++        val step = if (towards == Color.WHITE) 0.02f else -0.02f
++        var c = opaque(color)
++        while (contrast(c) < READABLE) {
++            hsl[2] += step
++            if (hsl[2] <= 0f || hsl[2] >= 1f) return towards
++            c = ColorUtils.HSLToColor(hsl)
 +        }
-+        return towards
++        return c
 +    }
 +}
 diff --git a/app/src/main/kotlin/org/fossify/messages/models/ThreadItems.kt b/app/src/main/kotlin/org/fossify/messages/models/ThreadItems.kt
