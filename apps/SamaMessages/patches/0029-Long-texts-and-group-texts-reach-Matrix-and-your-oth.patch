@@ -1,4 +1,4 @@
-From 1a63815fe59aacc7f65ac5ebf5716f1463d6a15f Mon Sep 17 00:00:00 2001
+From d36dff4ae67d5a81b5ca1200c8eed8a0478c0ba2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 31 Dec 2026 19:32:15 -0500
 Subject: [PATCH] Long texts and group texts reach Matrix and your other phone
@@ -14,10 +14,14 @@ and a copy too big for one Matrix message becomes several.
 Your other phone: group texts go in its inbox with who wrote them, and what
 you type in a group goes out through your main phone to everyone in it.
 
+A received MMS now shows in the list of conversations right away; the preview
+kept the message before it until you opened the conversation.
+
 No italics on the empty start screen.
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
 ---
+ .../messages/activities/ThreadActivity.kt     |  2 +
  .../fossify/messages/extensions/Context.kt    |  9 ++-
  .../org/fossify/messages/helpers/Constants.kt |  3 +-
  .../fossify/messages/matrix/MatrixCopies.kt   | 34 +++++++++
@@ -28,14 +32,27 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  .../org/fossify/messages/matrix/MatrixMms.kt  |  7 +-
  .../fossify/messages/messaging/Messaging.kt   |  4 +-
  .../messages/messaging/MessagingUtils.kt      | 17 +++++
- .../fossify/messages/receivers/MmsReceiver.kt | 28 ++++++-
+ .../fossify/messages/receivers/MmsReceiver.kt | 31 +++++++-
  app/src/main/res/layout/activity_main.xml     |  7 +-
  app/src/main/res/values/strings.xml           |  4 +-
  .../messages/matrix/MatrixCopiesTest.kt       | 20 +++++
  .../messages/matrix/MatrixInboxTest.kt        | 18 +++++
- 15 files changed, 224 insertions(+), 23 deletions(-)
+ 16 files changed, 229 insertions(+), 23 deletions(-)
  create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixGroups.kt
 
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+index 7982d130..cf05489f 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+@@ -1760,6 +1760,8 @@ class ThreadActivity : SimpleActivity() {
+ 
+     private fun confirmGroupMessageSendIfNeeded(): Boolean {
+         if (config.isGroupMessageMmsPreferenceResolved ||
++            // SuperAwesomeMagicalMobile: your main phone sends it, so its setting counts, not this one's.
++            org.fossify.messages.matrix.MatrixManager.showsTexts(this) ||
+             participants.getAddresses().distinct().size < 2
+         ) {
+             return false
 diff --git a/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt b/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
 index 6e56e37f..fa6d077a 100644
 --- a/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
@@ -364,7 +381,7 @@ index 5986f729..949c6da3 100644
          val resolver = context.contentResolver
          val values = ContentValues().apply {
 diff --git a/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt b/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt
-index 78c681fc..aede7ca8 100644
+index 78c681fc..d85bc21b 100644
 --- a/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt
 +++ b/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt
 @@ -2,6 +2,8 @@ package org.fossify.messages.receivers
@@ -376,7 +393,14 @@ index 78c681fc..aede7ca8 100644
  import com.bumptech.glide.Glide
  import com.klinker.android.send_message.MmsReceivedReceiver
  import org.fossify.commons.extensions.baseConfig
-@@ -23,6 +25,7 @@ import org.fossify.messages.extensions.updateConversationArchivedStatus
+@@ -17,12 +19,14 @@ import org.fossify.messages.extensions.getMMS
+ import org.fossify.messages.extensions.getLatestMMS
+ import org.fossify.messages.extensions.getNameFromAddress
+ import org.fossify.messages.extensions.insertOrUpdateConversation
++import org.fossify.messages.extensions.messagesDB
+ import org.fossify.messages.extensions.shouldUnarchive
+ import org.fossify.messages.extensions.showReceivedMessageNotification
+ import org.fossify.messages.extensions.updateConversationArchivedStatus
  import org.fossify.messages.helpers.ReceiverUtils.isMessageFilteredOut
  import org.fossify.messages.helpers.refreshConversations
  import org.fossify.messages.helpers.refreshMessages
@@ -384,7 +408,7 @@ index 78c681fc..aede7ca8 100644
  import org.fossify.messages.matrix.MatrixMms
  import org.fossify.messages.models.Message
  
-@@ -67,7 +70,8 @@ class MmsReceiver : MmsReceivedReceiver() {
+@@ -67,7 +71,8 @@ class MmsReceiver : MmsReceivedReceiver() {
          context: Context,
          mms: Message,
          size: Int,
@@ -394,7 +418,7 @@ index 78c681fc..aede7ca8 100644
      ) {
          val glideBitmap = try {
              Glide.with(context)
-@@ -85,7 +89,7 @@ class MmsReceiver : MmsReceivedReceiver() {
+@@ -85,7 +90,7 @@ class MmsReceiver : MmsReceivedReceiver() {
              context.getNameFromAddress(address, it)
          }
  
@@ -403,7 +427,15 @@ index 78c681fc..aede7ca8 100644
              messageId = mms.id,
              isMms = true,
              address = address,
-@@ -103,4 +107,24 @@ class MmsReceiver : MmsReceivedReceiver() {
+@@ -97,10 +102,32 @@ class MmsReceiver : MmsReceivedReceiver() {
+ 
+         val conversation = context.getConversations(mms.threadId).firstOrNull() ?: return
+         runCatching { context.insertOrUpdateConversation(conversation) }
++        // SuperAwesomeMagicalMobile: the list takes its preview from here, and kept showing the message before this one.
++        runCatching { context.messagesDB.insertOrUpdate(mms) }
+         if (context.shouldUnarchive()) {
+             context.updateConversationArchivedStatus(mms.threadId, false)
+         }
          refreshMessages()
          refreshConversations()
      }

@@ -1012,4 +1012,5 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **The bug:** anything you *sent* as MMS was never copied to Matrix. That covers long texts, pictures and group texts. Received ones were.
 - **Long texts** stay whole. Before, an MMS text was cut at 5,000 characters.
 - **Group texts on the other phone:** they arrive there with who wrote them, and answers go out from the main number to the whole group.
+- **Also fixed:** after a received MMS, the list of conversations kept showing the message before it.
 - **Not yet:** pictures on the other phone. They stay in Element.
