@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# build/publish-fdroid: one F-Droid repo with all our apps, for ordinary phones and flip phones (D122).
+#
+#   build/publish-fdroid            collect the apps, sign the list, publish if anything changed
+#   build/publish-fdroid --build    everything except publishing (look at $SAMA_ROOT/fdroid/site)
+#   build/publish-fdroid --install  check once a day by itself (systemd timer)
+#
+# The apps come from fdroid/apps.json, unchanged: they keep their developers' signatures.
+#   - From our other F-Droid repos: the signed list must match the pinned fingerprint, and each APK
+#     must match the list (build/flip-fetch does this).
+#   - From GitHub releases: each APK must be signed with the pinned certificate.
+#   - The flip phone apps: from $SAMA_ROOT/fdroid/flip. Put them there with --flip once they've been
+#     tried on the phone, so a test build in prebuilt-flip never gets published by itself:
+#       build/publish-fdroid --flip
+# The list is signed with the repo's own key ($SAMA_ROOT/fdroid-key, made on the first run).
+# BACK IT UP: with another key, everyone has to add the repo again.
+# Published to the gh-pages branch (one commit, so old APKs don't pile up).
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
+SAMA_ROOT="${SAMA_ROOT:-$HOME/projects/android}"
+SLUG="${FDROID_REPO:-603Madison/SuperAwesomeMagicalMobile}"
+CONFIG="$REPO_DIR/fdroid/apps.json"
+DIR="$SAMA_ROOT/fdroid"; KEY="$SAMA_ROOT/fdroid-key"; SDK="$SAMA_ROOT/aare-sdk"
+IMAGE="localhost/sama-fdroid:2.4.5"
+# F-Droid 2.0 can't read GitHub Pages directly (D59), so the address is our proxy's.
+ADDRESS="https://fdroid.603norton.org/${SLUG#*/}/repo"
+
+log() { echo "[$(date '+%F %T')] $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+mode="${1:-publish}"
+case "$mode" in
+  publish|--build) ;;
+  --flip)
+    [ -s "$SAMA_ROOT/prebuilt-flip/apps.txt" ] || die "no flip apps: run build/build-flip"
+    mkdir -p "$DIR/flip"
+    cp "$SAMA_ROOT"/prebuilt-flip/{SamaFlipHome,SamaFlipStore,SamaFlipWifi,SamaMessages}.apk "$DIR/flip/"
+    log "the flip apps in the next publish are now:"; grep '^Sama' "$SAMA_ROOT/prebuilt-flip/apps.txt" | cut -d' ' -f2,3
+    exit 0 ;;
+  --install)
+    units="$HOME/.config/systemd/user"; mkdir -p "$units"
+    cat >"$units/sama-fdroid.service" <<EOF
+[Unit]
+Description=SuperAwesomeMagical F-Droid repo (build/publish-fdroid)
+
+[Service]
+Type=oneshot
+ExecStart=$REPO_DIR/build/publish-fdroid
+Nice=10
+EOF
+    cat >"$units/sama-fdroid.timer" <<'EOF'
+[Unit]
+Description=Daily check for new versions of our apps for the F-Droid repo
+
+[Timer]
+OnCalendar=*-*-* 06:20
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl --user daemon-reload
+    systemctl --user enable --now sama-fdroid.timer
+    systemctl --user list-timers sama-fdroid.timer --no-pager
+    exit 0 ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
+esac
+
+exec 9>"$SAMA_ROOT/.fdroid.lock"; flock -n 9 || die "already running"
+podman image exists "$IMAGE" || podman build -q -t "$IMAGE" -f "$SCRIPT_DIR/fdroid/Containerfile" "$SCRIPT_DIR/fdroid"
+tool() { podman run --rm --network=none --security-opt label=disable --userns=keep-id -e HOME=/tmp -v "$DIR:/d" -v "$SDK:/sdk:ro" "$@"; }
+
+work="$DIR/work"; rm -rf "$work"; mkdir -p "$work/repo" "$work/metadata" "$DIR/flip"
+
+# ---------------------------------------------------------------- The apps
+log "collecting the apps"
+python3 -I - "$CONFIG" >"$work/repos.json" <<'PY'
+import json, sys, urllib.request
+cfg = json.load(open(sys.argv[1]))
+# Every app those repos have. flip-fetch checks the lists' signatures and each file afterwards.
+packages = []
+for r in cfg["repos"]:
+    with urllib.request.urlopen(r["address"] + "/index-v2.json", timeout=60) as f:
+        packages += sorted(json.load(f)["packages"])
+json.dump({"repos": cfg["repos"], "bundle": packages}, sys.stdout)
+PY
+"$SCRIPT_DIR/flip-fetch" "$work/repos.json" "$work/repo"
+
+n=$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["releases"]))' "$CONFIG")
+for i in $(seq 0 $((n - 1))); do
+  IFS=$'\t' read -r slug asset signer < <(python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1]))["releases"][int(sys.argv[2])]; print(r["repo"], r["asset"], r["signer"], sep="\t")' "$CONFIG" "$i")
+  rm -rf "$work/dl"; mkdir "$work/dl"
+  gh release download -R "$slug" -p "$asset" -D "$work/dl" || die "$slug: couldn't download the newest release"
+  f=("$work"/dl/*.apk); [ ${#f[@]} = 1 ] || die "$slug: expected one APK, got ${#f[@]}"
+  got=$(tool "$IMAGE" /sdk/build-tools/36.0.0/apksigner verify --print-certs "/d/work/dl/$(basename "${f[0]}")" 2>/dev/null \
+    | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+  [ "$got" = "$signer" ] || die "$slug: signed by '$got', not the pinned $signer"
+  mv "${f[0]}" "$work/repo/"; log "$(basename "${f[0]}"): verified"
+done
+rmdir "$work/dl" 2>/dev/null || rm -rf "$work/dl"
+for f in SamaFlipHome SamaFlipStore SamaFlipWifi SamaMessages; do
+  [ -s "$DIR/flip/$f.apk" ] || die "no $DIR/flip/$f.apk: run build/publish-fdroid --flip once the flip apps are tested"
+  cp "$DIR/flip/$f.apk" "$work/repo/"
+done
+
+# ---------------------------------------------------------------- Anything new?
+want=$( (cd "$work/repo" && sha256sum -- *.apk; sha256sum "$CONFIG" "$SCRIPT_DIR/publish-fdroid" "$REPO_DIR"/fdroid/site/* | cut -d' ' -f1) | sha256sum | cut -d' ' -f1)
+if [ "$mode" = publish ] && [ "$want" = "$(cat "$DIR/.published" 2>/dev/null)" ]; then log "nothing new; done"; exit 0; fi
+
+# ---------------------------------------------------------------- What the store shows
+python3 -I - "$CONFIG" "$SDK/build-tools/36.0.0/aapt2" "$work" <<'PY'
+import glob, json, os, re, subprocess, sys, urllib.request
+cfg, aapt2, work = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
+ours = "https://github.com/603Madison/SuperAwesomeMagicalMobile"
+def badging(f):
+    first = subprocess.run([aapt2, "dump", "badging", f], capture_output=True, text=True, check=True).stdout
+    return re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'", first).groups()
+known = {}   # package -> name, summary, description, license, source
+for r in cfg["repos"]:
+    with urllib.request.urlopen(r["address"] + "/index-v2.json", timeout=60) as f:
+        for pkg, p in json.load(f)["packages"].items():
+            m = p["metadata"]; en = lambda k: (m.get(k) or {}).get("en-US", "")
+            known[pkg] = (en("name"), en("summary"), en("description"), m.get("license", ""), m.get("sourceCode", ""))
+def one(pattern, x, source):
+    for f in glob.glob(os.path.join(work, "repo", pattern)):
+        known[badging(f)[0]] = (x["name"], x["summary"], x.get("description", x["summary"] + "."), x["license"], source)
+for x in cfg["releases"]: one(x["asset"], x, "https://github.com/" + x["repo"])
+for x in cfg["flip"]: one(x["file"], x, ours)
+for f in sorted(glob.glob(os.path.join(work, "repo", "*.apk"))):
+    pkg, code, version = badging(f)
+    name, summary, text, licence, source = known[pkg]
+    q = json.dumps   # JSON strings are valid YAML
+    with open(os.path.join(work, "metadata", pkg + ".yml"), "w") as out:
+        out.write(f"License: {licence}\nCategories:\n  - SuperAwesomeMagical\nAuthorName: 603Madison\n"
+                  f"SourceCode: {source}\nName: {q(name)}\nSummary: {q(summary[:80])}\nDescription: {q(text)}\n"
+                  f"CurrentVersion: {q(version)}\nCurrentVersionCode: {code}\n")
+    os.rename(f, os.path.join(work, "repo", f"{pkg}_{code}.apk"))
+    print(f"  {name} {version}")
+PY
+
+# ---------------------------------------------------------------- The signed list
+if [ ! -s "$KEY/repo.p12" ]; then
+  log "making the repo's signing key (first run): $KEY"
+  mkdir -p "$KEY"; chmod 700 "$KEY"
+  (umask 077; head -c 32 /dev/urandom | base64 | tr -d '/+=\n' >"$KEY/password")
+  podman run --rm --network=none --security-opt label=disable --userns=keep-id -v "$KEY:/k" "$IMAGE" \
+    keytool -genkeypair -keystore /k/repo.p12 -storetype PKCS12 -alias repo -keyalg RSA -keysize 4096 -validity 10000 \
+      -dname "CN=SuperAwesomeMagical F-Droid repo" -storepass:file /k/password >/dev/null 2>&1 || die "keytool failed"
+  chmod 600 "$KEY"/*
+fi
+cp "$REPO_DIR/fdroid/icon.png" "$work/icon.png"
+cat >"$work/config.yml" <<EOF
+repo_url: $ADDRESS
+repo_name: SuperAwesomeMagical
+repo_description: All SuperAwesomeMagical apps, for ordinary phones and flip phones. Each app is signed by its own project.
+repo_icon: icon.png
+archive_older: 0
+sdk_path: /sdk
+keystore: /k/repo.p12
+repo_keyalias: repo
+keystorepass: {env: FDROID_KEYSTORE_PASS}
+keypass: {env: FDROID_KEYSTORE_PASS}
+EOF
+chmod 600 "$work/config.yml"
+log "signing the list"
+FDROID_KEYSTORE_PASS=$(cat "$KEY/password") tool -e FDROID_KEYSTORE_PASS -v "$KEY:/k:ro" -w /d/work "$IMAGE" \
+  fdroid update --pretty >"$DIR/update.log" 2>&1 || { tail -30 "$DIR/update.log"; die "fdroid update failed"; }
+fp=$(podman run --rm --network=none --security-opt label=disable --userns=keep-id -v "$KEY:/k:ro" "$IMAGE" \
+  keytool -list -v -keystore /k/repo.p12 -storepass:file /k/password 2>/dev/null | sed -n 's/.*SHA256: //p' | head -1 | tr -d ': ')
+[[ $fp =~ ^[0-9A-F]{64}$ ]] || die "couldn't read the repo's fingerprint"
+
+# ---------------------------------------------------------------- The page
+site="$DIR/site"; rm -rf "$site"; mkdir -p "$site"
+cp -r "$work/repo" "$site/repo"; rm -rf "$site/repo/status"; touch "$site/.nojekyll"
+python3 -I - "$REPO_DIR/fdroid/site/index.html" "$site" "$ADDRESS" "$fp" "$CONFIG" <<'PY'
+import html, json, sys
+page, site, address, fp, cfg = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3], sys.argv[4], json.load(open(sys.argv[5]))
+index = json.load(open(site + "/repo/index-v2.json"))
+flip = {"org.superawesomemagical.flip.home", "org.superawesomemagical.flip.store", "org.superawesomemagical.flip.wifi",
+        "org.superawesomemagical.messages", "app.northvane.mini", "com.music.mini"}
+both = {x["name"] for x in cfg["flip"] if x.get("everywhere")}   # shown in both lists
+def cards(want):
+    out = []
+    for pkg, p in sorted(index["packages"].items(), key=lambda x: x[1]["metadata"]["name"]["en-US"].lower()):
+        if (pkg in flip) != want and p["metadata"]["name"]["en-US"] not in both: continue
+        v = max(p["versions"].values(), key=lambda x: x["manifest"]["versionCode"]); m = p["metadata"]
+        out.append('<li><b>{}</b> {}<br><span>{}</span><br><a href="repo{}">Download the APK</a> ({} MB)</li>'.format(
+            html.escape(m["name"]["en-US"]), html.escape(v["manifest"]["versionName"]),
+            html.escape((m.get("summary") or {}).get("en-US", "")), html.escape(v["file"]["name"]), max(1, v["file"]["size"] >> 20)))
+    return "\n".join(out)
+for k, v in {"@PHONE@": cards(False), "@FLIP@": cards(True), "@ADDRESS@": address,
+             "@ADDRESS_NO_SCHEME@": address.removeprefix("https://"), "@FINGERPRINT@": fp}.items():
+    page = page.replace(k, v)
+open(site + "/index.html", "w").write(page)
+PY
+log "$(ls "$site"/repo/*.apk | wc -l) apps, $(du -sm "$site" | cut -f1) MB, fingerprint $fp"
+[ "$mode" = publish ] || { log "built, not published: $site"; exit 0; }
+
+# ---------------------------------------------------------------- Publish
+git -C "$site" init -q -b gh-pages
+git -C "$site" add -A
+git -C "$site" -c user.name=sama-build -c user.email=sama-build@localhost commit -q -m "F-Droid repo, $(date -u +%F)"
+log "publishing (a few hundred MB)"
+git -C "$site" -c http.postBuffer=524288000 push -q --force "https://github.com/$SLUG.git" gh-pages || die "the push failed"
+rm -rf "$site/.git"
+echo "$want" >"$DIR/.published"
+log "published: https://$(tr 'A-Z' 'a-z' <<<"${SLUG%%/*}").github.io/${SLUG#*/}/"
