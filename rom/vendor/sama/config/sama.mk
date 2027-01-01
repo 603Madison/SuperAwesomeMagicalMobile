@@ -62,6 +62,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     SamaServers
 
+# Finding towns and ZIP codes by name (D109), for every app that uses Android's Geocoder. The list
+# is on the phone: no internet permission.
+PRODUCT_PACKAGES += \
+    SamaPlaces
+
 # Protection level (D89): Relaxed, Balanced or Hardened in one tap. In Settings > Security &
 # privacy > More security & privacy, and as a page of the setup wizard. No internet permission.
 PRODUCT_PACKAGES += \

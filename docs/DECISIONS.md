@@ -110,6 +110,8 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 | D106 | Speech to text on the phone itself, for the microphone buttons in apps and for our assistant (Parakeet, English) | 🏗 |
 | D107 | Quiet unknown callers: no ringing, a calm notification with "Reply with a text"; no AI, off by default | 🏗 |
 | D108 | Calls on both phones: the main phone carries calls for your other phone, over your own Matrix account | 🏗 |
+| D109 | Finding a town or ZIP code by name without Google: a list on the phone, for all apps | 🏗 |
+| D116 | Google in its own space: use Android's Private Space instead of building our own; fix the missing switch and the texts, and write a guide | 🏗 |
 
 ---
 
@@ -490,7 +492,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 ### D67: UI overhaul toward SuperAwesomeMagicalLinux ✅
 - **What (owner, 2026-11-28):** the phone should feel unique and like SuperAwesomeMagicalLinux. **Lock screen first**, then the shade and quick settings, home screen, and power/volume menus.
 - **Motion:** the owner chose **Linux's gentle overshoot** (500 ms, cubic-bezier 0.38, 1.21, 0.22, 1) over "no bounce"; reduce-motion scales it to 0.3×. This replaces the earlier "no bouncy animations" rule.
-- **Done so far:** the lock screen (two-tone clock, date line, greeting). Shade and menus (2026-11-29): the power button and Power off in red (Emergency stays the only filled red button, so they can't be confused), the shade's time and date in blue, and "You're all caught up" with a purple double tick in a soft circle. Lock screen (2026-12-02): "You're all caught up" with the tick under the date when there are no notifications (a keyguard slice row, so the notification list's layout, the always-on display and the PIN screen are untouched). The volume and brightness sliders already match (purple fill). Home screen (2026-12-02): themed (single-colour) icons are on until the person turns them off, in SAM green (the theme's secondary colour: green on a dark slate circle in dark mode), and a new **SAM greeting** widget (SAM Home app: "Good morning, Sam" with the name in purple, the date in blue, the next alarm; tap for alarms) sits where Google's search bar was on a new phone's first screen. Phones that update keep their layout; the widget is in the widget list under *SAM*. **Next:** the app drawer and dock styling.
+- **Done so far:** the lock screen (two-tone clock, date line, greeting). Shade and menus (2026-11-29): the power button and Power off in red (Emergency stays the only filled red button, so they can't be confused), the shade's time and date in blue, and "You're all caught up" with a purple double tick in a soft circle. Lock screen (2026-12-02): "You're all caught up" with the tick under the date when there are no notifications (a keyguard slice row, so the notification list's layout, the always-on display and the PIN screen are untouched). The volume and brightness sliders already match (purple fill). Home screen (2026-12-02): themed (single-colour) icons are on until the person turns them off, in SAM green (the theme's secondary colour: green on a dark slate circle in dark mode), and a new **SAM greeting** widget (SAM Home app: "Good morning, Sam" with the name in purple, the date in blue, the next alarm; tap for alarms) sits where Google's search bar was on a new phone's first screen. Phones that update keep their layout; the widget is in the widget list under *SAM*. Dock and app drawer (2026-12-26, compiles; not built or tested on the emulator yet): the dock icons sit on a rounded panel that matches the greeting card, and the drawer's search field (already a pill) has a purple icon with more room around it. The panel is only for phones with the dock at the bottom, and not when the dock has a search bar. One switch in *What's new* turns both off (D103).
 - **Design source:** the Linux shell's colour grammar (purple for names and active things, green for icons and fills, blue for the clock, red for power), Lexend Bold headings and Medium body text, and its signature pieces (greeting card, "You're all caught up", SAM shapes). Brand data is carried over; the Linux shell's GPL code is not copied.
 
 ### D68: Carrier name of your choosing ✅
@@ -853,6 +855,34 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Can be switched off (2026-12-26, compiles, not tested on the emulator yet):** at the bottom of What's new (D103). Settings patch 0050 and LineageParts patch 0004.
 - **How:** Settings patch 0038, and LineageParts patch 0003 for the extra pages. The texts are in `res/values/sama_explanations.xml`, and `res/xml/sama_explanations.xml` says which text goes with which setting. To add one, add a line to each.
 
+### D116: Google in its own space 🏗
+**TL;DR:** if you want Google's apps but away from everything else, put them in Android's Private Space. It already worked almost completely, so we don't build our own. We fixed what was missing and wrote a [guide](sandboxed-google-play.md#keep-google-in-its-own-space-d116).
+
+- **What already worked** (emulator, 2026-12-26, real Play services and a small test app): Google is invisible to the main side, stops when the space locks with the phone, and is gone when you delete the space. The per-app switch (D76) and the location reroute work in there too.
+- **What we fixed:**
+  - App info didn't show "Allow Google Play services" for apps in the space, because it looked for Google on the main side.
+  - The Sandboxed Google Play page said Google wasn't on the phone, even when it was in the space. It now talks about this side only, and has a button to the Security settings.
+  - Android's setup screen for the space told people to make a Google account. Ours says you don't need one.
+- **The lock setting stays Android's default:** the space locks with the phone. That's the most private choice, but apps in there get no messages while it's locked. The guide says how to change it.
+- **Still about Google accounts:** the setup's "learn more" link opens Google's help page, and one leftover message ("Sign in to an account to use with your private space") wasn't changed. The new texts are English only.
+- **Not decided here:** where Google's apps come from. For now you install them from a computer.
+- **Not tested yet:** the Play Store, signing in, real apps, a real phone, and the new setup wording on screen. Needs a full build.
+- **How:** Settings patch 0049 and GmsCompat patch 0006.
+
+### D109: Finding places without Google 🏗
+**TL;DR:** type a town or a ZIP code in an app and it's found. The list is on the phone, so nobody sees what you look for. Street addresses don't work yet.
+
+- **The gap:** Android has a place search for apps, but a Google app does the work. Without Google it found nothing, for example in the weather app.
+- **What (2026-12-26, tried on the emulator with the real weather app; not yet: a full build, a real phone):** a small app, SAM Places, answers instead. Apps don't need changes.
+- **What it finds:** towns with 1,000 or more people in the US and Canada, and 5,000 or more elsewhere. US ZIP codes, and the first half of Canadian postal codes. "Concord NH", "Paris, France" and "München" all work.
+- **The other way round:** apps can ask which town a spot is in. The ZIP code it gives is the nearest one, so it can be wrong near a border.
+- **Private:** SAM Places has no internet permission, or any other. Nothing you type is saved or logged.
+- **It doesn't guess.** For a street address it finds nothing, instead of the middle of the town.
+- **What it costs:** about 9 MB of storage and 15 MB of memory while it's in use. An answer took up to 0.03 seconds on the emulator, and the very first one 1.3 seconds.
+- **The list** comes from GeoNames (CC BY 4.0, credited in `NOTICE` and on the phone). It only changes with a system update.
+- **⏳ Open question for the owner:** street addresses. A list of all addresses is too big for this. A server could do it, but it would see every address you look for. Options: leave it out (as now), your own server (Nominatim or Photon), or a public one. Map apps like Organic Maps search addresses by themselves, in the maps you download.
+- **How:** `SamaPlaces` (`PlaceBook.kt` does the searching, with unit tests). `build/places-data` makes the list.
+
 ### D108: Calls on both phones 🏗
 **TL;DR:** a call to your main phone also rings on your other phone. Calls you make on the other phone come from the main phone's number. Off until you turn it on.
 
@@ -924,6 +954,7 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Never put off:** fixes and security updates.
 - **First two:** the next event or reminder on the lock screen (D97), and the weather there (D102).
 - **Third (2026-12-26, compiles, not tested on the emulator yet):** the question mark on settings pages (D99). No other page has this switch, so What's new always shows it.
+- **Fourth (2026-12-26, compiles, not tested on the emulator yet):** the dock panel and purple search icon on the home screen (D67). Also only in What's new.
 - **Rule:** **a change people see without asking for it needs a Settings.Secure switch and a line in `LookChanges.kt`.** Without that it can't be put off. Changes LineageOS or Android make themselves aren't covered.
 - **How:** SAM Home: `LookPlan.kt` decides (with unit tests), `LookChanges.kt` holds the list, `WhatsNewActivity.kt` shows the switches.
 
@@ -995,3 +1026,22 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Signatures stay the same.** Every app keeps its own project's signature, and it's checked before publishing. So updates install over copies you already have.
 - **How:** `build/publish-fdroid` on the build machine. The repo's key is in `$SAMA_ROOT/fdroid-key`: **back it up.** The flip apps only go in after `--flip`, once they've been tried on the phone.
 - **Address:** through our proxy, because F-Droid 2.0 can't read GitHub's pages directly (D59).
+
+### D127: A nicer conversation screen in SAM Messages 🏗
+- **Owner (2026-12-31):** the app "looks weird", and in a group chat it should show who wrote each message.
+- **Groups:** the name above someone's first message, their photo beside the last one. The top says how many people are in it.
+- **Bubbles:** messages one person sends in a row sit together. A bubble is only as wide as its text.
+- **Colours:** your app colour, made deeper until the text on it passes WCAG AA (4.5:1). Received messages get a soft tint instead of grey.
+- **Less clutter:** no photo in one-to-one chats. The SIM number shows only where it changes. Times read "2:13 PM", "Yesterday, 6:01 PM", "Monday, 6:01 PM".
+- **Lexend** on phones without our system. On our own system it follows the phone's font setting. A font picked in the app's settings still wins.
+- **Group texts go to the whole group by default.** Before, the default was a separate text to each person. The app still asks once before the first one.
+- **How a text is sent:** the send button always says SMS or MMS. The extra line above the box now shows only for MMS.
+- **How:** Messages patch 0028 (sama16), Commons patch 0006. GitHub Actions compiles both and runs the tests (`.github/workflows/messages.yml`).
+
+### D128: Long texts and group texts on every device 🏗
+- **Owner (2026-12-31):** a long text that went out as MMS reached neither Element nor the flip phone.
+- **The bug:** anything you *sent* as MMS was never copied to Matrix. That covers long texts, pictures and group texts. Received ones were.
+- **Long texts** stay whole. Before, an MMS text was cut at 5,000 characters.
+- **Group texts on the other phone:** they arrive there with who wrote them, and answers go out from the main number to the whole group.
+- **Also fixed:** after a received MMS, the list of conversations kept showing the message before it.
+- **Not yet:** pictures on the other phone. They stay in Element.

@@ -24,6 +24,8 @@ object LookChanges {
         Change("lock-screen-weather", R.string.look_change_weather, WeatherGlance.SETTING),
         // Read by SettingExplanations.java in Settings and LineageParts (D99).
         Change("explain-button", R.string.look_change_explain, "sama_explain_button", onlyHere = true),
+        // Read by the home screen app, Launcher3 (D67).
+        Change("home-look", R.string.look_change_home, "sama_home_look", onlyHere = true),
     )
 
     private const val KEY_KNOWN = "looks_known"

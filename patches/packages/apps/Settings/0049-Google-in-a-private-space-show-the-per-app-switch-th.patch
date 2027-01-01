@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 15:16:01 -0500
+Subject: [PATCH] Google in a private space: show the per-app switch there,
+ clearer setup (D116)
+
+- App info looks for Play services on the app's own side of the phone, so
+  "Allow Google Play services" also shows for apps in the private space.
+- Private Space setup no longer tells people to make a Google account.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Change-Id: I002265b852aae8ab214fdc72230fa60ed80c5780
+
+diff --git a/res/layout/private_space_education_screen.xml b/res/layout/private_space_education_screen.xml
+index 782ace48a1..632abf14c9 100644
+--- a/res/layout/private_space_education_screen.xml
++++ b/res/layout/private_space_education_screen.xml
+@@ -22,7 +22,7 @@
+     android:layout_height="match_parent"
+     android:filterTouchesWhenObscured="true"
+     app:sucHeaderText="@string/private_space_setup_title"
+-    app:sudDescriptionText="@string/private_space_hide_apps_summary"
++    app:sudDescriptionText="@string/sama_private_space_summary"
+     android:icon="@drawable/ic_private_space_icon">
+     <LinearLayout
+         android:id="@+id/sud_layout_icon_container"
+@@ -50,7 +50,7 @@
+             <TextView
+                 style="@style/PrivateSpaceBulletPointTextFontStyle"
+                 android:layout_toEndOf="@+id/lockIcon"
+-                android:text="@string/private_space_separate_account_text"/>
++                android:text="@string/sama_private_space_google_text"/>
+         </RelativeLayout>
+         <RelativeLayout
+             style="@style/PrivateSpaceSetupBulletPointLayoutStyle">
+diff --git a/res/values/sama_strings.xml b/res/values/sama_strings.xml
+index 607d1635dd..aaa55fdc61 100644
+--- a/res/values/sama_strings.xml
++++ b/res/values/sama_strings.xml
+@@ -147,6 +147,9 @@
+     <string name="sama_hide_from_apps_title">Hide developer options from apps</string>
+     <string name="sama_hide_from_apps_summary">Pick apps that shouldn\'t see that developer mode is on</string>
+     <string name="sama_hide_from_apps_footer">Apps you turn on here are told that developer options, USB debugging and wireless debugging are off. They also receive your location without the \"mock\" flag when you use Android\'s built-in mock location. Useful for apps that refuse to run or nag when they notice developer mode. Everything else still sees the truth, and determined apps have other ways to tell.</string>
++    <!-- Private Space setup (D116): no Google account needed; it's also the "Google box". -->
++    <string name="sama_private_space_summary">A separate space for apps you want to hide or lock. You don\'t need a Google account.</string>
++    <string name="sama_private_space_google_text"><b>Keep Google apart, if you use it</b>\nGoogle\'s apps can live only in here. Apps outside the space can\'t see them, and they stop when you lock the space</string>
+     <!-- D76: App info > Allow Google Play services (sandboxed Google Play per app) -->
+     <string name="sama_allow_google_play_title">Allow Google Play services</string>
+     <string name="sama_allow_google_play_summary">Off: this app can\'t see Google Play services or the Play Store, like on a phone without Google. Turn on only for apps that need it. Changing this restarts the app.</string>
+diff --git a/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java b/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java
+index 5adceef6e0..533a6a89b7 100644
+--- a/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java
++++ b/src/com/android/settings/applications/appinfo/SamaGooglePlayPreferenceController.java
+@@ -22,7 +22,8 @@ import com.android.settingslib.applications.ApplicationsState;
+ /**
+  * SuperAwesomeMagicalMobile (D76): App info > Allow Google Play services. Off by default; with it
+  * off, the app can't see Play services or the Play Store. Shown only once Play services is
+- * installed, and not for system apps or Google's own apps. Changing it restarts the app.
++ * installed on the app's side of the phone (main or Private Space, D116), and not for system apps
++ * or Google's own apps. Changing it restarts the app.
+  */
+ public class SamaGooglePlayPreferenceController extends AppInfoPreferenceControllerBase
+         implements Preference.OnPreferenceChangeListener {
+@@ -44,16 +45,16 @@ public class SamaGooglePlayPreferenceController extends AppInfoPreferenceControl
+     public int getAvailabilityStatus() {
+         ApplicationInfo ai = appInfo();
+         if (ai == null || ai.isSystemApp() || ai.ext().getPackageId() != PackageId.UNKNOWN
+-                || !isPlayServicesInstalled()) {
++                || !isPlayServicesInstalled(UserHandle.getUserId(ai.uid))) {
+             return CONDITIONALLY_UNAVAILABLE;
+         }
+         return AVAILABLE;
+     }
+ 
+-    private boolean isPlayServicesInstalled() {
++    private boolean isPlayServicesInstalled(int userId) {
+         try {
+-            ApplicationInfo gms = mContext.getPackageManager().getApplicationInfo(
+-                    PackageId.GMS_CORE_NAME, PackageManager.ApplicationInfoFlags.of(0));
++            ApplicationInfo gms = mContext.getPackageManager().getApplicationInfoAsUser(
++                    PackageId.GMS_CORE_NAME, PackageManager.ApplicationInfoFlags.of(0), userId);
+             return gms.ext().getPackageId() == PackageId.GMS_CORE;
+         } catch (PackageManager.NameNotFoundException e) {
+             return false;
+diff --git a/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt b/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt
+index 1333abb5f8..94fda74054 100644
+--- a/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt
++++ b/src/com/android/settings/spa/app/appinfo/SamaGooglePlaySwitchPreference.kt
+@@ -58,12 +58,15 @@ fun SamaGooglePlaySwitchPreference(app: ApplicationInfo) {
+     )
+ }
+ 
+-/** Shown once Play services is installed; not for system apps or Google's own apps. */
++/**
++ * Shown once Play services is installed on the app's side of the phone (main or Private Space,
++ * D116); not for system apps or Google's own apps.
++ */
+ fun isSamaGooglePlaySwitchAvailable(context: Context, app: ApplicationInfo): Boolean {
+     if (app.isSystemApp || app.ext().packageId != PackageId.UNKNOWN) return false
+     return try {
+-        val gms = context.packageManager.getApplicationInfo(
+-            PackageId.GMS_CORE_NAME, PackageManager.ApplicationInfoFlags.of(0))
++        val gms = context.packageManager.getApplicationInfoAsUser(
++            PackageId.GMS_CORE_NAME, PackageManager.ApplicationInfoFlags.of(0), UserHandle.getUserId(app.uid))
+         gms.ext().packageId == PackageId.GMS_CORE
+     } catch (e: PackageManager.NameNotFoundException) {
+         false

@@ -105,8 +105,10 @@ On a phone without a touchscreen, the QR code comes first.
 - **Never sent twice:** a reply is marked as handled before it's sent. If the phone dies at that exact moment, the reply is lost instead of doubled.
 - **No connection:** copies wait on the phone (up to 500) and go out by themselves later, also after a restart. One that is over two minutes late shows when the text really came.
 - **If a text fails,** a note appears in the room.
-- **Picture messages** (sama12, not built or tried yet): pictures, videos and other files from MMS are copied too. The phone encrypts each file before it uploads it.
+- **Long texts** (sama17): a long text often goes out as MMS. It is copied like any other. A very long one can arrive as two or three messages.
+- **Picture messages** (sama12): pictures, videos and other files from MMS are copied too. **Before sama17 this only worked for ones you received.** Ones you sent, and long or group texts you sent as MMS, were skipped. The phone encrypts each file before it uploads it.
 - **Group messages** (sama12): each group gets one room, and each message starts with the sender's name. **A reply typed there goes to the whole group.** If group messages are switched off in the app, everyone gets it separately.
+- **Group texts on your other phone** (sama17): they show up there with who wrote each one. What you type there goes to the whole group from your main number. Both phones need sama17. Pictures still stay in Element; the other phone shows 📎 and a name.
 - **A file that can't be copied** (too big for your server, or already deleted) becomes a short note, so the texts after it still arrive. The limit is what your server allows, and never more than 25 MB.
 - **If you leave a room** in Element, the next text makes a new one.
 - **If you reset your Matrix identity,** copying pauses and a notification asks you to verify again. Texts from the pause are copied after that.
@@ -134,7 +136,7 @@ Setting it up, the relay server, and what can go wrong: `docs/calls-on-both-phon
 
 ### Design rules
 
-- **The send channel is always visible:** "Sending as SMS" or "Sending via Matrix". **The app never switches channels silently.**
+- **The send channel is always visible:** the send button says SMS or MMS, and later Matrix (D127). **The app never switches channels silently.**
 - **The Matrix part stays completely off until you sign in,** so network-connected code only runs if you choose it.
 - **Push** (with stage 2) goes through UnifiedPush and your own ntfy server, tying into the homelab profile. It works for messages from other people, not for your own account's (D110).
 - Keep the sync backend pluggable, so XMPP can be added later (backlog).

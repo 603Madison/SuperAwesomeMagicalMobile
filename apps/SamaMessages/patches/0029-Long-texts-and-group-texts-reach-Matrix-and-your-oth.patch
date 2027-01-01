@@ -1,0 +1,569 @@
+From d36dff4ae67d5a81b5ca1200c8eed8a0478c0ba2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 19:32:15 -0500
+Subject: [PATCH] Long texts and group texts reach Matrix and your other phone
+
+A picture message, long text or group text you sent was never copied. The
+MMS library names the message by its place in the outbox, and it had already
+left the outbox when we looked it up. Look it up by its number instead, and
+write a log line if it still can't be found.
+
+Long texts: no longer cut at 5000 characters, all parts of an MMS are kept,
+and a copy too big for one Matrix message becomes several.
+
+Your other phone: group texts go in its inbox with who wrote them, and what
+you type in a group goes out through your main phone to everyone in it.
+
+A received MMS now shows in the list of conversations right away; the preview
+kept the message before it until you opened the conversation.
+
+No italics on the empty start screen.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../messages/activities/ThreadActivity.kt     |  2 +
+ .../fossify/messages/extensions/Context.kt    |  9 ++-
+ .../org/fossify/messages/helpers/Constants.kt |  3 +-
+ .../fossify/messages/matrix/MatrixCopies.kt   | 34 +++++++++
+ .../fossify/messages/matrix/MatrixFiles.kt    |  3 +
+ .../fossify/messages/matrix/MatrixGroups.kt   | 74 +++++++++++++++++++
+ .../fossify/messages/matrix/MatrixInbox.kt    |  4 +-
+ .../fossify/messages/matrix/MatrixManager.kt  | 15 ++--
+ .../org/fossify/messages/matrix/MatrixMms.kt  |  7 +-
+ .../fossify/messages/messaging/Messaging.kt   |  4 +-
+ .../messages/messaging/MessagingUtils.kt      | 17 +++++
+ .../fossify/messages/receivers/MmsReceiver.kt | 31 +++++++-
+ app/src/main/res/layout/activity_main.xml     |  7 +-
+ app/src/main/res/values/strings.xml           |  4 +-
+ .../messages/matrix/MatrixCopiesTest.kt       | 20 +++++
+ .../messages/matrix/MatrixInboxTest.kt        | 18 +++++
+ 16 files changed, 229 insertions(+), 23 deletions(-)
+ create mode 100644 app/src/main/kotlin/org/fossify/messages/matrix/MatrixGroups.kt
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+index 7982d130..cf05489f 100644
+--- a/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt
+@@ -1760,6 +1760,8 @@ class ThreadActivity : SimpleActivity() {
+ 
+     private fun confirmGroupMessageSendIfNeeded(): Boolean {
+         if (config.isGroupMessageMmsPreferenceResolved ||
++            // SuperAwesomeMagicalMobile: your main phone sends it, so its setting counts, not this one's.
++            org.fossify.messages.matrix.MatrixManager.showsTexts(this) ||
+             participants.getAddresses().distinct().size < 2
+         ) {
+             return false
+diff --git a/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt b/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
+index 6e56e37f..fa6d077a 100644
+--- a/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
++++ b/app/src/main/kotlin/org/fossify/messages/extensions/Context.kt
+@@ -517,10 +517,11 @@ fun Context.getMmsAttachment(id: Long): MessageAttachment {
+         val partId = cursor.getLongValue(Mms._ID)
+         val mimetype = cursor.getStringValue(Mms.Part.CONTENT_TYPE)
+         if (mimetype == "text/plain") {
+-            messageAttachment.text = cursor
+-                .getStringValue(Mms.Part.TEXT)
+-                ?.take(MAX_MESSAGE_LENGTH)
+-                .orEmpty()
++            // SuperAwesomeMagicalMobile: a long text can come in several parts. Keep them all.
++            messageAttachment.text = listOf(messageAttachment.text, cursor.getStringValue(Mms.Part.TEXT).orEmpty())
++                .filter { it.isNotEmpty() }
++                .joinToString("\n")
++                .take(MAX_MESSAGE_LENGTH)
+         } else if (mimetype.startsWith("image/") || mimetype.startsWith("video/")) {
+             val fileUri = Uri.withAppendedPath(uri, partId.toString())
+             messageAttachment.attachments.add(
+diff --git a/app/src/main/kotlin/org/fossify/messages/helpers/Constants.kt b/app/src/main/kotlin/org/fossify/messages/helpers/Constants.kt
+index 81a2bdff..4e1587be 100644
+--- a/app/src/main/kotlin/org/fossify/messages/helpers/Constants.kt
++++ b/app/src/main/kotlin/org/fossify/messages/helpers/Constants.kt
+@@ -88,7 +88,8 @@ const val FILE_SIZE_1_MB = 1_048_576L
+ const val FILE_SIZE_2_MB = 2_097_152L
+ 
+ const val MESSAGES_LIMIT = 50
+-const val MAX_MESSAGE_LENGTH = 5000
++// SuperAwesomeMagicalMobile: 5000 cut off long texts that went as MMS.
++const val MAX_MESSAGE_LENGTH = 30_000
+ 
+ // intent launch request codes
+ const val PICK_PHOTO_INTENT = 42
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
+index f362d59a..fcc196aa 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixCopies.kt
+@@ -29,6 +29,40 @@ internal data class MatrixCopy(
+     }
+ }
+ 
++/** Long texts. Matrix takes at most 64 KB per message, and a copy holds its text more than once. */
++internal object MatrixLong {
++    private const val PART = 18_000
++    private const val STYLED = 12_000
++
++    private fun bytes(text: String) = text.toByteArray().size
++
++    /** Whether there's room for the version with the name in bold, too. */
++    fun fitsStyled(text: String) = bytes(text) <= STYLED
++
++    /** [text] in pieces that each fit, cut between lines or words where possible. Nearly always one. */
++    fun split(text: String, limit: Int = PART): List<String> {
++        if (bytes(text) <= limit) return listOf(text)
++        val parts = ArrayList<String>()
++        var rest = text
++        while (bytes(rest) > limit) {
++            var end = 0
++            var size = 0
++            while (end < rest.length) {
++                val next = rest.codePointAt(end)
++                size += when { next < 0x80 -> 1; next < 0x800 -> 2; next < 0x10000 -> 3; else -> 4 }
++                if (size > limit) break
++                end += Character.charCount(next)
++            }
++            // Only look back a little, or a part could get very short.
++            val near = rest.substring(0, end)
++            val cut = listOf(near.lastIndexOf('\n'), near.lastIndexOf(' ')).firstOrNull { it > end / 2 } ?: end
++            parts += rest.substring(0, cut).trim()
++            rest = rest.substring(cut).trim()
++        }
++        return (parts + rest).filter { it.isNotEmpty() }
++    }
++}
++
+ /** The saved list. */
+ internal object MatrixCopies {
+     const val STATUS = "status"
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixFiles.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixFiles.kt
+index 4128a784..8e6906fd 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixFiles.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixFiles.kt
+@@ -96,6 +96,9 @@ internal object MatrixPeople {
+ 
+     fun numbers(key: String): List<String> = key.split(SEPARATOR).filter { it.isNotEmpty() }
+ 
++    /** Only numbers, so a text can go there. */
++    fun isNumbers(key: String) = numbers(key).let { all -> all.isNotEmpty() && all.all { one -> one.all { it.isDigit() || it == '+' } } }
++
+     fun isGroup(key: String) = SEPARATOR in key
+ 
+     /** Exactly the same people. [same] compares two numbers, which can be written differently. */
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixGroups.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixGroups.kt
+new file mode 100644
+index 00000000..9c43f6e4
+--- /dev/null
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixGroups.kt
+@@ -0,0 +1,74 @@
++// SuperAwesomeMagicalMobile: group texts from your main phone, in the other phone's own inbox
++// (MatrixInbox). Android keeps group texts as MMS, so these are written the way a received or sent
++// MMS would be. Nothing goes out from here, and the other phone's own number isn't used.
++package org.fossify.messages.matrix
++
++import android.content.ContentValues
++import android.content.Context
++import android.net.Uri
++import android.provider.Telephony.Mms
++import org.fossify.messages.extensions.getThreadId
++import java.io.IOException
++
++object MatrixGroups {
++    private const val RECEIVED = 132    // the kinds of MMS, as Android numbers them
++    private const val SENT = 128
++    private const val FROM = 137
++    private const val TO = 151
++    private const val UTF_8 = 106
++
++    /** Writes one group text down. [from] is who wrote it, empty for your own. [box] is one of Mms.MESSAGE_BOX_*. */
++    fun insert(context: Context, people: List<String>, from: String, body: String, at: Long, box: Int): Uri {
++        val resolver = context.contentResolver
++        val mine = from.isEmpty()
++        val thread = context.getThreadId(people.toSet())
++        if (thread == 0L) throw IOException("no conversation for this group")
++        val row = resolver.insert(Mms.CONTENT_URI, ContentValues().apply {
++            put(Mms.THREAD_ID, thread)
++            put(Mms.MESSAGE_BOX, box)
++            put(Mms.MESSAGE_TYPE, if (mine) SENT else RECEIVED)
++            put(Mms.DATE, at / 1000)
++            put(Mms.READ, if (mine) 1 else 0)
++            put(Mms.SEEN, if (mine) 1 else 0)
++            put(Mms.TEXT_ONLY, 1)
++            put(Mms.CONTENT_TYPE, "application/vnd.wap.multipart.related")
++        }) ?: throw IOException("couldn't save a group text")
++        // The answer's address can name a box; the message itself stays at its number.
++        val uri = plain(row)
++        try {
++            val id = uri.lastPathSegment
++            resolver.insert(Uri.withAppendedPath(uri, "part"), ContentValues().apply {
++                put(Mms.Part.MSG_ID, id)
++                put(Mms.Part.SEQ, 0)
++                put(Mms.Part.CONTENT_TYPE, "text/plain")
++                put(Mms.Part.CHARSET, UTF_8)
++                put(Mms.Part.CONTENT_ID, "<text>")
++                put(Mms.Part.TEXT, body)
++            }) ?: throw IOException("couldn't save the words of a group text")
++            fun person(address: String, role: Int) = resolver.insert(Uri.withAppendedPath(uri, "addr"), ContentValues().apply {
++                put(Mms.Addr.ADDRESS, address)
++                put(Mms.Addr.TYPE, role)
++                put(Mms.Addr.CHARSET, UTF_8)
++            })
++            if (mine) people.forEach { person(it, TO) } else person(from, FROM)
++        } catch (e: Exception) {
++            // Half a message would show as an empty bubble.
++            resolver.delete(uri, null, null)
++            throw e
++        }
++        return uri
++    }
++
++    /** Says whether a text you typed in a group went out. */
++    fun sent(context: Context, uri: Uri, ok: Boolean) {
++        val box = if (ok) Mms.MESSAGE_BOX_SENT else Mms.MESSAGE_BOX_FAILED
++        context.contentResolver.update(uri, ContentValues().apply { put(Mms.MESSAGE_BOX, box) }, null, null)
++    }
++
++    /**
++     * An MMS by its number alone. content://mms/outbox/7 only finds message 7 while it's in the
++     * outbox, so it finds nothing once the message has been sent.
++     */
++    fun plain(uri: Uri): Uri =
++        uri.lastPathSegment?.toLongOrNull()?.let { Uri.withAppendedPath(Mms.CONTENT_URI, it.toString()) } ?: uri
++}
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixInbox.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixInbox.kt
+index a72ede09..38600763 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixInbox.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixInbox.kt
+@@ -26,6 +26,8 @@ object MatrixInbox {
+         val body: String,
+         /** When it really came or went, by the main phone's clock. */
+         val at: Long,
++        /** Who wrote it, in a group. Empty for your own, and if the copy doesn't say. */
++        val from: String = "",
+     )
+ 
+     /**
+@@ -67,7 +69,7 @@ object MatrixInbox {
+             val body = if (type == "m.reaction" || content.optString("msgtype") == "m.text") plain else "📎 $plain".trim()
+             if (body.isEmpty()) return null
+             val at = marker.optLong("at", 0L).takeIf { it > 0 } ?: sentAt
+-            return Text(fingerprint, sealed.roomId, address, direction == "incoming", body, at)
++            return Text(fingerprint, sealed.roomId, address, direction == "incoming", body, at, marker.optString("from"))
+         }
+ 
+         if (content.optString("msgtype") != "m.text") return null
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+index b2786118..98ab0268 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixManager.kt
+@@ -292,7 +292,8 @@ object MatrixManager {
+         if (address.isBlank() || parts.isEmpty()) return
+         val app = context.applicationContext
+         val now = System.currentTimeMillis()
+-        val new = parts.map { (text, file) -> MatrixCopy("sama-${UUID.randomUUID()}", address, direction, text, now, file, from = from) }
++        val new = parts.flatMap { (text, file) -> if (file == null) MatrixLong.split(text).map { it to null } else listOf(text to file) }
++            .map { (text, file) -> MatrixCopy("sama-${UUID.randomUUID()}", address, direction, text, now, file, from = from) }
+         synchronized(syncLock) {
+             if (!keepsCopies(app)) return
+             saveCopies(app, copies(app) + new)
+@@ -378,7 +379,7 @@ object MatrixManager {
+                 .put("body", dated(labelled("${copy.text} ${context.getString(R.string.sama_matrix_file_not_copied, file.name)}".trim())))
+         } ?: JSONObject().put("msgtype", if (status) "m.notice" else "m.text").put("body", dated(labelled(copy.text))).apply {
+             // Element shows the name in bold.
+-            if (label != null) put("format", "org.matrix.custom.html").put("formatted_body",
++            if (label != null && MatrixLong.fitsStyled(copy.text)) put("format", "org.matrix.custom.html").put("formatted_body",
+                 dated("<b>${TextUtils.htmlEncode(label)}:</b> ${TextUtils.htmlEncode(copy.text).replace("\n", "<br>")}"))
+         }
+         val eventId = send(context, roomId, content.put(MatrixReplies.MARKER, marker), copy.id)
+@@ -607,18 +608,20 @@ object MatrixManager {
+         val text = MatrixInbox.text(sealed, clear, known) { textOf(app, it)?.optString("t") } ?: return
+         // So a reaction added in Element later can say which text it's on.
+         if (clear.optString("type") == "m.room.message") rememberText(app, sealed.event.optString("event_id").ifEmpty { null }, text.address, text.body)
+-        // Group texts and pictures need MMS on this phone. Not yet: they stay in Element.
+-        if (MatrixPeople.isGroup(text.address)) return
++        val group = MatrixPeople.isGroup(text.address)
++        // Guessing who said something in a group would be worse than leaving it in Element.
++        if (group && text.incoming && text.from.isEmpty()) return
+         if (!firstTime(app, text.fingerprint, session)) return
+         if (known == null) adoptRoom(app, text.address, text.roomId)
+         Log.i(TAG, "a text from your main phone (${if (text.incoming) "received" else "sent"}) goes in the inbox")
+-        org.fossify.messages.receivers.SmsReceiver.store(app, text.address, text.body, text.at, text.incoming)
++        if (group) org.fossify.messages.receivers.MmsReceiver.storeGroup(app, MatrixPeople.numbers(text.address), text.from, text.body, text.at, text.incoming)
++        else org.fossify.messages.receivers.SmsReceiver.store(app, text.address, text.body, text.at, text.incoming)
+     }
+ 
+     /** On your main phone: your other phone started a conversation in a room of its own. Use that room. */
+     private fun adopt(app: Context, roomId: String, clear: JSONObject): String? {
+         val address = clear.optJSONObject("content")?.optString(MatrixInbox.TO).orEmpty()
+-        if (address.isEmpty() || !address.all { it.isDigit() || it == '+' }) return null
++        if (!MatrixPeople.isNumbers(address)) return null
+         if (knownRoom(app, address) == null) adoptRoom(app, address, roomId)
+         return address
+     }
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt
+index c6aff1a9..7de9bb76 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixMms.kt
+@@ -29,7 +29,12 @@ object MatrixMms {
+     fun sent(context: Context, uri: Uri, ok: Boolean, typedInMatrix: Boolean) {
+         if (ok == typedInMatrix || !MatrixManager.isEnabled(context)) return
+         safely {
+-            val message = context.getMMS(uri) ?: return
++            // [uri] names the outbox, and by now the message isn't in there any more.
++            val message = context.getMMS(MatrixGroups.plain(uri))
++            if (message == null) {
++                Log.w(TAG, "couldn't find a sent picture message to copy")
++                return
++            }
+             if (ok) mirror(context, message, incoming = false) else MatrixManager.noteSendFailed(context, room(message))
+         }
+     }
+diff --git a/app/src/main/kotlin/org/fossify/messages/messaging/Messaging.kt b/app/src/main/kotlin/org/fossify/messages/messaging/Messaging.kt
+index 8833ab90..178332d4 100644
+--- a/app/src/main/kotlin/org/fossify/messages/messaging/Messaging.kt
++++ b/app/src/main/kotlin/org/fossify/messages/messaging/Messaging.kt
+@@ -44,10 +44,12 @@ fun Context.sendMessageCompat(
+     messageId: Long? = null
+ ) {
+     // SuperAwesomeMagicalMobile: on your other phone, texts go out from your main phone's number,
+-    // never from this phone's own. Group texts and pictures can't go that way yet, so they aren't sent.
++    // never from this phone's own. Pictures can't go that way yet, so they aren't sent.
+     if (org.fossify.messages.matrix.MatrixManager.showsTexts(this)) {
+         if (attachments.isEmpty() && addresses.size == 1) {
+             messagingUtils.sendThroughMainPhone(text, addresses.first(), messageId)
++        } else if (attachments.isEmpty() && addresses.isNotEmpty()) {
++            messagingUtils.sendGroupThroughMainPhone(text, addresses, messageId)
+         } else {
+             toast(R.string.sama_matrix_through_main_not_yet, LENGTH_LONG)
+         }
+diff --git a/app/src/main/kotlin/org/fossify/messages/messaging/MessagingUtils.kt b/app/src/main/kotlin/org/fossify/messages/messaging/MessagingUtils.kt
+index 5986f729..949c6da3 100644
+--- a/app/src/main/kotlin/org/fossify/messages/messaging/MessagingUtils.kt
++++ b/app/src/main/kotlin/org/fossify/messages/messaging/MessagingUtils.kt
+@@ -5,6 +5,7 @@ import android.content.ContentValues
+ import android.content.Context
+ import android.content.Intent
+ import android.net.Uri
++import android.provider.Telephony.Mms
+ import android.provider.Telephony.Sms
+ import android.telephony.SmsMessage
+ import android.widget.Toast
+@@ -13,12 +14,14 @@ import com.klinker.android.send_message.Settings
+ import com.klinker.android.send_message.Transaction
+ import org.fossify.commons.extensions.showErrorToast
+ import org.fossify.commons.extensions.toast
++import org.fossify.messages.extensions.deleteMessage
+ import org.fossify.messages.extensions.getThreadId
+ import org.fossify.messages.extensions.isPlainTextMimeType
+ import org.fossify.messages.extensions.messagesDB
+ import org.fossify.messages.helpers.refreshConversations
+ import org.fossify.messages.helpers.refreshMessages
+ import org.fossify.messages.extensions.smsSender
++import org.fossify.messages.matrix.MatrixGroups
+ import org.fossify.messages.matrix.MatrixManager
+ import org.fossify.messages.matrix.MatrixPeople
+ import org.fossify.messages.messaging.SmsException.Companion.ERROR_PERSISTING_MESSAGE
+@@ -145,6 +148,20 @@ class MessagingUtils(val context: Context) {
+         }
+     }
+ 
++    /** SuperAwesomeMagicalMobile: the same for a group. Your main phone sends it to everyone in it. */
++    fun sendGroupThroughMainPhone(text: String, addresses: List<String>, messageId: Long?) {
++        val uri = MatrixGroups.insert(context, addresses, "", text, System.currentTimeMillis(), Mms.MESSAGE_BOX_OUTBOX)
++        org.fossify.commons.helpers.ensureBackgroundThread {
++            val ok = MatrixManager.sendThroughMain(context, MatrixPeople.key(addresses), text)
++            MatrixGroups.sent(context, uri, ok)
++            // Trying again: this one takes the place of the one that failed.
++            if (messageId != null) context.deleteMessage(messageId, true)
++            refreshMessages()
++            refreshConversations()
++            if (!ok) context.toast(org.fossify.messages.R.string.sama_matrix_through_main_failed, Toast.LENGTH_LONG)
++        }
++    }
++
+     fun updateSmsMessageSendingStatus(messageUri: Uri?, type: Int) {
+         val resolver = context.contentResolver
+         val values = ContentValues().apply {
+diff --git a/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt b/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt
+index 78c681fc..d85bc21b 100644
+--- a/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt
++++ b/app/src/main/kotlin/org/fossify/messages/receivers/MmsReceiver.kt
+@@ -2,6 +2,8 @@ package org.fossify.messages.receivers
+ 
+ import android.content.Context
+ import android.net.Uri
++import android.provider.Telephony
++import android.util.Log
+ import com.bumptech.glide.Glide
+ import com.klinker.android.send_message.MmsReceivedReceiver
+ import org.fossify.commons.extensions.baseConfig
+@@ -17,12 +19,14 @@ import org.fossify.messages.extensions.getMMS
+ import org.fossify.messages.extensions.getLatestMMS
+ import org.fossify.messages.extensions.getNameFromAddress
+ import org.fossify.messages.extensions.insertOrUpdateConversation
++import org.fossify.messages.extensions.messagesDB
+ import org.fossify.messages.extensions.shouldUnarchive
+ import org.fossify.messages.extensions.showReceivedMessageNotification
+ import org.fossify.messages.extensions.updateConversationArchivedStatus
+ import org.fossify.messages.helpers.ReceiverUtils.isMessageFilteredOut
+ import org.fossify.messages.helpers.refreshConversations
+ import org.fossify.messages.helpers.refreshMessages
++import org.fossify.messages.matrix.MatrixGroups
+ import org.fossify.messages.matrix.MatrixMms
+ import org.fossify.messages.models.Message
+ 
+@@ -67,7 +71,8 @@ class MmsReceiver : MmsReceivedReceiver() {
+         context: Context,
+         mms: Message,
+         size: Int,
+-        address: String
++        address: String,
++        notify: Boolean = true,
+     ) {
+         val glideBitmap = try {
+             Glide.with(context)
+@@ -85,7 +90,7 @@ class MmsReceiver : MmsReceivedReceiver() {
+             context.getNameFromAddress(address, it)
+         }
+ 
+-        context.showReceivedMessageNotification(
++        if (notify) context.showReceivedMessageNotification(
+             messageId = mms.id,
+             isMms = true,
+             address = address,
+@@ -97,10 +102,32 @@ class MmsReceiver : MmsReceivedReceiver() {
+ 
+         val conversation = context.getConversations(mms.threadId).firstOrNull() ?: return
+         runCatching { context.insertOrUpdateConversation(conversation) }
++        // SuperAwesomeMagicalMobile: the list takes its preview from here, and kept showing the message before this one.
++        runCatching { context.messagesDB.insertOrUpdate(mms) }
+         if (context.shouldUnarchive()) {
+             context.updateConversationArchivedStatus(mms.threadId, false)
+         }
+         refreshMessages()
+         refreshConversations()
+     }
++
++    companion object {
++        /**
++         * SuperAwesomeMagicalMobile: puts a group text your main phone got or sent in this phone's
++         * inbox, as if it happened here (MatrixInbox). A received one notifies. Not on the main thread.
++         */
++        fun storeGroup(context: Context, people: List<String>, from: String, body: String, at: Long, incoming: Boolean) {
++            if (incoming && context.isNumberBlocked(from)) return
++            try {
++                val uri = MatrixGroups.insert(context, people, if (incoming) from else "", body, at,
++                    if (incoming) Telephony.Mms.MESSAGE_BOX_INBOX else Telephony.Mms.MESSAGE_BOX_SENT)
++                val mms = context.getMMS(uri) ?: return
++                val size = context.resources.getDimension(R.dimen.notification_large_icon_size).toInt()
++                MmsReceiver().handleMmsMessage(context, mms, size, from, notify = incoming)
++            } catch (e: Exception) {
++                // One text that can't be saved mustn't stop the ones after it. It's still in Element.
++                Log.w("SamaMatrix", "couldn't put a group text in the inbox", e)
++            }
++        }
++    }
+ }
+diff --git a/app/src/main/res/layout/activity_main.xml b/app/src/main/res/layout/activity_main.xml
+index f70ffdd2..ff1195a9 100644
+--- a/app/src/main/res/layout/activity_main.xml
++++ b/app/src/main/res/layout/activity_main.xml
+@@ -53,7 +53,6 @@
+                     android:paddingRight="@dimen/activity_margin"
+                     android:text="@string/no_conversations_found"
+                     android:textSize="@dimen/bigger_text_size"
+-                    android:textStyle="italic"
+                     android:visibility="gone" />
+ 
+                 <org.fossify.commons.views.MyTextView
+@@ -106,8 +105,7 @@
+                 android:paddingStart="@dimen/activity_margin"
+                 android:paddingEnd="@dimen/activity_margin"
+                 android:text="@string/no_items_found"
+-                android:textSize="@dimen/bigger_text_size"
+-                android:textStyle="italic" />
++                android:textSize="@dimen/bigger_text_size" />
+ 
+             <org.fossify.commons.views.MyTextView
+                 android:id="@+id/search_placeholder_2"
+@@ -122,8 +120,7 @@
+                 android:paddingEnd="@dimen/activity_margin"
+                 android:paddingBottom="@dimen/medium_margin"
+                 android:text="@string/type_2_characters"
+-                android:textSize="@dimen/bigger_text_size"
+-                android:textStyle="italic" />
++                android:textSize="@dimen/bigger_text_size" />
+ 
+             <org.fossify.commons.views.MyRecyclerView
+                 android:id="@+id/search_results_list"
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 71d15e13..c009955a 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -252,9 +252,9 @@
+     <string name="sama_reaction_you">You %1$s</string>
+     <string name="sama_reaction_remove">Remove my %1$s</string>
+     <string name="sama_matrix_show_texts">Texts from my main phone</string>
+-    <string name="sama_matrix_show_texts_about">For your other phone. Texts your main phone gets and sends show up here too, and what you type here goes out from the main phone\'s number. This phone\'s own number isn\'t used for texts, and its own texts aren\'t copied. On the main phone, turn on \"Send my Matrix replies as texts\". Group texts and pictures stay in Element for now.</string>
++    <string name="sama_matrix_show_texts_about">For your other phone. Texts your main phone gets and sends show up here too, and what you type here goes out from the main phone\'s number. This phone\'s own number isn\'t used for texts, and its own texts aren\'t copied. On the main phone, turn on \"Send my Matrix replies as texts\". Group texts show up here too. Pictures stay in Element for now; here you only see 📎 and a name.</string>
+     <string name="sama_matrix_through_main_failed">Not sent: couldn\'t reach your homeserver to send it through your main phone. Try again.</string>
+-    <string name="sama_matrix_through_main_not_yet">Group texts and pictures can\'t go out from your main phone\'s number yet. Not sent.</string>
++    <string name="sama_matrix_through_main_not_yet">Pictures can\'t go out from your main phone\'s number yet. Not sent.</string>
+     <string name="sama_matrix_late_copy">%1$s\n\n🕒 %2$s (copied late)</string>
+     <string name="sama_matrix_file_not_copied">📎 %1$s couldn\'t be copied. If you didn\'t delete it, it\'s still in SAM Messages on the phone.</string>
+     <string name="sama_matrix_note_late">⚠ Not sent: \"%1$s\" waited more than an hour because the phone was offline. Send it again if you still want to.</string>
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt
+index 6d649d02..4b63e410 100644
+--- a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixCopiesTest.kt
+@@ -35,4 +35,24 @@ class MatrixCopiesTest {
+         assertEquals(false, copy(0).copy(tries = 9).isHopeless(60_000))
+         assertEquals(true, copy(0).copy(tries = 5).isHopeless(later))
+     }
++
++    @Test fun `a normal text stays whole`() {
++        assertEquals(listOf("hi  there\n"), MatrixLong.split("hi  there\n"))
++        assertEquals(1, MatrixLong.split("word ".repeat(3000)).size)
++    }
++
++    @Test fun `a very long text is cut between words, and nothing gets lost`() {
++        val text = (1..9000).joinToString(" ") { "word$it" }
++        val parts = MatrixLong.split(text)
++        assertEquals(true, parts.size > 1)
++        assertEquals(true, parts.all { it.toByteArray().size <= 18_000 })
++        assertEquals(text, parts.joinToString(" "))
++    }
++
++    @Test fun `emoji aren't cut in half`() {
++        val text = "😄".repeat(50)
++        val parts = MatrixLong.split(text, 30)
++        assertEquals(text, parts.joinToString(""))
++        assertEquals(true, parts.all { it.length % 2 == 0 && it.toByteArray().size <= 30 })
++    }
+ }
+diff --git a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixInboxTest.kt b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixInboxTest.kt
+index 60d29a19..80a60606 100644
+--- a/app/src/test/kotlin/org/fossify/messages/matrix/MatrixInboxTest.kt
++++ b/app/src/test/kotlin/org/fossify/messages/matrix/MatrixInboxTest.kt
+@@ -99,4 +99,22 @@ class MatrixInboxTest {
+         assertEquals("Liked “see you”", text.body)
+         assertEquals("\$t" to "👍", MatrixReplies.reaction(sealed(), reaction))
+     }
++
++    @Test
++    fun aGroupTextSaysWhoWroteIt() {
++        val group = "+16035550142|+16035550143"
++        val copy = copy("incoming", "Pizza?", "Sam: Pizza?") { put("address", group).put("from", "+16035550143") }
++        val text = MatrixInbox.text(sealed(), copy, null)!!
++        assertEquals(group, text.address)
++        assertEquals("+16035550143", text.from)
++        assertEquals("Pizza?", text.body)
++    }
++
++    @Test
++    fun onlyNumbersCanBeTexted() {
++        assertTrue(MatrixPeople.isNumbers(number))
++        assertTrue(MatrixPeople.isNumbers("+16035550142|6035550143"))
++        assertFalse(MatrixPeople.isNumbers(""))
++        assertFalse(MatrixPeople.isNumbers("+16035550142|someone@example.org"))
++    }
+ }
+-- 
+2.56.1
+
