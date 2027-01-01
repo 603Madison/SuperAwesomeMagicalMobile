@@ -1,0 +1,63 @@
+From 512dc06b1499b664d3d1e3b20a12771e903ee58c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 15:59:34 -0500
+Subject: [PATCH] A main phone without our ROM says it can't share its calls
+
+It said "Looking for your main phone" forever, on the main phone itself.
+Also says to let only one phone send your Matrix replies.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../messages/matrix/MatrixSignInActivity.kt        | 14 ++++++++++----
+ app/src/main/res/values/strings.xml                |  3 ++-
+ 2 files changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+index a16d30f6..d083b218 100644
+--- a/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
++++ b/app/src/main/kotlin/org/fossify/messages/matrix/MatrixSignInActivity.kt
+@@ -213,10 +213,16 @@ class MatrixSignInActivity : AppCompatActivity() {
+         show(callsAbout, on)
+         calls.isEnabled = verified
+         calls.isChecked = MatrixManager.takesCalls(this)
+-        callsAbout.setText(if (!calls.isChecked) R.string.sama_bridge_about else when (BridgeManager.role) {
+-            BridgeManager.Role.MAIN -> R.string.sama_bridge_is_main
+-            BridgeManager.Role.OTHER -> R.string.sama_bridge_is_other
+-            else -> R.string.sama_bridge_is_alone
++        // The one that sends your texts is your main phone. Without our ROM it can't share its calls,
++        // and "looking for your main phone" would go on forever.
++        val cantShare = MatrixManager.sendsReplies(this) && !HostLink.exists(this)
++        val role = BridgeManager.role
++        callsAbout.setText(when {
++            calls.isChecked && role == BridgeManager.Role.MAIN -> R.string.sama_bridge_is_main
++            calls.isChecked && role == BridgeManager.Role.OTHER -> R.string.sama_bridge_is_other
++            cantShare -> R.string.sama_bridge_cant_share
++            calls.isChecked -> R.string.sama_bridge_is_alone
++            else -> R.string.sama_bridge_about
+         })
+         // Calls on the main phone has a switch of its own, because it's the one that hears them.
+         show(callsShare, on && calls.isChecked && BridgeManager.role == BridgeManager.Role.ALONE && HostLink.exists(this))
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index c009955a..fdccf86b 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -240,7 +240,7 @@
+     <string name="sama_matrix_verify_again_title">Verify this phone again</string>
+     <string name="sama_matrix_verify_again_text">Your Matrix identity changed, so copying texts is paused. Texts still work, and copies wait until you verify. If you didn\'t change it, check your account. Tap to verify again.</string>
+     <string name="sama_matrix_replies">Send my Matrix replies as texts</string>
+-    <string name="sama_matrix_replies_about">What you type in one of these rooms goes out as a normal text from this phone\'s number. Anyone who can use one of your verified devices could then send texts as you. This phone has to be on and online. A reply that waits more than an hour isn\'t sent; the room tells you.</string>
++    <string name="sama_matrix_replies_about">What you type in one of these rooms goes out as a normal text from this phone\'s number. Anyone who can use one of your verified devices could then send texts as you. This phone has to be on and online. A reply that waits more than an hour isn\'t sent; the room tells you. Turn this on on one phone only, the one with your number. Otherwise people can get a text twice.</string>
+     <string name="sama_matrix_replies_running">Watching for your Matrix replies</string>
+     <string name="sama_matrix_battery">Replies slow? Let it run in the background</string>
+     <string name="sama_matrix_alerts">Matrix problems</string>
+@@ -290,6 +290,7 @@
+     <string name="sama_bridge_is_main">This is your main phone. Its calls also ring on your other phone. For that, this phone has to be on and online.</string>
+     <string name="sama_bridge_is_other">Connected to your main phone. Its calls ring here too. To call from its number, open \"Main number\" in your apps.</string>
+     <string name="sama_bridge_is_alone">Looking for your main phone. On that phone, turn on this switch, and the one in Settings &gt; Connected devices &gt; Calls on both phones.</string>
++    <string name="sama_bridge_cant_share">This phone can\'t share its own calls. Normal Android doesn\'t let an app pass on the sound of a call. Only a phone with SuperAwesomeMagicalMobile can. Texts still work on both phones.\n\nYou can turn this off, unless a phone with SuperAwesomeMagicalMobile should ring here too.</string>
+     <string name="sama_bridge_share">This is my main phone: share its calls</string>
+     <string name="sama_bridge_channel_ring">Calls from your main phone</string>
+     <string name="sama_bridge_channel_quiet">Calls from unknown numbers</string>
+-- 
+2.56.1
+
