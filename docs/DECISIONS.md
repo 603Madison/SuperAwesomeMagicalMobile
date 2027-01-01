@@ -1006,3 +1006,10 @@ Every decision made so far, with the reasoning, so nobody has to re-argue it lat
 - **Group texts go to the whole group by default.** Before, the default was a separate text to each person. The app still asks once before the first one.
 - **How a text is sent:** the send button always says SMS or MMS. The extra line above the box now shows only for MMS.
 - **How:** Messages patch 0028 (sama16), Commons patch 0006. GitHub Actions compiles both and runs the tests (`.github/workflows/messages.yml`).
+
+### D128: Long texts and group texts on every device 🏗
+- **Owner (2026-12-31):** a long text that went out as MMS reached neither Element nor the flip phone.
+- **The bug:** anything you *sent* as MMS was never copied to Matrix. That covers long texts, pictures and group texts. Received ones were.
+- **Long texts** stay whole. Before, an MMS text was cut at 5,000 characters.
+- **Group texts on the other phone:** they arrive there with who wrote them, and answers go out from the main number to the whole group.
+- **Not yet:** pictures on the other phone. They stay in Element.
