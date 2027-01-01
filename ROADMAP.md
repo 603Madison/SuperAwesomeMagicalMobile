@@ -208,7 +208,7 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 
 **🔒 GrapheneOS wave 3**
 - [~] Storage Scopes and Contact Scopes. They matter most once proprietary apps are on the phone. *Tested on the emulator 2026-12-23. The Storage Scopes link that was missing for preinstalled apps is back; tested 2026-12-24.*
-- [ ] Secure Paste, once GrapheneOS's version has settled.
+- [~] Secure Paste: *Wait until I press Paste*, off by default (D111). *Written 2026-12-26. The system service works on the emulator; the keyboard's Paste, browsers and the settings pages need a full build.*
 
 **RCS**
 - [ ] First through Google Messages, for opted-in users.
