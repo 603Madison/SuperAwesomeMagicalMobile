@@ -6,7 +6,7 @@
 
 ## What you need
 
-- [ ] **Main phone:** our ROM. It has to be on, charged and online.
+- [ ] **Main phone:** our ROM. It has to be on, charged and online. Normal Android can't do it: it doesn't let an app pass on the sound of a call.
 - [ ] **Other phone:** SAM Messages 1.10.3-sama10 or newer. A flip phone with keys works too.
 - [ ] **Both phones signed in** to the same Matrix account in SAM Messages, and both verified.
 
@@ -16,6 +16,16 @@
 2. **Main phone:** SAM Messages > Settings > Mirror texts to Matrix. Turn on **Calls on both phones**.
 3. **Other phone:** the same switch in SAM Messages. Allow the microphone when it asks.
 4. Wait until the other phone says **Connected to your main phone**.
+
+## Changing which phone is your main one
+
+For texts, any phone with SAM Messages can be the main one. In Settings > Mirror texts to Matrix:
+
+1. **Old main phone:** turn **off** *Send my Matrix replies as texts*. Do this first. If both phones send, people can get a text twice.
+2. **New main phone:** turn it **on**.
+3. **Your other phone:** leave *Texts from my main phone* on. It follows by itself.
+
+For calls, the new main phone needs our ROM too.
 
 ## Use it
 
@@ -76,6 +86,7 @@ On the same Wi-Fi, your phones talk directly. On mobile data they often can't re
 
 | What you see | Try |
 |---|---|
+| "This phone can't share its own calls" | Your main phone doesn't run our ROM. Texts still work on both phones, calls don't. |
 | "Looking for your main phone" | Check both switches on the main phone, and that both phones are verified. |
 | It rings, but there's no sound away from home | The relay. Check the ports and the secret. |
 | "Your main phone is in another call" | Only one shared call at a time. |
