@@ -1,0 +1,160 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 14:38:52 -0500
+Subject: [PATCH] Set up fs-verity for updates of built-in apps ourselves
+
+The checks on updates of built-in apps come from GrapheneOS. They refuse an
+update without fs-verity, which there only happens for updates that bring
+their own fs-verity signature file. F-Droid and other stores don't send one,
+so this would block all of their updates.
+
+- Turn fs-verity on during the installation, and at boot for updates that
+  were installed before this check existed. If it doesn't work, only log it:
+  the signature is checked in full at every boot either way.
+- Leave APEX modules alone, they have checks of their own.
+- Allow the same versionCode if the built-in app is only a stub.
+- If the check itself crashes, use the built-in app instead of not booting.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+diff --git a/services/core/java/com/android/server/pm/InstallPackageHelper.java b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+index fa978d8cb..3a2fb07fa 100644
+--- a/services/core/java/com/android/server/pm/InstallPackageHelper.java
++++ b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+@@ -2160,30 +2160,14 @@ final class InstallPackageHelper {
+             parsedPackage.setBaseApkPath(request.getApexInfo().modulePath);
+         }
+ 
+-        final AndroidPackage systemPackage = PackageVerityExt.getSystemPackage(parsedPackage);
++        final AndroidPackage systemPackage =
++                isApex ? null : PackageVerityExt.getSystemPackage(parsedPackage);
+ 
+         if (systemPackage != null) {
+             // this is an update to a system package
+ 
+-            try {
+-                PackageVerityExt.checkFsVerity(parsedPackage);
+-            } catch (PackageManagerException e) {
+-                String message = "fs-verity not set up for system package update " + e;
+-                boolean abortInstall = true;
+-
+-                if (Build.IS_DEBUGGABLE) {
+-                    if (SystemProperties.getBoolean("persist.disable_install_time_fsverity_check", false)) {
+-                        Slog.d(TAG, message);
+-                        abortInstall = false;
+-                    }
+-                }
+-
+-                if (abortInstall) {
+-                    throw new PrepareFailure(PackageManager.INSTALL_FAILED_INTERNAL_ERROR, message);
+-                }
+-            }
+-
+-            if (parsedPackage.getLongVersionCode() == systemPackage.getLongVersionCode()) {
++            if (parsedPackage.getLongVersionCode() == systemPackage.getLongVersionCode()
++                    && !systemPackage.isStub()) {
+                 String message = "Not allowed to update system package to the same versionCode";
+                 boolean abortInstall = true;
+ 
+@@ -2197,6 +2181,11 @@ final class InstallPackageHelper {
+                     throw new PrepareFailure(PackageManager.INSTALL_FAILED_INTERNAL_ERROR, message);
+                 }
+             }
++
++            // SuperAwesomeMagicalMobile: upstream refuses updates that didn't bring their own
++            // fs-verity signature file, which only its own app store delivers. We set fs-verity up
++            // here instead, so updates from F-Droid and other stores keep working.
++            PackageVerityExt.ensureFsVerity(parsedPackage);
+         }
+ 
+         final PackageSetting oldPackageState;
+@@ -4613,11 +4602,18 @@ final class InstallPackageHelper {
+             final boolean scanSystemPartition =
+                 (parseFlags & ParsingPackageUtils.PARSE_IS_SYSTEM_DIR) != 0;
+             final boolean isApkInApex = (parseFlags & ParsingPackageUtils.PARSE_APK_IN_APEX) != 0;
+-            if ((scanFlags & SCAN_BOOTING) != 0) {
++            if ((scanFlags & SCAN_BOOTING) != 0 && (scanFlags & SCAN_AS_APEX) == 0) {
+                 if (scanSystemPartition) {
+                     PackageVerityExt.addSystemPackage(parsedPackage);
+                 } else {
+-                    PackageVerityExt.checkSystemPackageUpdate(parsedPackage);
++                    try {
++                        PackageVerityExt.checkSystemPackageUpdate(parsedPackage);
++                    } catch (RuntimeException e) {
++                        // Use the built-in version instead of failing to boot.
++                        throw new PackageManagerException(
++                                PackageManager.INSTALL_FAILED_INTERNAL_ERROR,
++                                "System package update check failed", e);
++                    }
+                 }
+             }
+             final ScanRequest initialScanRequest = prepareInitialScanRequest(parsedPackage,
+diff --git a/services/core/java/com/android/server/pm/PackageVerityExt.java b/services/core/java/com/android/server/pm/PackageVerityExt.java
+index 83972db25..e6bb8194e 100644
+--- a/services/core/java/com/android/server/pm/PackageVerityExt.java
++++ b/services/core/java/com/android/server/pm/PackageVerityExt.java
+@@ -20,6 +20,8 @@ import com.android.internal.security.VerityUtils;
+ import com.android.server.pm.pkg.AndroidPackage;
+ import com.android.server.pm.pkg.AndroidPackageSplit;
+ 
++import java.io.IOException;
++
+ import static android.content.pm.PackageManager.INSTALL_FAILED_BAD_SIGNATURE;
+ import static android.content.pm.PackageManager.INSTALL_FAILED_INVALID_APK;
+ import static android.content.pm.PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE;
+@@ -104,7 +106,8 @@ public class PackageVerityExt {
+             }
+         }
+ 
+-        if (checkVersionCode) {
++        // A stub is a placeholder in the system image. The full app has the same versionCode.
++        if (checkVersionCode && !systemPkg.isStub()) {
+             boolean shouldReject;
+             String op;
+             if (systemPkg.isStaticSharedLibrary()) {
+@@ -126,16 +129,9 @@ public class PackageVerityExt {
+             }
+         }
+ 
+-        boolean checkFsVerity = true;
+-        if (Build.IS_DEBUGGABLE) {
+-            if (SystemProperties.getBoolean("persist.disable_boot_time_fsverity_check", false)) {
+-                checkFsVerity = false;
+-            }
+-        }
+-
+-        if (checkFsVerity) {
+-            checkFsVerity(systemPkgUpdate);
+-        }
++        // Before the signature check below: once fs-verity is on, the file can't change anymore, so
++        // what gets checked is what runs. Updates from before this check existed get it here.
++        ensureFsVerity(systemPkgUpdate);
+ 
+         final SigningDetails updatePkgSigningDetails = parseSigningDetails(systemPkgUpdate,
+                 // verify APK against its signature
+@@ -157,13 +153,21 @@ public class PackageVerityExt {
+         }
+     }
+ 
+-    public static void checkFsVerity(AndroidPackage pkg) throws PackageManagerException {
++    // SuperAwesomeMagicalMobile: turns fs-verity on for every APK of the package that doesn't have it
++    // yet. A failure (e.g. a file system without fs-verity) is only logged: the signature is checked
++    // in full at every boot either way.
++    public static void ensureFsVerity(AndroidPackage pkg) {
+         // base APK is considered to be a split too
+         for (AndroidPackageSplit split : pkg.getSplits()) {
+             String apkPath = split.getPath();
+-            if (!VerityUtils.hasFsverity(apkPath)) {
+-                throw new PackageManagerException(INSTALL_FAILED_BAD_SIGNATURE,
+-                        "APK doesn't have fs-verity: " + apkPath);
++            if (VerityUtils.hasFsverity(apkPath)) {
++                continue;
++            }
++            try {
++                VerityUtils.setUpFsverity(apkPath);
++                Slog.d(TAG, "fs-verity turned on for " + apkPath);
++            } catch (IOException e) {
++                Slog.w(TAG, "fs-verity unavailable for " + apkPath, e);
+             }
+         }
+     }

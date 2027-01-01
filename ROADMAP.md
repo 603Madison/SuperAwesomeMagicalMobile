@@ -226,10 +226,10 @@ A **de-Googled, FOSS-first ROM built on LineageOS** that is:
 **🔒 GrapheneOS wave 4: hardening**
 - [ ] hardened_malloc and hardened libc, on for the OS and apps by default. *On the backlog (D84): the first Pixel build bootlooped because the default config needs a 48-bit kernel and the Pixel 7's is 39-bit. Fix plan in [hardened-malloc.md](docs/hardened-malloc.md#the-39-bit-problem-and-the-fix).*
 - [~] Plain-language crash reports and a log viewer. *Written (2026-12-22): **SAM Logs**, our own app. Tested on the emulator 2026-12-24. The one-tap "compatibility mode for this app" prompt waits for hardened_malloc.*
-- [ ] Block dynamic code loading across the OS. The per-app toggles exist but are *off* by default.
+- [ ] Block dynamic code loading across the OS. The per-app toggles exist but are *off* by default. *Looked at 2026-12-25: it needs GrapheneOS's SELinux app flags first, the same as secure app spawning below. Parked with it.*
 - [~] Zero freed memory, and clear credential remnants from memory after locking. *Written (2026-12-22): SystemUI and the system server clean up their memory after each lock. Being tested on the emulator. To come: zeroing freed memory.*
 - [ ] Kernel hardening for the Pixel 7.
-- [ ] Anti-downgrade protection and verified (fs-verity) system app updates.
+- [~] Anti-downgrade protection and verified (fs-verity) system app updates. *Written (2026-12-25), tested on the emulator with a swapped-in system service. Not in a full build yet (D104).*
 - [~] Block USB data while locked; charging always works. Wired Android Auto keeps working. *Written (2026-12-22): new USB data connections need the phone unlocked, by default. A cable that was already connected keeps working. **Needs a test on the real Pixel** (the emulator has no USB port).*
 - [~] Duress PIN (opt-in), called **Wipe PIN** in Settings. *Written (2026-12-22), not built or tested yet. It only gets tested on a throwaway emulator.*
 - [~] Two-factor fingerprint unlock (opt-in), called **Fingerprint PIN** in Settings. *Written (2026-12-22) and built. Works on the emulator (2026-12-24) for phones with a PIN, password or pattern. After 5 wrong tries it asks for the normal lock instead. Not tried on a real fingerprint reader yet.*
