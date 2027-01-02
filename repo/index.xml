@@ -1,0 +1,537 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fdroid>
+	<repo icon="icon.png" name="SuperAwesomeMagical" pubkey="308204fc308202e4a003020102020900d23facae2ce67018300d06092a864886f70d01010c0500302b31293027060355040313205375706572417765736f6d654d61676963616c20462d44726f6964207265706f3020170d3236313233313135333530375a180f32303534303531383135333530375a302b31293027060355040313205375706572417765736f6d654d61676963616c20462d44726f6964207265706f30820222300d06092a864886f70d01010105000382020f003082020a0282020100989c8cfc95c7e619907fce2475da45432d04c13a831e67b400f1e693d161aeaad7ec7b24e4fa2964b0f98f18eb047a12ec0d8648b65576a167aa936d51ae35144a48571bd2c9bf74ebad3a0d525aa0364e62c217d107aa1b86c5653e410e9a70c43f5dd01164e8c19185a7e6618c1dc1bd4cd591dbef9b7e1ed0f9f147f8760162b30802f137548c1313ec60d387a8f9af62a63aadc507a1c7a98aa4b8448c07f6998334ba6aa6a6818ffefa2333616e264f1277e6c53ddd6d7ac9303972f694c91766d0d1803aa1906282f18f645ffb64b5475f81c1ebf1663b885a4ffa207e1c670878a3a2003a3b9fae826eeebda9ef4fe75e0d59dacec04821d9db406fb3ef726ca7ecaf62baadb160b294511286d9231962b4f25dc337d0fcc17fcdb3621f84546d8893448c303e81fafbfbdabcc5679c1dcd8869c8645d199a71dd7124097ff9f1ff2897b509348eebd2079b2f5f55656bf55f4ac9ae5dc0b855831239a010daf7f28497222d5878239d933688446e30f638edbb4e5c02b9240f0db176596add4f184dc3973acd8ad84ea6d517feb47103bf180a3588624b35922093dbdc25fde77cd310b6806ddc73ce74fbf4615f9cec76387e2e0d3190d8673088b7be60c30c4c08b26fbb6638b47ea30f497ed7ad68878e6f4a670935ab11bd5b73ab13a52da4273ab04cfe2d0500ffd97790779b1cb18e4f3f85443d4f3472a9dd0203010001a321301f301d0603551d0e041604145508584b749e61b23dbd5cd2fe92036eab12f062300d06092a864886f70d01010c0500038202010054c554f6bc029d7535139aa8929a7279b863c332aa9255b53d51b3a2d88f39d3039bb69fe2dd19f91688646fecb5a718ed0a13614afacc01a6c912a89a89f580022c2ffaf37a60f187a8d416790d248fb1357e036cbf20b2122162237b16b4143fc37cfbda05e59734ef14001563446269f5952f258379c6ae31b559725a4b16f0276702965bb6eb224ee69c4c6e9e6070c051cdba4665720fc72c27ddbccd34687dbb3f7ecbbb81d9c786068bac9d3c516d297ef1c55cf0d4cfc4cdb8196a3bb8ae2228b1d1ba87ebea6d2570a9fd448a61410b334c0c53be590048d724176abd88cea20ebba67621ea29538e371719411952d5e8af95a0442ee6aa0c918be1b3638cab0f821fa1ad3801d364d076f17b08bd18393675b470002b73ab3fc5e91092291aaf0c8110f6e0bcc5d9c3e23738ff0ccb5d991560c5db814936b767a0f83c00134eae79ad3ee21c1689c266d80b825893fa1fa6b89a3ee85c441e1a6c11f76355466c59b23f6626669fad519fe46d4c7481c82ead77965e6de189f0fe92b696942da34d3a8e50f849e09f73fe4aa74af8a458fe7551209bce521aa3924d6c34f603ce9a31530e385b8ad9258d5876bdf5140c9150183a727e13378738675235f528beb3a3187b8f16bfca3db2b2fc9905e8ce762171924ba94a62fb69c1bcc048d48360ae7178dd671361526a89239d035916b8bcec77725770649721" timestamp="1798888855" url="https://fdroid.603norton.org/SuperAwesomeMagicalMobile/repo" version="20002">
+		<description>All SuperAwesomeMagical apps, for ordinary phones and flip phones. Each app is signed by its own project.</description>
+	</repo>
+	<application id="org.superawesomemagical.flip.home">
+		<id>org.superawesomemagical.flip.home</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SAM Home (flip phone)</name>
+		<summary>A home screen for flip phones that works with keys</summary>
+		<desc>A home screen for flip phones that works with keys.</desc>
+		<license>Apache-2.0</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalMobile</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>0.5.0</marketversion>
+		<marketvercode>6</marketvercode>
+		<package>
+			<version>0.5.0</version>
+			<versioncode>6</versioncode>
+			<apkname>org.superawesomemagical.flip.home_6.apk</apkname>
+			<hash type="sha256">668b05300c4f290b114a0fc7a8dec6b817a66a168ced6497376f52067b860437</hash>
+			<size>239326</size>
+			<sdkver>30</sdkver>
+			<targetSdkVersion>30</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>564dcee46904479fd462dac210bc5796</sig>
+			<permissions>EXPAND_STATUS_BAR,READ_CALL_LOG,READ_SMS,RECEIVE_BOOT_COMPLETED,REQUEST_DELETE_PACKAGES,USE_FULL_SCREEN_INTENT,VIBRATE</permissions>
+		</package>
+	</application>
+	<application id="org.superawesomemagical.messages">
+		<id>org.superawesomemagical.messages</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SAM Messages</name>
+		<summary>Your texts, encrypted to your own Matrix server if you like</summary>
+		<desc>The full app, for ordinary phones and flip phones (Android 8 and newer). Texts and picture messages, scheduled sending, and if you want, all of it encrypted to your own Matrix server.
+
+On a second phone it can also show your main phone's texts and take its calls. For that, the main phone has to run SuperAwesomeMagicalMobile.
+
+On SuperAwesomeMagicalMobile itself, SAM Messages is built in and updates with the system. It has a different signature there, so this copy can't replace it.</desc>
+		<license>GPL-3.0-only</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalMobile</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>1.10.3-sama18</marketversion>
+		<marketvercode>44</marketvercode>
+		<package>
+			<version>1.10.3-sama18</version>
+			<versioncode>44</versioncode>
+			<apkname>org.superawesomemagical.messages_44.apk</apkname>
+			<hash type="sha256">7833c6ac2ddf6b1baa3fe13edf141490eeeef4c5fdd7c5252ae6eae00872126c</hash>
+			<size>58291379</size>
+			<sdkver>26</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>564dcee46904479fd462dac210bc5796</sig>
+			<permissions>ACCESS_NETWORK_STATE,CALL_PHONE,FOREGROUND_SERVICE,FOREGROUND_SERVICE_MICROPHONE,FOREGROUND_SERVICE_REMOTE_MESSAGING,INTERNET,MANAGE_OWN_CALLS,MODIFY_AUDIO_SETTINGS,POST_NOTIFICATIONS,READ_CONTACTS,READ_PHONE_STATE,READ_SMS,READ_SYNC_SETTINGS,RECEIVE_BOOT_COMPLETED,RECEIVE_MMS,RECEIVE_SMS,RECORD_AUDIO,SCHEDULE_EXACT_ALARM,SEND_SMS,SYSTEM_ALERT_WINDOW,USE_FINGERPRINT,USE_FULL_SCREEN_INTENT,VIBRATE,WAKE_LOCK,WRITE_SMS,android.provider.Telephony.SMS_RECEIVED,org.fossify.android.permission.WRITE_GLOBAL_SETTINGS</permissions>
+			<nativecode>arm64-v8a,armeabi-v7a</nativecode>
+			<features>android.hardware.telephony</features>
+		</package>
+	</application>
+	<application id="org.superawesomemagical.flip.store">
+		<id>org.superawesomemagical.flip.store</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SAM Store (flip phone)</name>
+		<summary>Installs and updates our apps with keys only</summary>
+		<desc>Installs and updates our apps with keys only.</desc>
+		<license>Apache-2.0</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalMobile</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>0.5.0</marketversion>
+		<marketvercode>6</marketvercode>
+		<package>
+			<version>0.5.0</version>
+			<versioncode>6</versioncode>
+			<apkname>org.superawesomemagical.flip.store_6.apk</apkname>
+			<hash type="sha256">9360f760546fcb0f17e085c3c0a9a332581eb5440782f3077f738534fe0bf6ac</hash>
+			<size>177781</size>
+			<sdkver>30</sdkver>
+			<targetSdkVersion>30</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>564dcee46904479fd462dac210bc5796</sig>
+			<permissions>INTERNET,QUERY_ALL_PACKAGES,REQUEST_DELETE_PACKAGES,REQUEST_INSTALL_PACKAGES</permissions>
+		</package>
+	</application>
+	<application id="org.superawesomemagical.flip.wifi">
+		<id>org.superawesomemagical.flip.wifi</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SAM Wi-Fi (flip phone)</name>
+		<summary>Joins free Wi-Fi at shops you allow</summary>
+		<desc>Joins free Wi-Fi at shops you allow.</desc>
+		<license>Apache-2.0</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalMobile</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>0.5.0</marketversion>
+		<marketvercode>6</marketvercode>
+		<package>
+			<version>0.5.0</version>
+			<versioncode>6</versioncode>
+			<apkname>org.superawesomemagical.flip.wifi_6.apk</apkname>
+			<hash type="sha256">b787cae19e5178e2aa6faaa9d3bde74d86bdecd81d13900e6d52a31dcec6217b</hash>
+			<size>177774</size>
+			<sdkver>30</sdkver>
+			<targetSdkVersion>30</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>564dcee46904479fd462dac210bc5796</sig>
+			<permissions>ACCESS_BACKGROUND_LOCATION,ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CHANGE_WIFI_STATE,FOREGROUND_SERVICE,INTERNET,RECEIVE_BOOT_COMPLETED</permissions>
+		</package>
+	</application>
+	<application id="app.superawesomemagical.email">
+		<id>app.superawesomemagical.email</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SuperAwesomeMagicalEmail</name>
+		<summary>Your family's mailboxes, from your own server</summary>
+		<desc>Your family's mailboxes, from your own server.</desc>
+		<license>GPL-3.0-only</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalEmail</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>0.2.5</marketversion>
+		<marketvercode>7</marketvercode>
+		<package>
+			<version>0.2.5</version>
+			<versioncode>7</versioncode>
+			<apkname>app.superawesomemagical.email_7.apk</apkname>
+			<hash type="sha256">0456a90aea3f05f60c719871cc9097f44f287dc29ccf5aacc8feca69a4f2a87b</hash>
+			<size>53836513</size>
+			<sdkver>28</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>3401b62edb9de19e02aa067d0224f31e</sig>
+			<permissions>ACCESS_NETWORK_STATE,FOREGROUND_SERVICE,INTERNET,POST_NOTIFICATIONS,RECEIVE_BOOT_COMPLETED,WAKE_LOCK,app.superawesomemagical.email.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>arm64-v8a,armeabi-v7a,x86,x86_64</nativecode>
+		</package>
+	</application>
+	<application id="app.superawesomemagical.health">
+		<id>app.superawesomemagical.health</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SuperAwesomeMagicalHealth</name>
+		<summary>Your own health server's app: wearables, scores, alerts, food, care and more</summary>
+		<desc>&lt;p&gt;The phone app for &lt;b&gt;SuperAwesomeMagicalHealth&lt;/b&gt;, a health server you run yourself. Your data goes to your server and nowhere else unless you say so, and the whole database is encrypted there. No ads, no trackers, no accounts with anyone else.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Five tabs, organised by what you're doing.&lt;/b&gt; &lt;b&gt;Today&lt;/b&gt; is what needs you right now and your day as one timeline. &lt;b&gt;Body&lt;/b&gt; is everything your devices measured, by day, week, month and year. &lt;b&gt;+&lt;/b&gt; is the one way to log anything. &lt;b&gt;Care&lt;/b&gt; has one card for each part of your health you look after. &lt;b&gt;You&lt;/b&gt; is your devices, records, privacy and settings.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Your devices, paired straight to the app.&lt;/b&gt; Colmi smart rings (heart rate, HRV, blood oxygen, sleep, steps and skin temperature), chest straps, and any Bluetooth blood pressure cuff, glucose meter, scale, thermometer or pulse oximeter that speaks the standard health formats. Pebble watches, Garmin through Gadgetbridge, and anything in Health Connect too.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Scores against your own usual.&lt;/b&gt; Readiness, sleep and activity, stress and resilience, and trends, measured against your own baseline rather than a population average.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Health alerts.&lt;/b&gt; A heads-up when your readings look out of the ordinary for you: a heart rate that stays high at rest, low blood oxygen, a fever on the thermometer, high blood pressure or glucose, and the early signs of coming down with something. Each says how soon to act. Only the few that could need care now sound a loud alarm, which you can test and turn off; everything else is an ordinary notification. They're a heads-up from consumer devices, never a diagnosis. A ring's skin temperature can show your likely body temperature once you've taken a few thermometer readings.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Feeling ill?&lt;/b&gt; Track a cold, flu or COVID day by day: what it looks most like and why (only a test can tell for sure), where you are in it, when people usually feel better, and when to get help.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Your own AI, if you want it.&lt;/b&gt; Plug in a model you run yourself (Ollama, Open WebUI, LM Studio) or, if you choose, a cloud one. It notices trends in your numbers, every note checked against your own data, and the app checks your data for gaps and slips without any AI at all.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Log what matters to you.&lt;/b&gt; Food (with barcode scanning, a photo, or the US government's food database), drinks, weight, workouts and how you feel. Turn on what else you want to keep:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Mood, a private journal, check-ins and calming tools, with guided meditation for bedtime&lt;/li&gt;
+&lt;li&gt;Your cycle, pregnancy, after a birth, perimenopause and menopause&lt;/li&gt;
+&lt;li&gt;Medications with reminders, hormone therapy, lab results, and appointments with video visit links&lt;/li&gt;
+&lt;li&gt;A bladder and bowel diary with supplies, symptoms and migraines, and habits&lt;/li&gt;
+&lt;li&gt;Autism and ADHD, and transition, in kind, plain words&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;b&gt;Works with no signal.&lt;/b&gt; Logging and reminders keep working offline and catch up when you're back, the most urgent alerts are worked out on the phone itself, and on a satellite connection the app sends only what matters, small.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Private by design.&lt;/b&gt; Two-factor sign-in and passkeys, an app lock, your own access history, a list of every way anything about you could leave your server, with a switch for each, and, with single sign-on, your own key for your private entries. Read-only sharing with someone who cares for you, only what you choose.&lt;/p&gt;
+&lt;p&gt;This app isn't HIPAA compliant: use your best judgement about what you put in it.&lt;/p&gt;
+&lt;p&gt;You need a SuperAwesomeMagicalHealth server to sign in to: it runs in Podman or Docker (see the source code's README).&lt;/p&gt;
+</desc>
+		<license>GPL-3.0-only</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalHealth</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>0.24.0</marketversion>
+		<marketvercode>48</marketvercode>
+		<package>
+			<version>0.24.0</version>
+			<versioncode>48</versioncode>
+			<apkname>app.superawesomemagical.health_48.apk</apkname>
+			<hash type="sha256">f10a478d26cd8864f78d6c5237bb68eaf9b4ddfacaa6e856ff304a7f0fd1740d</hash>
+			<size>79686700</size>
+			<sdkver>28</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>f7b93ee6c8f541d34ad4557adae9a1eb</sig>
+			<permissions>ACCESS_FINE_LOCATION,ACCESS_NETWORK_STATE,ACCESS_NOTIFICATION_POLICY,BLUETOOTH,BLUETOOTH_ADMIN,BLUETOOTH_CONNECT,BLUETOOTH_SCAN,CAMERA,FOREGROUND_SERVICE,FOREGROUND_SERVICE_CONNECTED_DEVICE,FOREGROUND_SERVICE_MEDIA_PLAYBACK,INTERNET,POST_NOTIFICATIONS,RECEIVE_BOOT_COMPLETED,RECORD_AUDIO,SCHEDULE_EXACT_ALARM,USE_BIOMETRIC,USE_FINGERPRINT,USE_FULL_SCREEN_INTENT,VIBRATE,WAKE_LOCK,app.superawesomemagical.health.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION,health.READ_ACTIVE_CALORIES_BURNED,health.READ_BLOOD_GLUCOSE,health.READ_BLOOD_PRESSURE,health.READ_BODY_FAT,health.READ_DISTANCE,health.READ_EXERCISE,health.READ_FLOORS_CLIMBED,health.READ_HEALTH_DATA_HISTORY,health.READ_HEALTH_DATA_IN_BACKGROUND,health.READ_HEART_RATE,health.READ_HEART_RATE_VARIABILITY,health.READ_OXYGEN_SATURATION,health.READ_RESPIRATORY_RATE,health.READ_RESTING_HEART_RATE,health.READ_SLEEP,health.READ_STEPS,health.READ_WEIGHT,health.WRITE_BLOOD_GLUCOSE,health.WRITE_BLOOD_PRESSURE,health.WRITE_BODY_FAT,health.WRITE_EXERCISE,health.WRITE_HYDRATION,health.WRITE_NUTRITION,health.WRITE_WEIGHT</permissions>
+			<uses-permission maxSdkVersion="30" name="android.permission.ACCESS_FINE_LOCATION"/>
+			<uses-permission maxSdkVersion="30" name="android.permission.BLUETOOTH"/>
+			<uses-permission maxSdkVersion="30" name="android.permission.BLUETOOTH_ADMIN"/>
+			<nativecode>arm64-v8a,armeabi-v7a,x86,x86_64</nativecode>
+		</package>
+	</application>
+	<application id="com.music.connect">
+		<id>com.music.connect</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SuperAwesomeMagicalMusic</name>
+		<summary>Your own music server on your phone, with radio and playlists, even offline</summary>
+		<desc>&lt;p&gt;The app for the &lt;b&gt;SuperAwesomeMagicalMusic server&lt;/b&gt;: your own music streaming service, run in your homelab with Docker or Podman. Enter your server's address, sign in (with Authentik or any single sign-on, or a password), and your music, radio and playlists are all there.&lt;/p&gt;
+
+&lt;p&gt;&lt;b&gt;Everything your server has&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Search like a streaming app across your Jellyfin library and every service your server has (YouTube Music and more): a top result, songs, artists and albums, with artist and album pages. Songs play from your library when it has them, else the best copy that fits your quality setting.&lt;/li&gt;
+&lt;li&gt;Import playlists from Spotify, Apple Music, Tidal, Deezer, YouTube and ListenBrainz, or from a typed list.&lt;/li&gt;
+&lt;li&gt;SiriusXM channels (with what's on now) and Pandora artist stations with thumbs, through your own SiriusXM account on the server.&lt;/li&gt;
+&lt;li&gt;Tens of thousands of local and internet radio stations.&lt;/li&gt;
+&lt;li&gt;Your playlists, shared with the web player, with lyrics, a sleep timer and volume levelling.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;&lt;b&gt;Made for bad connections&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Offline: playlists are kept on your phone; changes made offline go to the server when you're back.&lt;/li&gt;
+&lt;li&gt;Downloads: single songs, or whole playlists kept offline and topped up as songs are added (on Wi-Fi by default), resumed where they stopped.&lt;/li&gt;
+&lt;li&gt;Satellite (T-Satellite and other direct-to-cell services): separate quality settings for Wi-Fi, mobile data and satellite; on satellite the player loads ten minutes ahead and pictures are kept small.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;Works in Android Auto (playlists, downloads, radio and search) and with headsets and the system's media controls.&lt;/p&gt;
+
+&lt;p&gt;Needs a SuperAwesomeMagicalMusic server. For an app that works on its own with no server, see SuperAwesomeMagicalMusic Standalone.&lt;/p&gt;
+</desc>
+		<license>GPL-3.0-only</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalMusic</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>1.38.1</marketversion>
+		<marketvercode>83</marketvercode>
+		<package>
+			<version>1.38.1</version>
+			<versioncode>83</versioncode>
+			<apkname>com.music.connect_83.apk</apkname>
+			<hash type="sha256">7d02798c99ebb43b017f53d679c096349dae33325ab25a587039737eb6a1352a</hash>
+			<size>21217176</size>
+			<sdkver>26</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>81bf4a5179a586525deb8d37f82e37d5</sig>
+			<permissions>ACCESS_COARSE_LOCATION,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CHANGE_WIFI_MULTICAST_STATE,FOREGROUND_SERVICE,FOREGROUND_SERVICE_CONNECTED_DEVICE,FOREGROUND_SERVICE_DATA_SYNC,FOREGROUND_SERVICE_MEDIA_PLAYBACK,FOREGROUND_SERVICE_MICROPHONE,INTERNET,POST_NOTIFICATIONS,RECEIVE_BOOT_COMPLETED,RECORD_AUDIO,WAKE_LOCK,com.music.connect.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>arm64-v8a,armeabi-v7a,x86,x86_64</nativecode>
+		</package>
+	</application>
+	<application id="com.music.mini">
+		<id>com.music.mini</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SuperAwesomeMagicalMusic Mini</name>
+		<summary>Your own music server on a flip phone: all keys, no password to type</summary>
+		<desc>&lt;p&gt;The &lt;b&gt;SuperAwesomeMagicalMusic server&lt;/b&gt; on an Android flip phone (TCL Flip, Kyocera DuraXV, Sonim XP3plus, CAT S22 Flip and the like): small, quick on phones with little memory, and made for the keypad.&lt;/p&gt;
+
+&lt;p&gt;&lt;b&gt;No password to type&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Enter your server's address, and Mini shows a short code (and a QR code). Type it at your server's /link page on your phone or computer, where you're already signed in, and allow it: Mini is signed in.&lt;/li&gt;
+&lt;li&gt;Mini is listed with your other devices in the web player's Settings, where you can sign it out.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;&lt;b&gt;All with the keys&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;The D-pad moves a big, bright highlight; OK chooses; Back goes back; the left soft key opens options; the number keys pick from menus. A touch screen works too.&lt;/li&gt;
+&lt;li&gt;Search (with the phone's T9), your playlists, your own radio stations and your favourite channels and stations, and what you played lately.&lt;/li&gt;
+&lt;li&gt;Now playing: OK plays and pauses, left and right go back and forward (on your own stations, right skips the song), up and down change the volume. Options give thumbs up and down, adding to a playlist and a sleep timer.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;Plays in the background with the notification and headset buttons. Streams at 96 kbps by default to save data; Settings has higher qualities.&lt;/p&gt;
+
+&lt;p&gt;Needs a SuperAwesomeMagicalMusic server from the same release as Mini or later (for signing in with a code).&lt;/p&gt;
+</desc>
+		<license>GPL-3.0-only</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalMusic</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>1.38.1</marketversion>
+		<marketvercode>83</marketvercode>
+		<package>
+			<version>1.38.1</version>
+			<versioncode>83</versioncode>
+			<apkname>com.music.mini_83.apk</apkname>
+			<hash type="sha256">d10fff8c248e877afbbce41ce42f190d813777ffe06527a337b2da2a60638669</hash>
+			<size>5979001</size>
+			<sdkver>26</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>81bf4a5179a586525deb8d37f82e37d5</sig>
+			<permissions>ACCESS_NETWORK_STATE,FOREGROUND_SERVICE,FOREGROUND_SERVICE_MEDIA_PLAYBACK,INTERNET,WAKE_LOCK,com.music.mini.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+		</package>
+	</application>
+	<application id="com.music.player">
+		<id>com.music.player</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SuperAwesomeMagicalMusic Standalone</name>
+		<summary>Jellyfin first, with YouTube Music, SiriusXM, radio and Android Auto</summary>
+		<desc>&lt;p&gt;A music player for self-hosters. It plays from your &lt;b&gt;Jellyfin&lt;/b&gt; library first and fills the gaps from &lt;b&gt;YouTube Music&lt;/b&gt;; artists you're missing are added to &lt;b&gt;Lidarr&lt;/b&gt;. It also plays &lt;b&gt;SiriusXM&lt;/b&gt; (live channels, Xtra channels and Pandora artist stations) and local &lt;b&gt;radio&lt;/b&gt;, and works in &lt;b&gt;Android Auto&lt;/b&gt;.&lt;/p&gt;
+
+&lt;p&gt;&lt;b&gt;Made for the road&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Separate bitrates for Wi-Fi, cellular and satellite (T-Satellite and other direct-to-cell services), and a cap for Android's Data Saver.&lt;/li&gt;
+&lt;li&gt;A dead-zone cache that fetches the next songs while the signal is good, and downloads for offline listening that upgrade themselves to better copies.&lt;/li&gt;
+&lt;li&gt;In Android Auto: bookmark a song with one tap and pick its playlist later on the phone, thumbs up and down on Pandora stations, restart or rewind SiriusXM songs.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;&lt;b&gt;Listening&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Even volume across services, lyrics (Jellyfin or LRCLIB), a sleep timer, an equalizer and a home-screen widget.&lt;/li&gt;
+&lt;li&gt;Search like a streaming app: one set of results across your library and services, with artist and album pages.&lt;/li&gt;
+&lt;li&gt;Playlists synced to your Nextcloud (sign in through the browser, so SSO works), and playlist import from Spotify, Apple Music, Tidal, Deezer, YouTube and ListenBrainz links, or a typed list.&lt;/li&gt;
+&lt;li&gt;Listening history, including songs heard on SiriusXM, and scrobbling to ListenBrainz and Last.fm.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;Every account is your own: the app talks directly to your servers and services. SiriusXM and YouTube Music are reached through their unofficial or private APIs, which can change without notice.&lt;/p&gt;
+</desc>
+		<license>GPL-3.0-only</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalMusic</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>1.38.1</marketversion>
+		<marketvercode>83</marketvercode>
+		<package>
+			<version>1.38.1</version>
+			<versioncode>83</versioncode>
+			<apkname>com.music.player_83.apk</apkname>
+			<hash type="sha256">c8dd7ef2c1b2061f814fe1e8f0b09ca6db8545662d0f658f4defd28df05ddebb</hash>
+			<size>20947427</size>
+			<sdkver>26</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>81bf4a5179a586525deb8d37f82e37d5</sig>
+			<permissions>ACCESS_COARSE_LOCATION,ACCESS_NETWORK_STATE,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,FOREGROUND_SERVICE_MEDIA_PLAYBACK,INTERNET,POST_NOTIFICATIONS,RECEIVE_BOOT_COMPLETED,WAKE_LOCK,com.music.player.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>arm64-v8a,armeabi-v7a,x86,x86_64</nativecode>
+		</package>
+	</application>
+	<application id="app.superawesomemagical.orchestrator">
+		<id>app.superawesomemagical.orchestrator</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SuperAwesomeMagicalOrchestrator</name>
+		<summary>Your devices, working together</summary>
+		<desc>Your devices, working together.</desc>
+		<license>GPL-3.0-only</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SAM-DeviceOrchestrator</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>0.1.1</marketversion>
+		<marketvercode>2</marketvercode>
+		<package>
+			<version>0.1.1</version>
+			<versioncode>2</versioncode>
+			<apkname>app.superawesomemagical.orchestrator_2.apk</apkname>
+			<hash type="sha256">6b988594d651a3c311a0feabdec0df3cafdb39e523e02719c476e89217e930aa</hash>
+			<size>51421495</size>
+			<sdkver>28</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>23e32dd425cb84508e4ecba05235b811</sig>
+			<permissions>ACCESS_NETWORK_STATE,FOREGROUND_SERVICE,FOREGROUND_SERVICE_SPECIAL_USE,HIDE_OVERLAY_WINDOWS,INTERNET,POST_NOTIFICATIONS,RECEIVE_BOOT_COMPLETED,REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,VIBRATE,WAKE_LOCK,app.superawesomemagical.orchestrator.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>arm64-v8a,armeabi-v7a,x86,x86_64</nativecode>
+		</package>
+	</application>
+	<application id="app.northvane.weather">
+		<id>app.northvane.weather</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SuperAwesomeMagicalWeather</name>
+		<summary>Private weather from NOAA and the NWS: radar, future cast, alerts. No ads.</summary>
+		<desc>A private, ad-free weather app built on free NOAA and National Weather Service data. No accounts, no analytics and no API keys built in.
+
+&lt;b&gt;Weather&lt;/b&gt;
+&lt;ul&gt;
+&lt;li&gt;Current conditions, hourly and 7-day forecasts with real numbers: gusts, rain and snow amounts, humidity, cloud cover and thunder chance.&lt;/li&gt;
+&lt;li&gt;Radar for the past hour, plus a future cast from NOAA's HRRR model adjusted to match the latest radar.&lt;/li&gt;
+&lt;li&gt;Severe weather alerts in the background for every saved place, with separate channels for warnings, watches, advisories and statements. The Today screen turns red during a warning.&lt;/li&gt;
+&lt;li&gt;US and Canada: the National Weather Service for the US, Environment and Climate Change Canada for Canada.&lt;/li&gt;
+&lt;li&gt;Your own WeeWX weather station can supply current conditions.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;b&gt;Planning tools&lt;/b&gt; (each can be turned on or off)
+&lt;ul&gt;
+&lt;li&gt;Air quality, UV index and a personal allergy score.&lt;/li&gt;
+&lt;li&gt;Aurora forecast with notifications when the northern lights may be visible.&lt;/li&gt;
+&lt;li&gt;Power outage risk, frozen pipes, black ice and frost.&lt;/li&gt;
+&lt;li&gt;Outdoor activities with the best hours to go, fall foliage, clothes drying, garden, heating, maple sap runs and burn days.&lt;/li&gt;
+&lt;li&gt;A headline on what matters next (&quot;Rain in about 20 min&quot;), cards you can reorder or hide, and widgets in three sizes.&lt;/li&gt;
+&lt;li&gt;Storm totals, wildfire smoke, and rivers &amp;amp; tides for paddling.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;b&gt;Notifications and widget&lt;/b&gt;
+&lt;ul&gt;
+&lt;li&gt;A home-screen widget with the temperature, conditions and the next rain.&lt;/li&gt;
+&lt;li&gt;&quot;Rain starting soon&quot; heads-ups and a morning briefing at the time you choose.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;b&gt;Backwoods mode&lt;/b&gt;
+Saves data on satellite connections such as T-Mobile T-Satellite, and while Android's Data Saver is on. You choose exactly what it may still download.
+
+&lt;b&gt;Optional services&lt;/b&gt;
+Some extras use services that need your own key: Google Pollen API (pollen), EPA AirNow (air quality), OpenWeatherMap (fallback outside North America) and an AI provider (Claude, or your own server) for forecasters' notes, alert explanations and questions. None of them are needed, and nothing is sent to them unless you add a key.
+
+There's also SuperAwesomeMagicalWeather Mini, a separate app for flip phones.
+</desc>
+		<license>GPL-3.0-or-later</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalWeather</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>2.11.9</marketversion>
+		<marketvercode>53</marketvercode>
+		<package>
+			<version>2.11.9</version>
+			<versioncode>53</versioncode>
+			<apkname>app.northvane.weather_53.apk</apkname>
+			<hash type="sha256">f5069d2f375441abf3f9e3aa72ad64b534e0afdfdba127ae65ecbca4152c02b4</hash>
+			<size>68077733</size>
+			<sdkver>26</sdkver>
+			<targetSdkVersion>37</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>643adccc716cff05330feb2a92bd6287</sig>
+			<permissions>ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION,ACCESS_LOCAL_NETWORK,ACCESS_NETWORK_STATE,FOREGROUND_SERVICE,INTERNET,POST_NOTIFICATIONS,RECEIVE_BOOT_COMPLETED,WAKE_LOCK,app.northvane.weather.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>arm64-v8a,armeabi-v7a,x86,x86_64</nativecode>
+		</package>
+	</application>
+	<application id="app.northvane.wear">
+		<id>app.northvane.wear</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SuperAwesomeMagicalWeather for Wear OS</name>
+		<summary>Glanceable weather on your watch: headline, next-hour rain, alerts and a tile.</summary>
+		<desc>A small standalone weather app for Wear OS 3 and newer watches. It downloads its own forecasts, so it needs no phone app and no Google Play services.
+
+&lt;ul&gt;
+&lt;li&gt;At a glance: temperature, conditions, today's high and low, and the same one-line headline as the phone apps.&lt;/li&gt;
+&lt;li&gt;Next-hour rain from a 15-minute forecast: &quot;Rain starting around 3:40&quot; or &quot;Dry for the next hour&quot;.&lt;/li&gt;
+&lt;li&gt;Severe weather alerts, with notifications for new warnings, watches and advisories.&lt;/li&gt;
+&lt;li&gt;The next 12 hours and 7 days, with the full forecast text for each day.&lt;/li&gt;
+&lt;li&gt;Current location from the watch's own location service, plus places found by name or ZIP code with the keyboard or your voice.&lt;/li&gt;
+&lt;li&gt;A tile and a watch face complication with the temperature, the headline and the next hour's rain, refreshed in the background at most twice an hour.&lt;/li&gt;
+&lt;li&gt;Few settings, each feature switchable: units, which place the tile shows, next-hour rain, alert notifications and background updates.&lt;/li&gt;
+&lt;/ul&gt;
+
+Forecasts and alerts come from the US National Weather Service and Environment and Climate Change Canada; next-hour rain and place search from Open-Meteo. No accounts, ads or tracking.
+</desc>
+		<license>GPL-3.0-or-later</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalWeather</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>2.11.9</marketversion>
+		<marketvercode>53</marketvercode>
+		<package>
+			<version>2.11.9</version>
+			<versioncode>53</versioncode>
+			<apkname>app.northvane.wear_53.apk</apkname>
+			<hash type="sha256">eb6a58f1a0a1496d7fe26d08476ea0b47bb6c6cb683de86d7ad73c9a3edd9206</hash>
+			<size>42129047</size>
+			<sdkver>30</sdkver>
+			<targetSdkVersion>37</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>643adccc716cff05330feb2a92bd6287</sig>
+			<permissions>ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION,ACCESS_NETWORK_STATE,FOREGROUND_SERVICE,INTERNET,POST_NOTIFICATIONS,RECEIVE_BOOT_COMPLETED,WAKE_LOCK,app.northvane.wear.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>arm64-v8a,armeabi-v7a,x86,x86_64</nativecode>
+			<features>android.hardware.type.watch</features>
+		</package>
+	</application>
+	<application id="app.northvane.mini">
+		<id>app.northvane.mini</id>
+		<added>2027-01-02</added>
+		<lastupdated>2027-01-02</lastupdated>
+		<name>SuperAwesomeMagicalWeather Mini</name>
+		<summary>Weather for flip phones, fully keypad-driven: NWS forecasts, radar and alerts.</summary>
+		<desc>A small weather app for Android flip phones such as the Kyocera DuraXV, Sonim XP3plus, TCL Flip and CAT S22 Flip, built for 2.4–2.8&quot; screens and keypads. It works fully with or without a touchscreen.
+
+&lt;ul&gt;
+&lt;li&gt;Everything works from the keypad: ▲▼ to move, OK to select, and the soft keys for the actions shown at the bottom.&lt;/li&gt;
+&lt;li&gt;Number shortcuts on the home screen: 1 Hourly, 2 7-day, 3 Alerts, 4 Radar, 5 Places, 6 Settings, 0 Keys &amp; help.&lt;/li&gt;
+&lt;li&gt;Current conditions, 48 hours, 7 days with the full forecast text, and severe weather alerts with notifications.&lt;/li&gt;
+&lt;li&gt;Several places: search by town or ZIP code with the keypad, or use GPS.&lt;/li&gt;
+&lt;li&gt;Radar as one map picture per frame, with zoom and pan from the keypad.&lt;/li&gt;
+&lt;li&gt;A morning briefing notification, and Read aloud (key 7) speaks it with the phone's own voice.&lt;/li&gt;
+&lt;li&gt;Light on data and memory (about 25 KB per forecast refresh), so it suits Android Go phones.&lt;/li&gt;
+&lt;/ul&gt;
+
+Forecasts and alerts come from the US National Weather Service and Environment and Climate Change Canada, radar maps from the Iowa Environmental Mesonet, and place search from Open-Meteo. No accounts, ads or tracking.
+</desc>
+		<license>GPL-3.0-or-later</license>
+		<categories>SuperAwesomeMagical</categories>
+		<category>SuperAwesomeMagical</category>
+		<web></web>
+		<source>https://github.com/603Madison/SuperAwesomeMagicalWeather</source>
+		<tracker></tracker>
+		<author>603Madison</author>
+		<marketversion>2.11.9</marketversion>
+		<marketvercode>53</marketvercode>
+		<package>
+			<version>2.11.9</version>
+			<versioncode>53</versioncode>
+			<apkname>app.northvane.mini_53.apk</apkname>
+			<hash type="sha256">5a6e86a9463c157b7fd336a714fe3a486c33eb9e166ebb0e8431e3f8bb59e8a0</hash>
+			<size>11600810</size>
+			<sdkver>26</sdkver>
+			<targetSdkVersion>37</targetSdkVersion>
+			<added>2027-01-02</added>
+			<sig>643adccc716cff05330feb2a92bd6287</sig>
+			<permissions>ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION,ACCESS_NETWORK_STATE,FOREGROUND_SERVICE,INTERNET,POST_NOTIFICATIONS,RECEIVE_BOOT_COMPLETED,WAKE_LOCK,app.northvane.mini.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>arm64-v8a,armeabi-v7a,x86,x86_64</nativecode>
+		</package>
+	</application>
+</fdroid>

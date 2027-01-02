@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SuperAwesomeMagical apps</title>
+  <meta name="description" content="Every SuperAwesomeMagical app in one F-Droid repo, for ordinary phones and flip phones.">
+  <style>
+    :root { --bg: #fbf8ff; --fg: #1c1b22; --muted: #5f5b6b; --card: #ffffff; --accent: #5b3fd1; --border: #e4def3; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #141218; --fg: #e8e2f0; --muted: #b0a9bf; --card: #1d1b23; --accent: #c7b8ff; --border: #34303f; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
+    header { display: flex; gap: 16px; align-items: center; }
+    header img { width: 72px; height: 72px; border-radius: 18px; }
+    h1 { font-size: 1.6rem; line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+    p.lead { color: var(--muted); margin: 4px 0 0; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-top: 20px; }
+    .button { display: inline-block; background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: 999px; }
+    code { display: block; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 0.85rem; overflow-wrap: anywhere; }
+    ol { padding-left: 1.2rem; }
+    .qr { display: block; width: 180px; height: 180px; margin: 12px 0 0; background: #fff; border-radius: 12px; padding: 8px; }
+    li { margin: 0 0 14px; } li span { color: var(--muted); }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="repo/icons/icon.png" alt="">
+    <div>
+      <h1>SuperAwesomeMagical apps</h1>
+      <p class="lead">Every app, in one place, with updates.</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>Add it to your phone</h2>
+    <p>On a phone with F-Droid, SAM Store, Droid-ify or Neo Store:</p>
+    <p><a class="button" href="fdroidrepos://fdroid.603norton.org/SuperAwesomeMagicalMobile/repo?fingerprint=B7B76025653D8621954DF08E278737E68431F37F27D939F90EFFFDF0C2B14903">Add to F-Droid</a></p>
+    <p>Or scan this from F-Droid:</p>
+    <img class="qr" src="repo/index.png" alt="QR code of the repository address">
+    <p>Or type it in: <b>Settings › Repositories › +</b></p>
+    <code>https://fdroid.603norton.org/SuperAwesomeMagicalMobile/repo</code>
+    <p>Fingerprint:</p>
+    <code>B7B76025653D8621954DF08E278737E68431F37F27D939F90EFFFDF0C2B14903</code>
+  </section>
+
+  <section class="card">
+    <h2>For ordinary phones</h2>
+    <ul>
+<li><b>SAM Messages</b> 1.10.3-sama18<br><span>Your texts, encrypted to your own Matrix server if you like</span><br><a href="repo/org.superawesomemagical.messages_44.apk">Download the APK</a> (55 MB)</li>
+<li><b>SuperAwesomeMagicalEmail</b> 0.2.5<br><span>Your family&#x27;s mailboxes, from your own server</span><br><a href="repo/app.superawesomemagical.email_7.apk">Download the APK</a> (51 MB)</li>
+<li><b>SuperAwesomeMagicalHealth</b> 0.24.0<br><span>Your own health server&#x27;s app: wearables, scores, alerts, food, care and more</span><br><a href="repo/app.superawesomemagical.health_48.apk">Download the APK</a> (75 MB)</li>
+<li><b>SuperAwesomeMagicalMusic</b> 1.38.1<br><span>Your own music server on your phone, with radio and playlists, even offline</span><br><a href="repo/com.music.connect_83.apk">Download the APK</a> (20 MB)</li>
+<li><b>SuperAwesomeMagicalMusic Standalone</b> 1.38.1<br><span>Jellyfin first, with YouTube Music, SiriusXM, radio and Android Auto</span><br><a href="repo/com.music.player_83.apk">Download the APK</a> (19 MB)</li>
+<li><b>SuperAwesomeMagicalOrchestrator</b> 0.1.1<br><span>Your devices, working together</span><br><a href="repo/app.superawesomemagical.orchestrator_2.apk">Download the APK</a> (49 MB)</li>
+<li><b>SuperAwesomeMagicalWeather</b> 2.11.9<br><span>Private weather from NOAA and the NWS: radar, future cast, alerts. No ads.</span><br><a href="repo/app.northvane.weather_53.apk">Download the APK</a> (64 MB)</li>
+<li><b>SuperAwesomeMagicalWeather for Wear OS</b> 2.11.9<br><span>Glanceable weather on your watch: headline, next-hour rain, alerts and a tile.</span><br><a href="repo/app.northvane.wear_53.apk">Download the APK</a> (40 MB)</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>For flip phones with keys</h2>
+    <p>First time? Use the <a href="https://github.com/603Madison/SuperAwesomeMagicalMobile/blob/main/docs/flip2.md">setup script</a> with a cable. It also sets the home screen and the texting app.</p>
+    <ul>
+<li><b>SAM Home (flip phone)</b> 0.5.0<br><span>A home screen for flip phones that works with keys</span><br><a href="repo/org.superawesomemagical.flip.home_6.apk">Download the APK</a> (1 MB)</li>
+<li><b>SAM Messages</b> 1.10.3-sama18<br><span>Your texts, encrypted to your own Matrix server if you like</span><br><a href="repo/org.superawesomemagical.messages_44.apk">Download the APK</a> (55 MB)</li>
+<li><b>SAM Store (flip phone)</b> 0.5.0<br><span>Installs and updates our apps with keys only</span><br><a href="repo/org.superawesomemagical.flip.store_6.apk">Download the APK</a> (1 MB)</li>
+<li><b>SAM Wi-Fi (flip phone)</b> 0.5.0<br><span>Joins free Wi-Fi at shops you allow</span><br><a href="repo/org.superawesomemagical.flip.wifi_6.apk">Download the APK</a> (1 MB)</li>
+<li><b>SuperAwesomeMagicalMusic Mini</b> 1.38.1<br><span>Your own music server on a flip phone: all keys, no password to type</span><br><a href="repo/com.music.mini_83.apk">Download the APK</a> (5 MB)</li>
+<li><b>SuperAwesomeMagicalWeather Mini</b> 2.11.9<br><span>Weather for flip phones, fully keypad-driven: NWS forecasts, radar and alerts.</span><br><a href="repo/app.northvane.mini_53.apk">Download the APK</a> (11 MB)</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Good to know</h2>
+    <p>Each app is signed by its own project, so F-Droid also updates copies you installed another way.</p>
+    <p><b>SAM Messages is the full app</b>, for any phone with Android 8 or newer. On a phone with SuperAwesomeMagicalMobile it's already built in and comes with system updates, so don't install it from here.</p>
+    <p><a href="https://github.com/603Madison/SuperAwesomeMagicalMobile">Source code</a></p>
+  </section>
+</main>
+</body>
+</html>

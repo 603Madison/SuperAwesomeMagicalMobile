@@ -1,0 +1,1198 @@
+{
+  "repo": {
+    "timestamp": 1798888855000,
+    "version": 20002,
+    "name": "SuperAwesomeMagical",
+    "icon": "icon.png",
+    "address": "https://fdroid.603norton.org/SuperAwesomeMagicalMobile/repo",
+    "description": "All SuperAwesomeMagical apps, for ordinary phones and flip phones. Each app is signed by its own project."
+  },
+  "requests": {
+    "install": [],
+    "uninstall": []
+  },
+  "apps": [
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "0.5.0",
+      "suggestedVersionCode": "6",
+      "description": "A home screen for flip phones that works with keys.",
+      "license": "Apache-2.0",
+      "name": "SAM Home (flip phone)",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalMobile",
+      "summary": "A home screen for flip phones that works with keys",
+      "added": 1798888853000,
+      "packageName": "org.superawesomemagical.flip.home",
+      "lastUpdated": 1798888853000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "1.10.3-sama18",
+      "suggestedVersionCode": "44",
+      "description": "The full app, for ordinary phones and flip phones (Android 8 and newer). Texts and picture messages, scheduled sending, and if you want, all of it encrypted to your own Matrix server.\n\nOn a second phone it can also show your main phone's texts and take its calls. For that, the main phone has to run SuperAwesomeMagicalMobile.\n\nOn SuperAwesomeMagicalMobile itself, SAM Messages is built in and updates with the system. It has a different signature there, so this copy can't replace it.",
+      "license": "GPL-3.0-only",
+      "name": "SAM Messages",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalMobile",
+      "summary": "Your texts, encrypted to your own Matrix server if you like",
+      "added": 1798888854000,
+      "packageName": "org.superawesomemagical.messages",
+      "lastUpdated": 1798888854000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "0.5.0",
+      "suggestedVersionCode": "6",
+      "description": "Installs and updates our apps with keys only.",
+      "license": "Apache-2.0",
+      "name": "SAM Store (flip phone)",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalMobile",
+      "summary": "Installs and updates our apps with keys only",
+      "added": 1798888853000,
+      "packageName": "org.superawesomemagical.flip.store",
+      "lastUpdated": 1798888853000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "0.5.0",
+      "suggestedVersionCode": "6",
+      "description": "Joins free Wi-Fi at shops you allow.",
+      "license": "Apache-2.0",
+      "name": "SAM Wi-Fi (flip phone)",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalMobile",
+      "summary": "Joins free Wi-Fi at shops you allow",
+      "added": 1798888853000,
+      "packageName": "org.superawesomemagical.flip.wifi",
+      "lastUpdated": 1798888853000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "0.2.5",
+      "suggestedVersionCode": "7",
+      "description": "Your family's mailboxes, from your own server.",
+      "license": "GPL-3.0-only",
+      "name": "SuperAwesomeMagicalEmail",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalEmail",
+      "summary": "Your family's mailboxes, from your own server",
+      "added": 1798888849000,
+      "packageName": "app.superawesomemagical.email",
+      "lastUpdated": 1798888849000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "0.24.0",
+      "suggestedVersionCode": "48",
+      "description": "<p>The phone app for <b>SuperAwesomeMagicalHealth</b>, a health server you run yourself. Your data goes to your server and nowhere else unless you say so, and the whole database is encrypted there. No ads, no trackers, no accounts with anyone else.</p>\n<p><b>Five tabs, organised by what you're doing.</b> <b>Today</b> is what needs you right now and your day as one timeline. <b>Body</b> is everything your devices measured, by day, week, month and year. <b>+</b> is the one way to log anything. <b>Care</b> has one card for each part of your health you look after. <b>You</b> is your devices, records, privacy and settings.</p>\n<p><b>Your devices, paired straight to the app.</b> Colmi smart rings (heart rate, HRV, blood oxygen, sleep, steps and skin temperature), chest straps, and any Bluetooth blood pressure cuff, glucose meter, scale, thermometer or pulse oximeter that speaks the standard health formats. Pebble watches, Garmin through Gadgetbridge, and anything in Health Connect too.</p>\n<p><b>Scores against your own usual.</b> Readiness, sleep and activity, stress and resilience, and trends, measured against your own baseline rather than a population average.</p>\n<p><b>Health alerts.</b> A heads-up when your readings look out of the ordinary for you: a heart rate that stays high at rest, low blood oxygen, a fever on the thermometer, high blood pressure or glucose, and the early signs of coming down with something. Each says how soon to act. Only the few that could need care now sound a loud alarm, which you can test and turn off; everything else is an ordinary notification. They're a heads-up from consumer devices, never a diagnosis. A ring's skin temperature can show your likely body temperature once you've taken a few thermometer readings.</p>\n<p><b>Feeling ill?</b> Track a cold, flu or COVID day by day: what it looks most like and why (only a test can tell for sure), where you are in it, when people usually feel better, and when to get help.</p>\n<p><b>Your own AI, if you want it.</b> Plug in a model you run yourself (Ollama, Open WebUI, LM Studio) or, if you choose, a cloud one. It notices trends in your numbers, every note checked against your own data, and the app checks your data for gaps and slips without any AI at all.</p>\n<p><b>Log what matters to you.</b> Food (with barcode scanning, a photo, or the US government's food database), drinks, weight, workouts and how you feel. Turn on what else you want to keep:</p>\n<ul>\n<li>Mood, a private journal, check-ins and calming tools, with guided meditation for bedtime</li>\n<li>Your cycle, pregnancy, after a birth, perimenopause and menopause</li>\n<li>Medications with reminders, hormone therapy, lab results, and appointments with video visit links</li>\n<li>A bladder and bowel diary with supplies, symptoms and migraines, and habits</li>\n<li>Autism and ADHD, and transition, in kind, plain words</li>\n</ul>\n<p><b>Works with no signal.</b> Logging and reminders keep working offline and catch up when you're back, the most urgent alerts are worked out on the phone itself, and on a satellite connection the app sends only what matters, small.</p>\n<p><b>Private by design.</b> Two-factor sign-in and passkeys, an app lock, your own access history, a list of every way anything about you could leave your server, with a switch for each, and, with single sign-on, your own key for your private entries. Read-only sharing with someone who cares for you, only what you choose.</p>\n<p>This app isn't HIPAA compliant: use your best judgement about what you put in it.</p>\n<p>You need a SuperAwesomeMagicalHealth server to sign in to: it runs in Podman or Docker (see the source code's README).</p>\n",
+      "license": "GPL-3.0-only",
+      "name": "SuperAwesomeMagicalHealth",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalHealth",
+      "summary": "Your own health server's app: wearables, scores, alerts, food, care and more",
+      "added": 1798888850000,
+      "packageName": "app.superawesomemagical.health",
+      "lastUpdated": 1798888850000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "1.38.1",
+      "suggestedVersionCode": "83",
+      "description": "<p>The app for the <b>SuperAwesomeMagicalMusic server</b>: your own music streaming service, run in your homelab with Docker or Podman. Enter your server's address, sign in (with Authentik or any single sign-on, or a password), and your music, radio and playlists are all there.</p>\n\n<p><b>Everything your server has</b></p>\n<ul>\n<li>Search like a streaming app across your Jellyfin library and every service your server has (YouTube Music and more): a top result, songs, artists and albums, with artist and album pages. Songs play from your library when it has them, else the best copy that fits your quality setting.</li>\n<li>Import playlists from Spotify, Apple Music, Tidal, Deezer, YouTube and ListenBrainz, or from a typed list.</li>\n<li>SiriusXM channels (with what's on now) and Pandora artist stations with thumbs, through your own SiriusXM account on the server.</li>\n<li>Tens of thousands of local and internet radio stations.</li>\n<li>Your playlists, shared with the web player, with lyrics, a sleep timer and volume levelling.</li>\n</ul>\n\n<p><b>Made for bad connections</b></p>\n<ul>\n<li>Offline: playlists are kept on your phone; changes made offline go to the server when you're back.</li>\n<li>Downloads: single songs, or whole playlists kept offline and topped up as songs are added (on Wi-Fi by default), resumed where they stopped.</li>\n<li>Satellite (T-Satellite and other direct-to-cell services): separate quality settings for Wi-Fi, mobile data and satellite; on satellite the player loads ten minutes ahead and pictures are kept small.</li>\n</ul>\n\n<p>Works in Android Auto (playlists, downloads, radio and search) and with headsets and the system's media controls.</p>\n\n<p>Needs a SuperAwesomeMagicalMusic server. For an app that works on its own with no server, see SuperAwesomeMagicalMusic Standalone.</p>\n",
+      "license": "GPL-3.0-only",
+      "name": "SuperAwesomeMagicalMusic",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalMusic",
+      "summary": "Your own music server on your phone, with radio and playlists, even offline",
+      "added": 1798888852000,
+      "packageName": "com.music.connect",
+      "lastUpdated": 1798888852000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "1.38.1",
+      "suggestedVersionCode": "83",
+      "description": "<p>The <b>SuperAwesomeMagicalMusic server</b> on an Android flip phone (TCL Flip, Kyocera DuraXV, Sonim XP3plus, CAT S22 Flip and the like): small, quick on phones with little memory, and made for the keypad.</p>\n\n<p><b>No password to type</b></p>\n<ul>\n<li>Enter your server's address, and Mini shows a short code (and a QR code). Type it at your server's /link page on your phone or computer, where you're already signed in, and allow it: Mini is signed in.</li>\n<li>Mini is listed with your other devices in the web player's Settings, where you can sign it out.</li>\n</ul>\n\n<p><b>All with the keys</b></p>\n<ul>\n<li>The D-pad moves a big, bright highlight; OK chooses; Back goes back; the left soft key opens options; the number keys pick from menus. A touch screen works too.</li>\n<li>Search (with the phone's T9), your playlists, your own radio stations and your favourite channels and stations, and what you played lately.</li>\n<li>Now playing: OK plays and pauses, left and right go back and forward (on your own stations, right skips the song), up and down change the volume. Options give thumbs up and down, adding to a playlist and a sleep timer.</li>\n</ul>\n\n<p>Plays in the background with the notification and headset buttons. Streams at 96 kbps by default to save data; Settings has higher qualities.</p>\n\n<p>Needs a SuperAwesomeMagicalMusic server from the same release as Mini or later (for signing in with a code).</p>\n",
+      "license": "GPL-3.0-only",
+      "name": "SuperAwesomeMagicalMusic Mini",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalMusic",
+      "summary": "Your own music server on a flip phone: all keys, no password to type",
+      "added": 1798888852000,
+      "packageName": "com.music.mini",
+      "lastUpdated": 1798888852000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "1.38.1",
+      "suggestedVersionCode": "83",
+      "description": "<p>A music player for self-hosters. It plays from your <b>Jellyfin</b> library first and fills the gaps from <b>YouTube Music</b>; artists you're missing are added to <b>Lidarr</b>. It also plays <b>SiriusXM</b> (live channels, Xtra channels and Pandora artist stations) and local <b>radio</b>, and works in <b>Android Auto</b>.</p>\n\n<p><b>Made for the road</b></p>\n<ul>\n<li>Separate bitrates for Wi-Fi, cellular and satellite (T-Satellite and other direct-to-cell services), and a cap for Android's Data Saver.</li>\n<li>A dead-zone cache that fetches the next songs while the signal is good, and downloads for offline listening that upgrade themselves to better copies.</li>\n<li>In Android Auto: bookmark a song with one tap and pick its playlist later on the phone, thumbs up and down on Pandora stations, restart or rewind SiriusXM songs.</li>\n</ul>\n\n<p><b>Listening</b></p>\n<ul>\n<li>Even volume across services, lyrics (Jellyfin or LRCLIB), a sleep timer, an equalizer and a home-screen widget.</li>\n<li>Search like a streaming app: one set of results across your library and services, with artist and album pages.</li>\n<li>Playlists synced to your Nextcloud (sign in through the browser, so SSO works), and playlist import from Spotify, Apple Music, Tidal, Deezer, YouTube and ListenBrainz links, or a typed list.</li>\n<li>Listening history, including songs heard on SiriusXM, and scrobbling to ListenBrainz and Last.fm.</li>\n</ul>\n\n<p>Every account is your own: the app talks directly to your servers and services. SiriusXM and YouTube Music are reached through their unofficial or private APIs, which can change without notice.</p>\n",
+      "license": "GPL-3.0-only",
+      "name": "SuperAwesomeMagicalMusic Standalone",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalMusic",
+      "summary": "Jellyfin first, with YouTube Music, SiriusXM, radio and Android Auto",
+      "added": 1798888852000,
+      "packageName": "com.music.player",
+      "lastUpdated": 1798888852000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "0.1.1",
+      "suggestedVersionCode": "2",
+      "description": "Your devices, working together.",
+      "license": "GPL-3.0-only",
+      "name": "SuperAwesomeMagicalOrchestrator",
+      "sourceCode": "https://github.com/603Madison/SAM-DeviceOrchestrator",
+      "summary": "Your devices, working together",
+      "added": 1798888851000,
+      "packageName": "app.superawesomemagical.orchestrator",
+      "lastUpdated": 1798888851000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "2.11.9",
+      "suggestedVersionCode": "53",
+      "description": "A private, ad-free weather app built on free NOAA and National Weather Service data. No accounts, no analytics and no API keys built in.\n\n<b>Weather</b>\n<ul>\n<li>Current conditions, hourly and 7-day forecasts with real numbers: gusts, rain and snow amounts, humidity, cloud cover and thunder chance.</li>\n<li>Radar for the past hour, plus a future cast from NOAA's HRRR model adjusted to match the latest radar.</li>\n<li>Severe weather alerts in the background for every saved place, with separate channels for warnings, watches, advisories and statements. The Today screen turns red during a warning.</li>\n<li>US and Canada: the National Weather Service for the US, Environment and Climate Change Canada for Canada.</li>\n<li>Your own WeeWX weather station can supply current conditions.</li>\n</ul>\n\n<b>Planning tools</b> (each can be turned on or off)\n<ul>\n<li>Air quality, UV index and a personal allergy score.</li>\n<li>Aurora forecast with notifications when the northern lights may be visible.</li>\n<li>Power outage risk, frozen pipes, black ice and frost.</li>\n<li>Outdoor activities with the best hours to go, fall foliage, clothes drying, garden, heating, maple sap runs and burn days.</li>\n<li>A headline on what matters next (\"Rain in about 20 min\"), cards you can reorder or hide, and widgets in three sizes.</li>\n<li>Storm totals, wildfire smoke, and rivers &amp; tides for paddling.</li>\n</ul>\n\n<b>Notifications and widget</b>\n<ul>\n<li>A home-screen widget with the temperature, conditions and the next rain.</li>\n<li>\"Rain starting soon\" heads-ups and a morning briefing at the time you choose.</li>\n</ul>\n\n<b>Backwoods mode</b>\nSaves data on satellite connections such as T-Mobile T-Satellite, and while Android's Data Saver is on. You choose exactly what it may still download.\n\n<b>Optional services</b>\nSome extras use services that need your own key: Google Pollen API (pollen), EPA AirNow (air quality), OpenWeatherMap (fallback outside North America) and an AI provider (Claude, or your own server) for forecasters' notes, alert explanations and questions. None of them are needed, and nothing is sent to them unless you add a key.\n\nThere's also SuperAwesomeMagicalWeather Mini, a separate app for flip phones.\n",
+      "license": "GPL-3.0-or-later",
+      "name": "SuperAwesomeMagicalWeather",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalWeather",
+      "summary": "Private weather from NOAA and the NWS: radar, future cast, alerts. No ads.",
+      "added": 1798888849000,
+      "packageName": "app.northvane.weather",
+      "lastUpdated": 1798888849000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "2.11.9",
+      "suggestedVersionCode": "53",
+      "description": "A small standalone weather app for Wear OS 3 and newer watches. It downloads its own forecasts, so it needs no phone app and no Google Play services.\n\n<ul>\n<li>At a glance: temperature, conditions, today's high and low, and the same one-line headline as the phone apps.</li>\n<li>Next-hour rain from a 15-minute forecast: \"Rain starting around 3:40\" or \"Dry for the next hour\".</li>\n<li>Severe weather alerts, with notifications for new warnings, watches and advisories.</li>\n<li>The next 12 hours and 7 days, with the full forecast text for each day.</li>\n<li>Current location from the watch's own location service, plus places found by name or ZIP code with the keyboard or your voice.</li>\n<li>A tile and a watch face complication with the temperature, the headline and the next hour's rain, refreshed in the background at most twice an hour.</li>\n<li>Few settings, each feature switchable: units, which place the tile shows, next-hour rain, alert notifications and background updates.</li>\n</ul>\n\nForecasts and alerts come from the US National Weather Service and Environment and Climate Change Canada; next-hour rain and place search from Open-Meteo. No accounts, ads or tracking.\n",
+      "license": "GPL-3.0-or-later",
+      "name": "SuperAwesomeMagicalWeather for Wear OS",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalWeather",
+      "summary": "Glanceable weather on your watch: headline, next-hour rain, alerts and a tile.",
+      "added": 1798888848000,
+      "packageName": "app.northvane.wear",
+      "lastUpdated": 1798888848000
+    },
+    {
+      "authorName": "603Madison",
+      "categories": [
+        "SuperAwesomeMagical"
+      ],
+      "suggestedVersionName": "2.11.9",
+      "suggestedVersionCode": "53",
+      "description": "A small weather app for Android flip phones such as the Kyocera DuraXV, Sonim XP3plus, TCL Flip and CAT S22 Flip, built for 2.4\u20132.8\" screens and keypads. It works fully with or without a touchscreen.\n\n<ul>\n<li>Everything works from the keypad: \u25b2\u25bc to move, OK to select, and the soft keys for the actions shown at the bottom.</li>\n<li>Number shortcuts on the home screen: 1 Hourly, 2 7-day, 3 Alerts, 4 Radar, 5 Places, 6 Settings, 0 Keys & help.</li>\n<li>Current conditions, 48 hours, 7 days with the full forecast text, and severe weather alerts with notifications.</li>\n<li>Several places: search by town or ZIP code with the keypad, or use GPS.</li>\n<li>Radar as one map picture per frame, with zoom and pan from the keypad.</li>\n<li>A morning briefing notification, and Read aloud (key 7) speaks it with the phone's own voice.</li>\n<li>Light on data and memory (about 25 KB per forecast refresh), so it suits Android Go phones.</li>\n</ul>\n\nForecasts and alerts come from the US National Weather Service and Environment and Climate Change Canada, radar maps from the Iowa Environmental Mesonet, and place search from Open-Meteo. No accounts, ads or tracking.\n",
+      "license": "GPL-3.0-or-later",
+      "name": "SuperAwesomeMagicalWeather Mini",
+      "sourceCode": "https://github.com/603Madison/SuperAwesomeMagicalWeather",
+      "summary": "Weather for flip phones, fully keypad-driven: NWS forecasts, radar and alerts.",
+      "added": 1798888847000,
+      "packageName": "app.northvane.mini",
+      "lastUpdated": 1798888847000
+    }
+  ],
+  "packages": {
+    "app.northvane.mini": [
+      {
+        "added": 1798888847000,
+        "apkName": "app.northvane.mini_53.apk",
+        "hash": "5a6e86a9463c157b7fd336a714fe3a486c33eb9e166ebb0e8431e3f8bb59e8a0",
+        "hashType": "sha256",
+        "minSdkVersion": 26,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "packageName": "app.northvane.mini",
+        "sig": "643adccc716cff05330feb2a92bd6287",
+        "signer": "959fa8d3634e3cf7409ba1d5bd1c438fd68b9fc169c47e429e16800fd076dbbf",
+        "size": 11600810,
+        "targetSdkVersion": 37,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.ACCESS_COARSE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.ACCESS_FINE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "app.northvane.mini.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 53,
+        "versionName": "2.11.9"
+      }
+    ],
+    "app.northvane.wear": [
+      {
+        "added": 1798888848000,
+        "apkName": "app.northvane.wear_53.apk",
+        "features": [
+          "android.hardware.type.watch"
+        ],
+        "hash": "eb6a58f1a0a1496d7fe26d08476ea0b47bb6c6cb683de86d7ad73c9a3edd9206",
+        "hashType": "sha256",
+        "minSdkVersion": 30,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "packageName": "app.northvane.wear",
+        "sig": "643adccc716cff05330feb2a92bd6287",
+        "signer": "959fa8d3634e3cf7409ba1d5bd1c438fd68b9fc169c47e429e16800fd076dbbf",
+        "size": 42129047,
+        "targetSdkVersion": 37,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.ACCESS_COARSE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.ACCESS_FINE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "app.northvane.wear.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 53,
+        "versionName": "2.11.9"
+      }
+    ],
+    "app.northvane.weather": [
+      {
+        "added": 1798888849000,
+        "apkName": "app.northvane.weather_53.apk",
+        "hash": "f5069d2f375441abf3f9e3aa72ad64b534e0afdfdba127ae65ecbca4152c02b4",
+        "hashType": "sha256",
+        "minSdkVersion": 26,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "packageName": "app.northvane.weather",
+        "sig": "643adccc716cff05330feb2a92bd6287",
+        "signer": "959fa8d3634e3cf7409ba1d5bd1c438fd68b9fc169c47e429e16800fd076dbbf",
+        "size": 68077733,
+        "targetSdkVersion": 37,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.ACCESS_COARSE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.ACCESS_FINE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "android.permission.ACCESS_LOCAL_NETWORK",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "app.northvane.weather.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 53,
+        "versionName": "2.11.9"
+      }
+    ],
+    "app.superawesomemagical.email": [
+      {
+        "added": 1798888849000,
+        "apkName": "app.superawesomemagical.email_7.apk",
+        "hash": "0456a90aea3f05f60c719871cc9097f44f287dc29ccf5aacc8feca69a4f2a87b",
+        "hashType": "sha256",
+        "minSdkVersion": 28,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "packageName": "app.superawesomemagical.email",
+        "sig": "3401b62edb9de19e02aa067d0224f31e",
+        "signer": "8de570b22b1ce693bc56e5102b74af57e32952c26ef036e6fa203b7d8721cd2b",
+        "size": 53836513,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "app.superawesomemagical.email.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 7,
+        "versionName": "0.2.5"
+      }
+    ],
+    "app.superawesomemagical.health": [
+      {
+        "added": 1798888850000,
+        "apkName": "app.superawesomemagical.health_48.apk",
+        "hash": "f10a478d26cd8864f78d6c5237bb68eaf9b4ddfacaa6e856ff304a7f0fd1740d",
+        "hashType": "sha256",
+        "minSdkVersion": 28,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "packageName": "app.superawesomemagical.health",
+        "sig": "f7b93ee6c8f541d34ad4557adae9a1eb",
+        "signer": "0e7544d531e710f53aa540d01256556ad42a62d7abdc64cf0424339ffbebb580",
+        "size": 79686700,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.BLUETOOTH",
+            30
+          ],
+          [
+            "android.permission.BLUETOOTH_ADMIN",
+            30
+          ],
+          [
+            "android.permission.ACCESS_FINE_LOCATION",
+            30
+          ],
+          [
+            "android.permission.BLUETOOTH_SCAN",
+            null
+          ],
+          [
+            "android.permission.BLUETOOTH_CONNECT",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            null
+          ],
+          [
+            "android.permission.health.READ_STEPS",
+            null
+          ],
+          [
+            "android.permission.health.READ_DISTANCE",
+            null
+          ],
+          [
+            "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+            null
+          ],
+          [
+            "android.permission.health.READ_FLOORS_CLIMBED",
+            null
+          ],
+          [
+            "android.permission.health.READ_HEART_RATE",
+            null
+          ],
+          [
+            "android.permission.health.READ_RESTING_HEART_RATE",
+            null
+          ],
+          [
+            "android.permission.health.READ_HEART_RATE_VARIABILITY",
+            null
+          ],
+          [
+            "android.permission.health.READ_OXYGEN_SATURATION",
+            null
+          ],
+          [
+            "android.permission.health.READ_RESPIRATORY_RATE",
+            null
+          ],
+          [
+            "android.permission.health.READ_SLEEP",
+            null
+          ],
+          [
+            "android.permission.health.READ_EXERCISE",
+            null
+          ],
+          [
+            "android.permission.health.READ_WEIGHT",
+            null
+          ],
+          [
+            "android.permission.health.READ_BODY_FAT",
+            null
+          ],
+          [
+            "android.permission.health.READ_BLOOD_PRESSURE",
+            null
+          ],
+          [
+            "android.permission.health.READ_BLOOD_GLUCOSE",
+            null
+          ],
+          [
+            "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
+            null
+          ],
+          [
+            "android.permission.health.READ_HEALTH_DATA_HISTORY",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "android.permission.SCHEDULE_EXACT_ALARM",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "android.permission.USE_FULL_SCREEN_INTENT",
+            null
+          ],
+          [
+            "android.permission.VIBRATE",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NOTIFICATION_POLICY",
+            null
+          ],
+          [
+            "android.permission.RECORD_AUDIO",
+            null
+          ],
+          [
+            "android.permission.CAMERA",
+            null
+          ],
+          [
+            "android.permission.health.WRITE_WEIGHT",
+            null
+          ],
+          [
+            "android.permission.health.WRITE_BODY_FAT",
+            null
+          ],
+          [
+            "android.permission.health.WRITE_BLOOD_PRESSURE",
+            null
+          ],
+          [
+            "android.permission.health.WRITE_BLOOD_GLUCOSE",
+            null
+          ],
+          [
+            "android.permission.health.WRITE_HYDRATION",
+            null
+          ],
+          [
+            "android.permission.health.WRITE_NUTRITION",
+            null
+          ],
+          [
+            "android.permission.health.WRITE_EXERCISE",
+            null
+          ],
+          [
+            "android.permission.USE_BIOMETRIC",
+            null
+          ],
+          [
+            "android.permission.USE_FINGERPRINT",
+            null
+          ],
+          [
+            "app.superawesomemagical.health.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 48,
+        "versionName": "0.24.0"
+      }
+    ],
+    "app.superawesomemagical.orchestrator": [
+      {
+        "added": 1798888851000,
+        "apkName": "app.superawesomemagical.orchestrator_2.apk",
+        "hash": "6b988594d651a3c311a0feabdec0df3cafdb39e523e02719c476e89217e930aa",
+        "hashType": "sha256",
+        "minSdkVersion": 28,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "packageName": "app.superawesomemagical.orchestrator",
+        "sig": "23e32dd425cb84508e4ecba05235b811",
+        "signer": "8686b8721c2d854e211c2265f46adb9a227a640c45cd0b945eeb968e7f37491a",
+        "size": 51421495,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "android.permission.VIBRATE",
+            null
+          ],
+          [
+            "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+            null
+          ],
+          [
+            "android.permission.HIDE_OVERLAY_WINDOWS",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "app.superawesomemagical.orchestrator.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 2,
+        "versionName": "0.1.1"
+      }
+    ],
+    "com.music.connect": [
+      {
+        "added": 1798888852000,
+        "apkName": "com.music.connect_83.apk",
+        "hash": "7d02798c99ebb43b017f53d679c096349dae33325ab25a587039737eb6a1352a",
+        "hashType": "sha256",
+        "minSdkVersion": 26,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "packageName": "com.music.connect",
+        "sig": "81bf4a5179a586525deb8d37f82e37d5",
+        "signer": "ed2c0523bc9120f63952eae882fa4c0fbd3153967130c0a4adf1af98d07b5283",
+        "size": 21217176,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.RECORD_AUDIO",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+            null
+          ],
+          [
+            "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+            null
+          ],
+          [
+            "android.permission.ACCESS_WIFI_STATE",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "android.permission.ACCESS_COARSE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "com.music.connect.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 83,
+        "versionName": "1.38.1"
+      }
+    ],
+    "com.music.mini": [
+      {
+        "added": 1798888852000,
+        "apkName": "com.music.mini_83.apk",
+        "hash": "d10fff8c248e877afbbce41ce42f190d813777ffe06527a337b2da2a60638669",
+        "hashType": "sha256",
+        "minSdkVersion": 26,
+        "packageName": "com.music.mini",
+        "sig": "81bf4a5179a586525deb8d37f82e37d5",
+        "signer": "ed2c0523bc9120f63952eae882fa4c0fbd3153967130c0a4adf1af98d07b5283",
+        "size": 5979001,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "com.music.mini.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 83,
+        "versionName": "1.38.1"
+      }
+    ],
+    "com.music.player": [
+      {
+        "added": 1798888852000,
+        "apkName": "com.music.player_83.apk",
+        "hash": "c8dd7ef2c1b2061f814fe1e8f0b09ca6db8545662d0f658f4defd28df05ddebb",
+        "hashType": "sha256",
+        "minSdkVersion": 26,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "packageName": "com.music.player",
+        "sig": "81bf4a5179a586525deb8d37f82e37d5",
+        "signer": "ed2c0523bc9120f63952eae882fa4c0fbd3153967130c0a4adf1af98d07b5283",
+        "size": 20947427,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "android.permission.ACCESS_COARSE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "com.music.player.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 83,
+        "versionName": "1.38.1"
+      }
+    ],
+    "org.superawesomemagical.flip.home": [
+      {
+        "added": 1798888853000,
+        "apkName": "org.superawesomemagical.flip.home_6.apk",
+        "hash": "668b05300c4f290b114a0fc7a8dec6b817a66a168ced6497376f52067b860437",
+        "hashType": "sha256",
+        "minSdkVersion": 30,
+        "packageName": "org.superawesomemagical.flip.home",
+        "sig": "564dcee46904479fd462dac210bc5796",
+        "signer": "301750405acc6e5cc6bdfa7e72c72cc1f39f3b562f0e6d8fe182459f446540be",
+        "size": 239326,
+        "targetSdkVersion": 30,
+        "uses-permission": [
+          [
+            "android.permission.READ_SMS",
+            null
+          ],
+          [
+            "android.permission.READ_CALL_LOG",
+            null
+          ],
+          [
+            "android.permission.EXPAND_STATUS_BAR",
+            null
+          ],
+          [
+            "android.permission.REQUEST_DELETE_PACKAGES",
+            null
+          ],
+          [
+            "android.permission.USE_FULL_SCREEN_INTENT",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "android.permission.VIBRATE",
+            null
+          ]
+        ],
+        "versionCode": 6,
+        "versionName": "0.5.0"
+      }
+    ],
+    "org.superawesomemagical.flip.store": [
+      {
+        "added": 1798888853000,
+        "apkName": "org.superawesomemagical.flip.store_6.apk",
+        "hash": "9360f760546fcb0f17e085c3c0a9a332581eb5440782f3077f738534fe0bf6ac",
+        "hashType": "sha256",
+        "minSdkVersion": 30,
+        "packageName": "org.superawesomemagical.flip.store",
+        "sig": "564dcee46904479fd462dac210bc5796",
+        "signer": "301750405acc6e5cc6bdfa7e72c72cc1f39f3b562f0e6d8fe182459f446540be",
+        "size": 177781,
+        "targetSdkVersion": 30,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.REQUEST_INSTALL_PACKAGES",
+            null
+          ],
+          [
+            "android.permission.REQUEST_DELETE_PACKAGES",
+            null
+          ],
+          [
+            "android.permission.QUERY_ALL_PACKAGES",
+            null
+          ]
+        ],
+        "versionCode": 6,
+        "versionName": "0.5.0"
+      }
+    ],
+    "org.superawesomemagical.flip.wifi": [
+      {
+        "added": 1798888853000,
+        "apkName": "org.superawesomemagical.flip.wifi_6.apk",
+        "hash": "b787cae19e5178e2aa6faaa9d3bde74d86bdecd81d13900e6d52a31dcec6217b",
+        "hashType": "sha256",
+        "minSdkVersion": 30,
+        "packageName": "org.superawesomemagical.flip.wifi",
+        "sig": "564dcee46904479fd462dac210bc5796",
+        "signer": "301750405acc6e5cc6bdfa7e72c72cc1f39f3b562f0e6d8fe182459f446540be",
+        "size": 177774,
+        "targetSdkVersion": 30,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.ACCESS_WIFI_STATE",
+            null
+          ],
+          [
+            "android.permission.CHANGE_WIFI_STATE",
+            null
+          ],
+          [
+            "android.permission.ACCESS_COARSE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.ACCESS_FINE_LOCATION",
+            null
+          ],
+          [
+            "android.permission.ACCESS_BACKGROUND_LOCATION",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ]
+        ],
+        "versionCode": 6,
+        "versionName": "0.5.0"
+      }
+    ],
+    "org.superawesomemagical.messages": [
+      {
+        "added": 1798888854000,
+        "apkName": "org.superawesomemagical.messages_44.apk",
+        "features": [
+          "android.hardware.telephony"
+        ],
+        "hash": "7833c6ac2ddf6b1baa3fe13edf141490eeeef4c5fdd7c5252ae6eae00872126c",
+        "hashType": "sha256",
+        "minSdkVersion": 26,
+        "nativecode": [
+          "arm64-v8a",
+          "armeabi-v7a"
+        ],
+        "packageName": "org.superawesomemagical.messages",
+        "sig": "564dcee46904479fd462dac210bc5796",
+        "signer": "301750405acc6e5cc6bdfa7e72c72cc1f39f3b562f0e6d8fe182459f446540be",
+        "size": 58291379,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.READ_SMS",
+            null
+          ],
+          [
+            "android.permission.WRITE_SMS",
+            null
+          ],
+          [
+            "android.permission.SEND_SMS",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_SMS",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_MMS",
+            null
+          ],
+          [
+            "android.provider.Telephony.SMS_RECEIVED",
+            null
+          ],
+          [
+            "android.permission.WAKE_LOCK",
+            null
+          ],
+          [
+            "android.permission.SCHEDULE_EXACT_ALARM",
+            null
+          ],
+          [
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            null
+          ],
+          [
+            "android.permission.READ_PHONE_STATE",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "android.permission.READ_SYNC_SETTINGS",
+            null
+          ],
+          [
+            "android.permission.CALL_PHONE",
+            null
+          ],
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.ACCESS_NETWORK_STATE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING",
+            null
+          ],
+          [
+            "android.permission.RECORD_AUDIO",
+            null
+          ],
+          [
+            "android.permission.MODIFY_AUDIO_SETTINGS",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+            null
+          ],
+          [
+            "android.permission.USE_FULL_SCREEN_INTENT",
+            null
+          ],
+          [
+            "android.permission.VIBRATE",
+            null
+          ],
+          [
+            "android.permission.SYSTEM_ALERT_WINDOW",
+            null
+          ],
+          [
+            "android.permission.MANAGE_OWN_CALLS",
+            null
+          ],
+          [
+            "android.permission.READ_CONTACTS",
+            null
+          ],
+          [
+            "org.fossify.android.permission.WRITE_GLOBAL_SETTINGS",
+            null
+          ],
+          [
+            "android.permission.USE_FINGERPRINT",
+            null
+          ]
+        ],
+        "versionCode": 44,
+        "versionName": "1.10.3-sama18"
+      }
+    ]
+  }
+}
